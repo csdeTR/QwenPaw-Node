@@ -50,6 +50,7 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.InboxEventDto
 import io.qwenpaw.node.ui.TimeLabels
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 
 /**
@@ -94,63 +95,34 @@ fun InboxScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding(),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onBack),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = QwenIcons.arrowLeft,
-                            contentDescription = stringResource(R.string.action_back),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp),
+                QwenTopBar(
+                    title = stringResource(R.string.inbox_title),
+                    subtitle = if (state.unreadCount > 0) {
+                        pluralStringResource(
+                            R.plurals.inbox_unread_count,
+                            state.unreadCount,
+                            state.unreadCount,
                         )
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.inbox_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    if (state.unreadCount > 0) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = pluralStringResource(
-                                R.plurals.inbox_unread_count,
-                                state.unreadCount,
-                                state.unreadCount,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if (state.unreadCount > 0 && !state.filtered) {
-                        Text(
-                            text = stringResource(R.string.inbox_mark_all_read),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onMarkAllRead)
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
-                }
+                    } else {
+                        null
+                    },
+                    onBack = onBack,
+                    actions = {
+                        if (state.unreadCount > 0 && !state.filtered) {
+                            Text(
+                                text = stringResource(R.string.inbox_mark_all_read),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onMarkAllRead)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    },
+                )
                 InboxFilterRow(
                     sourceFilter = state.sourceFilter,
                     agentFilter = state.agentFilter,
@@ -164,12 +136,6 @@ fun InboxScreen(
                         onSourceFilter(null)
                         onAgentFilter(null)
                     },
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
                 )
             }
         },

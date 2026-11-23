@@ -49,6 +49,7 @@ fun QwenTopBar(
     onBack: (() -> Unit)? = null,
     /** 页面已在 Scaffold 中让开状态栏时传 false，避免重复留白。 */
     statusBarsPadding: Boolean = true,
+    showDivider: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Column(
@@ -104,7 +105,7 @@ fun QwenTopBar(
             }
             actions()
         }
-        QwenDivider()
+        if (showDivider) QwenDivider()
     }
 }
 
