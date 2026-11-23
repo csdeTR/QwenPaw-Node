@@ -3,6 +3,9 @@ package io.qwenpaw.node.ui.home
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import io.qwenpaw.node.R
@@ -19,6 +22,10 @@ import io.qwenpaw.node.ui.console.ConsoleCatalog
 import io.qwenpaw.node.ui.console.ConsoleEntryId
 import io.qwenpaw.node.ui.theme.QwenIcons
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun HomeRoute(
@@ -83,6 +90,24 @@ fun HomeRoute(
                 .mapNotNull { entryId -> quickEntryUi(entryId) },
         )
     }
+    val presetHitokoto = stringResource(R.string.home_hitokoto_preset_text)
+    var remoteHitokoto by remember(preferences.hitokotoUrl) { mutableStateOf<String?>(null) }
+    LaunchedEffect(preferences.hitokotoUrl) {
+        remoteHitokoto = if (preferences.hitokotoSource == HitokotoSource.REMOTE) {
+            withContext(Dispatchers.IO) { fetchHitokoto(preferences.hitokotoUrl) }
+        } else {
+            null
+        }
+    }
+    val hitokoto = if (preferences.subtitleMode == HomeSubtitleMode.HITOKOTO) {
+        if (preferences.hitokotoSource == HitokotoSource.PRESET) {
+            presetHitokoto
+        } else {
+            remoteHitokoto ?: presetHitokoto
+        }
+    } else {
+        null
+    }
     val serverAddress = viewModel.activeBaseUrl().orEmpty()
         .removePrefix("https://")
         .removePrefix("http://")
@@ -101,7 +126,14 @@ fun HomeRoute(
             agent = HomeAgentUi(
                 id = currentAgentId.orEmpty(),
                 name = currentAgent?.name?.ifBlank { chatState.agentName } ?: chatState.agentName,
-                role = plainSummary(currentAgent?.description.orEmpty()),
+                role = if (currentAgent == null ||
+                    currentAgent.id == "default" ||
+                    currentAgent.name.equals("Default", ignoreCase = true)
+                ) {
+                    stringResource(R.string.home_default_agent_role)
+                } else {
+                    plainSummary(currentAgent.description, 40)
+                },
                 model = chatState.currentModelLabel ?: currentAgent?.activeModel?.model.orEmpty(),
                 approvalLabel = approvalLabel,
                 thinkingLabel = "",
@@ -145,6 +177,7 @@ fun HomeRoute(
             quickGroups = quickGroups,
             userAvatarFile = userAvatarFile,
             userName = appState.userName,
+            hitokoto = hitokoto,
         ),
         actions = HomeActions(
             onProfile = onOpenSettings,
@@ -166,6 +199,36 @@ fun HomeRoute(
             onManageQuick = onOpenHomeSettings,
         ),
     )
+}
+
+private fun fetchHitokoto(urlText: String): String? {
+    if (urlText.isBlank()) return null
+    return runCatching {
+        val connection = (URL(urlText).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 5_000
+            readTimeout = 5_000
+            requestMethod = "GET"
+        }
+        try {
+            if (connection.responseCode !in 200..299) return null
+            val body = connection.inputStream.bufferedReader().use { reader ->
+                val buffer = CharArray(8_192)
+                val builder = StringBuilder()
+                var total = 0
+                while (true) {
+                    val read = reader.read(buffer)
+                    if (read <= 0) break
+                    total += read
+                    if (total > 64 * 1024) break
+                    builder.append(buffer, 0, read)
+                }
+                builder.toString()
+            }
+            org.json.JSONObject(body).optString("hitokoto").takeIf { it.isNotBlank() }
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrNull()
 }
 
 private fun plainSummary(raw: String, limit: Int = 72): String {

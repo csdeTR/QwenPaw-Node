@@ -273,6 +273,10 @@ fun HomeSettingsScreen(
 
             Spacer(Modifier.height(QwenTokens.sectionGap))
             QuickSection(preferences, ::apply)
+            Spacer(Modifier.height(12.dp))
+            TextButton(onClick = { apply(HomePreferences()) }) {
+                Text(stringResource(R.string.home_settings_reset))
+            }
         }
     }
 }
@@ -650,8 +654,12 @@ private fun HomePreview(preferences: HomePreferences) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = preferences.fixedSubtitle.ifBlank {
-                    stringResource(R.string.home_default_subtitle)
+                text = if (preferences.subtitleMode == HomeSubtitleMode.HITOKOTO) {
+                    stringResource(R.string.home_hitokoto_preset_text)
+                } else {
+                    preferences.fixedSubtitle.ifBlank {
+                        stringResource(R.string.home_default_subtitle)
+                    }
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

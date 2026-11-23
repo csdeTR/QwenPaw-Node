@@ -219,6 +219,7 @@ fun ChatListScreen(
                 onQueryChange = { query = it },
                 onBack = onBack,
                 onOpenSettings = onOpenSettings,
+                onCreate = onCreate,
                 onOpenTerminal = onOpenTerminal,
                 onOpenArchived = onOpenArchived,
                 onOpenTokenUsage = onOpenTokenUsage,
@@ -272,39 +273,6 @@ fun ChatListScreen(
                         if (selected.isNotEmpty()) confirmBatch = BatchAction.DELETE
                     },
                 )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background)
-                        // 底色铺满后，再让开手势条，避免按钮被小白条压住。
-                        .windowInsetsPadding(bottomBarInsets())
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.primary)
-                            .clickable(onClick = onCreate)
-                            .padding(vertical = 13.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = QwenIcons.plus,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.chatlist_new_chat),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    }
-                }
             }
         },
     ) { padding ->
@@ -881,6 +849,7 @@ private fun ListHeader(
     query: String,
     onQueryChange: (String) -> Unit,
     onBack: () -> Unit,
+    onCreate: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenTerminal: () -> Unit = {},
     onOpenArchived: () -> Unit,
@@ -954,12 +923,7 @@ private fun ListHeader(
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             } else {
-                IconButtonCell(
-                    icon = QwenIcons.arrowLeft,
-                    description = stringResource(R.string.chatlist_back_to_chat),
-                    onClick = onBack,
-                )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.chatlist_title),
                     style = MaterialTheme.typography.headlineSmall,
@@ -974,6 +938,11 @@ private fun ListHeader(
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 Spacer(Modifier.weight(1f))
+                IconButtonCell(
+                    icon = QwenIcons.plus,
+                    description = stringResource(R.string.chatlist_new_chat),
+                    onClick = onCreate,
+                )
                 // 收件箱入口。有未读时叠一个数字角标，没有时不额外占位。
                 Box(contentAlignment = Alignment.TopEnd) {
                     IconButtonCell(

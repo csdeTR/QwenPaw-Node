@@ -90,4 +90,8 @@
     <string name="tabbar_settings_inactive">更多入口</string>
     <string name="tabbar_settings_home_fixed">首页固定保留</string>
     <string name="tabbar_settings_min">至少保留 2 个入口</string>
+    <string name="home_hitokoto_preset_text">慢慢来，比较快。</string>
+    <string name="home_settings_reset">恢复默认</string>
+    <string name="home_default_agent_role">默认助手</string>
+    <string name="home_agent_role_model">%1$s（%2$s）</string>
 </resources>

@@ -489,7 +489,11 @@ private fun HomeAgentCard(
                     }
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = agent.role.ifBlank { agent.model },
+                        text = if (agent.role.isNotBlank() && agent.model.isNotBlank()) {
+                            stringResource(R.string.home_agent_role_model, agent.role, agent.model)
+                        } else {
+                            agent.role.ifBlank { agent.model }
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
