@@ -55,6 +55,7 @@ import io.qwenpaw.node.data.model.PluginCatalogEntryDto
 import io.qwenpaw.node.data.model.PluginListItemDto
 import io.qwenpaw.node.data.model.PluginMarketEntryDto
 import io.qwenpaw.node.data.remote.SafZipSource
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.common.pageContentInsets
 import kotlinx.coroutines.launch
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -139,48 +140,20 @@ fun MarketScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = pageContentInsets(),
         topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onBack),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = QwenIcons.arrowLeft,
-                            contentDescription = stringResource(R.string.action_back),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp),
+            Column(modifier = Modifier.fillMaxWidth()) {
+                QwenTopBar(
+                    title = stringResource(R.string.market_title),
+                    onBack = onBack,
+                    actions = {
+                        Text(
+                            text = stringResource(R.string.market_badge_installable),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.market_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = stringResource(R.string.market_badge_installable),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                    },
+                )
                 Row(
-                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     TabChip(
@@ -192,12 +165,6 @@ fun MarketScreen(
                         selected = state.tab == MarketTab.PLUGINS,
                     ) { onSetTab(MarketTab.PLUGINS) }
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
-                )
             }
         },
     ) { padding ->

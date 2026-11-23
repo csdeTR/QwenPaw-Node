@@ -47,6 +47,7 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.CheckpointNodeDto
 import io.qwenpaw.node.data.model.CheckpointSessionDto
 import io.qwenpaw.node.data.model.ChatSpecDto
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.TimeLabels
 import io.qwenpaw.node.ui.chat.ChatRowContent
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
@@ -127,37 +128,17 @@ fun CheckpointScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconCircle(
-                        icon = QwenIcons.arrowLeft,
-                        description = stringResource(R.string.action_back),
-                        onClick = onBack,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.checkpoint_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
+            QwenTopBar(
+                title = stringResource(R.string.checkpoint_title),
+                onBack = onBack,
+                actions = {
                     IconCircle(
                         icon = QwenIcons.refresh,
                         description = stringResource(R.string.action_refresh),
                         onClick = actions.refresh,
                     )
-                }
-            }
+                },
+            )
         },
     ) { padding ->
         if (state.loading && !state.loaded) {

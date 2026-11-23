@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.remote.UploadConflictPolicy
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.common.GetMultipleContent
 import io.qwenpaw.node.ui.theme.QwenIcons
 import kotlinx.serialization.json.booleanOrNull
@@ -420,77 +421,65 @@ private fun WorkspaceTopBar(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconCircle(
-                icon = QwenIcons.arrowLeft,
-                description = stringResource(R.string.action_back),
-                onClick = onBack,
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = stringResource(R.string.workspace_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            if (state.path.isNotEmpty() && state.preview == null) {
-                Text(
-                    text = stringResource(R.string.workspace_parent),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onUp)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            }
-            IconCircle(
-                icon = QwenIcons.refresh,
-                description = stringResource(R.string.action_refresh),
-                onClick = onRefresh,
-            )
-            if (state.root == WorkspaceRoot.WORKSPACE) {
+        QwenTopBar(
+            title = stringResource(R.string.workspace_title),
+            onBack = onBack,
+            statusBarsPadding = false,
+            showDivider = false,
+            actions = {
+                if (state.path.isNotEmpty() && state.preview == null) {
+                    Text(
+                        text = stringResource(R.string.workspace_parent),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onUp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
                 IconCircle(
-                    icon = QwenIcons.workflow,
-                    description = stringResource(R.string.workspace_git_commit),
-                    onClick = onOpenGit,
+                    icon = QwenIcons.refresh,
+                    description = stringResource(R.string.action_refresh),
+                    onClick = onRefresh,
                 )
-            }
-            if (state.root == WorkspaceRoot.PROJECT) {
-                IconCircle(
-                    icon = QwenIcons.folder,
-                    description = stringResource(R.string.workspace_project_manage),
-                    onClick = onManageProjects,
-                )
-            }
-            if (state.root == WorkspaceRoot.MEMORY) {
-                IconCircle(
-                    icon = QwenIcons.info,
-                    description = stringResource(R.string.workspace_memory_status),
-                    onClick = onMemoryStatus,
-                )
-            }
-            if (state.canUpload) {
-                IconCircle(
-                    icon = QwenIcons.filePlus,
-                    description = stringResource(R.string.workspace_upload),
-                    onClick = onUpload,
-                )
-            }
-            if (state.canDownloadDirectory) {
-                IconCircle(
-                    icon = QwenIcons.download,
-                    description = stringResource(R.string.workspace_download_directory),
-                    onClick = onRequestDirectoryDownload,
-                )
-            }
-        }
+                if (state.root == WorkspaceRoot.WORKSPACE) {
+                    IconCircle(
+                        icon = QwenIcons.workflow,
+                        description = stringResource(R.string.workspace_git_commit),
+                        onClick = onOpenGit,
+                    )
+                }
+                if (state.root == WorkspaceRoot.PROJECT) {
+                    IconCircle(
+                        icon = QwenIcons.folder,
+                        description = stringResource(R.string.workspace_project_manage),
+                        onClick = onManageProjects,
+                    )
+                }
+                if (state.root == WorkspaceRoot.MEMORY) {
+                    IconCircle(
+                        icon = QwenIcons.info,
+                        description = stringResource(R.string.workspace_memory_status),
+                        onClick = onMemoryStatus,
+                    )
+                }
+                if (state.canUpload) {
+                    IconCircle(
+                        icon = QwenIcons.filePlus,
+                        description = stringResource(R.string.workspace_upload),
+                        onClick = onUpload,
+                    )
+                }
+                if (state.canDownloadDirectory) {
+                    IconCircle(
+                        icon = QwenIcons.download,
+                        description = stringResource(R.string.workspace_download_directory),
+                        onClick = onRequestDirectoryDownload,
+                    )
+                }
+            },
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()

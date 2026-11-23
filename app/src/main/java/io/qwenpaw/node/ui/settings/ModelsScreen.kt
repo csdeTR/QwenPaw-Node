@@ -48,6 +48,7 @@ import io.qwenpaw.node.data.model.ProviderGroup
 import io.qwenpaw.node.data.model.ProviderScope
 import io.qwenpaw.node.data.model.ProviderSections
 import io.qwenpaw.node.data.model.providerDisplayName
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.chat.OptionDialog
 import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -94,37 +95,12 @@ fun ModelsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding(),
+                    .background(MaterialTheme.colorScheme.background),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 4.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onBack),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = QwenIcons.arrowLeft,
-                            contentDescription = stringResource(R.string.action_back),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.models_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
+                QwenTopBar(
+                    title = stringResource(R.string.models_title),
+                    onBack = onBack,
+                    actions = {
                     Box(
                         modifier = Modifier
                             .size(34.dp)
@@ -149,7 +125,8 @@ fun ModelsScreen(
                             .clickable(onClick = onOpenProviderAdd)
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                     )
-                }
+                    },
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
