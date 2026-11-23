@@ -52,7 +52,6 @@ fun ConsoleHomeScreen(
     onSwitchAgent: (String) -> Unit,
     onOpenScope: (ConsoleScopeId) -> Unit,
     onOpenAppSettings: () -> Unit,
-    onBack: () -> Unit,
 ) {
     var switching by remember { mutableStateOf(false) }
 
@@ -62,7 +61,6 @@ fun ConsoleHomeScreen(
             ConsoleTopBar(
                 title = stringResource(R.string.console_title),
                 subtitle = stringResource(R.string.console_subtitle),
-                onBack = onBack,
             )
         },
     ) { padding ->
@@ -106,13 +104,15 @@ fun ConsoleHomeScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Text(
-                            text = serverAddress,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (serverAddress.isNotBlank() && serverAddress != serverName) {
+                            Text(
+                                text = serverAddress,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

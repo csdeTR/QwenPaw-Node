@@ -21,6 +21,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -38,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -52,6 +54,21 @@ import io.qwenpaw.node.ui.chat.ChatListScreen
 import io.qwenpaw.node.ui.chat.ChatScreen
 import io.qwenpaw.node.ui.chat.ChatUiState
 import io.qwenpaw.node.ui.chat.SearchScreen
+import io.qwenpaw.node.ui.chat.timeLabel
+import io.qwenpaw.node.ui.home.HomeActions
+import io.qwenpaw.node.ui.home.HomeAgentUi
+import io.qwenpaw.node.ui.home.HomeChatUi
+import io.qwenpaw.node.ui.home.HomePendingKind
+import io.qwenpaw.node.ui.home.HomePendingUi
+import io.qwenpaw.node.ui.home.HomePreferencesStore
+import io.qwenpaw.node.ui.home.HomeRoute
+import io.qwenpaw.node.ui.home.HomeQuickGroupUi
+import io.qwenpaw.node.ui.home.HomeQuickUi
+import io.qwenpaw.node.ui.home.HomeScreen
+import io.qwenpaw.node.ui.home.HomeServerUi
+import io.qwenpaw.node.ui.home.HomeSettingsScreen
+import io.qwenpaw.node.ui.home.HomeUiState
+import io.qwenpaw.node.ui.home.QuickEntryIds
 import io.qwenpaw.node.ui.i18n.AppLanguage
 import io.qwenpaw.node.ui.i18n.AppLocale
 import io.qwenpaw.node.ui.i18n.LanguageGateScreen
@@ -59,7 +76,11 @@ import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.settings.AgentPickerDialog
 import io.qwenpaw.node.ui.settings.ConnectScreen
 import io.qwenpaw.node.ui.settings.SettingsScreen
+import io.qwenpaw.node.ui.shell.AppTab
+import io.qwenpaw.node.ui.shell.AppTabBar
+import io.qwenpaw.node.ui.shell.AppTabPreferences
 import io.qwenpaw.node.ui.console.ConsoleAgentOption
+import io.qwenpaw.node.ui.console.ConsoleCatalog
 import io.qwenpaw.node.ui.console.ConsoleEntryId
 import io.qwenpaw.node.ui.console.ConsolePage
 import io.qwenpaw.node.ui.console.ConsoleRoute
@@ -72,6 +93,7 @@ import io.qwenpaw.node.ui.console.CronScreen
 import io.qwenpaw.node.ui.console.EnvironmentsScreen
 import io.qwenpaw.node.ui.console.OffloadScreen
 import io.qwenpaw.node.ui.console.ToolsScreen
+import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.theme.QwenPawTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -202,7 +224,7 @@ private const val BRIDGE_ZIP_URL =
 
 // 枚举顺序即页面层级：聊天页是主页面，其余页面按深度排在其后，
 // 用于 AnimatedContent 判断进入方向是「深入」还是「返回」。
-private enum class Screen { CHAT, LIST, SETTINGS, CONSOLE, CONSOLE_AGENT, CONSOLE_GLOBAL, CONSOLE_EXTENSIONS, TOOLS, ENVIRONMENTS, OFFLOAD, CRON, CRON_EDIT, ARCHIVED, TOKEN_USAGE, RUN_LOG, MESSAGE_SOURCE, INBOX, ACL, SEARCH, WORKSPACE, BACKUP, CHECKPOINT, CHECKPOINT_CHAT, MODELS, MODEL_ADMIN, PROVIDER_ADD, MODEL_DEFAULTS, SKILLS, SKILL_CONFIG, SKILL_POOL, SKILL_POOL_EDIT, SKILL_POOL_BUILTIN, SKILL_POOL_IMPORT, MCP, MARKET, RUNNING_CONFIG, SECURITY, AGENTS, RUNTIME, PORTABILITY, APP_CENTER, CHANNEL, CHANNEL_CONFIG, LOCAL_MODELS, TERMINAL, GIT, BROWSER_DIAGNOSTICS, PLUGIN_MANAGE, DEPENDENCY_UPGRADE, ALLOW_NO_AUTH, COMMUNITY }
+private enum class Screen { HOME, CHAT, LIST, SETTINGS, HOME_SETTINGS, CONSOLE, CONSOLE_AGENT, CONSOLE_GLOBAL, CONSOLE_EXTENSIONS, TOOLS, ENVIRONMENTS, OFFLOAD, CRON, CRON_EDIT, ARCHIVED, TOKEN_USAGE, RUN_LOG, MESSAGE_SOURCE, INBOX, ACL, SEARCH, WORKSPACE, BACKUP, CHECKPOINT, CHECKPOINT_CHAT, MODELS, MODEL_ADMIN, PROVIDER_ADD, MODEL_DEFAULTS, SKILLS, SKILL_CONFIG, SKILL_POOL, SKILL_POOL_EDIT, SKILL_POOL_BUILTIN, SKILL_POOL_IMPORT, MCP, MARKET, RUNNING_CONFIG, SECURITY, AGENTS, RUNTIME, PORTABILITY, APP_CENTER, CHANNEL, CHANNEL_CONFIG, LOCAL_MODELS, TERMINAL, GIT, BROWSER_DIAGNOSTICS, PLUGIN_MANAGE, DEPENDENCY_UPGRADE, ALLOW_NO_AUTH, COMMUNITY }
 
 @Composable
 private fun QwenPawNav(
@@ -214,7 +236,10 @@ private fun QwenPawNav(
     chatVm: io.qwenpaw.node.ui.chat.ChatViewModel,
     app: QwenPawApp,
 ) {
-    var screen by remember { mutableStateOf(Screen.CHAT) }
+    var screen by remember { mutableStateOf(Screen.HOME) }
+    // 本机设置可以从首页头像、控制台或对话列表进入；返回时回到入口所在的一级页。
+    var settingsOrigin by remember { mutableStateOf(Screen.HOME) }
+    var homeSettingsOrigin by remember { mutableStateOf(Screen.HOME) }
     // 服务端页面可能从本机设置或控制台进入；记住入口作用域，返回时回原处。
     var serverPageOrigin by remember { mutableStateOf<Screen?>(null) }
     // 智能体配置可从控制台或智能体管理进入，返回时回到各自的入口。
@@ -235,6 +260,13 @@ private fun QwenPawNav(
     var managedPluginId by remember { mutableStateOf<String?>(null) }
     var dependencyOrigin by remember { mutableStateOf(Screen.MARKET) }
     val context = LocalContext.current
+    val appTabs = remember { AppTabPreferences(context).load() }
+    val homePreferencesStore = remember { HomePreferencesStore(context) }
+    var homePreferences by remember {
+        mutableStateOf(homePreferencesStore.load().normalized())
+    }
+    val agentPresentationStore = remember { io.qwenpaw.node.ui.agents.AgentPresentationStore(context) }
+    val darkTheme = isSystemInDarkTheme()
     val scope = rememberCoroutineScope()
     val confirmBrowser = io.qwenpaw.node.ui.common.rememberBrowserConfirm()
     // Web 进入提示与「去 Web 控制台」共用一个打开动作；地址不可用时不给无效按钮。
@@ -779,9 +811,15 @@ private fun QwenPawNav(
     // 屏幕是 Compose 内部状态，系统返回键默认会直接退出 Activity。
     // 按层级后退而不是一律回聊天页：从列表进设置再返回时应当回到列表，
     // 否则「设置盖住列表」的层级关系在返回时被跳过，滑向也就无从推导。
-    BackHandler(enabled = appState.connected && screen != Screen.CHAT) {
+    BackHandler(enabled = appState.connected && screen != Screen.CHAT && screen != Screen.HOME) {
         if (screen == Screen.TERMINAL) {
             screen = terminalOrigin
+        } else if (screen in TAB_ROOT_SCREENS) {
+            screen = Screen.HOME
+        } else if (screen == Screen.SETTINGS) {
+            screen = settingsOrigin
+        } else if (screen == Screen.HOME_SETTINGS) {
+            screen = homeSettingsOrigin
         } else {
             parentOf(screen, usageOrigin, serverPageOrigin)?.let {
                 screen = it
@@ -1053,7 +1091,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     appVersion = BuildConfig.VERSION_NAME,
                     onBack = {
                         serverPageOrigin = null
-                        screen = Screen.LIST
+                        screen = settingsOrigin
                     },
                     autoUpdateCheck = appState.autoUpdateCheck,
                     onAutoUpdateCheck = viewModel::setAutoUpdateCheck,
@@ -1062,10 +1100,9 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onConsumeOpenAboutOnEnter = { openAboutOnEnter = false },
                     pendingDisableUpdateCheck = pendingDisableUpdateCheck,
                     onConsumePendingDisableUpdateCheck = { pendingDisableUpdateCheck = false },
-                    onOpenConsole = {
-                        serverPageOrigin = null
-                        consoleAgentOrigin = Screen.CONSOLE
-                        screen = Screen.CONSOLE
+                    onOpenHomeSettings = {
+                        homeSettingsOrigin = Screen.SETTINGS
+                        screen = Screen.HOME_SETTINGS
                     },
                     onSwitch = { id -> viewModel.switchTo(id) },
                     onRemove = viewModel::remove,
@@ -1287,6 +1324,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
             }
     }
 
+    val selectedTab = screen.appTab()?.takeIf { it in appTabs }
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = screen,
@@ -1317,9 +1355,82 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 }
             },
             label = "screen",
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = if (selectedTab != null) 62.dp else 0.dp),
         ) { current ->
         when (current) {
+            Screen.HOME -> HomeRoute(
+                activeInstance = instances.firstOrNull { it.id == activeId },
+                appState = appState,
+                chatState = chatVmState,
+                agentsState = agentsState,
+                inboxUnread = inboxUnread,
+                lastChatId = lastChatId,
+                preferences = homePreferences,
+                presentationStore = agentPresentationStore,
+                userAvatarFile = remember(avatarVersion) {
+                    app.avatarStore.fileFor(io.qwenpaw.node.avatar.AvatarStore.KIND_USER)
+                },
+                viewModel = viewModel,
+                chatVm = chatVm,
+                onOpenSettings = {
+                    settingsOrigin = Screen.HOME
+                    screen = Screen.SETTINGS
+                },
+                onOpenChat = { chatId ->
+                    chatVm.openChat(chatId)
+                    screen = Screen.CHAT
+                },
+                onOpenChats = { screen = Screen.LIST },
+                onNewChat = {
+                    chatVm.createChat()
+                    screen = Screen.CHAT
+                },
+                onOpenAgentConfig = {
+                    consoleAgentOrigin = Screen.HOME
+                    screen = Screen.CONSOLE_AGENT
+                },
+                onOpenHomeSettings = {
+                    homeSettingsOrigin = Screen.HOME
+                    screen = Screen.HOME_SETTINGS
+                },
+                onQuickEntry = { entryId ->
+                    when (entryId) {
+                        QuickEntryIds.NEW_CHAT -> {
+                            chatVm.createChat()
+                            screen = Screen.CHAT
+                        }
+                        QuickEntryIds.TERMINAL -> {
+                            terminalOrigin = Screen.HOME
+                            screen = Screen.TERMINAL
+                        }
+                        QuickEntryIds.WORKSPACE -> {
+                            serverPageOrigin = Screen.HOME
+                            screen = Screen.WORKSPACE
+                        }
+                        QuickEntryIds.INBOX -> {
+                            viewModel.inbox.refresh()
+                            screen = Screen.INBOX
+                        }
+                        QuickEntryIds.SETTINGS -> {
+                            settingsOrigin = Screen.HOME
+                            screen = Screen.SETTINGS
+                        }
+                        else -> {
+                            val name = entryId.removePrefix("console:")
+                            ConsoleEntryId.entries.firstOrNull { it.name == name }?.let { entry ->
+                                openConsoleEntry(entry)
+                                if (entry != ConsoleEntryId.TOKEN_USAGE &&
+                                    entry != ConsoleEntryId.TERMINAL
+                                ) {
+                                    serverPageOrigin = Screen.HOME
+                                }
+                            }
+                        }
+                    }
+                },
+            )
             Screen.LIST -> {
                 // 列表页要显示收件箱未读角标，而角标只在进过收件箱后才有值；
                 // 每次落到列表页拉一次，代价是一页事件（默认 30 条）。
@@ -1330,7 +1441,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     compact = appState.compactList,
                     previews = chatVmState.previews,
                     archivedCount = chatVmState.archivedChats.size,
-                    onBack = { screen = Screen.CHAT },
+                    onBack = { screen = Screen.HOME },
                     onOpen = { chatId ->
                         chatVm.openChat(chatId)
                         screen = Screen.CHAT
@@ -1364,7 +1475,11 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         screen = Screen.INBOX
                     },
                     inboxUnread = inboxUnread,
-                    onOpenSettings = { serverPageOrigin = null; screen = Screen.SETTINGS },
+                    onOpenSettings = {
+                        serverPageOrigin = null
+                        settingsOrigin = Screen.LIST
+                        screen = Screen.SETTINGS
+                    },
                     showArchiveTip = archiveTipVisible,
                     onSuppressArchiveTip = {
                         viewModel.suppressArchiveTipToday()
@@ -1767,7 +1882,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     state = agentsState,
                     exportState = backupState.agentExport,
                     portabilityReady = portabilityReady,
-                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onBack = { screen = Screen.HOME },
                     onEnsureLoaded = {},
                     onCreate = viewModel.agents::create,
                     onCopy = viewModel.agents::copy,
@@ -1782,6 +1897,11 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         consoleAgentOrigin = Screen.AGENTS
                         screen = Screen.CONSOLE_AGENT
                     },
+                    onEnterChat = { id ->
+                        viewModel.agents.useAsCurrent(id)
+                        screen = Screen.CHAT
+                    },
+                    presentationStore = agentPresentationStore,
                     onExport = { agent, sink ->
                         viewModel.backup.startAgentExport(agent.id, agent.name, sink)
                     },
@@ -2159,11 +2279,12 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onOpenEntry = { openConsoleEntry(it) },
                     onOpenAppSettings = {
                         serverPageOrigin = null
+                        settingsOrigin = Screen.CONSOLE
                         screen = Screen.SETTINGS
                     },
                     onBackHome = {
                         serverPageOrigin = null
-                        screen = Screen.SETTINGS
+                        screen = Screen.HOME
                     },
                     onBackScope = {
                         serverPageOrigin = null
@@ -2220,6 +2341,14 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 ),
             )
 
+            Screen.HOME_SETTINGS -> HomeSettingsScreen(
+                preferences = homePreferences,
+                onPreferencesChange = { next ->
+                    homePreferences = next
+                    homePreferencesStore.save(next)
+                },
+                onBack = { screen = homeSettingsOrigin },
+            )
             Screen.SETTINGS -> settingsContent()
             Screen.RUN_LOG -> {
                 io.qwenpaw.node.ui.log.RunLogScreen(
@@ -2244,13 +2373,27 @@ settingsStateHolder.SaveableStateProvider("settings") {
         }
         }
 
-        // 撤销条浮在所有页面之上，且避开手势条。
+        if (selectedTab != null) {
+            AppTabBar(
+                tabs = appTabs,
+                selected = selectedTab,
+                onSelect = { tab ->
+                    serverPageOrigin = null
+                    if (tab == AppTab.TERMINAL) terminalOrigin = Screen.HOME
+                    if (tab == AppTab.INBOX) viewModel.inbox.refresh()
+                    if (tab != selectedTab) screen = tab.tabScreen()
+                },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+
+        // 撤销条浮在所有页面之上，且避开手势条与底栏。
         io.qwenpaw.node.ui.common.UndoBarHost(
             controller = undoController,
             modifier = Modifier
                 .align(androidx.compose.ui.Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 12.dp),
+                .padding(bottom = if (selectedTab != null) 78.dp else 12.dp),
         )
     }
 
@@ -2363,6 +2506,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         viewModel.dismissUpdatePrompt()
                         openAboutOnEnter = true
                         pendingDisableUpdateCheck = true
+                        settingsOrigin = screen
                         screen = Screen.SETTINGS
                     }) { Text(stringResource(R.string.update_action_disable_check)) }
                     TextButton(onClick = viewModel::dismissUpdatePrompt) {
@@ -2431,6 +2575,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
         io.qwenpaw.node.ui.chat.VoiceModelRequiredDialog(
             onGoToSettings = {
                 showVoiceModelRequired = false
+                settingsOrigin = screen
                 screen = Screen.SETTINGS
             },
             onDismiss = {
@@ -3063,11 +3208,68 @@ private fun consolePageOf(screen: Screen): ConsolePage? = when (screen) {
     else -> null
 }
 
+private val TAB_ROOT_SCREENS = setOf(
+    Screen.HOME,
+    Screen.AGENTS,
+    Screen.LIST,
+    Screen.CONSOLE,
+)
+
+private fun AppTab.tabScreen(): Screen = when (this) {
+    AppTab.HOME -> Screen.HOME
+    AppTab.AGENTS -> Screen.AGENTS
+    AppTab.CHATS -> Screen.LIST
+    AppTab.CONSOLE -> Screen.CONSOLE
+    AppTab.TERMINAL -> Screen.TERMINAL
+    AppTab.INBOX -> Screen.INBOX
+}
+
+private fun Screen.appTab(): AppTab? = when (this) {
+    Screen.HOME -> AppTab.HOME
+    Screen.AGENTS -> AppTab.AGENTS
+    Screen.LIST -> AppTab.CHATS
+    Screen.CONSOLE -> AppTab.CONSOLE
+    Screen.TERMINAL -> AppTab.TERMINAL
+    Screen.INBOX -> AppTab.INBOX
+    else -> null
+}
+
+private fun homeQuickIcon(id: ConsoleEntryId): androidx.compose.ui.graphics.vector.ImageVector =
+    when (id) {
+        ConsoleEntryId.RUNNING_CONFIG -> QwenIcons.settings
+        ConsoleEntryId.TOOLS -> QwenIcons.wrench
+        ConsoleEntryId.SKILLS -> QwenIcons.sparkles
+        ConsoleEntryId.MCP -> QwenIcons.blocks
+        ConsoleEntryId.ACP -> QwenIcons.workflow
+        ConsoleEntryId.CHANNELS -> QwenIcons.messageSquare
+        ConsoleEntryId.IMPORT -> QwenIcons.download
+        ConsoleEntryId.WORKSPACE -> QwenIcons.folder
+        ConsoleEntryId.GIT -> QwenIcons.code
+        ConsoleEntryId.CHECKPOINT -> QwenIcons.clock
+        ConsoleEntryId.CRON -> QwenIcons.calendarClock
+        ConsoleEntryId.AGENTS -> QwenIcons.users
+        ConsoleEntryId.MODELS -> QwenIcons.zap
+        ConsoleEntryId.LOCAL_MODELS -> QwenIcons.server
+        ConsoleEntryId.SKILL_POOL -> QwenIcons.library
+        ConsoleEntryId.SECURITY -> QwenIcons.shieldCheck
+        ConsoleEntryId.ACL -> QwenIcons.users
+        ConsoleEntryId.ENVIRONMENTS -> QwenIcons.fileCode
+        ConsoleEntryId.OFFLOAD -> QwenIcons.archive
+        ConsoleEntryId.TOKEN_USAGE -> QwenIcons.barChart
+        ConsoleEntryId.BACKUP -> QwenIcons.archive
+        ConsoleEntryId.TERMINAL -> QwenIcons.terminal
+        ConsoleEntryId.BROWSER -> QwenIcons.globe
+        ConsoleEntryId.MARKET -> QwenIcons.packageIcon
+        ConsoleEntryId.APP_CENTER -> QwenIcons.blocks
+    }
+
 private fun parentOf(
     screen: Screen,
     usageOrigin: Screen,
     serverPageOrigin: Screen?,
 ): Screen? = when (screen) {
+    Screen.HOME -> null
+    Screen.HOME_SETTINGS -> Screen.HOME
     Screen.CHAT -> null
     Screen.LIST -> Screen.CHAT
     Screen.SETTINGS, Screen.ARCHIVED, Screen.INBOX, Screen.SEARCH -> Screen.LIST

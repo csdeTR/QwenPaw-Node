@@ -1,21 +1,34 @@
 package io.qwenpaw.node.ui.agents
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -30,16 +43,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.ui.backup.AgentExportUiState
-import io.qwenpaw.node.ui.common.AdminTopBar
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.settings.Card
 import io.qwenpaw.node.ui.settings.SectionHeader
 import io.qwenpaw.node.ui.settings.SwitchRow
@@ -70,6 +93,9 @@ fun AgentsScreen(
     onUseAsCurrent: (String) -> Unit,
     /** 进入控制台的智能体配置；回调负责先把该智能体设为当前。 */
     onOpenConfig: (String) -> Unit = {},
+    /** 已是当前智能体时再次点击卡片：进入该智能体最近使用的对话。 */
+    onEnterChat: (String) -> Unit = {},
+    presentationStore: AgentPresentationStore? = null,
     onExport: (AgentDto, DownloadSink) -> Unit,
     onDismissExport: () -> Unit,
     onOpenPortability: () -> Unit,
@@ -95,17 +121,28 @@ fun AgentsScreen(
     }
 
     LaunchedEffect(Unit) { onEnsureLoaded() }
-    BackHandler { onBack() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            AdminTopBar(
-                title = stringResource(R.string.agents_title_manage),
-                onBack = onBack,
-                action = stringResource(R.string.agents_action_new),
-                busy = state.busy,
-                onAction = { creating = true },
+            QwenTopBar(
+                title = stringResource(R.string.tab_agents),
+                subtitle = pluralStringResource(
+                    R.plurals.agents_count,
+                    state.rows.size,
+                    state.rows.size,
+                ),
+                actions = {
+                    IconButton(
+                        onClick = { creating = true },
+                        enabled = !state.busy,
+                    ) {
+                        Icon(
+                            imageVector = QwenIcons.plus,
+                            contentDescription = stringResource(R.string.agents_action_new),
+                        )
+                    }
+                },
             )
         },
     ) { padding ->
@@ -114,8 +151,15 @@ fun AgentsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
         ) {
+            Text(
+                text = stringResource(R.string.agents_list_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 10.dp),
+            )
             if (state.loading && !state.loaded) {
                 Row(
                     modifier = Modifier
@@ -244,7 +288,10 @@ fun AgentsScreen(
                     onSetPinned = { onSetPinned(row.agent.id, it) },
                     onMoveUp = { onMove(row.agent.id, -1) },
                     onMoveDown = { onMove(row.agent.id, 1) },
+                    darkTheme = isSystemInDarkTheme(),
+                    presentationStore = presentationStore,
                     onUse = { onUseAsCurrent(row.agent.id) },
+                    onEnterChat = { onEnterChat(row.agent.id) },
                     onConfig = { onOpenConfig(row.agent.id) },
                     onEdit = { editing = row.agent },
                     onBackend = { backendTarget = row.agent },
@@ -377,11 +424,14 @@ private fun AgentCard(
     current: Boolean,
     busy: Boolean,
     showBackend: Boolean,
+    darkTheme: Boolean,
+    presentationStore: AgentPresentationStore?,
     onSetEnabled: (Boolean) -> Unit,
     onSetPinned: (Boolean) -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onUse: () -> Unit,
+    onEnterChat: () -> Unit,
     onConfig: () -> Unit,
     onEdit: () -> Unit,
     onBackend: () -> Unit,
@@ -391,85 +441,309 @@ private fun AgentCard(
 ) {
     val agent = row.agent
     val isDefault = agent.id == "default"
-    Card {
+    var menuOpen by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
+    val surface = MaterialTheme.colorScheme.surface
+    val avatarFile = remember(agent.id) { presentationStore?.avatar(agent.id) }
+    val backgroundFile = remember(agent.id, darkTheme) {
+        presentationStore?.background(agent.id, darkTheme)
+    }
+    val presentation = remember(agent.id) {
+        presentationStore?.get(agent.id) ?: AgentPresentation()
+    }
+    val brightness = presentation.brightness.coerceIn(0.5f, 1.4f)
+    val filter = remember(brightness) {
+        ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    brightness, 0f, 0f, 0f, 0f,
+                    0f, brightness, 0f, 0f, 0f,
+                    0f, 0f, brightness, 0f, 0f,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
+            ),
+        )
+    }
+    val status = statusText(row)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 132.dp)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                        surface,
+                    ),
+                ),
+            )
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .clickable(enabled = !busy) {
+                if (current) onEnterChat() else onUse()
+            },
+    ) {
+        if (backgroundFile != null) {
+            AsyncImage(
+                model = backgroundFile,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                colorFilter = if (brightness != 1f) filter else null,
+                modifier = Modifier
+                    .matchParentSize()
+                    .then(
+                        if (presentation.blurDp > 0f) {
+                            Modifier.blur(presentation.blurDp.coerceIn(0f, 10f).dp)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(surface.copy(alpha = 0.94f), surface.copy(alpha = 0.62f)),
+                    ),
+                ),
+        )
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = agent.name.ifBlank { agent.id },
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f),
-                )
-                if (isDefault) Badge(stringResource(R.string.agents_badge_default))
-                if (current) {
-                    Spacer(Modifier.width(6.dp))
-                    Badge(stringResource(R.string.agents_badge_current))
+                AgentAvatar(file = avatarFile, size = 50.dp)
+                Spacer(Modifier.width(11.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = agent.name.ifBlank { agent.id },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (isDefault) {
+                            Spacer(Modifier.width(6.dp))
+                            AgentBadge(stringResource(R.string.agents_badge_default))
+                        }
+                        if (current) {
+                            Spacer(Modifier.width(6.dp))
+                            AgentBadge(stringResource(R.string.agents_badge_current_short))
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (agent.description.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = agentSummary(agent.description),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Box {
+                    IconButton(
+                        onClick = { menuOpen = true },
+                        enabled = !busy,
+                    ) {
+                        Icon(
+                            imageVector = QwenIcons.moreVertical,
+                            contentDescription = stringResource(R.string.agents_action_more),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                    ) {
+                        if (!current) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.agents_action_use_current)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onUse()
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.console_scope_agent)) },
+                            onClick = {
+                                menuOpen = false
+                                onConfig()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_edit)) },
+                            onClick = {
+                                menuOpen = false
+                                onEdit()
+                            },
+                        )
+                        if (showBackend) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.agents_action_backend)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onBackend()
+                                },
+                            )
+                        }
+                        if (!isDefault) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (agent.pinned) {
+                                            stringResource(R.string.agents_action_unpin)
+                                        } else {
+                                            stringResource(R.string.agents_action_pin)
+                                        },
+                                    )
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    onSetPinned(!agent.pinned)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.agents_action_move_up)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onMoveUp()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.agents_action_move_down)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onMoveDown()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (agent.enabled) {
+                                            stringResource(R.string.agents_action_disable)
+                                        } else {
+                                            stringResource(R.string.agents_label_enabled)
+                                        },
+                                    )
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    onSetEnabled(!agent.enabled)
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_copy)) },
+                            onClick = {
+                                menuOpen = false
+                                onCopy()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.agents_section_export)) },
+                            onClick = {
+                                menuOpen = false
+                                onExport()
+                            },
+                        )
+                        if (!isDefault) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.action_delete),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    onDelete()
+                                },
+                            )
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(4.dp))
-            val statusLabel = statusText(row)
-            Text(
-                text = "${agent.id} · $statusLabel",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (!agent.enabled) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
+            if (!agent.enabled) {
+                AgentBadge(stringResource(R.string.agents_state_disabled))
+            }
+            Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.agents_label_enabled),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f),
-                    color = if (isDefault) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                )
-                Switch(
-                    checked = agent.enabled,
-                    enabled = !isDefault && !busy,
-                    onCheckedChange = onSetEnabled,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                SmallAction(
-                    stringResource(R.string.agents_action_move_up),
-                    onClick = { if (!isDefault) onMoveUp() },
-                    enabled = !isDefault,
-                )
-                SmallAction(
-                    stringResource(R.string.agents_action_move_down),
-                    onClick = { if (!isDefault) onMoveDown() },
-                    enabled = !isDefault,
-                )
-                SmallAction(
-                    if (agent.pinned) {
-                        stringResource(R.string.agents_action_unpin)
-                    } else {
-                        stringResource(R.string.agents_action_pin)
-                    },
-                    onClick = { if (!isDefault) onSetPinned(!agent.pinned) },
-                    enabled = !isDefault,
-                )
-                SmallAction(stringResource(R.string.agents_action_use_current), onClick = onUse)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                SmallAction(stringResource(R.string.console_scope_agent), onConfig)
-                SmallAction(stringResource(R.string.action_edit), onEdit)
-                if (showBackend) {
-                    SmallAction(stringResource(R.string.agents_action_backend), onBackend)
+                Spacer(Modifier.weight(1f))
+                if (current) {
+                    TextButton(onClick = onEnterChat, enabled = !busy) {
+                        Text(stringResource(R.string.agents_action_enter_chat))
+                    }
+                } else {
+                    TextButton(onClick = onUse, enabled = !busy) {
+                        Text(stringResource(R.string.agents_action_use_current))
+                    }
                 }
-                SmallAction(stringResource(R.string.action_copy), onCopy)
-                SmallAction(stringResource(R.string.agents_section_export), onExport)
-                SmallAction(stringResource(R.string.action_delete), onDelete, enabled = !isDefault)
             }
         }
     }
     Spacer(Modifier.height(10.dp))
+}
+
+private fun agentSummary(raw: String, limit: Int = 80): String {
+    val cleaned = raw
+        .replace(Regex("[*_`#>|\\[\\]]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+    return if (cleaned.length <= limit) cleaned else cleaned.take(limit).trimEnd() + "…"
+}
+
+@Composable
+private fun AgentAvatar(file: java.io.File?, size: androidx.compose.ui.unit.Dp) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (file != null) {
+            AsyncImage(
+                model = file,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Image(
+                painter = painterResource(R.drawable.agent_default),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AgentBadge(text: String) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+    }
 }
 
 @Composable

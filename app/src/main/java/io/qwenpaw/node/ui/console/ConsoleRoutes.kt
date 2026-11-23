@@ -92,7 +92,6 @@ fun ConsoleRoute(
                 onSwitchAgent = callbacks.onSwitchAgent,
                 onOpenScope = callbacks.onOpenScope,
                 onOpenAppSettings = callbacks.onOpenAppSettings,
-                onBack = callbacks.onBackHome,
             )
         }
 

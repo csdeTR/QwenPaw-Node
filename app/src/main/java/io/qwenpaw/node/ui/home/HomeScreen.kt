@@ -1,0 +1,845 @@
+package io.qwenpaw.node.ui.home
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.console.AgentSwitchDialog
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenDivider
+import io.qwenpaw.node.ui.design.QwenEmptyState
+import io.qwenpaw.node.ui.design.QwenListRow
+import io.qwenpaw.node.ui.design.QwenSectionHeader
+import io.qwenpaw.node.ui.design.QwenTokens
+import io.qwenpaw.node.ui.theme.QwenIcons
+import java.io.File
+import java.time.LocalDateTime
+
+@Composable
+fun HomeScreen(
+    state: HomeUiState,
+    actions: HomeActions,
+    modifier: Modifier = Modifier,
+) {
+    val preferences = state.preferences
+    val scrollState = rememberScrollState()
+    val compact by remember { derivedStateOf { scrollState.value > 72 } }
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(preferences.date.second) {
+        while (true) {
+            now = LocalDateTime.now()
+            delay(if (preferences.date.second) 1_000L else 30_000L)
+        }
+    }
+    val dateLabels = homeDateLabels()
+    val dateText = preferences.dateText(now, dateLabels)
+    val greeting = homeGreeting(preferences, now.hour)
+    val subtitle = homeSubtitle(preferences, state.hitokoto)
+    var showAgentSwitch by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .statusBarsPadding()
+                .padding(horizontal = QwenTokens.pagePadding),
+        ) {
+            HomeHeader(
+                dateText = dateText,
+                greeting = greeting,
+                greetingSizeSp = preferences.greetingSizeSp,
+                greetingWeight = preferences.greetingWeight,
+                subtitle = subtitle,
+                avatarFile = state.userAvatarFile,
+                userName = state.userName,
+                onProfile = actions.onProfile,
+            )
+            Spacer(Modifier.height(6.dp))
+            preferences.cardOrder.forEach { card ->
+                if (card !in preferences.hiddenCards) {
+                    when (card) {
+                        HomeCard.SERVER -> {
+                            Spacer(Modifier.height(QwenTokens.sectionGap))
+                            HomeServerCard(state.server, actions.onSwitchServer)
+                        }
+
+                        HomeCard.AGENT -> {
+                            Spacer(Modifier.height(QwenTokens.sectionGap))
+                            HomeAgentCard(
+                                agent = state.agent,
+                                hasAgents = state.agents.size > 1,
+                                onContinue = actions.onContinueChat,
+                                onNewChat = actions.onNewChat,
+                                onSwitch = { showAgentSwitch = true },
+                            )
+                        }
+
+                        HomeCard.PENDING -> {
+                            if (state.pending.isNotEmpty()) {
+                                Spacer(Modifier.height(QwenTokens.sectionGap))
+                                HomePendingSection(state.pending, actions.onOpenPending)
+                            }
+                        }
+
+                        HomeCard.RECENT -> {
+                            Spacer(Modifier.height(QwenTokens.sectionGap))
+                            HomeRecentSection(
+                                chats = state.recentChats,
+                                onOpenChat = actions.onOpenChat,
+                                onOpenAll = actions.onOpenChats,
+                            )
+                        }
+
+                        HomeCard.QUICK -> {
+                            Spacer(Modifier.height(QwenTokens.sectionGap))
+                            HomeQuickSection(
+                                groups = state.quickGroups,
+                                onEntry = actions.onQuickEntry,
+                                onManage = actions.onManageQuick,
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+        }
+
+        AnimatedVisibility(
+            visible = compact,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            HomeCompactBar(
+                avatarFile = state.userAvatarFile,
+                userName = state.userName,
+                onProfile = actions.onProfile,
+            )
+        }
+    }
+
+    if (showAgentSwitch) {
+        AgentSwitchDialog(
+            agents = state.agents,
+            currentAgentId = state.agent.id,
+            onPick = { id ->
+                showAgentSwitch = false
+                actions.onSwitchAgent(id)
+            },
+            onDismiss = { showAgentSwitch = false },
+        )
+    }
+}
+
+@Composable
+private fun homeDateLabels(): HomeDateLabels = HomeDateLabels(
+    yearSuffix = stringResource(R.string.home_date_year),
+    monthSuffix = stringResource(R.string.home_date_month),
+    daySuffix = stringResource(R.string.home_date_day),
+    weekdayPrefix = stringResource(R.string.home_date_week_prefix),
+    weekdayNames = listOf(
+        stringResource(R.string.home_week_monday),
+        stringResource(R.string.home_week_tuesday),
+        stringResource(R.string.home_week_wednesday),
+        stringResource(R.string.home_week_thursday),
+        stringResource(R.string.home_week_friday),
+        stringResource(R.string.home_week_saturday),
+        stringResource(R.string.home_week_sunday),
+    ),
+)
+
+@Composable
+private fun homeGreeting(preferences: HomePreferences, hour: Int): String {
+    val fixedDefault = stringResource(R.string.home_default_greeting)
+    if (preferences.greetingMode == HomeGreetingMode.FIXED) {
+        return preferences.fixedGreeting.ifBlank { fixedDefault }
+    }
+    val custom = preferences.autoGreeting
+    val fallback = when {
+        hour in 5 until 11 -> stringResource(R.string.home_auto_morning)
+        hour in 11 until 13 -> stringResource(R.string.home_auto_noon)
+        hour in 13 until 18 -> stringResource(R.string.home_auto_afternoon)
+        hour in 18 until 23 -> stringResource(R.string.home_auto_evening)
+        else -> stringResource(R.string.home_auto_night)
+    }
+    val authored = when {
+        hour in 5 until 11 -> custom.morning
+        hour in 11 until 13 -> custom.noon
+        hour in 13 until 18 -> custom.afternoon
+        hour in 18 until 23 -> custom.evening
+        else -> custom.night
+    }
+    return authored.ifBlank { fallback }
+}
+
+@Composable
+private fun homeSubtitle(preferences: HomePreferences, hitokoto: String?): String {
+    if (preferences.subtitleMode == HomeSubtitleMode.HITOKOTO && !hitokoto.isNullOrBlank()) {
+        return hitokoto
+    }
+    return preferences.fixedSubtitle.ifBlank { stringResource(R.string.home_default_subtitle) }
+}
+
+@Composable
+private fun HomeHeader(
+    dateText: String,
+    greeting: String,
+    greetingSizeSp: Int,
+    greetingWeight: Int,
+    subtitle: String,
+    avatarFile: File?,
+    userName: String,
+    onProfile: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 18.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            if (dateText.isNotBlank()) {
+                Text(
+                    text = dateText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = QwenTokens.caption(),
+                )
+                Spacer(Modifier.height(5.dp))
+            }
+            Text(
+                text = greeting,
+                fontSize = greetingSizeSp.sp,
+                fontWeight = FontWeight(greetingWeight),
+                color = MaterialTheme.colorScheme.onSurface,
+                lineHeight = (greetingSizeSp * 1.2f).sp,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        UserAvatar(
+            file = avatarFile,
+            name = userName,
+            size = 46.dp,
+            onClick = onProfile,
+        )
+    }
+}
+
+@Composable
+private fun HomeCompactBar(
+    avatarFile: File?,
+    userName: String,
+    onProfile: () -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .height(52.dp)
+                    .padding(horizontal = QwenTokens.pagePadding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.tab_home),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                UserAvatar(
+                    file = avatarFile,
+                    name = userName,
+                    size = 34.dp,
+                    onClick = onProfile,
+                )
+            }
+            QwenDivider()
+        }
+    }
+}
+
+@Composable
+private fun HomeServerCard(server: HomeServerUi, onSwitch: () -> Unit) {
+    QwenCard {
+        Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = QwenIcons.server,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.width(11.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = server.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        StatusPill(
+                            label = stringResource(
+                                if (server.connected) R.string.home_connected else R.string.home_disconnected,
+                            ),
+                            active = server.connected,
+                        )
+                    }
+                    if (server.address.isNotBlank() && server.address != server.name) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = server.address,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                TextButton(onClick = onSwitch) {
+                    Text(stringResource(R.string.home_switch))
+                }
+            }
+            if (!server.version.isNullOrBlank() || !server.pluginVersion.isNullOrBlank()) {
+                Spacer(Modifier.height(10.dp))
+                QwenDivider()
+                Spacer(Modifier.height(9.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    if (!server.version.isNullOrBlank()) {
+                        Text(
+                            text = stringResource(R.string.home_server_version, server.version),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = QwenTokens.caption(),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (!server.pluginVersion.isNullOrBlank()) {
+                        Text(
+                            text = stringResource(R.string.home_plugin_version, server.pluginVersion),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = QwenTokens.caption(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeAgentCard(
+    agent: HomeAgentUi,
+    hasAgents: Boolean,
+    onContinue: () -> Unit,
+    onNewChat: () -> Unit,
+    onSwitch: () -> Unit,
+) {
+    val shape = RoundedCornerShape(QwenTokens.cardRadius)
+    val surface = MaterialTheme.colorScheme.surface
+    val brightness = agent.brightness.coerceIn(0.5f, 1.4f)
+    val filter = remember(brightness) {
+        ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    brightness, 0f, 0f, 0f, 0f,
+                    0f, brightness, 0f, 0f, 0f,
+                    0f, 0f, brightness, 0f, 0f,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
+            ),
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 172.dp)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                        MaterialTheme.colorScheme.surface,
+                    ),
+                ),
+            )
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+    ) {
+        if (agent.backgroundFile != null) {
+            AsyncImage(
+                model = agent.backgroundFile,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                colorFilter = if (brightness != 1f) filter else null,
+                modifier = Modifier
+                    .matchParentSize()
+                    .then(
+                        if (agent.blurDp > 0f) {
+                            Modifier.blur(agent.blurDp.coerceIn(0f, 10f).dp)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            surface.copy(alpha = 0.94f),
+                            surface.copy(alpha = 0.58f),
+                        ),
+                    ),
+                ),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(QwenTokens.cardPadding + 2.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AgentAvatar(file = agent.avatarFile, size = 50.dp)
+                Spacer(Modifier.width(11.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = agent.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        StatusPill(
+                            label = stringResource(R.string.home_current),
+                            active = true,
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = agent.role.ifBlank { agent.model },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (agent.approvalLabel.isNotBlank() || agent.thinkingLabel.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (agent.approvalLabel.isNotBlank()) {
+                                AgentTag(agent.approvalLabel)
+                            }
+                            if (agent.thinkingLabel.isNotBlank()) {
+                                AgentTag(agent.thinkingLabel)
+                            }
+                        }
+                    }
+                }
+                if (hasAgents) {
+                    TextButton(onClick = onSwitch) {
+                        Text(stringResource(R.string.home_switch))
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onContinue,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp),
+                    shape = RoundedCornerShape(11.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = QwenIcons.messageSquare,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.home_continue))
+                }
+                OutlinedButton(
+                    onClick = onNewChat,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp),
+                    shape = RoundedCornerShape(11.dp),
+                ) {
+                    Icon(
+                        imageVector = QwenIcons.plus,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.home_new_chat))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomePendingSection(
+    items: List<HomePendingUi>,
+    onOpen: (HomePendingKind) -> Unit,
+) {
+    val total = items.sumOf { it.count }
+    QwenSectionHeader(stringResource(R.string.home_pending)) {
+        Text(
+            text = stringResource(R.string.home_count_items, total),
+            style = MaterialTheme.typography.labelSmall,
+            color = QwenTokens.caption(),
+        )
+    }
+    QwenCard {
+        items.forEachIndexed { index, item ->
+            QwenListRow(
+                title = item.title,
+                subtitle = item.subtitle,
+                icon = if (item.kind == HomePendingKind.APPROVALS) {
+                    QwenIcons.shieldCheck
+                } else {
+                    QwenIcons.messageSquare
+                },
+                onClick = { onOpen(item.kind) },
+            ) {
+                if (item.count > 0) {
+                    CountPill(item.count)
+                    Spacer(Modifier.width(4.dp))
+                }
+                Icon(
+                    imageVector = QwenIcons.chevronRight,
+                    contentDescription = null,
+                    tint = QwenTokens.caption(),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            if (index < items.lastIndex) {
+                QwenDivider()
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeRecentSection(
+    chats: List<HomeChatUi>,
+    onOpenChat: (String) -> Unit,
+    onOpenAll: () -> Unit,
+) {
+    QwenSectionHeader(stringResource(R.string.home_recent)) {
+        TextButton(onClick = onOpenAll) {
+            Text(stringResource(R.string.home_all))
+        }
+    }
+    QwenCard {
+        if (chats.isEmpty()) {
+            QwenEmptyState(stringResource(R.string.home_empty_chats))
+        } else {
+            chats.forEachIndexed { index, chat ->
+                QwenListRow(
+                    title = chat.title,
+                    subtitle = chat.preview,
+                    icon = QwenIcons.messageSquare,
+                    onClick = { onOpenChat(chat.id) },
+                ) {
+                    Text(
+                        text = chat.time,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = QwenTokens.caption(),
+                    )
+                }
+                if (index < chats.lastIndex) {
+                    QwenDivider()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeQuickSection(
+    groups: List<HomeQuickGroupUi>,
+    onEntry: (String) -> Unit,
+    onManage: (() -> Unit)?,
+) {
+    QwenSectionHeader(stringResource(R.string.home_quick)) {
+        if (onManage != null) {
+            TextButton(onClick = onManage) {
+                Text(stringResource(R.string.home_manage))
+            }
+        }
+    }
+    if (groups.isEmpty() || groups.all { it.entries.isEmpty() }) {
+        QwenCard {
+            QwenEmptyState(stringResource(R.string.home_empty_quick))
+        }
+        return
+    }
+    groups.forEach { group ->
+        QwenCard {
+            Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
+                if (group.name.isNotBlank()) {
+                    Text(
+                        text = group.name,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = QwenTokens.caption(),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+                group.entries.chunked(4).forEach { rowEntries ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        rowEntries.forEach { entry ->
+                            QuickEntry(
+                                entry = entry,
+                                modifier = Modifier.weight(1f),
+                                onClick = { onEntry(entry.id) },
+                            )
+                        }
+                        repeat(4 - rowEntries.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
+@Composable
+private fun QuickEntry(
+    entry: HomeQuickUi,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = entry.icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(21.dp),
+            )
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = entry.label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun UserAvatar(
+    file: File?,
+    name: String,
+    size: Dp,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (file != null) {
+            AsyncImage(
+                model = file,
+                contentDescription = stringResource(R.string.home_profile),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                text = name.trim().take(1).ifBlank { "Q" },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AgentAvatar(file: File?, size: Dp) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (file != null) {
+            AsyncImage(
+                model = file,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Image(
+                painter = painterResource(R.drawable.agent_default),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusPill(label: String, active: Boolean) {
+    val background = if (active) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val textColor = if (active) {
+        MaterialTheme.colorScheme.secondary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(background)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = textColor,
+        )
+    }
+}
+
+@Composable
+private fun CountPill(count: Int) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .padding(horizontal = 7.dp, vertical = 1.dp),
+    ) {
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+    }
+}
+
+@Composable
+private fun AgentTag(label: String) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(999.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}

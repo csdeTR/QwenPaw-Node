@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_home">首页</string>
+    <string name="tab_agents">智能体</string>
+    <string name="tab_chats">对话</string>
+    <string name="tab_console">控制台</string>
+    <string name="tab_terminal">终端</string>
+    <string name="tab_inbox">收件箱</string>
+</resources>

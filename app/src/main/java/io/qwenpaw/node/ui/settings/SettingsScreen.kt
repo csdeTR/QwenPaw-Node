@@ -105,8 +105,7 @@ fun SettingsScreen(
     /** 在「关于」页弹一次关闭自动检查的二次确认。 */
     pendingDisableUpdateCheck: Boolean = false,
     onConsumePendingDisableUpdateCheck: () -> Unit = {},
-    /** 打开控制台。底栏落地前，控制台暂时从本机设置进入。 */
-    onOpenConsole: () -> Unit = {},
+    onOpenHomeSettings: () -> Unit = {},
     onSwitch: (String) -> Unit,
     onRemove: (String) -> Unit,
     /** 编辑实例并验证凭据；返回 null 表示已保存，否则是给界面显示的原因。 */
@@ -763,18 +762,16 @@ fun SettingsScreen(
             ) {
                 when (page) {
                 SettingsPage.MAIN -> {
-                    // 控制台暂时从本机设置进入，底栏落地后改为一级页面。
-                    Card {
-                        NavRow(
-                            icon = QwenIcons.blocks,
-                            title = stringResource(R.string.console_title),
-                            subtitle = stringResource(R.string.console_subtitle),
-                            onClick = onOpenConsole,
-                        )
-                    }
                     // 一级列表：每行一个入口，副标题直接给出当前状态，
                     // 不必点进去才知道「语音是开还是关」。
                     Card {
+                        NavRow(
+                            icon = QwenIcons.panelsTopLeft,
+                            title = stringResource(R.string.home_settings_title),
+                            subtitle = stringResource(R.string.home_settings_subtitle),
+                            onClick = onOpenHomeSettings,
+                        )
+                        Divider()
                         NavRow(
                             icon = QwenIcons.server,
                             title = stringResource(R.string.settings_nav_server),

@@ -126,6 +126,8 @@
     <string name="market_badge_installable">可安装</string>
     <!-- 配套插件安装引导 -->
     <string name="agents_action_backend">后端</string>
+    <string name="agents_action_disable">停用</string>
+    <string name="agents_badge_current_short">当前</string>
     <string name="agents_backend_title">选择后端</string>
     <string name="agents_backend_hint">第三方后端的模型在会话页选择；切换后需重启智能体会话。</string>
     <string name="agents_backend_unavailable">不可用</string>

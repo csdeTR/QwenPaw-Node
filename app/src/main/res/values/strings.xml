@@ -16,4 +16,8 @@
     <string name="language_gate_continue">继续</string>
     <string name="settings_app_language_title">应用界面语言</string>
     <string name="settings_app_language_hint">只影响本应用的界面，不改变服务端 Web 控制台的语言。</string>
+    <string name="agents_action_enter_chat">进入对话</string>
+    <string name="agents_action_more">更多操作</string>
+    <string name="agents_list_hint">点击卡片切换当前智能体，再点进入对话。</string>
+    <string name="agents_menu_manage">管理操作</string>
 </resources>
