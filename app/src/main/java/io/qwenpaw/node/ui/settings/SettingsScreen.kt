@@ -102,6 +102,8 @@ fun SettingsScreen(
     /** 进入设置时直接打开「关于」：更新对话框里的「关闭检查更新」走这条路。 */
     openAboutOnEnter: Boolean = false,
     onConsumeOpenAboutOnEnter: () -> Unit = {},
+    openProfileOnEnter: Boolean = false,
+    onConsumeOpenProfileOnEnter: () -> Unit = {},
     /** 在「关于」页弹一次关闭自动检查的二次确认。 */
     pendingDisableUpdateCheck: Boolean = false,
     onConsumePendingDisableUpdateCheck: () -> Unit = {},
@@ -319,6 +321,12 @@ fun SettingsScreen(
         if (openAboutOnEnter) {
             section = SettingsPage.ABOUT
             onConsumeOpenAboutOnEnter()
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(openProfileOnEnter) {
+        if (openProfileOnEnter) {
+            section = SettingsPage.PROFILE
+            onConsumeOpenProfileOnEnter()
         }
     }
 

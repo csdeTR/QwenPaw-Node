@@ -1,6 +1,5 @@
 package io.qwenpaw.node.ui.home
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,10 +36,12 @@ fun HomeRoute(
     lastChatId: String?,
     preferences: HomePreferences,
     presentationStore: AgentPresentationStore,
+    darkTheme: Boolean,
     userAvatarFile: File?,
     viewModel: AppViewModel,
     chatVm: ChatViewModel,
     onOpenSettings: () -> Unit,
+    onOpenProfile: () -> Unit,
     onOpenChat: (String) -> Unit,
     onOpenChats: () -> Unit,
     onNewChat: () -> Unit,
@@ -60,7 +61,6 @@ fun HomeRoute(
     val homeAgents = agentsState.rows
         .filter { it.agent.enabled }
         .map { ConsoleAgentOption(id = it.agent.id, name = it.agent.name.ifBlank { it.agent.id }) }
-    val darkTheme = isSystemInDarkTheme()
     val agentAvatarFile = remember(currentAgentId) {
         presentationStore.avatar(currentAgentId.orEmpty())
     }
@@ -180,7 +180,7 @@ fun HomeRoute(
             hitokoto = hitokoto,
         ),
         actions = HomeActions(
-            onProfile = onOpenSettings,
+            onProfile = onOpenProfile,
             onSwitchServer = onOpenSettings,
             onOpenPending = {
                 viewModel.inbox.refresh()

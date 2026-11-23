@@ -94,9 +94,12 @@ fun AgentsScreen(
     /** 进入控制台的智能体配置；回调负责先把该智能体设为当前。 */
     onOpenConfig: (String) -> Unit = {},
     onOpenProfile: (String) -> Unit = {},
-    /** 已是当前智能体时再次点击卡片：进入该智能体最近使用的对话。 */
-    onEnterChat: (String) -> Unit = {},
+    /** 已是当前智能体时再次点击卡片：进入已设置的会话。 */
+    chats: List<io.qwenpaw.node.data.model.ChatSpecDto> = emptyList(),
+    onOpenChat: (String) -> Unit = {},
+    onNewChat: () -> Unit = {},
     presentationStore: AgentPresentationStore? = null,
+    darkTheme: Boolean = isSystemInDarkTheme(),
     onExport: (AgentDto, DownloadSink) -> Unit,
     onDismissExport: () -> Unit,
     onOpenPortability: () -> Unit,
@@ -110,6 +113,7 @@ fun AgentsScreen(
     var copying by remember { mutableStateOf<AgentDto?>(null) }
     var deleting by remember { mutableStateOf<AgentDto?>(null) }
     var exportTarget by remember { mutableStateOf<AgentDto?>(null) }
+    var chatPickerAgent by remember { mutableStateOf<AgentDto?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
@@ -289,10 +293,17 @@ fun AgentsScreen(
                     onSetPinned = { onSetPinned(row.agent.id, it) },
                     onMoveUp = { onMove(row.agent.id, -1) },
                     onMoveDown = { onMove(row.agent.id, 1) },
-                    darkTheme = isSystemInDarkTheme(),
+                    darkTheme = darkTheme,
                     presentationStore = presentationStore,
                     onUse = { onUseAsCurrent(row.agent.id) },
-                    onEnterChat = { onEnterChat(row.agent.id) },
+                    onEnterChat = {
+                        val saved = presentationStore?.get(row.agent.id)
+                        when {
+                            saved?.enterNewChat == true -> onNewChat()
+                            saved?.enterChatId != null -> onOpenChat(saved.enterChatId)
+                            else -> chatPickerAgent = row.agent
+                        }
+                    },
                     onConfig = { onOpenConfig(row.agent.id) },
                     onProfile = { onOpenProfile(row.agent.id) },
                     onEdit = { editing = row.agent },
@@ -388,6 +399,62 @@ fun AgentsScreen(
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { backendTarget = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    chatPickerAgent?.let { agent ->
+        AlertDialog(
+            onDismissRequest = { chatPickerAgent = null },
+            title = { Text(stringResource(R.string.agents_action_enter_chat)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    TextButton(
+                        onClick = {
+                            presentationStore?.update(agent.id) { it.chooseNewChat() }
+                            chatPickerAgent = null
+                            onNewChat()
+                        },
+                    ) {
+                        Text(stringResource(R.string.chatlist_new_chat))
+                    }
+                    if (chats.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.chatlist_empty_no_chats),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        chats.forEach { chat ->
+                            TextButton(
+                                onClick = {
+                                    presentationStore?.update(agent.id) {
+                                        it.chooseEnterChat(chat.id)
+                                    }
+                                    chatPickerAgent = null
+                                    onOpenChat(chat.id)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = chat.name.ifBlank { chat.id },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { chatPickerAgent = null }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
