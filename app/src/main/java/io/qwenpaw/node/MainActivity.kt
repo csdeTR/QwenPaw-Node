@@ -224,6 +224,7 @@ private fun QwenPawNav(
     var settingsOrigin by remember { mutableStateOf(Screen.HOME) }
     var homeSettingsOrigin by remember { mutableStateOf(Screen.HOME) }
     var openProfileOnEnter by remember { mutableStateOf(false) }
+    var openServerOnEnter by remember { mutableStateOf(false) }
     var agentProfileId by remember { mutableStateOf<String?>(null) }
     // 服务端页面可能从本机设置或控制台进入；记住入口作用域，返回时回原处。
     var serverPageOrigin by remember { mutableStateOf<Screen?>(null) }
@@ -1092,6 +1093,8 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onConsumeOpenAboutOnEnter = { openAboutOnEnter = false },
                     openProfileOnEnter = openProfileOnEnter,
                     onConsumeOpenProfileOnEnter = { openProfileOnEnter = false },
+                    openServerOnEnter = openServerOnEnter,
+                    onConsumeOpenServerOnEnter = { openServerOnEnter = false },
                     pendingDisableUpdateCheck = pendingDisableUpdateCheck,
                     onConsumePendingDisableUpdateCheck = { pendingDisableUpdateCheck = false },
                     onOpenHomeSettings = {
@@ -1376,6 +1379,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 viewModel = viewModel,
                 chatVm = chatVm,
                 onOpenSettings = {
+                    openServerOnEnter = true
                     settingsOrigin = Screen.HOME
                     screen = Screen.SETTINGS
                 },

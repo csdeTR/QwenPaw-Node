@@ -104,6 +104,8 @@ fun SettingsScreen(
     onConsumeOpenAboutOnEnter: () -> Unit = {},
     openProfileOnEnter: Boolean = false,
     onConsumeOpenProfileOnEnter: () -> Unit = {},
+    openServerOnEnter: Boolean = false,
+    onConsumeOpenServerOnEnter: () -> Unit = {},
     /** 在「关于」页弹一次关闭自动检查的二次确认。 */
     pendingDisableUpdateCheck: Boolean = false,
     onConsumePendingDisableUpdateCheck: () -> Unit = {},
@@ -327,6 +329,12 @@ fun SettingsScreen(
         if (openProfileOnEnter) {
             section = SettingsPage.PROFILE
             onConsumeOpenProfileOnEnter()
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(openServerOnEnter) {
+        if (openServerOnEnter) {
+            section = SettingsPage.SERVER
+            onConsumeOpenServerOnEnter()
         }
     }
 
