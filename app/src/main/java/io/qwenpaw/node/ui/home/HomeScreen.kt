@@ -341,7 +341,7 @@ private fun HomeServerCard(server: HomeServerUi, onSwitch: () -> Unit) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = server.name,
+                            text = server.name.ifBlank { server.address },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -475,7 +475,7 @@ private fun HomeAgentCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = agent.name,
+                            text = agent.name.ifBlank { agent.id },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,

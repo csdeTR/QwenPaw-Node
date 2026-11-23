@@ -85,6 +85,7 @@ fun AgentProfileScreen(
     var darkPreview by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var pendingKind by remember { mutableStateOf<AgentPresentationStore.Kind?>(null) }
     val emptyName = stringResource(R.string.agent_profile_invalid_name)
     val readFailed = stringResource(R.string.agent_profile_read_failed)
     val saveFailed = stringResource(R.string.agent_profile_save_failed)
@@ -114,27 +115,23 @@ fun AgentProfileScreen(
         }
     }
 
-    @Composable
-    fun pickerFor(kind: AgentPresentationStore.Kind, maxSize: Int) =
-        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            if (uri == null) return@rememberLauncherForActivityResult
-            scope.launch {
-                val bytes = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    }.getOrNull()
-                }
-                if (bytes == null) {
-                    error = readFailed
-                } else {
-                    importImage(kind, bytes, maxSize)
-                }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val kind = pendingKind
+        pendingKind = null
+        if (uri == null || kind == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                }.getOrNull()
+            }
+            if (bytes == null) {
+                error = readFailed
+            } else {
+                importImage(kind, bytes, if (kind == AgentPresentationStore.Kind.AVATAR) 512 else 1600)
             }
         }
-
-    val pickAvatar = pickerFor(AgentPresentationStore.Kind.AVATAR, 512)
-    val pickLight = pickerFor(AgentPresentationStore.Kind.LIGHT_BACKGROUND, 1600)
-    val pickDark = pickerFor(AgentPresentationStore.Kind.DARK_BACKGROUND, 1600)
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         QwenTopBar(
@@ -196,7 +193,10 @@ fun AgentProfileScreen(
                 label = stringResource(R.string.agent_profile_avatar),
                 model = presentationStore.file(presentation.avatarFile),
                 circular = true,
-                onPick = { pickAvatar.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onPick = {
+                    pendingKind = AgentPresentationStore.Kind.AVATAR
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
                 onRemove = {
                     presentationStore.clearImage(agent.id, AgentPresentationStore.Kind.AVATAR)
                     presentation = presentationStore.get(agent.id)
@@ -207,7 +207,10 @@ fun AgentProfileScreen(
                 label = stringResource(R.string.agent_profile_light_bg),
                 model = presentationStore.file(presentation.lightBackgroundFile),
                 circular = false,
-                onPick = { pickLight.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onPick = {
+                    pendingKind = AgentPresentationStore.Kind.LIGHT_BACKGROUND
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
                 onRemove = {
                     presentationStore.clearImage(agent.id, AgentPresentationStore.Kind.LIGHT_BACKGROUND)
                     presentation = presentationStore.get(agent.id)
@@ -218,7 +221,10 @@ fun AgentProfileScreen(
                 label = stringResource(R.string.agent_profile_dark_bg),
                 model = presentationStore.file(presentation.darkBackgroundFile),
                 circular = false,
-                onPick = { pickDark.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onPick = {
+                    pendingKind = AgentPresentationStore.Kind.DARK_BACKGROUND
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
                 onRemove = {
                     presentationStore.clearImage(agent.id, AgentPresentationStore.Kind.DARK_BACKGROUND)
                     presentation = presentationStore.get(agent.id)
