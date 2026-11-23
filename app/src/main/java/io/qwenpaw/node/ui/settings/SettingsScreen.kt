@@ -75,6 +75,7 @@ import io.qwenpaw.node.ui.common.pageImePadding
 import io.qwenpaw.node.ui.i18n.AppLanguage
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.theme.ThemeMode
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
@@ -1571,40 +1572,12 @@ private fun serverSummary(instances: List<InstanceConfig>, activeId: String?): S
 
 @Composable
 internal fun SettingsTopBar(onBack: () -> Unit, subtitle: String) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = QwenIcons.arrowLeft,
-                    contentDescription = stringResource(R.string.action_back),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Column(modifier = Modifier.padding(start = 4.dp)) {
-                Text(
-                    text = stringResource(R.string.settings_title_local),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
+    QwenTopBar(
+        title = stringResource(R.string.settings_title_local),
+        subtitle = subtitle,
+        onBack = onBack,
+        statusBarsPadding = false,
+    )
 }
 
 @Composable
@@ -1720,6 +1693,7 @@ internal fun SectionHeader(title: String, trailing: String? = null) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (trailing != null) {

@@ -25,7 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
-import io.qwenpaw.node.ui.theme.QwenIcons
+import io.qwenpaw.node.ui.design.QwenTopBar
 
 /**
  * 二级管理页的统一顶栏：返回、标题、右侧一个动作。
@@ -40,41 +40,11 @@ fun AdminTopBar(
     action: String? = null,
     busy: Boolean = false,
     onAction: () -> Unit = {},
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = QwenIcons.arrowLeft,
-                    contentDescription = stringResource(R.string.action_back),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
+){
+    QwenTopBar(
+        title = title,
+        onBack = onBack,
+        actions = {
             if (busy) {
                 CircularProgressIndicator(
                     modifier = Modifier
@@ -93,6 +63,6 @@ fun AdminTopBar(
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }
-        }
-    }
+        },
+    )
 }

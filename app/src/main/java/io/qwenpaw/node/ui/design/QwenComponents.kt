@@ -47,13 +47,15 @@ fun QwenTopBar(
     title: String,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
+    /** 页面已在 Scaffold 中让开状态栏时传 false，避免重复留白。 */
+    statusBarsPadding: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding(),
+            .then(if (statusBarsPadding) Modifier.statusBarsPadding() else Modifier),
     ) {
         Row(
             modifier = Modifier
