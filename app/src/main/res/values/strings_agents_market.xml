@@ -339,4 +339,20 @@
     <string name="mcp_effect_deny">拒绝</string>
     <string name="mcp_transport_stdio">本机进程</string>
     <string name="mcp_endpoint_unconfigured">未配置</string>
+    <string name="agent_profile_title">编辑资料</string>
+    <string name="agent_profile_subtitle">名称、头像与卡片背景</string>
+    <string name="agent_profile_name">名称</string>
+    <string name="agent_profile_description">描述</string>
+    <string name="agent_profile_avatar">头像</string>
+    <string name="agent_profile_light_bg">浅色背景</string>
+    <string name="agent_profile_dark_bg">深色背景</string>
+    <string name="agent_profile_brightness">背景亮度</string>
+    <string name="agent_profile_blur">背景模糊</string>
+    <string name="agent_profile_pick">选择图片</string>
+    <string name="agent_profile_remove">移除</string>
+    <string name="agent_profile_save">保存</string>
+    <string name="agent_profile_invalid_name">名称不能为空</string>
+    <string name="agent_profile_read_failed">读取图片失败</string>
+    <string name="agent_profile_save_failed">保存失败</string>
+    <string name="agent_profile_open">编辑资料与背景</string>
 </resources>

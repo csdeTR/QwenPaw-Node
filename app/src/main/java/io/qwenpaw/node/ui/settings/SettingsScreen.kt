@@ -106,6 +106,7 @@ fun SettingsScreen(
     pendingDisableUpdateCheck: Boolean = false,
     onConsumePendingDisableUpdateCheck: () -> Unit = {},
     onOpenHomeSettings: () -> Unit = {},
+    onOpenTabBarSettings: () -> Unit = {},
     onSwitch: (String) -> Unit,
     onRemove: (String) -> Unit,
     /** 编辑实例并验证凭据；返回 null 表示已保存，否则是给界面显示的原因。 */
@@ -770,6 +771,13 @@ fun SettingsScreen(
                             title = stringResource(R.string.home_settings_title),
                             subtitle = stringResource(R.string.home_settings_subtitle),
                             onClick = onOpenHomeSettings,
+                        )
+                        Divider()
+                        NavRow(
+                            icon = QwenIcons.blocks,
+                            title = stringResource(R.string.settings_nav_tabbar),
+                            subtitle = stringResource(R.string.settings_nav_tabbar_sub),
+                            onClick = onOpenTabBarSettings,
                         )
                         Divider()
                         NavRow(

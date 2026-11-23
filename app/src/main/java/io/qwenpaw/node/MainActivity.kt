@@ -224,7 +224,7 @@ private const val BRIDGE_ZIP_URL =
 
 // 枚举顺序即页面层级：聊天页是主页面，其余页面按深度排在其后，
 // 用于 AnimatedContent 判断进入方向是「深入」还是「返回」。
-private enum class Screen { HOME, CHAT, LIST, SETTINGS, HOME_SETTINGS, CONSOLE, CONSOLE_AGENT, CONSOLE_GLOBAL, CONSOLE_EXTENSIONS, TOOLS, ENVIRONMENTS, OFFLOAD, CRON, CRON_EDIT, ARCHIVED, TOKEN_USAGE, RUN_LOG, MESSAGE_SOURCE, INBOX, ACL, SEARCH, WORKSPACE, BACKUP, CHECKPOINT, CHECKPOINT_CHAT, MODELS, MODEL_ADMIN, PROVIDER_ADD, MODEL_DEFAULTS, SKILLS, SKILL_CONFIG, SKILL_POOL, SKILL_POOL_EDIT, SKILL_POOL_BUILTIN, SKILL_POOL_IMPORT, MCP, MARKET, RUNNING_CONFIG, SECURITY, AGENTS, RUNTIME, PORTABILITY, APP_CENTER, CHANNEL, CHANNEL_CONFIG, LOCAL_MODELS, TERMINAL, GIT, BROWSER_DIAGNOSTICS, PLUGIN_MANAGE, DEPENDENCY_UPGRADE, ALLOW_NO_AUTH, COMMUNITY }
+private enum class Screen { HOME, CHAT, LIST, SETTINGS, HOME_SETTINGS, TABBAR_SETTINGS, CONSOLE, CONSOLE_AGENT, AGENT_PROFILE, CONSOLE_GLOBAL, CONSOLE_EXTENSIONS, TOOLS, ENVIRONMENTS, OFFLOAD, CRON, CRON_EDIT, ARCHIVED, TOKEN_USAGE, RUN_LOG, MESSAGE_SOURCE, INBOX, ACL, SEARCH, WORKSPACE, BACKUP, CHECKPOINT, CHECKPOINT_CHAT, MODELS, MODEL_ADMIN, PROVIDER_ADD, MODEL_DEFAULTS, SKILLS, SKILL_CONFIG, SKILL_POOL, SKILL_POOL_EDIT, SKILL_POOL_BUILTIN, SKILL_POOL_IMPORT, MCP, MARKET, RUNNING_CONFIG, SECURITY, AGENTS, RUNTIME, PORTABILITY, APP_CENTER, CHANNEL, CHANNEL_CONFIG, LOCAL_MODELS, TERMINAL, GIT, BROWSER_DIAGNOSTICS, PLUGIN_MANAGE, DEPENDENCY_UPGRADE, ALLOW_NO_AUTH, COMMUNITY }
 
 @Composable
 private fun QwenPawNav(
@@ -240,6 +240,7 @@ private fun QwenPawNav(
     // 本机设置可以从首页头像、控制台或对话列表进入；返回时回到入口所在的一级页。
     var settingsOrigin by remember { mutableStateOf(Screen.HOME) }
     var homeSettingsOrigin by remember { mutableStateOf(Screen.HOME) }
+    var agentProfileId by remember { mutableStateOf<String?>(null) }
     // 服务端页面可能从本机设置或控制台进入；记住入口作用域，返回时回原处。
     var serverPageOrigin by remember { mutableStateOf<Screen?>(null) }
     // 智能体配置可从控制台或智能体管理进入，返回时回到各自的入口。
@@ -260,7 +261,8 @@ private fun QwenPawNav(
     var managedPluginId by remember { mutableStateOf<String?>(null) }
     var dependencyOrigin by remember { mutableStateOf(Screen.MARKET) }
     val context = LocalContext.current
-    val appTabs = remember { AppTabPreferences(context).load() }
+    val appTabPreferences = remember { AppTabPreferences(context) }
+    var appTabs by remember { mutableStateOf(appTabPreferences.load()) }
     val homePreferencesStore = remember { HomePreferencesStore(context) }
     var homePreferences by remember {
         mutableStateOf(homePreferencesStore.load().normalized())
@@ -1104,6 +1106,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         homeSettingsOrigin = Screen.SETTINGS
                         screen = Screen.HOME_SETTINGS
                     },
+                    onOpenTabBarSettings = { screen = Screen.TABBAR_SETTINGS },
                     onSwitch = { id -> viewModel.switchTo(id) },
                     onRemove = viewModel::remove,
                     onEditWithCredentials = viewModel::editInstanceWithCredentials,
@@ -1324,6 +1327,11 @@ settingsStateHolder.SaveableStateProvider("settings") {
             }
     }
 
+    LaunchedEffect(appTabs, screen) {
+        if (screen in TAB_ROOT_SCREENS && screen.appTab() !in appTabs) {
+            screen = Screen.HOME
+        }
+    }
     val selectedTab = screen.appTab()?.takeIf { it in appTabs }
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         AnimatedContent(
@@ -1867,51 +1875,35 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 )
             }
 
-            Screen.AGENTS -> {
-                LaunchedEffect(Unit) {
-                    viewModel.agents.setCurrentAgent(
-                        instances.firstOrNull { it.id == activeId }?.agentId,
-                    )
-                    viewModel.agents.refresh()
-                }
-                val bridge = appState.bridgeStatus
-                val portabilityReady = appState.bridgeFeaturesEnabled &&
-                    bridge is io.qwenpaw.node.data.plugin.BridgeStatus.Ready &&
-                    bridge.info.supports("portability")
-                io.qwenpaw.node.ui.agents.AgentsScreen(
-                    state = agentsState,
-                    exportState = backupState.agentExport,
-                    portabilityReady = portabilityReady,
-                    onBack = { screen = Screen.HOME },
-                    onEnsureLoaded = {},
-                    onCreate = viewModel.agents::create,
-                    onCopy = viewModel.agents::copy,
-                    onRename = viewModel.agents::rename,
-                    onSetEnabled = viewModel.agents::setEnabled,
-                    onSetPinned = viewModel.agents::setPinned,
-                    onMove = viewModel.agents::move,
-                    onDelete = viewModel.agents::delete,
-                    onUseAsCurrent = viewModel.agents::useAsCurrent,
-                    onOpenConfig = { id ->
-                        viewModel.agents.useAsCurrent(id)
-                        consoleAgentOrigin = Screen.AGENTS
-                        screen = Screen.CONSOLE_AGENT
-                    },
-                    onEnterChat = { id ->
-                        viewModel.agents.useAsCurrent(id)
-                        screen = Screen.CHAT
-                    },
-                    presentationStore = agentPresentationStore,
-                    onExport = { agent, sink ->
-                        viewModel.backup.startAgentExport(agent.id, agent.name, sink)
-                    },
-                    onDismissExport = viewModel.backup::dismissAgentExport,
-                    onOpenPortability = { screen = Screen.PORTABILITY },
-                    onDismissNotice = viewModel.agents::dismissNotice,
-                    onSaveBackend = viewModel.agents::saveBackend,
-                )
-            }
-
+            Screen.AGENTS -> AgentsRoute(
+                viewModel = viewModel,
+                state = agentsState,
+                appState = appState,
+                activeAgentId = instances.firstOrNull { it.id == activeId }?.agentId,
+                exportState = backupState.agentExport,
+                presentationStore = agentPresentationStore,
+                onBack = { screen = Screen.HOME },
+                onOpenConfig = { id ->
+                    viewModel.agents.useAsCurrent(id)
+                    consoleAgentOrigin = Screen.AGENTS
+                    screen = Screen.CONSOLE_AGENT
+                },
+                onOpenProfile = { id ->
+                    agentProfileId = id
+                    screen = Screen.AGENT_PROFILE
+                },
+                onEnterChat = { id ->
+                    viewModel.agents.useAsCurrent(id)
+                    screen = Screen.CHAT
+                },
+                onOpenPortability = { screen = Screen.PORTABILITY },
+            )
+            Screen.AGENT_PROFILE -> AgentProfileRoute(
+                agent = agentsState.rows.firstOrNull { it.agent.id == agentProfileId }?.agent,
+                viewModel = viewModel,
+                presentationStore = agentPresentationStore,
+                onBack = { screen = Screen.AGENTS },
+            )
             Screen.RUNNING_CONFIG -> {
                 io.qwenpaw.node.ui.settings.RunningConfigScreen(
                     state = runningConfigState,
@@ -2348,6 +2340,14 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     homePreferencesStore.save(next)
                 },
                 onBack = { screen = homeSettingsOrigin },
+            )
+            Screen.TABBAR_SETTINGS -> io.qwenpaw.node.ui.shell.TabBarSettingsScreen(
+                tabs = appTabs,
+                onTabsChange = { next ->
+                    appTabs = next
+                    appTabPreferences.save(next)
+                },
+                onBack = { screen = Screen.SETTINGS },
             )
             Screen.SETTINGS -> settingsContent()
             Screen.RUN_LOG -> {
@@ -3208,6 +3208,75 @@ private fun consolePageOf(screen: Screen): ConsolePage? = when (screen) {
     else -> null
 }
 
+@Composable
+private fun AgentsRoute(
+    viewModel: AppViewModel,
+    state: io.qwenpaw.node.ui.agents.AgentsUiState,
+    appState: io.qwenpaw.node.ui.AppState,
+    activeAgentId: String?,
+    exportState: io.qwenpaw.node.ui.backup.AgentExportUiState?,
+    presentationStore: io.qwenpaw.node.ui.agents.AgentPresentationStore,
+    onBack: () -> Unit,
+    onOpenConfig: (String) -> Unit,
+    onOpenProfile: (String) -> Unit,
+    onEnterChat: (String) -> Unit,
+    onOpenPortability: () -> Unit,
+) {
+    LaunchedEffect(Unit) {
+        activeAgentId?.let(viewModel.agents::setCurrentAgent)
+        viewModel.agents.refresh()
+    }
+    val bridge = appState.bridgeStatus
+    val portabilityReady = appState.bridgeFeaturesEnabled &&
+        bridge is io.qwenpaw.node.data.plugin.BridgeStatus.Ready &&
+        bridge.info.supports("portability")
+    io.qwenpaw.node.ui.agents.AgentsScreen(
+        state = state,
+        exportState = exportState,
+        portabilityReady = portabilityReady,
+        onBack = onBack,
+        onEnsureLoaded = {},
+        onCreate = viewModel.agents::create,
+        onCopy = viewModel.agents::copy,
+        onRename = viewModel.agents::rename,
+        onSetEnabled = viewModel.agents::setEnabled,
+        onSetPinned = viewModel.agents::setPinned,
+        onMove = viewModel.agents::move,
+        onDelete = viewModel.agents::delete,
+        onUseAsCurrent = viewModel.agents::useAsCurrent,
+        onOpenConfig = onOpenConfig,
+        onOpenProfile = onOpenProfile,
+        onEnterChat = onEnterChat,
+        presentationStore = presentationStore,
+        onExport = { agent, sink ->
+            viewModel.backup.startAgentExport(agent.id, agent.name, sink)
+        },
+        onDismissExport = viewModel.backup::dismissAgentExport,
+        onOpenPortability = onOpenPortability,
+        onDismissNotice = viewModel.agents::dismissNotice,
+        onSaveBackend = viewModel.agents::saveBackend,
+    )
+}
+
+@Composable
+private fun AgentProfileRoute(
+    agent: io.qwenpaw.node.data.model.AgentDto?,
+    viewModel: AppViewModel,
+    presentationStore: io.qwenpaw.node.ui.agents.AgentPresentationStore,
+    onBack: () -> Unit,
+) {
+    if (agent == null) {
+        LaunchedEffect(Unit) { onBack() }
+    } else {
+        io.qwenpaw.node.ui.agents.AgentProfileScreen(
+            agent = agent,
+            presentationStore = presentationStore,
+            onRename = viewModel.agents::rename,
+            onBack = onBack,
+        )
+    }
+}
+
 private val TAB_ROOT_SCREENS = setOf(
     Screen.HOME,
     Screen.AGENTS,
@@ -3270,6 +3339,8 @@ private fun parentOf(
 ): Screen? = when (screen) {
     Screen.HOME -> null
     Screen.HOME_SETTINGS -> Screen.HOME
+    Screen.TABBAR_SETTINGS -> Screen.SETTINGS
+    Screen.AGENT_PROFILE -> Screen.AGENTS
     Screen.CHAT -> null
     Screen.LIST -> Screen.CHAT
     Screen.SETTINGS, Screen.ARCHIVED, Screen.INBOX, Screen.SEARCH -> Screen.LIST

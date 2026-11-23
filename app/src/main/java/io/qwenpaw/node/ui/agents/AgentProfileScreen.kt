@@ -1,0 +1,462 @@
+package io.qwenpaw.node.ui.agents
+
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import io.qwenpaw.node.R
+import io.qwenpaw.node.avatar.AvatarIntake
+import io.qwenpaw.node.data.model.AgentDto
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenChip
+import io.qwenpaw.node.ui.design.QwenSectionHeader
+import io.qwenpaw.node.ui.design.QwenStickyActionBar
+import io.qwenpaw.node.ui.design.QwenTopBar
+import java.io.ByteArrayOutputStream
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+@Composable
+fun AgentProfileScreen(
+    agent: AgentDto,
+    presentationStore: AgentPresentationStore,
+    onRename: (
+        agentId: String,
+        name: String,
+        description: String,
+        onResult: (Boolean) -> Unit,
+    ) -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var presentation by remember(agent.id) { mutableStateOf(presentationStore.get(agent.id)) }
+    var name by remember(agent.id) { mutableStateOf(agent.name) }
+    var description by remember(agent.id) { mutableStateOf(agent.description) }
+    var darkPreview by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val emptyName = stringResource(R.string.agent_profile_invalid_name)
+    val readFailed = stringResource(R.string.agent_profile_read_failed)
+    val saveFailed = stringResource(R.string.agent_profile_save_failed)
+
+    fun importImage(kind: AgentPresentationStore.Kind, bytes: ByteArray, maxSize: Int) {
+        scope.launch {
+            val jpeg = withContext(Dispatchers.IO) {
+                val bitmap = AvatarIntake.decode(bytes, maxSize) ?: return@withContext null
+                val out = ByteArrayOutputStream()
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                bitmap.recycle()
+                out.toByteArray()
+            }
+            if (jpeg == null) {
+                error = readFailed
+                return@launch
+            }
+            val updated = withContext(Dispatchers.IO) {
+                presentationStore.saveImage(agent.id, kind, jpeg)
+            }
+            if (updated == null) {
+                error = readFailed
+            } else {
+                presentation = updated
+                error = null
+            }
+        }
+    }
+
+    @Composable
+    fun pickerFor(kind: AgentPresentationStore.Kind, maxSize: Int) =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val bytes = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    }.getOrNull()
+                }
+                if (bytes == null) {
+                    error = readFailed
+                } else {
+                    importImage(kind, bytes, maxSize)
+                }
+            }
+        }
+
+    val pickAvatar = pickerFor(AgentPresentationStore.Kind.AVATAR, 512)
+    val pickLight = pickerFor(AgentPresentationStore.Kind.LIGHT_BACKGROUND, 1600)
+    val pickDark = pickerFor(AgentPresentationStore.Kind.DARK_BACKGROUND, 1600)
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        QwenTopBar(
+            title = stringResource(R.string.agent_profile_title),
+            subtitle = stringResource(R.string.agent_profile_subtitle),
+            onBack = onBack,
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(top = 12.dp, bottom = 20.dp),
+        ) {
+            ProfilePreview(
+                agent = agent,
+                presentation = presentation,
+                presentationStore = presentationStore,
+                dark = darkPreview,
+                name = name.ifBlank { agent.id },
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QwenChip(
+                    label = stringResource(R.string.agent_profile_light_bg),
+                    selected = !darkPreview,
+                    onClick = { darkPreview = false },
+                )
+                QwenChip(
+                    label = stringResource(R.string.agent_profile_dark_bg),
+                    selected = darkPreview,
+                    onClick = { darkPreview = true },
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+            QwenSectionHeader(stringResource(R.string.agents_dialog_edit))
+            QwenCard {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it; error = null },
+                        label = { Text(stringResource(R.string.agent_profile_name)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { description = it },
+                        label = { Text(stringResource(R.string.agent_profile_description)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            ImageSettingRow(
+                label = stringResource(R.string.agent_profile_avatar),
+                model = presentationStore.file(presentation.avatarFile),
+                circular = true,
+                onPick = { pickAvatar.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onRemove = {
+                    presentationStore.clearImage(agent.id, AgentPresentationStore.Kind.AVATAR)
+                    presentation = presentationStore.get(agent.id)
+                },
+            )
+            Spacer(Modifier.height(8.dp))
+            ImageSettingRow(
+                label = stringResource(R.string.agent_profile_light_bg),
+                model = presentationStore.file(presentation.lightBackgroundFile),
+                circular = false,
+                onPick = { pickLight.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onRemove = {
+                    presentationStore.clearImage(agent.id, AgentPresentationStore.Kind.LIGHT_BACKGROUND)
+                    presentation = presentationStore.get(agent.id)
+                },
+            )
+            Spacer(Modifier.height(8.dp))
+            ImageSettingRow(
+                label = stringResource(R.string.agent_profile_dark_bg),
+                model = presentationStore.file(presentation.darkBackgroundFile),
+                circular = false,
+                onPick = { pickDark.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onRemove = {
+                    presentationStore.clearImage(agent.id, AgentPresentationStore.Kind.DARK_BACKGROUND)
+                    presentation = presentationStore.get(agent.id)
+                },
+            )
+
+            Spacer(Modifier.height(16.dp))
+            QwenSectionHeader(stringResource(R.string.agent_profile_brightness))
+            Slider(
+                value = presentation.brightness,
+                onValueChange = { value ->
+                    val next = presentation.copy(brightness = value).normalized()
+                    presentation = next
+                    presentationStore.update(agent.id) { current -> current.copy(brightness = value) }
+                },
+                valueRange = 0.5f..1.4f,
+            )
+            Text(
+                text = stringResource(R.string.agent_profile_blur) + " " +
+                    presentation.blurDp.roundToInt().toString(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Slider(
+                value = presentation.blurDp,
+                onValueChange = { value ->
+                    val next = presentation.copy(blurDp = value).normalized()
+                    presentation = next
+                    presentationStore.update(agent.id) { current -> current.copy(blurDp = value) }
+                },
+                valueRange = 0f..10f,
+            )
+            error?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        QwenStickyActionBar(
+            primaryLabel = if (saving) stringResource(R.string.agent_profile_save) else stringResource(R.string.agent_profile_save),
+            onPrimary = {
+                if (name.isBlank()) {
+                    error = emptyName
+                    return@QwenStickyActionBar
+                }
+                saving = true
+                onRename(agent.id, name.trim(), description) { ok ->
+                    saving = false
+                    if (ok) onBack() else error = saveFailed
+                }
+            },
+            modifier = Modifier
+                .navigationBarsPadding()
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            primaryEnabled = !saving,
+        )
+    }
+}
+
+@Composable
+private fun ProfilePreview(
+    agent: AgentDto,
+    presentation: AgentPresentation,
+    presentationStore: AgentPresentationStore,
+    dark: Boolean,
+    name: String,
+) {
+    val background = presentationStore.file(
+        if (dark) presentation.darkBackgroundFile ?: presentation.lightBackgroundFile
+        else presentation.lightBackgroundFile ?: presentation.darkBackgroundFile,
+    )
+    val avatar = presentationStore.file(presentation.avatarFile)
+    val brightness = presentation.brightness.coerceIn(0.5f, 1.4f)
+    val filter = ColorFilter.colorMatrix(
+        ColorMatrix(
+            floatArrayOf(
+                brightness, 0f, 0f, 0f, 0f,
+                0f, brightness, 0f, 0f, 0f,
+                0f, 0f, brightness, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        ),
+    )
+    val shape = RoundedCornerShape(16.dp)
+    val surface = MaterialTheme.colorScheme.surface
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 160.dp)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(MaterialTheme.colorScheme.secondaryContainer, surface),
+                ),
+            )
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+    ) {
+        if (background != null) {
+            AsyncImage(
+                model = background,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                colorFilter = if (brightness != 1f) filter else null,
+                modifier = Modifier
+                    .matchParentSize()
+                    .then(
+                        if (presentation.blurDp > 0f) {
+                            Modifier.blur(presentation.blurDp.coerceIn(0f, 10f).dp)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(surface.copy(alpha = 0.92f), surface.copy(alpha = 0.55f)),
+                    ),
+                ),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (avatar != null) {
+                    AsyncImage(
+                        model = avatar,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(R.drawable.agent_default),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (agent.description.isNotBlank()) {
+                    Text(
+                        text = agent.description,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImageSettingRow(
+    label: String,
+    model: File?,
+    circular: Boolean,
+    onPick: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    QwenCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val shape = if (circular) CircleShape else RoundedCornerShape(10.dp)
+            Box(
+                modifier = Modifier
+                    .size(if (circular) 48.dp else 72.dp)
+                    .then(if (circular) Modifier else Modifier.height(48.dp))
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (model != null) {
+                    AsyncImage(
+                        model = model,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else if (circular) {
+                    Image(
+                        painter = painterResource(R.drawable.agent_default),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    androidx.compose.material3.Icon(
+                        imageVector = io.qwenpaw.node.ui.theme.QwenIcons.image,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            if (model != null) {
+                TextButton(onClick = onRemove) {
+                    Text(stringResource(R.string.agent_profile_remove))
+                }
+            }
+            TextButton(onClick = onPick) {
+                Text(stringResource(R.string.agent_profile_pick))
+            }
+        }
+    }
+}

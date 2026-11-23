@@ -84,4 +84,10 @@
     <string name="home_settings_preview">预览</string>
     <string name="home_settings_entry_settings">本机设置</string>
     <string name="home_settings_remove_group">删除分组</string>
+    <string name="tabbar_settings_title">底栏</string>
+    <string name="tabbar_settings_subtitle">选择入口与顺序</string>
+    <string name="tabbar_settings_active">底栏入口</string>
+    <string name="tabbar_settings_inactive">更多入口</string>
+    <string name="tabbar_settings_home_fixed">首页固定保留</string>
+    <string name="tabbar_settings_min">至少保留 2 个入口</string>
 </resources>

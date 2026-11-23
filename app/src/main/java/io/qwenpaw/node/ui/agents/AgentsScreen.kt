@@ -93,6 +93,7 @@ fun AgentsScreen(
     onUseAsCurrent: (String) -> Unit,
     /** 进入控制台的智能体配置；回调负责先把该智能体设为当前。 */
     onOpenConfig: (String) -> Unit = {},
+    onOpenProfile: (String) -> Unit = {},
     /** 已是当前智能体时再次点击卡片：进入该智能体最近使用的对话。 */
     onEnterChat: (String) -> Unit = {},
     presentationStore: AgentPresentationStore? = null,
@@ -293,6 +294,7 @@ fun AgentsScreen(
                     onUse = { onUseAsCurrent(row.agent.id) },
                     onEnterChat = { onEnterChat(row.agent.id) },
                     onConfig = { onOpenConfig(row.agent.id) },
+                    onProfile = { onOpenProfile(row.agent.id) },
                     onEdit = { editing = row.agent },
                     onBackend = { backendTarget = row.agent },
                     onCopy = { copying = row.agent },
@@ -433,6 +435,7 @@ private fun AgentCard(
     onUse: () -> Unit,
     onEnterChat: () -> Unit,
     onConfig: () -> Unit,
+    onProfile: () -> Unit,
     onEdit: () -> Unit,
     onBackend: () -> Unit,
     onCopy: () -> Unit,
@@ -585,6 +588,13 @@ private fun AgentCard(
                             onClick = {
                                 menuOpen = false
                                 onEdit()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.agent_profile_open)) },
+                            onClick = {
+                                menuOpen = false
+                                onProfile()
                             },
                         )
                         if (showBackend) {
