@@ -105,42 +105,8 @@ fun SettingsScreen(
     /** 在「关于」页弹一次关闭自动检查的二次确认。 */
     pendingDisableUpdateCheck: Boolean = false,
     onConsumePendingDisableUpdateCheck: () -> Unit = {},
-    /** 打开设置页下的「工作区文件」。默认空实现，预览与测试不受影响。 */
-    onOpenWorkspace: () -> Unit = {},
-    onOpenTerminal: () -> Unit = {},
-    /** 打开设置页下的「备份」。 */
-    onOpenBackup: () -> Unit = {},
-    /** 打开设置页下的「检查点」。 */
-    onOpenCheckpoint: () -> Unit = {},
-    /** 打开设置页下的「模型与提供商」。 */
-    onOpenModels: () -> Unit = {},
-    /** 打开设置页下的「技能」。 */
-    onOpenSkills: () -> Unit = {},
-    /** 打开设置页下的「MCP」。 */
-    onOpenMcp: () -> Unit = {},
-    /** 打开访问控制（待审批与名单增删）。 */
-    onOpenAccessControl: () -> Unit = {},
-    /** 打开设置页下的「扩展市场」。 */
-    onOpenMarket: () -> Unit = {},
-    /** 打开用量统计。从设置进入时，返回也回设置页。 */
-    onOpenUsage: () -> Unit = {},
-    /** 打开运行配置。 */
-    onOpenRunningConfig: () -> Unit = {},
-    /** 打开安全页。 */
-    onOpenSecurity: () -> Unit = {},
-    /** 打开智能体管理。 */
-    onOpenAgents: () -> Unit = {},
-    /** 打开运行时（ACP 与 Harness）。 */
-    onOpenRuntime: () -> Unit = {},
-    /** 打开 App 中心。 */
-    onOpenAppCenter: () -> Unit = {},
-    onOpenCommunity: () -> Unit = {},
-    /** 打开频道页（扫码授权）。 */
-    onOpenChannels: () -> Unit = {},
-    /** 打开本地模型页（运行时状态与下载进度）。 */
-    onOpenLocalModels: () -> Unit = {},
-    /** 打开浏览器控制链路诊断。 */
-    onOpenBrowserDiagnostics: () -> Unit = {},
+    /** 打开控制台。底栏落地前，控制台暂时从本机设置进入。 */
+    onOpenConsole: () -> Unit = {},
     onSwitch: (String) -> Unit,
     onRemove: (String) -> Unit,
     /** 编辑实例并验证凭据；返回 null 表示已保存，否则是给界面显示的原因。 */
@@ -344,8 +310,6 @@ fun SettingsScreen(
 
     // 一级页当前打开的分区。MAIN 是列表，其余是子页。
     var section by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
-    // 内部子页是否从「服务端配置」进入；是则返回二级页，否则回一级。
-    var serverConfigChild by remember { mutableStateOf(false) }
     // 待确认移除的实例。移除会连带清掉地址与智能体选择，点一下就走太危险。
     var pendingRemove by remember { mutableStateOf<InstanceConfig?>(null) }
 
@@ -365,42 +329,6 @@ fun SettingsScreen(
     // 表现为「滑到底点进『关于』，返回后跳回顶部」。
     var scrollOffsets by rememberSaveable {
         mutableStateOf(List(SettingsPage.entries.size) { 0 })
-    }
-
-    // 一级收藏：只存稳定 id，不存枚举序号；服务端配置组里可收藏的项在二级页加星。
-    val prefs = remember {
-        context.getSharedPreferences("qwenpaw_ui", android.content.Context.MODE_PRIVATE)
-    }
-    var favorites by remember {
-        mutableStateOf(prefs.getStringSet("settings_favorites", emptySet()) ?: emptySet())
-    }
-    fun toggleFavorite(id: String) {
-        val next = if (id in favorites) favorites - id else favorites + id
-        favorites = next
-        prefs.edit().putStringSet("settings_favorites", next).apply()
-    }
-    fun openFavorite(id: String) {
-        // 收藏在一级，返回也回一级。
-        serverConfigChild = false
-        when (id) {
-            "models" -> onOpenModels()
-            "agents" -> onOpenAgents()
-            "runtime" -> onOpenRuntime()
-            "envs" -> {
-                config?.onLoadEnvs()
-                section = SettingsPage.ENVIRONMENTS
-            }
-            "cron" -> {
-                config?.onLoadCron()
-                section = SettingsPage.CRON
-            }
-            "market" -> onOpenMarket()
-            "acl" -> onOpenAccessControl()
-            "security" -> {
-                config?.onLoadSecurity()
-                onOpenSecurity()
-            }
-        }
     }
 
     // 子页的导航状态。
@@ -430,14 +358,7 @@ fun SettingsScreen(
             SettingsPage.APPEARANCE_PREVIEW -> section = SettingsPage.APPEARANCE
             // 受信任的连接是服务器页的下一级，返回时回到服务器而不是一级列表。
             SettingsPage.TRUSTED -> section = SettingsPage.SERVER
-            else -> {
-                if (serverConfigChild) {
-                    serverConfigChild = false
-                    section = SettingsPage.SERVER_CONFIG
-                } else {
-                    section = SettingsPage.MAIN
-                }
-            }
+            else -> section = SettingsPage.MAIN
         }
     }
 
@@ -815,18 +736,11 @@ fun SettingsScreen(
                         SettingsPage.MAIN -> onBack()
                         SettingsPage.APPEARANCE_PREVIEW -> section = SettingsPage.APPEARANCE
                         SettingsPage.TRUSTED -> section = SettingsPage.SERVER
-                        else -> {
-                            if (serverConfigChild) {
-                                serverConfigChild = false
-                                section = SettingsPage.SERVER_CONFIG
-                            } else {
-                                section = SettingsPage.MAIN
-                            }
-                        }
+                        else -> section = SettingsPage.MAIN
                     }
                 },
                 subtitle = if (page == SettingsPage.MAIN) {
-                    stringResource(R.string.settings_version_subtitle, appVersion)
+                    stringResource(R.string.settings_subtitle_local)
                 } else {
                     sectionTitle(page)
                 },
@@ -849,6 +763,15 @@ fun SettingsScreen(
             ) {
                 when (page) {
                 SettingsPage.MAIN -> {
+                    // 控制台暂时从本机设置进入，底栏落地后改为一级页面。
+                    Card {
+                        NavRow(
+                            icon = QwenIcons.blocks,
+                            title = stringResource(R.string.console_title),
+                            subtitle = stringResource(R.string.console_subtitle),
+                            onClick = onOpenConsole,
+                        )
+                    }
                     // 一级列表：每行一个入口，副标题直接给出当前状态，
                     // 不必点进去才知道「语音是开还是关」。
                     Card {
@@ -905,35 +828,6 @@ fun SettingsScreen(
                             onClick = { section = SettingsPage.LOGS },
                         )
                     }
-                    val favoriteIds = FAVORITE_ORDER.filter { it in favorites }.take(6)
-                    if (favoriteIds.isNotEmpty()) {
-                        SectionHeader(stringResource(R.string.settings_section_favorites))
-                        Card {
-                            favoriteIds.forEachIndexed { index, id ->
-                                val entry = FAVORITE_ENTRIES[id] ?: return@forEachIndexed
-                                NavRow(
-                                    icon = entry.icon,
-                                    title = stringResource(entry.titleRes),
-                                    subtitle = stringResource(entry.subtitleRes),
-                                    onClick = { openFavorite(id) },
-                                )
-                                if (index != favoriteIds.lastIndex) Divider()
-                            }
-                        }
-                    }
-                    if (config != null) {
-                        Card {
-                            NavRow(
-                                icon = QwenIcons.server,
-                                title = stringResource(R.string.settings_section_server_config),
-                                subtitle = stringResource(R.string.settings_nav_server_config_subtitle),
-                                onClick = {
-                                    serverConfigChild = false
-                                    section = SettingsPage.SERVER_CONFIG
-                                },
-                            )
-                        }
-                    }
                     SectionHeader(stringResource(R.string.settings_nav_about))
                     Card {
                         NavRow(
@@ -942,306 +836,6 @@ fun SettingsScreen(
                             subtitle = stringResource(R.string.settings_version, appVersion),
                             onClick = { section = SettingsPage.ABOUT },
                         )
-                    }
-                }
-
-                // 服务端配置：二级菜单，避免一级列表被二十多行占满。
-                SettingsPage.SERVER_CONFIG -> {
-                    if (config != null) {
-                        SectionHeader(stringResource(R.string.settings_group_models_agents))
-                        Card {
-                            NavRow(
-                                icon = QwenIcons.zap,
-                                title = stringResource(R.string.settings_nav_models),
-                                subtitle = stringResource(R.string.settings_nav_models_subtitle),
-                                onClick = onOpenModels,
-                                trailing = { FavoriteStar("models" in favorites) { toggleFavorite("models") } },
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.sparkles,
-                                title = stringResource(R.string.settings_nav_agents),
-                                subtitle = stringResource(R.string.settings_nav_agents_subtitle),
-                                onClick = onOpenAgents,
-                                trailing = { FavoriteStar("agents" in favorites) { toggleFavorite("agents") } },
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.workflow,
-                                title = stringResource(R.string.settings_nav_runtime),
-                                subtitle = stringResource(R.string.settings_nav_runtime_subtitle),
-                                onClick = onOpenRuntime,
-                                trailing = { FavoriteStar("runtime" in favorites) { toggleFavorite("runtime") } },
-                            )
-                        }
-
-                        SectionHeader(stringResource(R.string.settings_group_tools_extensions))
-                        Card {
-                            androidx.compose.foundation.layout.Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(onClick = onRefreshBridge)
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = QwenIcons.packageIcon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(22.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.settings_bridge_title),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                    )
-                                    val featureLine = when {
-                                        bridgeStatus is io.qwenpaw.node.data.plugin.BridgeStatus.Ready &&
-                                            bridgeFeaturesEnabled ->
-                                            stringResource(R.string.settings_bridge_feature_on)
-                                        bridgeStatus is io.qwenpaw.node.data.plugin.BridgeStatus.Ready ->
-                                            stringResource(R.string.settings_bridge_feature_off)
-                                        else -> stringResource(R.string.settings_bridge_unavailable)
-                                    }
-                                    Text(
-                                        text = bridgeStatus.label + "\n" + featureLine,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        softWrap = true,
-                                    )
-                                }
-                                Switch(
-                                    checked = bridgeFeaturesEnabled &&
-                                        bridgeStatus is io.qwenpaw.node.data.plugin.BridgeStatus.Ready,
-                                    onCheckedChange = { on ->
-                                        if (bridgeStatus is io.qwenpaw.node.data.plugin.BridgeStatus.Ready) {
-                                            onBridgeFeaturesEnabled(on)
-                                        } else if (bridgeStatus is io.qwenpaw.node.data.plugin.BridgeStatus.Absent) {
-                                            askInstallBridge = true
-                                        }
-                                    },
-                                    enabled = bridgeStatus is io.qwenpaw.node.data.plugin.BridgeStatus.Ready ||
-                                        bridgeStatus is io.qwenpaw.node.data.plugin.BridgeStatus.Absent,
-                                )
-                            }
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.globe,
-                                title = stringResource(R.string.settings_nav_channels),
-                                subtitle = stringResource(R.string.settings_nav_channels_subtitle),
-                                onClick = onOpenChannels,
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.monitor,
-                                title = stringResource(R.string.settings_nav_browser_title),
-                                subtitle = stringResource(R.string.settings_nav_browser_subtitle),
-                                onClick = onOpenBrowserDiagnostics,
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.wrench,
-                                title = stringResource(R.string.settings_nav_tools),
-                                subtitle = if (config.tools.loaded) {
-                                    pluralStringResource(
-                                        R.plurals.settings_tools_enabled_summary,
-                                        config.tools.tools.size,
-                                        config.tools.tools.count { it.enabled },
-                                        config.tools.tools.size,
-                                    )
-                                } else {
-                                    stringResource(R.string.settings_nav_tools_subtitle)
-                                },
-                                onClick = {
-                                    config.onLoadTools()
-                                    serverConfigChild = true
-                                    section = SettingsPage.TOOLS
-                                },
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.sparkles,
-                                title = stringResource(R.string.settings_nav_skills),
-                                subtitle = stringResource(R.string.settings_nav_skills_subtitle),
-                                onClick = onOpenSkills,
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.blocks,
-                                title = stringResource(R.string.settings_nav_mcp),
-                                subtitle = stringResource(R.string.settings_nav_mcp_subtitle),
-                                onClick = onOpenMcp,
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.library,
-                                title = stringResource(R.string.settings_nav_market),
-                                subtitle = stringResource(R.string.settings_nav_market_subtitle),
-                                onClick = onOpenMarket,
-                                trailing = { FavoriteStar("market" in favorites) { toggleFavorite("market") } },
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.blocks,
-                                title = stringResource(R.string.settings_nav_app_center),
-                                subtitle = stringResource(R.string.settings_nav_app_center_subtitle),
-                                onClick = onOpenAppCenter,
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.users,
-                                title = stringResource(R.string.community_title),
-                                subtitle = stringResource(R.string.settings_nav_community_subtitle),
-                                onClick = onOpenCommunity,
-                            )
-                        }
-
-                        SectionHeader(stringResource(R.string.settings_group_access_security))
-                        Card {
-                            NavRow(
-                                icon = QwenIcons.shieldCheck,
-                                title = stringResource(R.string.acl_title),
-                                subtitle = stringResource(R.string.acl_entry_subtitle),
-                                onClick = onOpenAccessControl,
-                                trailing = { FavoriteStar("acl" in favorites) { toggleFavorite("acl") } },
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.shieldCheck,
-                                title = stringResource(R.string.settings_nav_security),
-                                subtitle = stringResource(R.string.settings_nav_security_subtitle),
-                                onClick = {
-                                    config.onLoadSecurity()
-                                    onOpenSecurity()
-                                },
-                                trailing = { FavoriteStar("security" in favorites) { toggleFavorite("security") } },
-                            )
-                        }
-
-                        SectionHeader(stringResource(R.string.settings_group_data_ops))
-                        Card {
-                            NavRow(
-                                icon = QwenIcons.zap,
-                                title = stringResource(R.string.settings_nav_envs),
-                                subtitle = if (config.envs.loaded) {
-                                    pluralStringResource(
-                                        R.plurals.settings_envs_configured_summary,
-                                        config.envs.vars.size,
-                                        config.envs.vars.size,
-                                    )
-                                } else {
-                                    stringResource(R.string.settings_nav_envs_subtitle)
-                                },
-                                onClick = {
-                                    config.onLoadEnvs()
-                                    serverConfigChild = true
-                                    section = SettingsPage.ENVIRONMENTS
-                                },
-                                trailing = { FavoriteStar("envs" in favorites) { toggleFavorite("envs") } },
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.calendarClock,
-                                title = stringResource(R.string.settings_nav_cron),
-                                subtitle = if (config.cron.loaded) {
-                                    pluralStringResource(
-                                        R.plurals.settings_cron_jobs_summary,
-                                        config.cron.jobs.size,
-                                        config.cron.jobs.size,
-                                    )
-                                } else {
-                                    stringResource(R.string.settings_nav_cron_subtitle)
-                                },
-                                onClick = {
-                                    config.onLoadCron()
-                                    serverConfigChild = true
-                                    section = SettingsPage.CRON
-                                },
-                                trailing = { FavoriteStar("cron" in favorites) { toggleFavorite("cron") } },
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.clock,
-                                title = stringResource(R.string.settings_nav_offload),
-                                subtitle = if (config.offload.action == OFFLOAD) {
-                                    stringResource(R.string.settings_nav_offload_subtitle_offload)
-                                } else {
-                                    stringResource(R.string.settings_nav_offload_subtitle_abort)
-                                },
-                                onClick = {
-                                    config.onLoadOffload()
-                                    serverConfigChild = true
-                                    section = SettingsPage.OFFLOAD
-                                },
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.folder,
-                                title = stringResource(R.string.settings_nav_workspace),
-                                subtitle = stringResource(R.string.settings_nav_workspace_subtitle),
-                                onClick = onOpenWorkspace,
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.terminal,
-                                title = stringResource(R.string.settings_nav_terminal),
-                                subtitle = stringResource(R.string.settings_nav_terminal_subtitle),
-                                onClick = onOpenTerminal,
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.packageIcon,
-                                title = stringResource(R.string.settings_nav_backup),
-                                subtitle = stringResource(R.string.settings_nav_backup_subtitle),
-                                onClick = onOpenBackup,
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.workflow,
-                                title = stringResource(R.string.settings_nav_checkpoint),
-                                subtitle = stringResource(R.string.settings_nav_checkpoint_subtitle),
-                                onClick = onOpenCheckpoint,
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.settings,
-                                title = stringResource(R.string.settings_nav_running_config),
-                                subtitle = stringResource(R.string.settings_nav_running_config_subtitle),
-                                onClick = {
-                                    config.onLoadRunningConfig()
-                                    onOpenRunningConfig()
-                                },
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.languages,
-                                title = stringResource(R.string.settings_nav_server_language),
-                                subtitle = serverLanguageLabel(config.serverSettings.language),
-                                onClick = {
-                                    config.onLoadServerSettings()
-                                    languagePicker = true
-                                },
-                            )
-                            Divider()
-                            SettingLabel(
-                                title = stringResource(R.string.settings_upload_limit_title),
-                                subtitle = when {
-                                    !config.serverSettings.loaded ->
-                                        stringResource(R.string.settings_upload_limit_unread)
-                                    config.serverSettings.uploadLimitMb == null ->
-                                        stringResource(R.string.settings_upload_limit_none)
-                                    else -> "${config.serverSettings.uploadLimitMb} MB"
-                                },
-                            )
-                            Divider()
-                            NavRow(
-                                icon = QwenIcons.barChart,
-                                title = stringResource(R.string.settings_nav_usage),
-                                subtitle = stringResource(R.string.settings_nav_usage_subtitle),
-                                onClick = onOpenUsage,
-                            )
-                        }
                     }
                 }
 
@@ -1779,91 +1373,6 @@ fun SettingsScreen(
                     }
                 }
 
-                SettingsPage.TOOLS -> {
-                    config?.let { c ->
-                        ToolsSection(
-                            tools = c.tools.tools,
-                            loading = c.tools.loading,
-                            error = c.tools.error,
-                            onToggle = c.onToggleTool,
-                            onAsync = c.onToolAsync,
-                            onSaveConfig = c.onSaveToolConfig,
-                        )
-                    }
-                }
-
-                SettingsPage.ENVIRONMENTS -> {
-                    config?.let { c ->
-                        EnvironmentsSection(
-                            vars = c.envs.vars,
-                            catalog = c.envs.catalog,
-                            loading = c.envs.loading,
-                            error = c.envs.error,
-                            onSave = c.onSaveEnvs,
-                            onSaveAuthEnabled = c.onSaveAuthEnabled,
-                            onDelete = c.onDeleteEnv,
-                            onReset = c.onResetEnv,
-                        )
-                    }
-                }
-
-                SettingsPage.OFFLOAD -> {
-                    config?.let { c ->
-                        OffloadPolicySection(
-                            action = c.offload.action,
-                            loading = c.offload.loading,
-                            error = c.offload.error,
-                            onAction = c.onSetOffload,
-                        )
-                    }
-                }
-
-                SettingsPage.CRON -> {
-                    config?.let { c ->
-                        CronSection(
-                            state = c.cron,
-                            onToggle = c.onToggleCron,
-                            onRun = c.onRunCron,
-                            onPromote = c.onPromoteCron,
-                            onDelete = c.onDeleteCron,
-                            onLoadHistory = c.onLoadCronHistory,
-                            dismissRowError = c.dismissCronRowError,
-                            dismissError = c.dismissCronError,
-                            onSetTimezone = c.onSetCronTimezone,
-                            onHeartbeat = c.onHeartbeatEnabled,
-                            onRunHeartbeat = c.onRunHeartbeat,
-                            onNew = {
-                                c.onEditCron(null)
-                                section = SettingsPage.CRON_EDIT
-                            },
-                            onEdit = {
-                                c.onEditCron(it)
-                                section = SettingsPage.CRON_EDIT
-                            },
-                        )
-                    }
-                }
-
-                SettingsPage.CRON_EDIT -> {
-                    config?.let { c ->
-                        CronEditorSection(
-                            initial = c.cron.draft,
-                            targets = c.cron.targets,
-                            targetChannels = c.cron.targetChannels,
-                            chatNames = c.cron.chatNames,
-                            serverTimezone = c.cron.serverTimezone,
-                            saving = c.cron.saving,
-                            error = c.cron.error,
-                            onLoadTargets = c.onLoadCronTargets,
-                            onSave = { spec, originalId ->
-                                c.onSaveCron(spec, originalId) { ok ->
-                                    if (ok) section = SettingsPage.CRON
-                                }
-                            },
-                        )
-                    }
-                }
-
                 SettingsPage.ABOUT -> {
                 // 检查更新放在最前：用户点进「关于」多半就是为了这一件事。
                 Card {
@@ -1995,8 +1504,6 @@ fun SettingsScreen(
 internal enum class SettingsPage {
     MAIN,
     SERVER,
-    /** 服务端配置的二级菜单：模型、工具、访问与运维。 */
-    SERVER_CONFIG,
     /** 受信任的连接：命中这些主机的地址不再弹安全提示。 */
     TRUSTED,
     PROFILE,
@@ -2012,11 +1519,6 @@ internal enum class SettingsPage {
     ADD_FORM,
     ADD_WIZARD,
     EDIT,
-    TOOLS,
-    ENVIRONMENTS,
-    OFFLOAD,
-    CRON,
-    CRON_EDIT,
 }
 
 /**
@@ -2029,131 +1531,6 @@ private data class SettingsNav(
     val page: SettingsPage,
     val addMode: AddMode? = null,
     val editing: InstanceConfig? = null,
-)
-
-/** 一级收藏项；只收服务端配置组里的入口。 */
-private data class FavoriteEntry(
-    val titleRes: Int,
-    val subtitleRes: Int,
-    val icon: ImageVector,
-)
-
-private val FAVORITE_ORDER =
-    listOf("models", "agents", "runtime", "envs", "cron", "market", "acl", "security")
-
-private val FAVORITE_ENTRIES: Map<String, FavoriteEntry> = mapOf(
-    "models" to FavoriteEntry(
-        R.string.settings_nav_models,
-        R.string.settings_nav_models_subtitle,
-        QwenIcons.zap,
-    ),
-    "agents" to FavoriteEntry(
-        R.string.settings_nav_agents,
-        R.string.settings_nav_agents_subtitle,
-        QwenIcons.sparkles,
-    ),
-    "runtime" to FavoriteEntry(
-        R.string.settings_nav_runtime,
-        R.string.settings_nav_runtime_subtitle,
-        QwenIcons.workflow,
-    ),
-    "envs" to FavoriteEntry(
-        R.string.settings_nav_envs,
-        R.string.settings_nav_envs_subtitle,
-        QwenIcons.zap,
-    ),
-    "cron" to FavoriteEntry(
-        R.string.settings_nav_cron,
-        R.string.settings_nav_cron_subtitle,
-        QwenIcons.calendarClock,
-    ),
-    "market" to FavoriteEntry(
-        R.string.settings_nav_market,
-        R.string.settings_nav_market_subtitle,
-        QwenIcons.library,
-    ),
-    "acl" to FavoriteEntry(
-        R.string.acl_title,
-        R.string.acl_entry_subtitle,
-        QwenIcons.shieldCheck,
-    ),
-    "security" to FavoriteEntry(
-        R.string.settings_nav_security,
-        R.string.settings_nav_security_subtitle,
-        QwenIcons.shieldCheck,
-    ),
-)
-
-/** 子页标题。与一级列表的入口文案保持一致，避免同一个页有两个名字。 */
-private fun sectionTitle(section: SettingsPage): String = when (section) {
-    SettingsPage.SERVER -> Texts.get(R.string.settings_nav_server)
-    SettingsPage.SERVER_CONFIG -> Texts.get(R.string.settings_section_server_config)
-    SettingsPage.TRUSTED -> Texts.get(R.string.settings_nav_trusted)
-    SettingsPage.PROFILE -> Texts.get(R.string.settings_nav_profile)
-    SettingsPage.APPEARANCE -> Texts.get(R.string.settings_nav_appearance)
-    SettingsPage.APPEARANCE_PREVIEW -> Texts.get(R.string.settings_section_font_preview)
-    SettingsPage.MESSAGES -> Texts.get(R.string.settings_nav_messages)
-    SettingsPage.VOICE -> Texts.get(R.string.settings_nav_voice)
-    SettingsPage.BEHAVIOR -> Texts.get(R.string.settings_nav_behavior)
-    SettingsPage.LOGS -> Texts.get(R.string.settings_nav_logs)
-    SettingsPage.ABOUT -> Texts.get(R.string.settings_nav_about)
-    SettingsPage.TOOLS -> Texts.get(R.string.settings_nav_tools)
-    SettingsPage.ENVIRONMENTS -> Texts.get(R.string.settings_nav_envs)
-    SettingsPage.OFFLOAD -> Texts.get(R.string.settings_nav_offload)
-    SettingsPage.CRON -> Texts.get(R.string.settings_nav_cron)
-    SettingsPage.CRON_EDIT -> Texts.get(R.string.settings_section_cron_edit)
-    else -> Texts.get(R.string.settings_title)
-}
-
-/**
- * 三张配置表单的状态与动作。
- *
- * 打包成一个参数而不是十几个回调：三者都挂在同一个 ViewModel 上，
- * 生命周期与加载时机一致，拆开只会让调用方多写十几行转发。
- */
-data class SettingsConfig(
-    val tools: ToolsUiState = ToolsUiState(),
-    val envs: EnvsUiState = EnvsUiState(),
-    val offload: OffloadUiState = OffloadUiState(),
-    val runningConfig: RunningConfigUiState = RunningConfigUiState(),
-    val security: SecurityUiState = SecurityUiState(),
-    val serverSettings: ServerSettingsUiState = ServerSettingsUiState(),
-    val onLoadRunningConfig: () -> Unit = {},
-    val onLoadSecurity: () -> Unit = {},
-    val onLoadServerSettings: () -> Unit = {},
-    val onSetServerLanguage: (String) -> Unit = {},
-    val onLoadTools: () -> Unit = {},
-    val onToggleTool: (String) -> Unit = {},
-    val onToolAsync: (String, Boolean) -> Unit = { _, _ -> },
-    val onSaveToolConfig: (String, Map<String, String>) -> Unit = { _, _ -> },
-    val onLoadEnvs: () -> Unit = {},
-    val onSaveEnvs: (Map<String, String>) -> Unit = {},
-    val onSaveAuthEnabled: (String) -> Unit = {},
-    val onDeleteEnv: (String) -> Unit = {},
-    val onResetEnv: (String) -> Unit = {},
-    val onLoadOffload: () -> Unit = {},
-    val onSetOffload: (String) -> Unit = {},
-    val cron: CronUiState = CronUiState(),
-    val onLoadCron: () -> Unit = {},
-    val onToggleCron: (String, Boolean) -> Unit = { _, _ -> },
-    val onRunCron: (String) -> Unit = {},
-    val onPromoteCron: (String) -> Unit = {},
-    val onDeleteCron: (String) -> Unit = {},
-    val onLoadCronHistory: (String) -> Unit = {},
-    val dismissCronRowError: (String) -> Unit = {},
-    val dismissCronError: () -> Unit = {},
-    val onSetCronTimezone: (String) -> Unit = {},
-    val onHeartbeatEnabled: (Boolean) -> Unit = {},
-    val onRunHeartbeat: () -> Unit = {},
-    val onLoadCronTargets: () -> Unit = {},
-    /** 打开编辑器：传 null 表示新建，传任务表示编辑。 */
-    val onEditCron: (io.qwenpaw.node.data.model.CronJobSpecDto?) -> Unit = {},
-    /** 保存。[onResult] 返回是否成功，失败时留在表单里显示错误。 */
-    val onSaveCron: (
-        spec: io.qwenpaw.node.data.model.CronJobSpecDto,
-        originalId: String?,
-        onResult: (Boolean) -> Unit,
-    ) -> Unit = { _, _, _ -> },
 )
 
 /** 一级列表「服务器」行的副标题：当前实例名与地址，没有实例时如实说明。 */
@@ -2195,7 +1572,7 @@ internal fun SettingsTopBar(onBack: () -> Unit, subtitle: String) {
             }
             Column(modifier = Modifier.padding(start = 4.dp)) {
                 Text(
-                    text = stringResource(R.string.settings_title),
+                    text = stringResource(R.string.settings_title_local),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -2403,43 +1780,6 @@ internal fun NavRow(
         )
     }
 }
-
-@Composable
-private fun FavoriteStar(favorite: Boolean, onClick: () -> Unit) {
-    TextButton(onClick = onClick) {
-        Text(
-            text = if (favorite) {
-                stringResource(R.string.settings_fav_on)
-            } else {
-                stringResource(R.string.settings_fav_off)
-            },
-            style = MaterialTheme.typography.labelSmall,
-        )
-    }
-}
-
-@Composable
-internal fun Divider() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 14.dp)
-            .height(1.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant),
-    )
-}
-
-/**
- * 地址的紧凑写法：去掉 `http://` 前缀与尾部斜杠。
- *
- * 卡片一行只放得下这么多字，而 `http://` 对「连在哪台机器」毫无信息量。
- * https 保留一个 `s` 标记，因为两者在排查连接问题时是不同的东西。
- */
-internal fun compactUrl(url: String): String = url
-    .removePrefix("http://")
-    .removePrefix("https://")
-    .let { if (url.startsWith("https://")) "https://$it" else it }
-    .trimEnd('/')
 
 @Composable
 private fun InstanceRow(
@@ -3809,3 +3149,82 @@ private fun FontRow(
 }
 
 
+
+private fun sectionTitle(section: SettingsPage): String = when (section) {
+    SettingsPage.SERVER -> Texts.get(R.string.settings_nav_server)
+    SettingsPage.TRUSTED -> Texts.get(R.string.settings_nav_trusted)
+    SettingsPage.PROFILE -> Texts.get(R.string.settings_nav_profile)
+    SettingsPage.APPEARANCE -> Texts.get(R.string.settings_nav_appearance)
+    SettingsPage.APPEARANCE_PREVIEW -> Texts.get(R.string.settings_section_font_preview)
+    SettingsPage.MESSAGES -> Texts.get(R.string.settings_nav_messages)
+    SettingsPage.VOICE -> Texts.get(R.string.settings_nav_voice)
+    SettingsPage.BEHAVIOR -> Texts.get(R.string.settings_nav_behavior)
+    SettingsPage.LOGS -> Texts.get(R.string.settings_nav_logs)
+    SettingsPage.ABOUT -> Texts.get(R.string.settings_nav_about)
+    else -> Texts.get(R.string.settings_title_local)
+}
+
+/**
+ * 本机设置仍需要的服务端语言配置。
+ *
+ * 其余服务端配置已迁到控制台；这个对象暂时保留，避免大爆炸式改签名。
+ */
+data class SettingsConfig(
+    val tools: ToolsUiState = ToolsUiState(),
+    val envs: EnvsUiState = EnvsUiState(),
+    val offload: OffloadUiState = OffloadUiState(),
+    val runningConfig: RunningConfigUiState = RunningConfigUiState(),
+    val security: SecurityUiState = SecurityUiState(),
+    val serverSettings: ServerSettingsUiState = ServerSettingsUiState(),
+    val onLoadRunningConfig: () -> Unit = {},
+    val onLoadSecurity: () -> Unit = {},
+    val onLoadServerSettings: () -> Unit = {},
+    val onSetServerLanguage: (String) -> Unit = {},
+    val onLoadTools: () -> Unit = {},
+    val onToggleTool: (String) -> Unit = {},
+    val onToolAsync: (String, Boolean) -> Unit = { _, _ -> },
+    val onSaveToolConfig: (String, Map<String, String>) -> Unit = { _, _ -> },
+    val onLoadEnvs: () -> Unit = {},
+    val onSaveEnvs: (Map<String, String>) -> Unit = {},
+    val onSaveAuthEnabled: (String) -> Unit = {},
+    val onDeleteEnv: (String) -> Unit = {},
+    val onResetEnv: (String) -> Unit = {},
+    val onLoadOffload: () -> Unit = {},
+    val onSetOffload: (String) -> Unit = {},
+    val cron: CronUiState = CronUiState(),
+    val onLoadCron: () -> Unit = {},
+    val onToggleCron: (String, Boolean) -> Unit = { _, _ -> },
+    val onRunCron: (String) -> Unit = {},
+    val onPromoteCron: (String) -> Unit = {},
+    val onDeleteCron: (String) -> Unit = {},
+    val onLoadCronHistory: (String) -> Unit = {},
+    val dismissCronRowError: (String) -> Unit = {},
+    val dismissCronError: () -> Unit = {},
+    val onSetCronTimezone: (String) -> Unit = {},
+    val onHeartbeatEnabled: (Boolean) -> Unit = {},
+    val onRunHeartbeat: () -> Unit = {},
+    val onLoadCronTargets: () -> Unit = {},
+    val onEditCron: (io.qwenpaw.node.data.model.CronJobSpecDto?) -> Unit = {},
+    val onSaveCron: (
+        spec: io.qwenpaw.node.data.model.CronJobSpecDto,
+        originalId: String?,
+        onResult: (Boolean) -> Unit,
+    ) -> Unit = { _, _, _ -> },
+)
+
+@Composable
+internal fun Divider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp)
+            .height(1.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant),
+    )
+}
+
+internal fun compactUrl(url: String): String = url
+    .removePrefix("http://")
+    .removePrefix("https://")
+    .let { if (url.startsWith("https://")) "https://$it" else it }
+    .trimEnd('/')

@@ -59,6 +59,19 @@ import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.settings.AgentPickerDialog
 import io.qwenpaw.node.ui.settings.ConnectScreen
 import io.qwenpaw.node.ui.settings.SettingsScreen
+import io.qwenpaw.node.ui.console.ConsoleAgentOption
+import io.qwenpaw.node.ui.console.ConsoleEntryId
+import io.qwenpaw.node.ui.console.ConsolePage
+import io.qwenpaw.node.ui.console.ConsoleRoute
+import io.qwenpaw.node.ui.console.ConsoleRouteCallbacks
+import io.qwenpaw.node.ui.console.ConsoleHomeScreen
+import io.qwenpaw.node.ui.console.ConsoleScopeId
+import io.qwenpaw.node.ui.console.ConsoleScopeScreen
+import io.qwenpaw.node.ui.console.CronEditScreen
+import io.qwenpaw.node.ui.console.CronScreen
+import io.qwenpaw.node.ui.console.EnvironmentsScreen
+import io.qwenpaw.node.ui.console.OffloadScreen
+import io.qwenpaw.node.ui.console.ToolsScreen
 import io.qwenpaw.node.ui.theme.QwenPawTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -189,7 +202,7 @@ private const val BRIDGE_ZIP_URL =
 
 // 枚举顺序即页面层级：聊天页是主页面，其余页面按深度排在其后，
 // 用于 AnimatedContent 判断进入方向是「深入」还是「返回」。
-private enum class Screen { CHAT, LIST, SETTINGS, ARCHIVED, TOKEN_USAGE, RUN_LOG, MESSAGE_SOURCE, INBOX, ACL, SEARCH, WORKSPACE, BACKUP, CHECKPOINT, CHECKPOINT_CHAT, MODELS, MODEL_ADMIN, PROVIDER_ADD, MODEL_DEFAULTS, SKILLS, SKILL_CONFIG, SKILL_POOL, SKILL_POOL_EDIT, SKILL_POOL_BUILTIN, SKILL_POOL_IMPORT, MCP, MARKET, RUNNING_CONFIG, SECURITY, AGENTS, RUNTIME, PORTABILITY, APP_CENTER, CHANNEL, CHANNEL_CONFIG, LOCAL_MODELS, TERMINAL, GIT, BROWSER_DIAGNOSTICS, PLUGIN_MANAGE, DEPENDENCY_UPGRADE, ALLOW_NO_AUTH, COMMUNITY }
+private enum class Screen { CHAT, LIST, SETTINGS, CONSOLE, CONSOLE_AGENT, CONSOLE_GLOBAL, CONSOLE_EXTENSIONS, TOOLS, ENVIRONMENTS, OFFLOAD, CRON, CRON_EDIT, ARCHIVED, TOKEN_USAGE, RUN_LOG, MESSAGE_SOURCE, INBOX, ACL, SEARCH, WORKSPACE, BACKUP, CHECKPOINT, CHECKPOINT_CHAT, MODELS, MODEL_ADMIN, PROVIDER_ADD, MODEL_DEFAULTS, SKILLS, SKILL_CONFIG, SKILL_POOL, SKILL_POOL_EDIT, SKILL_POOL_BUILTIN, SKILL_POOL_IMPORT, MCP, MARKET, RUNNING_CONFIG, SECURITY, AGENTS, RUNTIME, PORTABILITY, APP_CENTER, CHANNEL, CHANNEL_CONFIG, LOCAL_MODELS, TERMINAL, GIT, BROWSER_DIAGNOSTICS, PLUGIN_MANAGE, DEPENDENCY_UPGRADE, ALLOW_NO_AUTH, COMMUNITY }
 
 @Composable
 private fun QwenPawNav(
@@ -202,6 +215,14 @@ private fun QwenPawNav(
     app: QwenPawApp,
 ) {
     var screen by remember { mutableStateOf(Screen.CHAT) }
+    // 服务端页面可能从本机设置或控制台进入；记住入口作用域，返回时回原处。
+    var serverPageOrigin by remember { mutableStateOf<Screen?>(null) }
+    // 智能体配置可从控制台或智能体管理进入，返回时回到各自的入口。
+    var consoleAgentOrigin by remember { mutableStateOf(Screen.CONSOLE) }
+    fun leaveServerPage(default: Screen) {
+        screen = serverPageOrigin ?: default
+        serverPageOrigin = null
+    }
     // 终端可从设置、对话列表或通知进入；返回时回到进入前那一页。
     var terminalOrigin by remember { mutableStateOf(Screen.SETTINGS) }
     var channelConfigKey by remember { mutableStateOf<String?>(null) }
@@ -339,6 +360,21 @@ private fun QwenPawNav(
     val appCenterState by viewModel.appCenter.state.collectAsState()
     val communityState by viewModel.community.state.collectAsState()
     val cronState by viewModel.cron.state.collectAsState()
+    val activeInstance = instances.firstOrNull { it.id == activeId } ?: instances.firstOrNull()
+    val consoleAgentId = activeInstance?.agentId ?: agentsState.currentAgentId ?: "default"
+    val consoleAgents = remember(agentsState.rows) {
+        agentsState.rows.map { row ->
+            ConsoleAgentOption(
+                id = row.agent.id,
+                name = row.agent.name.ifBlank { row.agent.id },
+            )
+        }
+    }
+    val consoleAgentName = consoleAgents.firstOrNull { it.id == consoleAgentId }?.name ?: consoleAgentId
+    val consoleServerName = activeInstance?.name?.takeIf { it.isNotBlank() } ?: "QwenPaw"
+    val consoleServerAddress = activeInstance?.addresses?.firstOrNull()?.url
+        ?.let { io.qwenpaw.node.data.displayAddress(it) }
+        .orEmpty()
     // 工作区文件的状态单独一条流，与设置页无关。
     val workspaceState by viewModel.workspace.state.collectAsState()
     val backupState by viewModel.backup.state.collectAsState()
@@ -682,6 +718,64 @@ private fun QwenPawNav(
         beginUploadRecording()
     }
 
+    fun openConsoleEntry(entry: ConsoleEntryId) {
+        val origin = when (entry) {
+            ConsoleEntryId.RUNNING_CONFIG,
+            ConsoleEntryId.TOOLS,
+            ConsoleEntryId.SKILLS,
+            ConsoleEntryId.MCP,
+            ConsoleEntryId.ACP,
+            ConsoleEntryId.CHANNELS,
+            ConsoleEntryId.IMPORT,
+            ConsoleEntryId.WORKSPACE,
+            ConsoleEntryId.GIT,
+            ConsoleEntryId.CHECKPOINT,
+            ConsoleEntryId.CRON -> Screen.CONSOLE_AGENT
+
+            ConsoleEntryId.MARKET,
+            ConsoleEntryId.APP_CENTER -> Screen.CONSOLE_EXTENSIONS
+
+            ConsoleEntryId.TOKEN_USAGE,
+            ConsoleEntryId.TERMINAL -> null
+
+            else -> Screen.CONSOLE_GLOBAL
+        }
+        serverPageOrigin = origin
+        when (entry) {
+            ConsoleEntryId.RUNNING_CONFIG -> screen = Screen.RUNNING_CONFIG
+            ConsoleEntryId.TOOLS -> screen = Screen.TOOLS
+            ConsoleEntryId.SKILLS -> screen = Screen.SKILLS
+            ConsoleEntryId.MCP -> screen = Screen.MCP
+            ConsoleEntryId.ACP -> screen = Screen.RUNTIME
+            ConsoleEntryId.CHANNELS -> screen = Screen.CHANNEL
+            ConsoleEntryId.IMPORT -> screen = Screen.PORTABILITY
+            ConsoleEntryId.WORKSPACE -> screen = Screen.WORKSPACE
+            ConsoleEntryId.GIT -> screen = Screen.GIT
+            ConsoleEntryId.CHECKPOINT -> screen = Screen.CHECKPOINT
+            ConsoleEntryId.CRON -> screen = Screen.CRON
+            ConsoleEntryId.AGENTS -> screen = Screen.AGENTS
+            ConsoleEntryId.MODELS -> screen = Screen.MODELS
+            ConsoleEntryId.LOCAL_MODELS -> screen = Screen.LOCAL_MODELS
+            ConsoleEntryId.SKILL_POOL -> screen = Screen.SKILL_POOL
+            ConsoleEntryId.SECURITY -> screen = Screen.SECURITY
+            ConsoleEntryId.ACL -> screen = Screen.ACL
+            ConsoleEntryId.ENVIRONMENTS -> screen = Screen.ENVIRONMENTS
+            ConsoleEntryId.OFFLOAD -> screen = Screen.OFFLOAD
+            ConsoleEntryId.TOKEN_USAGE -> {
+                usageOrigin = Screen.CONSOLE_GLOBAL
+                screen = Screen.TOKEN_USAGE
+            }
+            ConsoleEntryId.BACKUP -> screen = Screen.BACKUP
+            ConsoleEntryId.TERMINAL -> {
+                terminalOrigin = Screen.CONSOLE_GLOBAL
+                screen = Screen.TERMINAL
+            }
+            ConsoleEntryId.BROWSER -> screen = Screen.BROWSER_DIAGNOSTICS
+            ConsoleEntryId.MARKET -> screen = Screen.MARKET
+            ConsoleEntryId.APP_CENTER -> screen = Screen.APP_CENTER
+        }
+    }
+
     // 屏幕是 Compose 内部状态，系统返回键默认会直接退出 Activity。
     // 按层级后退而不是一律回聊天页：从列表进设置再返回时应当回到列表，
     // 否则「设置盖住列表」的层级关系在返回时被跳过，滑向也就无从推导。
@@ -689,7 +783,10 @@ private fun QwenPawNav(
         if (screen == Screen.TERMINAL) {
             screen = terminalOrigin
         } else {
-            parentOf(screen, usageOrigin)?.let { screen = it }
+            parentOf(screen, usageOrigin, serverPageOrigin)?.let {
+                screen = it
+                serverPageOrigin = null
+            }
         }
     }
 
@@ -852,263 +949,9 @@ private fun QwenPawNav(
     //
     // 抽屉位移取半屏，子页取三分之一屏：位移太小在快速动画里会被看成单纯的淡入，
     // 看不出滑动方向。
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
-        AnimatedContent(
-            targetState = screen,
-            transitionSpec = {
-                // 方向由「入口按钮在哪条边缘」决定，返回是进入的反向。
-                // 对话列表由聊天页左上角的按钮打开，按抽屉处理：从左侧滑入、
-                // 退出时向左滑走，被盖住的聊天页只淡入淡出，不跟着平移。
-                val drawer = targetState == Screen.LIST || initialState == Screen.LIST
-                if (drawer) {
-                    val entering = targetState == Screen.LIST
-                    val enter = fadeIn(tween(200)) +
-                        slideInHorizontally(tween(240)) { if (entering) -it / 2 else 0 }
-                    val exit = fadeOut(tween(160)) +
-                        slideOutHorizontally(tween(240)) { if (entering) 0 else -it }
-                    enter togetherWith exit
-                } else {
-                    // 其余入口都在屏幕右侧（设置、已归档、用量的右上角或行尾箭头，
-                    // 日志是设置里的行），因此深入从右滑入、返回向右退出。
-                    val forward = parentOf(targetState, usageOrigin) == initialState
-                    (fadeIn(tween(200)) +
-                        slideInHorizontally(tween(240)) { if (forward) it / 3 else -it / 3 })
-                        .togetherWith(
-                            fadeOut(tween(160)) +
-                                slideOutHorizontally(tween(240)) {
-                                    if (forward) -it / 3 else it / 3
-                                },
-                        )
-                }
-            },
-            label = "screen",
-            modifier = Modifier.fillMaxSize(),
-        ) { current ->
-        when (current) {
-            Screen.LIST -> {
-                // 列表页要显示收件箱未读角标，而角标只在进过收件箱后才有值；
-                // 每次落到列表页拉一次，代价是一页事件（默认 30 条）。
-                LaunchedEffect(Unit) { viewModel.inbox.refresh() }
-                ChatListScreen(
-                    chats = chatVmState.chats,
-                    loading = chatVmState.loading,
-                    compact = appState.compactList,
-                    previews = chatVmState.previews,
-                    archivedCount = chatVmState.archivedChats.size,
-                    onBack = { screen = Screen.CHAT },
-                    onOpen = { chatId ->
-                        chatVm.openChat(chatId)
-                        screen = Screen.CHAT
-                    },
-                    onCreate = {
-                        chatVm.createChat()
-                        screen = Screen.CHAT
-                    },
-                    onRename = chatVm::renameChat,
-                    onDelete = chatVm::deleteChat,
-                    onTogglePin = chatVm::togglePin,
-                    onArchive = chatVm::archiveChat,
-                    onBatchArchive = chatVm::batchArchive,
-                    onBatchDelete = chatVm::batchDelete,
-                    onOpenArchived = {
-                        chatVm.refreshArchivedChats()
-                        screen = Screen.ARCHIVED
-                    },
-                    onOpenTokenUsage = {
-                        usageOrigin = Screen.LIST
-                        viewModel.usage.ensureLoaded()
-                        screen = Screen.TOKEN_USAGE
-                    },
-                    onOpenTerminal = {
-                        terminalOrigin = Screen.LIST
-                        screen = Screen.TERMINAL
-                    },
-                    onOpenInbox = {
-                        // 进入前刷新一次：未读数与列表内容都要是当前的。
-                        viewModel.inbox.refresh()
-                        screen = Screen.INBOX
-                    },
-                    inboxUnread = inboxUnread,
-                    onOpenSettings = { screen = Screen.SETTINGS },
-                    showArchiveTip = archiveTipVisible,
-                    onSuppressArchiveTip = {
-                        viewModel.suppressArchiveTipToday()
-                        archiveTipVisible = false
-                    },
-                    onRefresh = {
-                        // 列表页要的是列表本身，不是当前对话：这里直接刷新对话列表。
-                        chatVm.refreshChats()
-                    },
-                    groupMode = appState.groupMode,
-                    onGroupMode = viewModel::setGroupMode,
-                    groups = chatVmState.groups,
-                    collapsed = appState.collapsedGroups,
-                    onToggleCollapse = { key ->
-                        viewModel.setGroupCollapsed(key, key !in appState.collapsedGroups)
-                    },
-                    onCreateGroup = { name ->
-                        chatVm.createGroup(name) { ok ->
-                            if (!ok) toast(context, context.getString(R.string.main_create_group_failed))
-                        }
-                    },
-                    onRenameGroup = chatVm::renameGroup,
-                    onDeleteGroup = chatVm::deleteGroup,
-                    onReorderGroup = chatVm::moveGroup,
-                    onMoveChatToGroup = chatVm::setChatGroup,
-                    iconStore = app.chatIconStore,
-                    iconVersion = iconVersion,
-                    onPickIconImage = { chatId ->
-                        pendingIconChatId = chatId
-                        pickChatIcon.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
-                    },
-                    onOpenGlobalSearch = run {
-                        // 判定标准集中在这里：既要总开关打开，也要插件在 info 里声明 search。
-                        val supportsSearch =
-                            (appState.bridgeStatus as? io.qwenpaw.node.data.plugin.BridgeStatus.Ready)
-                                ?.info?.supports("search") == true
-                        if (appState.bridgeFeaturesEnabled && supportsSearch) {
-                            { screen = Screen.SEARCH }
-                        } else {
-                            null
-                        }
-                    },
-                )
-            }
+    // 聊天与设置分支体积大，单独放成 composable lambda，避免导航 lambda 超过 JVM 方法上限。
+    val chatContent: @Composable () -> Unit = {
 
-            Screen.SEARCH -> {
-                SearchScreen(
-                    state = searchState,
-                    // 命中带的是 history.db 的 session_id，与对话 id 不是同一个值，
-                    // 两种键都放进映射表，命中才能显示对话名。
-                    chatNames = chatVmState.chats.associate { it.id to it.name } +
-                        chatVmState.chats.associate { it.sessionId to it.name },
-                    onBack = { screen = Screen.LIST },
-                    onSearch = chatVm::search,
-                    onLoadMore = chatVm::loadMoreSearch,
-                    onOpenHit = { hit ->
-                        chatVm.openChatAtMessage(hit.sessionId, hit.msgId)
-                        screen = Screen.CHAT
-                    },
-                )
-            }
-
-            Screen.WORKSPACE -> {
-                LaunchedEffect(Unit) { viewModel.workspace.ensureLoaded() }
-                WorkspaceRoute(
-                    viewModel = viewModel,
-                    state = workspaceState,
-                    onBack = { screen = Screen.SETTINGS },
-                    onOpenGit = { screen = Screen.GIT },
-                )
-            }
-
-            Screen.BACKUP -> {
-                LaunchedEffect(Unit) { viewModel.backup.ensureLoaded() }
-                io.qwenpaw.node.ui.backup.BackupScreen(
-                    state = backupState,
-                    onBack = { screen = Screen.SETTINGS },
-                    actions = io.qwenpaw.node.ui.backup.BackupActions(
-                        refresh = viewModel.backup::refresh,
-                        retryJob = viewModel.backup::refreshJob,
-                        cancelJob = viewModel.backup::cancelJob,
-                        setCreateName = viewModel.backup::setCreateName,
-                        setCreateDescription = viewModel.backup::setCreateDescription,
-                        toggleCreateAgent = viewModel.backup::toggleCreateAgent,
-                        setCreateScope = viewModel.backup::setCreateScope,
-                        startCreate = viewModel.backup::startCreate,
-                        openDetail = viewModel.backup::openDetail,
-                        dismissDetail = viewModel.backup::dismissDetail,
-                        requestDelete = viewModel.backup::requestDelete,
-                        dismissDelete = viewModel.backup::dismissDelete,
-                        confirmDelete = viewModel.backup::confirmDelete,
-                        export = viewModel.backup::export,
-                        beginImport = viewModel.backup::beginImport,
-                        reportImportProgress = viewModel.backup::reportImportProgress,
-                        confirmImportOverwrite = viewModel.backup::confirmImportOverwrite,
-                        trustImport = viewModel.backup::trustImportAndContinue,
-                        dismissImport = viewModel.backup::dismissImport,
-                        prepareRestore = viewModel.backup::prepareRestore,
-                        updateRestore = viewModel.backup::updateRestore,
-                        dismissRestore = viewModel.backup::dismissRestore,
-                        confirmRestore = viewModel.backup::confirmRestore,
-                        dismissNotice = viewModel.backup::dismissNotice,
-                        dismissError = viewModel.backup::dismissError,
-                        dismissExportError = viewModel.backup::dismissExportError,
-                    ),
-                )
-            }
-
-            Screen.CHECKPOINT -> {
-                LaunchedEffect(Unit) { viewModel.checkpoint.ensureLoaded() }
-                // 只读对话页是检查点的下一层：打开会话时切到 CHECKPOINT_CHAT，
-                // 返回时由 parentOf 回到检查点页，而不是一路退回设置。
-                LaunchedEffect(checkpointState.viewingSession?.sessionKey) {
-                    if (checkpointState.viewingSession != null) screen = Screen.CHECKPOINT_CHAT
-                }
-                io.qwenpaw.node.ui.checkpoint.CheckpointScreen(
-                    state = checkpointState,
-                    onBack = { screen = Screen.SETTINGS },
-                    actions = io.qwenpaw.node.ui.checkpoint.CheckpointActions(
-                        refresh = viewModel.checkpoint::refresh,
-                        toggleAuto = viewModel.checkpoint::toggleAuto,
-                        openSnapshot = viewModel.checkpoint::openSnapshot,
-                        closeSnapshot = viewModel.checkpoint::closeSnapshot,
-                        setSnapshotName = viewModel.checkpoint::setSnapshotName,
-                        dismissSnapshot = viewModel.checkpoint::dismissSnapshot,
-                        submitSnapshot = viewModel.checkpoint::submitSnapshot,
-                        openRestore = viewModel.checkpoint::openRestore,
-                        dismissRestore = viewModel.checkpoint::dismissRestore,
-                        setIncludeMemory = viewModel.checkpoint::setIncludeMemory,
-                        setIncludeFiles = viewModel.checkpoint::setIncludeFiles,
-                        toggleFile = viewModel.checkpoint::toggleFile,
-                        selectAllFiles = viewModel.checkpoint::selectAllFiles,
-                        clearFiles = viewModel.checkpoint::clearFiles,
-                        loadPreview = viewModel.checkpoint::loadPreview,
-                        applyRestore = viewModel.checkpoint::applyRestore,
-                        updateGcDraft = viewModel.checkpoint::updateGcDraft,
-                        saveGcSettings = viewModel.checkpoint::saveGcSettings,
-                        previewGc = viewModel.checkpoint::previewGc,
-                        applyGc = viewModel.checkpoint::applyGc,
-                        requestReset = viewModel.checkpoint::requestReset,
-                        dismissReset = viewModel.checkpoint::dismissReset,
-                        confirmReset = viewModel.checkpoint::confirmReset,
-                        dismissNotice = viewModel.checkpoint::dismissNotice,
-                        dismissError = viewModel.checkpoint::dismissError,
-                    ),
-                )
-            }
-
-            Screen.CHECKPOINT_CHAT -> {
-                val viewing = checkpointState.viewingSession
-                if (viewing == null) {
-                    // 快照刚创建成功或已返回：这一帧之后由状态驱动切回检查点页。
-                    LaunchedEffect(Unit) { screen = Screen.CHECKPOINT }
-                } else {
-                    CheckpointChatPane(
-                        viewing = viewing,
-                        checkpointState = checkpointState,
-                        chatState = chatVmState,
-                        chatVm = chatVm,
-                        imageLoader = imageLoader,
-                        connection = connection,
-                        appearance = messageAppearance,
-                        assistantCollapse = appState.assistantCollapse,
-                        renderUserMarkdown = appState.renderUserMarkdown,
-                        renderAssistantMarkdown = appState.renderAssistantMarkdown,
-                        onBack = {
-                            viewModel.checkpoint.closeSnapshot()
-                            screen = Screen.CHECKPOINT
-                        },
-                        snapshotName = viewModel.checkpoint::setSnapshotName,
-                        submitSnapshot = viewModel.checkpoint::submitSnapshot,
-                        dismissSnapshot = viewModel.checkpoint::dismissSnapshot,
-                    )
-                }
-            }
-
-            Screen.CHAT -> {
                 ChatScreen(
                     state = chatVmState,
                     voiceState = voiceState,
@@ -1195,593 +1038,9 @@ private fun QwenPawNav(
                         screen = Screen.MESSAGE_SOURCE
                     },
                 )
-            }
-
-            // 一条消息的原始 Markdown，从「选择文本」的询问里进入。
-            Screen.MESSAGE_SOURCE -> io.qwenpaw.node.ui.chat.MessageSourceScreen(
-                text = sourceText.orEmpty(),
-                onBack = { screen = Screen.CHAT },
-            )
-
-            Screen.ARCHIVED -> {
-                io.qwenpaw.node.ui.chat.ArchivedScreen(
-                    chats = chatVmState.archivedChats,
-                    onBack = { screen = Screen.LIST },
-                    onUnarchive = { chatId ->
-                        chatVm.unarchiveChat(chatId)
-                    },
-                    onDelete = { chatId ->
-                        chatVm.deleteChat(chatId)
-                    },
-                    onBatchUnarchive = { ids -> chatVm.batchUnarchive(ids) },
-                    onBatchDelete = { ids -> chatVm.batchDelete(ids) },
-                )
-            }
-
-            Screen.TOKEN_USAGE -> {
-                io.qwenpaw.node.ui.stats.UsageScreen(
-                    state = usageState,
-                    onBack = {
-                        parentOf(Screen.TOKEN_USAGE, usageOrigin)?.let { screen = it }
-                    },
-                    onRange = viewModel.usage::setRange,
-                    onRetry = viewModel.usage::refresh,
-                )
-            }
-
-            Screen.PORTABILITY -> {
-                io.qwenpaw.node.ui.agents.PortabilityImportScreen(
-                    state = portabilityState,
-                    onBack = { screen = Screen.AGENTS },
-                    onEnsureLoaded = viewModel.portability::load,
-                    onToggleSource = viewModel.portability::toggleSource,
-                    onCreateJob = viewModel.portability::createJob,
-                    onToggleAsset = viewModel.portability::toggleAsset,
-                    onSessions = viewModel.portability::setSessions,
-                    onAllowPluginExecution = viewModel.portability::setAllowPluginExecution,
-                    onStartImport = viewModel.portability::startImport,
-                    onRetryFailed = viewModel.portability::retryFailed,
-                    onCancel = viewModel.portability::cancel,
-                    onStopPolling = viewModel.portability::stopPolling,
-                    onDismissNotice = viewModel.portability::dismissNotice,
-                )
-            }
-
-            Screen.APP_CENTER -> {
-                val base = viewModel.activeBaseUrl()
-                io.qwenpaw.node.ui.apps.AppCenterScreen(
-                    state = appCenterState,
-                    baseUrl = base,
-                    onBack = { screen = Screen.SETTINGS },
-                    onEnsureLoaded = { viewModel.appCenter.refresh() },
-                    onOpenConsole = { base?.let(confirmBrowser) },
-                )
-            }
-
-            Screen.COMMUNITY -> {
-                io.qwenpaw.node.ui.community.CommunityScreen(
-                    state = communityState,
-                    onBack = { screen = Screen.SETTINGS },
-                    onEnsureLoaded = viewModel.community::ensureLoaded,
-                    onRefresh = viewModel.community::refresh,
-                    onLoadMore = viewModel.community::loadMore,
-                    onKeyword = viewModel.community::setKeyword,
-                    onPostType = viewModel.community::setPostType,
-                    onSort = viewModel.community::setSort,
-                    onOpenPost = viewModel.community::openPost,
-                    onClosePost = viewModel.community::closePost,
-                )
-            }
-
-            Screen.CHANNEL -> {
-                io.qwenpaw.node.ui.channels.ChannelScreen(
-                    state = channelState,
-                    onBack = { screen = Screen.SETTINGS },
-                    onEnsureLoaded = { viewModel.channels.refresh() },
-                    onRefresh = { viewModel.channels.refresh(force = true) },
-                    onRepairChannel = viewModel.channels::repairChannel,
-                    onOpenConfig = { key, name ->
-                        channelConfigKey = key
-                        viewModel.channelConfig.open(key, name)
-                        screen = Screen.CHANNEL_CONFIG
-                    },
-                    onConsumeNotice = viewModel.channels::consumeNotice,
-                    onOpenConsole = openConsole,
-                )
-            }
-
-            Screen.CHANNEL_CONFIG -> ChannelConfigPage(
-                viewModel = viewModel,
-                onBack = {
-                    viewModel.channelConfig.clear()
-                    channelConfigKey = null
-                    screen = Screen.CHANNEL
-                },
-                retryKey = { channelConfigKey },
-                openConsole = openConsole,
-            )
-
-            Screen.LOCAL_MODELS -> {
-                io.qwenpaw.node.ui.localmodels.LocalModelsScreen(
-                    state = localModelsState,
-                    onBack = { screen = Screen.SETTINGS },
-                    onEnsureLoaded = { viewModel.localModels.refresh() },
-                    onStopPolling = viewModel.localModels::stopPolling,
-                    onInstallRuntime = viewModel.localModels::installRuntime,
-                    onDownloadModel = viewModel.localModels::downloadModel,
-                    onCancel = viewModel.localModels::cancelActive,
-                    onConsumeMessage = viewModel.localModels::consumeMessage,
-                    onOpenConsole = openConsole,
-                    onDeleteModel = viewModel.localModels::deleteModel,
-                    onStartServer = viewModel.localModels::startServer,
-                    onStopServer = viewModel.localModels::stopServer,
-                    onCheckUpdate = viewModel.localModels::checkUpdate,
-                    onUpdateRuntime = viewModel.localModels::updateRuntime,
-                    onSaveConfig = viewModel.localModels::saveConfig,
-                    onConfigDraftChange = viewModel.localModels::updateConfigDraft,
-                    onReloadConfig = { viewModel.localModels.loadConfig(force = true) },
-                )
-            }
-
-            Screen.BROWSER_DIAGNOSTICS -> BrowserDiagnosticsPage(
-                viewModel = viewModel,
-                state = browserState,
-                bridgeSupported = bridgeSupportsBrowser,
-                onBack = { screen = Screen.SETTINGS },
-                onOpenMarket = {
-                    viewModel.market.openInstallUrlDialog(BRIDGE_ZIP_URL)
-                    screen = Screen.MARKET
-                },
-                onOpenConsole = openConsole,
-            )
-
-            Screen.PLUGIN_MANAGE -> PluginManagePage(
-                viewModel = viewModel,
-                state = pluginManageState,
-                pluginId = managedPluginId,
-                onBack = { screen = Screen.MARKET },
-                onOpenDependency = { operationId ->
-                    dependencyOrigin = Screen.PLUGIN_MANAGE
-                    viewModel.dependencyUpgrade.open(operationId)
-                    screen = Screen.DEPENDENCY_UPGRADE
-                },
-                onOpenConsole = openConsole,
-            )
-
-            Screen.DEPENDENCY_UPGRADE -> DependencyUpgradePage(
-                viewModel = viewModel,
-                state = dependencyUpgradeState,
-                onBack = { screen = dependencyOrigin },
-                onOpenConsole = openConsole,
-            )
-
-            Screen.ALLOW_NO_AUTH -> AllowNoAuthPage(
-                viewModel = viewModel,
-                state = allowNoAuthHostsState,
-                onBack = { screen = Screen.SECURITY },
-                onOpenConsole = openConsole,
-            )
-
-            Screen.RUNTIME -> {
-                LaunchedEffect(Unit) {
-                    viewModel.runtime.loadAcp()
-                    viewModel.runtime.loadHarness()
                 }
-                io.qwenpaw.node.ui.settings.RuntimeScreen(
-                    acp = acpState,
-                    harness = harnessState,
-                    onBack = { screen = Screen.SETTINGS },
-                    onEnsureLoaded = {},
-                    onSaveNodePath = viewModel.runtime::saveNodePath,
-                    onSaveAcpAgent = viewModel.runtime::saveAcpAgent,
-                    onProbeHarness = viewModel.runtime::probe,
-                    onLoginHarness = viewModel.runtime::login,
-                    onLogoutHarness = viewModel.runtime::logout,
-                    onOpenHarnessDetail = viewModel.runtime::openDetail,
-                    onInstallHarness = { url ->
-                        viewModel.market.openInstallUrlDialog(url)
-                        screen = Screen.MARKET
-                    },
-                    onDismissHarnessLogin = viewModel.runtime::dismissLogin,
-                    onDismissHarnessDetail = viewModel.runtime::dismissDetail,
-                    onDismissAcpNotice = viewModel.runtime::dismissAcpNotice,
-                    onDismissHarnessNotice = viewModel.runtime::dismissHarnessNotice,
-                    agentExtras = agentExtrasState,
-                    onLoadAgentExtras = { viewModel.runtime.loadAgentExtras() },
-                    onPromptFile = viewModel.runtime::setPromptFile,
-                    onAgentLanguage = viewModel.runtime::setAgentLanguage,
-                    onCodingEnabled = viewModel.runtime::setCodingEnabled,
-                    onAdvisorEnabled = viewModel.runtime::setAdvisorEnabled,
-                    onAdvisorFlag = viewModel.runtime::setAdvisorFlag,
-                    onAdvisorNumbers = viewModel.runtime::setAdvisorNumbers,
-                    onLoopCreate = viewModel.runtime::openCreateCustomLoop,
-                    onLoopEdit = viewModel.runtime::openEditCustomLoop,
-                    onLoopDelete = viewModel.runtime::deleteCustomLoop,
-                    onLoopDuplicate = viewModel.runtime::duplicateCustomLoop,
-                    onLoopDraft = viewModel.runtime::setCustomLoopDraft,
-                    onLoopSave = viewModel.runtime::saveCustomLoop,
-                    onLoopClose = viewModel.runtime::closeCustomLoopEditor,
-                    onDismissAgentExtrasNotice = viewModel.runtime::dismissAgentExtrasNotice,
-                )
-            }
-
-            Screen.AGENTS -> {
-                LaunchedEffect(Unit) {
-                    viewModel.agents.setCurrentAgent(
-                        instances.firstOrNull { it.id == activeId }?.agentId,
-                    )
-                    viewModel.agents.refresh()
-                }
-                val bridge = appState.bridgeStatus
-                val portabilityReady = appState.bridgeFeaturesEnabled &&
-                    bridge is io.qwenpaw.node.data.plugin.BridgeStatus.Ready &&
-                    bridge.info.supports("portability")
-                io.qwenpaw.node.ui.agents.AgentsScreen(
-                    state = agentsState,
-                    exportState = backupState.agentExport,
-                    portabilityReady = portabilityReady,
-                    onBack = { screen = Screen.SETTINGS },
-                    onEnsureLoaded = {},
-                    onCreate = viewModel.agents::create,
-                    onCopy = viewModel.agents::copy,
-                    onRename = viewModel.agents::rename,
-                    onSetEnabled = viewModel.agents::setEnabled,
-                    onSetPinned = viewModel.agents::setPinned,
-                    onMove = viewModel.agents::move,
-                    onDelete = viewModel.agents::delete,
-                    onUseAsCurrent = viewModel.agents::useAsCurrent,
-                    onExport = { agent, sink ->
-                        viewModel.backup.startAgentExport(agent.id, agent.name, sink)
-                    },
-                    onDismissExport = viewModel.backup::dismissAgentExport,
-                    onOpenPortability = { screen = Screen.PORTABILITY },
-                    onDismissNotice = viewModel.agents::dismissNotice,
-                    onSaveBackend = viewModel.agents::saveBackend,
-                )
-            }
-
-            Screen.RUNNING_CONFIG -> {
-                io.qwenpaw.node.ui.settings.RunningConfigScreen(
-                    state = runningConfigState,
-                    onBack = { screen = Screen.SETTINGS },
-                    onEnsureLoaded = { viewModel.settingsConfig.loadRunningConfig() },
-                    onSave = viewModel.settingsConfig::saveRunningConfig,
-                    onDismissNotice = viewModel.settingsConfig::dismissRunningNotice,
-                )
-            }
-
-            Screen.SECURITY -> {
-                io.qwenpaw.node.ui.settings.SecurityScreen(
-                    state = securityState,
-                    onBack = { screen = Screen.SETTINGS },
-                    onEnsureLoaded = { viewModel.settingsConfig.loadSecurity() },
-                    onToolGuard = viewModel.settingsConfig::saveToolGuardEnabled,
-                    onFileGuard = viewModel.settingsConfig::saveFileGuardEnabled,
-                    onSandbox = viewModel.settingsConfig::saveSandboxEnabled,
-                    onDenyPaths = viewModel.settingsConfig::saveDenyPathsProtection,
-                    onSkillScanner = viewModel.settingsConfig::saveSkillScannerMode,
-                    onClearBlockedHistory = viewModel.settingsConfig::clearBlockedSkillHistory,
-                    onRemoveBlockedEntry = viewModel.settingsConfig::removeBlockedSkillEntry,
-                    onAddWhitelist = viewModel.settingsConfig::addSkillWhitelist,
-                    onRemoveWhitelist = viewModel.settingsConfig::removeSkillWhitelist,
-                    onDismissNotice = viewModel.settingsConfig::dismissSecurityNotice,
-                    onOpenAllowNoAuthHosts = {
-                        viewModel.allowNoAuthHosts.ensureLoaded()
-                        screen = Screen.ALLOW_NO_AUTH
-                    },
-                )
-            }
-
-            Screen.MODELS -> {
-                // 每次进入重拉：默认模型可能在别处改过（聊天页切模型、Web 控制台），
-                // 用 ensureLoaded 会一直显示上次进入时的值。
-                LaunchedEffect(Unit) { viewModel.models.refresh() }
-                io.qwenpaw.node.ui.settings.ModelsScreen(
-                    state = modelsState,
-                    onBack = { screen = Screen.SETTINGS },
-                    onPickDefault = { scope, providerId, model ->
-                        viewModel.models.setDefault(scope, providerId, model)
-                    },
-                    onRetry = viewModel.models::refresh,
-                    onDismissNotice = viewModel.models::dismissNotice,
-                    onOpenConsole = openConsole,
-                    onOpenProvider = { providerId ->
-                        modelAdminKey = providerId
-                        viewModel.modelsAdmin.open(providerId)
-                        screen = Screen.MODEL_ADMIN
-                    },
-                    onOpenProviderAdd = {
-                        viewModel.providerAdd.begin()
-                        screen = Screen.PROVIDER_ADD
-                    },
-                    onOpenModelDefaults = {
-                        viewModel.modelDefaults.ensureLoaded()
-                        screen = Screen.MODEL_DEFAULTS
-                    },
-                    onSelectTab = viewModel.models::setTab,
-                )
-            }
-
-            Screen.PROVIDER_ADD -> ProviderAddPage(
-                viewModel = viewModel,
-                onBack = { screen = Screen.MODELS },
-                onSaved = {
-                    viewModel.models.setTab(io.qwenpaw.node.data.model.ProviderScope.LOCAL)
-                    viewModel.models.refresh()
-                    screen = Screen.MODELS
-                },
-            )
-
-            Screen.MODEL_DEFAULTS -> ModelDefaultsPage(
-                viewModel = viewModel,
-                onBack = {
-                    viewModel.modelDefaults.clear()
-                    screen = Screen.MODELS
-                },
-            )
-
-            Screen.MODEL_ADMIN -> ModelsAdminPage(
-                viewModel = viewModel,
-                onBack = {
-                    viewModel.modelsAdmin.clear()
-                    modelAdminKey = null
-                    screen = Screen.MODELS
-                },
-                retryKey = { modelAdminKey },
-                openConsole = openConsole,
-                onOpenUrl = { url -> confirmBrowser(url) },
-            )
-
-            Screen.SKILLS -> {
-                // 每次进入重拉：技能可能在 Web 控制台改过，缓存的列表会停在旧状态。
-                LaunchedEffect(Unit) { viewModel.skills.refresh() }
-                io.qwenpaw.node.ui.skills.SkillsScreen(
-                    state = skillsState,
-                    onBack = { screen = Screen.SETTINGS },
-                    onRefresh = viewModel.skills::refresh,
-                    onOpenSkill = viewModel.skills::openSkill,
-                    onOpenPoolSkill = viewModel.skills::openPoolSkill,
-                    onCloseDetail = viewModel.skills::closeDetail,
-                    onSetEnabled = viewModel.skills::setEnabled,
-                    onBeginEdit = viewModel.skills::beginEdit,
-                    onOptimize = {
-                        viewModel.skills.beginEdit()
-                        viewModel.skills.optimizeEdit()
-                    },
-                    onUpdateDraft = viewModel.skills::updateDraft,
-                    onSaveEdit = viewModel.skills::saveEdit,
-                    onCancelEdit = viewModel.skills::cancelEdit,
-                    onCreate = viewModel.skills::create,
-                    onDelete = { name -> viewModel.skills.delete(name) {} },
-                    onDismissNotice = viewModel.skills::dismissNotice,
-                    onImportZip = viewModel.skills::importZip,
-                    onRetryImport = viewModel.skills::retryImport,
-                    onDismissImportConflicts = viewModel.skills::dismissImportConflicts,
-                    onOpenBroadcast = viewModel.skills::openBroadcast,
-                    onToggleBroadcastTarget = viewModel.skills::toggleBroadcastTarget,
-                    onRunBroadcast = viewModel.skills::runBroadcast,
-                    onDismissBroadcast = viewModel.skills::dismissBroadcast,
-                    onBatchEnable = viewModel.skills::batchEnable,
-                    onBatchDisable = viewModel.skills::batchDisable,
-                    onBatchDelete = viewModel.skills::batchDelete,
-                    onOpenConfig = { name ->
-                        skillConfigKey = name
-                        viewModel.skillConfig.open(name)
-                        screen = Screen.SKILL_CONFIG
-                    },
-                    onOpenPoolAdmin = { screen = Screen.SKILL_POOL },
-                    onOpenConsole = openConsole,
-                )
-            }
-
-            Screen.SKILL_CONFIG -> SkillConfigPage(
-                viewModel = viewModel,
-                onBack = {
-                    viewModel.skillConfig.clear()
-                    skillConfigKey = null
-                    screen = Screen.SKILLS
-                },
-                retryKey = { skillConfigKey },
-                openConsole = openConsole,
-            )
-
-            Screen.SKILL_POOL -> SkillPoolPage(
-                viewModel = viewModel,
-                onBack = {
-                    viewModel.skillPool.clear()
-                    screen = Screen.SKILLS
-                },
-                onOpenEditor = { name ->
-                    if (name == null) {
-                        viewModel.skillPool.beginCreate()
-                    } else {
-                        viewModel.skillPool.beginEdit(name)
-                    }
-                    screen = Screen.SKILL_POOL_EDIT
-                },
-                onOpenBuiltin = {
-                    viewModel.skillPool.openBuiltinLibrary()
-                    screen = Screen.SKILL_POOL_BUILTIN
-                },
-                onOpenImport = { screen = Screen.SKILL_POOL_IMPORT },
-                openConsole = openConsole,
-            )
-
-            Screen.SKILL_POOL_EDIT -> SkillPoolEditorPage(
-                viewModel = viewModel,
-                onBack = {
-                    viewModel.skillPool.cancelEditor()
-                    screen = Screen.SKILL_POOL
-                },
-                onSaved = { screen = Screen.SKILL_POOL },
-            )
-
-            Screen.SKILL_POOL_BUILTIN -> SkillPoolBuiltinPage(
-                viewModel = viewModel,
-                onBack = {
-                    viewModel.skillPool.closeBuiltinLibrary()
-                    screen = Screen.SKILL_POOL
-                },
-            )
-
-            Screen.SKILL_POOL_IMPORT -> SkillPoolImportPage(
-                viewModel = viewModel,
-                onBack = {
-                    viewModel.skillPool.closeUpload()
-                    screen = Screen.SKILL_POOL
-                },
-                onImported = { screen = Screen.SKILL_POOL },
-            )
-
-            Screen.MCP -> McpAdminPage(
-                viewModel = viewModel,
-                state = mcpState,
-                onBack = { screen = Screen.SETTINGS },
-                onOpenConsole = openConsole,
-            )
-
-            Screen.MARKET -> {
-                io.qwenpaw.node.ui.market.MarketScreen(
-                    state = marketState,
-                    onBack = { screen = Screen.SETTINGS },
-                    onEnsureLoaded = viewModel.market::ensureLoaded,
-                    onSetTab = viewModel.market::setTab,
-                    onQuery = viewModel.market::setQuery,
-                    onCategory = viewModel.market::setCategory,
-                    onSearch = viewModel.market::search,
-                    onPluginQuery = viewModel.market::setPluginQuery,
-                    onSearchPlugins = viewModel.market::searchPlugins,
-                    onOpenResult = viewModel.market::openResult,
-                    onInstallPluginFile = viewModel.market::installPluginFromFile,
-                    onInstallPluginUrl = viewModel.market::installPluginFromUrl,
-                    onForcePluginInstall = viewModel.market::forcePluginInstall,
-                    onDismissPluginInstall = viewModel.market::dismissPluginInstall,
-                    onImportSkill = viewModel.market::startHubInstall,
-                    onCancelHubInstall = viewModel.market::cancelHubInstall,
-                    onDismissHubInstall = viewModel.market::dismissHubInstall,
-                    onDismissNotice = viewModel.market::dismissNotice,
-                    onStopHubPolling = viewModel.market::stopHubPolling,
-                    onConsumePrefill = viewModel.market::consumePrefill,
-                    onManagePlugin = { pluginId ->
-                        managedPluginId = pluginId
-                        viewModel.pluginManage.open(pluginId)
-                        screen = Screen.PLUGIN_MANAGE
-                    },
-                    onOpenDependency = { operationId ->
-                        dependencyOrigin = Screen.MARKET
-                        viewModel.dependencyUpgrade.open(operationId)
-                        screen = Screen.DEPENDENCY_UPGRADE
-                    },
-                    onDismissDependency = viewModel.market::dismissDependencyConflict,
-                    onRefreshPlugins = viewModel.market::refreshPlugins,
-                )
-            }
-
-            Screen.ACL -> {
-                LaunchedEffect(Unit) { viewModel.acl.refresh() }
-                io.qwenpaw.node.ui.acl.AclScreen(
-                    state = aclState,
-                    onBack = { screen = Screen.SETTINGS },
-                    onRefresh = viewModel.acl::refresh,
-                    onSetTab = viewModel.acl::setTab,
-                    onToggleSelected = viewModel.acl::toggleSelected,
-                    onAct = viewModel.acl::act,
-                    onRemark = viewModel.acl::remark,
-                    onRemoveMember = viewModel.acl::removeMember,
-                    onAddMemberFull = viewModel.acl::addMemberFull,
-                    onEditEntry = viewModel.acl::editEntry,
-                    onResumeProcessing = viewModel.acl::resumeProcessing,
-                    onMailFilter = viewModel.acl::setMailFilter,
-                    onDismissNotice = viewModel.acl::dismissNotice,
-                    currentAgentId = instances.firstOrNull { it.id == activeId }?.agentId
-                        ?: "default",
-                    onOpenConsole = openConsole,
-                )
-            }
-
-            Screen.INBOX -> {
-                io.qwenpaw.node.ui.inbox.InboxScreen(
-                    state = inboxState,
-                    onBack = { screen = Screen.LIST },
-                    onRefresh = viewModel.inbox::refresh,
-                    onLoadMore = viewModel.inbox::loadMore,
-                    onMarkAllRead = viewModel.inbox::markAllRead,
-                    onMarkRead = viewModel.inbox::markRead,
-                    onDelete = viewModel.inbox::delete,
-                    onDismissError = viewModel.inbox::dismissError,
-                    onSourceFilter = viewModel.inbox::setSourceFilter,
-                    onAgentFilter = viewModel.inbox::setAgentFilter,
-                    onLoadAgents = viewModel.inbox::loadAgentOptions,
-                )
-            }
-
-            Screen.TERMINAL -> {
-                val terminalState by viewModel.terminal.state.collectAsState()
-                io.qwenpaw.node.ui.terminal.TerminalScreen(
-                    state = terminalState,
-                    actions = io.qwenpaw.node.ui.terminal.TerminalActions(
-                        open = viewModel.terminal::open,
-                        chooseLocal = viewModel.terminal::chooseLocal,
-                        chooseSsh = viewModel.terminal::chooseSsh,
-                        chooseDirect = viewModel.terminal::chooseDirect,
-                        switchSource = viewModel.terminal::switchSource,
-                        dismissSource = viewModel.terminal::dismissSourceDialog,
-                        newTab = viewModel.terminal::newTab,
-                        selectTab = viewModel.terminal::selectTab,
-                        closeActive = viewModel.terminal::closeActive,
-                        onLeave = viewModel.terminal::onLeave,
-                        respondHostKey = viewModel.terminal::respondHostKey,
-                        clearHostKey = viewModel.terminal::clearHostKey,
-                        dismissNotice = viewModel.terminal::dismissNotice,
-                        dismissError = viewModel.terminal::dismissError,
-                        reconnect = viewModel.terminal::reconnect,
-                        selectShell = viewModel.terminal::selectShell,
-                        setAsDefault = viewModel.terminal::setAsDefaultChecked,
-                        setFontSize = viewModel.terminal::setFontSize,
-                        claimPinchTip = viewModel.terminal::claimPinchTip,
-                        renameTab = viewModel.terminal::renameTab,
-                    ),
-                    onBack = {
-                        viewModel.terminal.onLeave()
-                        screen = terminalOrigin
-                    },
-                )
-            }
-
-            Screen.GIT -> {
-                val gitState by viewModel.git.state.collectAsState()
-                io.qwenpaw.node.ui.git.GitScreen(
-                    state = gitState,
-                    actions = io.qwenpaw.node.ui.git.GitActions(
-                        open = viewModel.git::open,
-                        acknowledge = viewModel.git::acknowledgeNotice,
-                        refresh = viewModel.git::load,
-                        showDiff = viewModel.git::showDiff,
-                        showCommitDiff = viewModel.git::showCommitDiff,
-                        stage = viewModel.git::stage,
-                        unstage = viewModel.git::unstage,
-                        commit = viewModel.git::commit,
-                        updateMessage = viewModel.git::updateMessage,
-                        selectTab = viewModel.git::selectTab,
-                        dismissDiff = viewModel.git::dismissDiff,
-                        dismissError = viewModel.git::dismissError,
-                        dismissNotice = viewModel.git::dismissNotice,
-                        requestCheckout = viewModel.git::requestCheckout,
-                        confirmCheckout = viewModel.git::confirmCheckout,
-                        dismissCheckout = viewModel.git::dismissCheckout,
-                        requestDiscard = viewModel.git::requestDiscard,
-                        confirmDiscard = viewModel.git::confirmDiscard,
-                        dismissDiscard = viewModel.git::dismissDiscard,
-                        requestRevert = viewModel.git::requestRevert,
-                        confirmRevert = viewModel.git::confirmRevert,
-                        dismissRevert = viewModel.git::dismissRevert,
-                    ),
-                    onBack = { screen = Screen.WORKSPACE },
-                    onOpenConsole = openConsole,
-                )
-            }
-
-            Screen.SETTINGS -> settingsStateHolder.SaveableStateProvider("settings") {
+    val settingsContent: @Composable () -> Unit = {
+settingsStateHolder.SaveableStateProvider("settings") {
                 SettingsScreen(
                     instances = instances,
                     activeId = activeId,
@@ -1792,7 +1051,10 @@ private fun QwenPawNav(
                     compactList = appState.compactList,
                     keepScreenOn = appState.keepScreenOn,
                     appVersion = BuildConfig.VERSION_NAME,
-                    onBack = { screen = Screen.LIST },
+                    onBack = {
+                        serverPageOrigin = null
+                        screen = Screen.LIST
+                    },
                     autoUpdateCheck = appState.autoUpdateCheck,
                     onAutoUpdateCheck = viewModel::setAutoUpdateCheck,
                     onCheckUpdate = { viewModel.checkForUpdates(silent = false) },
@@ -1800,32 +1062,11 @@ private fun QwenPawNav(
                     onConsumeOpenAboutOnEnter = { openAboutOnEnter = false },
                     pendingDisableUpdateCheck = pendingDisableUpdateCheck,
                     onConsumePendingDisableUpdateCheck = { pendingDisableUpdateCheck = false },
-                    onOpenWorkspace = { screen = Screen.WORKSPACE },
-                    onOpenTerminal = {
-                        terminalOrigin = Screen.SETTINGS
-                        screen = Screen.TERMINAL
+                    onOpenConsole = {
+                        serverPageOrigin = null
+                        consoleAgentOrigin = Screen.CONSOLE
+                        screen = Screen.CONSOLE
                     },
-                    onOpenBackup = { screen = Screen.BACKUP },
-                    onOpenCheckpoint = { screen = Screen.CHECKPOINT },
-                    onOpenModels = { screen = Screen.MODELS },
-                    onOpenSkills = { screen = Screen.SKILLS },
-                    onOpenMcp = { screen = Screen.MCP },
-                    onOpenAccessControl = { screen = Screen.ACL },
-                    onOpenMarket = { screen = Screen.MARKET },
-                    onOpenUsage = {
-                        usageOrigin = Screen.SETTINGS
-                        viewModel.usage.ensureLoaded()
-                        screen = Screen.TOKEN_USAGE
-                    },
-                    onOpenRunningConfig = { screen = Screen.RUNNING_CONFIG },
-                    onOpenSecurity = { screen = Screen.SECURITY },
-                    onOpenAgents = { screen = Screen.AGENTS },
-                    onOpenRuntime = { screen = Screen.RUNTIME },
-                    onOpenAppCenter = { screen = Screen.APP_CENTER },
-                    onOpenCommunity = { screen = Screen.COMMUNITY },
-                    onOpenChannels = { screen = Screen.CHANNEL },
-                    onOpenLocalModels = { screen = Screen.LOCAL_MODELS },
-                    onOpenBrowserDiagnostics = { screen = Screen.BROWSER_DIAGNOSTICS },
                     onSwitch = { id -> viewModel.switchTo(id) },
                     onRemove = viewModel::remove,
                     onEditWithCredentials = viewModel::editInstanceWithCredentials,
@@ -2044,7 +1285,942 @@ private fun QwenPawNav(
                     ),
                 )
             }
+    }
 
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = screen,
+            transitionSpec = {
+                // 方向由「入口按钮在哪条边缘」决定，返回是进入的反向。
+                // 对话列表由聊天页左上角的按钮打开，按抽屉处理：从左侧滑入、
+                // 退出时向左滑走，被盖住的聊天页只淡入淡出，不跟着平移。
+                val drawer = targetState == Screen.LIST || initialState == Screen.LIST
+                if (drawer) {
+                    val entering = targetState == Screen.LIST
+                    val enter = fadeIn(tween(200)) +
+                        slideInHorizontally(tween(240)) { if (entering) -it / 2 else 0 }
+                    val exit = fadeOut(tween(160)) +
+                        slideOutHorizontally(tween(240)) { if (entering) 0 else -it }
+                    enter togetherWith exit
+                } else {
+                    // 其余入口都在屏幕右侧（设置、已归档、用量的右上角或行尾箭头，
+                    // 日志是设置里的行），因此深入从右滑入、返回向右退出。
+                    val forward = parentOf(targetState, usageOrigin, serverPageOrigin) == initialState
+                    (fadeIn(tween(200)) +
+                        slideInHorizontally(tween(240)) { if (forward) it / 3 else -it / 3 })
+                        .togetherWith(
+                            fadeOut(tween(160)) +
+                                slideOutHorizontally(tween(240)) {
+                                    if (forward) -it / 3 else it / 3
+                                },
+                        )
+                }
+            },
+            label = "screen",
+            modifier = Modifier.fillMaxSize(),
+        ) { current ->
+        when (current) {
+            Screen.LIST -> {
+                // 列表页要显示收件箱未读角标，而角标只在进过收件箱后才有值；
+                // 每次落到列表页拉一次，代价是一页事件（默认 30 条）。
+                LaunchedEffect(Unit) { viewModel.inbox.refresh() }
+                ChatListScreen(
+                    chats = chatVmState.chats,
+                    loading = chatVmState.loading,
+                    compact = appState.compactList,
+                    previews = chatVmState.previews,
+                    archivedCount = chatVmState.archivedChats.size,
+                    onBack = { screen = Screen.CHAT },
+                    onOpen = { chatId ->
+                        chatVm.openChat(chatId)
+                        screen = Screen.CHAT
+                    },
+                    onCreate = {
+                        chatVm.createChat()
+                        screen = Screen.CHAT
+                    },
+                    onRename = chatVm::renameChat,
+                    onDelete = chatVm::deleteChat,
+                    onTogglePin = chatVm::togglePin,
+                    onArchive = chatVm::archiveChat,
+                    onBatchArchive = chatVm::batchArchive,
+                    onBatchDelete = chatVm::batchDelete,
+                    onOpenArchived = {
+                        chatVm.refreshArchivedChats()
+                        screen = Screen.ARCHIVED
+                    },
+                    onOpenTokenUsage = {
+                        usageOrigin = Screen.LIST
+                        viewModel.usage.ensureLoaded()
+                        screen = Screen.TOKEN_USAGE
+                    },
+                    onOpenTerminal = {
+                        terminalOrigin = Screen.LIST
+                        screen = Screen.TERMINAL
+                    },
+                    onOpenInbox = {
+                        // 进入前刷新一次：未读数与列表内容都要是当前的。
+                        viewModel.inbox.refresh()
+                        screen = Screen.INBOX
+                    },
+                    inboxUnread = inboxUnread,
+                    onOpenSettings = { serverPageOrigin = null; screen = Screen.SETTINGS },
+                    showArchiveTip = archiveTipVisible,
+                    onSuppressArchiveTip = {
+                        viewModel.suppressArchiveTipToday()
+                        archiveTipVisible = false
+                    },
+                    onRefresh = {
+                        // 列表页要的是列表本身，不是当前对话：这里直接刷新对话列表。
+                        chatVm.refreshChats()
+                    },
+                    groupMode = appState.groupMode,
+                    onGroupMode = viewModel::setGroupMode,
+                    groups = chatVmState.groups,
+                    collapsed = appState.collapsedGroups,
+                    onToggleCollapse = { key ->
+                        viewModel.setGroupCollapsed(key, key !in appState.collapsedGroups)
+                    },
+                    onCreateGroup = { name ->
+                        chatVm.createGroup(name) { ok ->
+                            if (!ok) toast(context, context.getString(R.string.main_create_group_failed))
+                        }
+                    },
+                    onRenameGroup = chatVm::renameGroup,
+                    onDeleteGroup = chatVm::deleteGroup,
+                    onReorderGroup = chatVm::moveGroup,
+                    onMoveChatToGroup = chatVm::setChatGroup,
+                    iconStore = app.chatIconStore,
+                    iconVersion = iconVersion,
+                    onPickIconImage = { chatId ->
+                        pendingIconChatId = chatId
+                        pickChatIcon.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    },
+                    onOpenGlobalSearch = run {
+                        // 判定标准集中在这里：既要总开关打开，也要插件在 info 里声明 search。
+                        val supportsSearch =
+                            (appState.bridgeStatus as? io.qwenpaw.node.data.plugin.BridgeStatus.Ready)
+                                ?.info?.supports("search") == true
+                        if (appState.bridgeFeaturesEnabled && supportsSearch) {
+                            { screen = Screen.SEARCH }
+                        } else {
+                            null
+                        }
+                    },
+                )
+            }
+
+            Screen.SEARCH -> {
+                SearchScreen(
+                    state = searchState,
+                    // 命中带的是 history.db 的 session_id，与对话 id 不是同一个值，
+                    // 两种键都放进映射表，命中才能显示对话名。
+                    chatNames = chatVmState.chats.associate { it.id to it.name } +
+                        chatVmState.chats.associate { it.sessionId to it.name },
+                    onBack = { screen = Screen.LIST },
+                    onSearch = chatVm::search,
+                    onLoadMore = chatVm::loadMoreSearch,
+                    onOpenHit = { hit ->
+                        chatVm.openChatAtMessage(hit.sessionId, hit.msgId)
+                        screen = Screen.CHAT
+                    },
+                )
+            }
+
+            Screen.WORKSPACE -> {
+                LaunchedEffect(Unit) { viewModel.workspace.ensureLoaded() }
+                WorkspaceRoute(
+                    viewModel = viewModel,
+                    state = workspaceState,
+                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onOpenGit = { screen = Screen.GIT },
+                )
+            }
+
+            Screen.BACKUP -> {
+                LaunchedEffect(Unit) { viewModel.backup.ensureLoaded() }
+                io.qwenpaw.node.ui.backup.BackupScreen(
+                    state = backupState,
+                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    actions = io.qwenpaw.node.ui.backup.BackupActions(
+                        refresh = viewModel.backup::refresh,
+                        retryJob = viewModel.backup::refreshJob,
+                        cancelJob = viewModel.backup::cancelJob,
+                        setCreateName = viewModel.backup::setCreateName,
+                        setCreateDescription = viewModel.backup::setCreateDescription,
+                        toggleCreateAgent = viewModel.backup::toggleCreateAgent,
+                        setCreateScope = viewModel.backup::setCreateScope,
+                        startCreate = viewModel.backup::startCreate,
+                        openDetail = viewModel.backup::openDetail,
+                        dismissDetail = viewModel.backup::dismissDetail,
+                        requestDelete = viewModel.backup::requestDelete,
+                        dismissDelete = viewModel.backup::dismissDelete,
+                        confirmDelete = viewModel.backup::confirmDelete,
+                        export = viewModel.backup::export,
+                        beginImport = viewModel.backup::beginImport,
+                        reportImportProgress = viewModel.backup::reportImportProgress,
+                        confirmImportOverwrite = viewModel.backup::confirmImportOverwrite,
+                        trustImport = viewModel.backup::trustImportAndContinue,
+                        dismissImport = viewModel.backup::dismissImport,
+                        prepareRestore = viewModel.backup::prepareRestore,
+                        updateRestore = viewModel.backup::updateRestore,
+                        dismissRestore = viewModel.backup::dismissRestore,
+                        confirmRestore = viewModel.backup::confirmRestore,
+                        dismissNotice = viewModel.backup::dismissNotice,
+                        dismissError = viewModel.backup::dismissError,
+                        dismissExportError = viewModel.backup::dismissExportError,
+                    ),
+                )
+            }
+
+            Screen.CHECKPOINT -> {
+                LaunchedEffect(Unit) { viewModel.checkpoint.ensureLoaded() }
+                // 只读对话页是检查点的下一层：打开会话时切到 CHECKPOINT_CHAT，
+                // 返回时由 parentOf 回到检查点页，而不是一路退回设置。
+                LaunchedEffect(checkpointState.viewingSession?.sessionKey) {
+                    if (checkpointState.viewingSession != null) screen = Screen.CHECKPOINT_CHAT
+                }
+                io.qwenpaw.node.ui.checkpoint.CheckpointScreen(
+                    state = checkpointState,
+                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    actions = io.qwenpaw.node.ui.checkpoint.CheckpointActions(
+                        refresh = viewModel.checkpoint::refresh,
+                        toggleAuto = viewModel.checkpoint::toggleAuto,
+                        openSnapshot = viewModel.checkpoint::openSnapshot,
+                        closeSnapshot = viewModel.checkpoint::closeSnapshot,
+                        setSnapshotName = viewModel.checkpoint::setSnapshotName,
+                        dismissSnapshot = viewModel.checkpoint::dismissSnapshot,
+                        submitSnapshot = viewModel.checkpoint::submitSnapshot,
+                        openRestore = viewModel.checkpoint::openRestore,
+                        dismissRestore = viewModel.checkpoint::dismissRestore,
+                        setIncludeMemory = viewModel.checkpoint::setIncludeMemory,
+                        setIncludeFiles = viewModel.checkpoint::setIncludeFiles,
+                        toggleFile = viewModel.checkpoint::toggleFile,
+                        selectAllFiles = viewModel.checkpoint::selectAllFiles,
+                        clearFiles = viewModel.checkpoint::clearFiles,
+                        loadPreview = viewModel.checkpoint::loadPreview,
+                        applyRestore = viewModel.checkpoint::applyRestore,
+                        updateGcDraft = viewModel.checkpoint::updateGcDraft,
+                        saveGcSettings = viewModel.checkpoint::saveGcSettings,
+                        previewGc = viewModel.checkpoint::previewGc,
+                        applyGc = viewModel.checkpoint::applyGc,
+                        requestReset = viewModel.checkpoint::requestReset,
+                        dismissReset = viewModel.checkpoint::dismissReset,
+                        confirmReset = viewModel.checkpoint::confirmReset,
+                        dismissNotice = viewModel.checkpoint::dismissNotice,
+                        dismissError = viewModel.checkpoint::dismissError,
+                    ),
+                )
+            }
+
+            Screen.CHECKPOINT_CHAT -> {
+                val viewing = checkpointState.viewingSession
+                if (viewing == null) {
+                    // 快照刚创建成功或已返回：这一帧之后由状态驱动切回检查点页。
+                    LaunchedEffect(Unit) { screen = Screen.CHECKPOINT }
+                } else {
+                    CheckpointChatPane(
+                        viewing = viewing,
+                        checkpointState = checkpointState,
+                        chatState = chatVmState,
+                        chatVm = chatVm,
+                        imageLoader = imageLoader,
+                        connection = connection,
+                        appearance = messageAppearance,
+                        assistantCollapse = appState.assistantCollapse,
+                        renderUserMarkdown = appState.renderUserMarkdown,
+                        renderAssistantMarkdown = appState.renderAssistantMarkdown,
+                        onBack = {
+                            viewModel.checkpoint.closeSnapshot()
+                            screen = Screen.CHECKPOINT
+                        },
+                        snapshotName = viewModel.checkpoint::setSnapshotName,
+                        submitSnapshot = viewModel.checkpoint::submitSnapshot,
+                        dismissSnapshot = viewModel.checkpoint::dismissSnapshot,
+                    )
+                }
+            }
+
+            Screen.CHAT -> chatContent()
+            // 一条消息的原始 Markdown，从「选择文本」的询问里进入。
+            Screen.MESSAGE_SOURCE -> io.qwenpaw.node.ui.chat.MessageSourceScreen(
+                text = sourceText.orEmpty(),
+                onBack = { screen = Screen.CHAT },
+            )
+
+            Screen.ARCHIVED -> {
+                io.qwenpaw.node.ui.chat.ArchivedScreen(
+                    chats = chatVmState.archivedChats,
+                    onBack = { screen = Screen.LIST },
+                    onUnarchive = { chatId ->
+                        chatVm.unarchiveChat(chatId)
+                    },
+                    onDelete = { chatId ->
+                        chatVm.deleteChat(chatId)
+                    },
+                    onBatchUnarchive = { ids -> chatVm.batchUnarchive(ids) },
+                    onBatchDelete = { ids -> chatVm.batchDelete(ids) },
+                )
+            }
+
+            Screen.TOKEN_USAGE -> {
+                io.qwenpaw.node.ui.stats.UsageScreen(
+                    state = usageState,
+                    onBack = {
+                        parentOf(Screen.TOKEN_USAGE, usageOrigin, serverPageOrigin)?.let { screen = it }
+                    },
+                    onRange = viewModel.usage::setRange,
+                    onRetry = viewModel.usage::refresh,
+                )
+            }
+
+            Screen.PORTABILITY -> {
+                io.qwenpaw.node.ui.agents.PortabilityImportScreen(
+                    state = portabilityState,
+                    onBack = { screen = Screen.AGENTS },
+                    onEnsureLoaded = viewModel.portability::load,
+                    onToggleSource = viewModel.portability::toggleSource,
+                    onCreateJob = viewModel.portability::createJob,
+                    onToggleAsset = viewModel.portability::toggleAsset,
+                    onSessions = viewModel.portability::setSessions,
+                    onAllowPluginExecution = viewModel.portability::setAllowPluginExecution,
+                    onStartImport = viewModel.portability::startImport,
+                    onRetryFailed = viewModel.portability::retryFailed,
+                    onCancel = viewModel.portability::cancel,
+                    onStopPolling = viewModel.portability::stopPolling,
+                    onDismissNotice = viewModel.portability::dismissNotice,
+                )
+            }
+
+            Screen.APP_CENTER -> {
+                val base = viewModel.activeBaseUrl()
+                io.qwenpaw.node.ui.apps.AppCenterScreen(
+                    state = appCenterState,
+                    baseUrl = base,
+                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onEnsureLoaded = { viewModel.appCenter.refresh() },
+                    onOpenConsole = { base?.let(confirmBrowser) },
+                )
+            }
+
+            Screen.COMMUNITY -> {
+                io.qwenpaw.node.ui.community.CommunityScreen(
+                    state = communityState,
+                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onEnsureLoaded = viewModel.community::ensureLoaded,
+                    onRefresh = viewModel.community::refresh,
+                    onLoadMore = viewModel.community::loadMore,
+                    onKeyword = viewModel.community::setKeyword,
+                    onPostType = viewModel.community::setPostType,
+                    onSort = viewModel.community::setSort,
+                    onOpenPost = viewModel.community::openPost,
+                    onClosePost = viewModel.community::closePost,
+                )
+            }
+
+            Screen.CHANNEL -> {
+                io.qwenpaw.node.ui.channels.ChannelScreen(
+                    state = channelState,
+                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onEnsureLoaded = { viewModel.channels.refresh() },
+                    onRefresh = { viewModel.channels.refresh(force = true) },
+                    onRepairChannel = viewModel.channels::repairChannel,
+                    onOpenConfig = { key, name ->
+                        channelConfigKey = key
+                        viewModel.channelConfig.open(key, name)
+                        screen = Screen.CHANNEL_CONFIG
+                    },
+                    onConsumeNotice = viewModel.channels::consumeNotice,
+                    onOpenConsole = openConsole,
+                )
+            }
+
+            Screen.CHANNEL_CONFIG -> ChannelConfigPage(
+                viewModel = viewModel,
+                onBack = {
+                    viewModel.channelConfig.clear()
+                    channelConfigKey = null
+                    screen = Screen.CHANNEL
+                },
+                retryKey = { channelConfigKey },
+                openConsole = openConsole,
+            )
+
+            Screen.LOCAL_MODELS -> {
+                io.qwenpaw.node.ui.localmodels.LocalModelsScreen(
+                    state = localModelsState,
+                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onEnsureLoaded = { viewModel.localModels.refresh() },
+                    onStopPolling = viewModel.localModels::stopPolling,
+                    onInstallRuntime = viewModel.localModels::installRuntime,
+                    onDownloadModel = viewModel.localModels::downloadModel,
+                    onCancel = viewModel.localModels::cancelActive,
+                    onConsumeMessage = viewModel.localModels::consumeMessage,
+                    onOpenConsole = openConsole,
+                    onDeleteModel = viewModel.localModels::deleteModel,
+                    onStartServer = viewModel.localModels::startServer,
+                    onStopServer = viewModel.localModels::stopServer,
+                    onCheckUpdate = viewModel.localModels::checkUpdate,
+                    onUpdateRuntime = viewModel.localModels::updateRuntime,
+                    onSaveConfig = viewModel.localModels::saveConfig,
+                    onConfigDraftChange = viewModel.localModels::updateConfigDraft,
+                    onReloadConfig = { viewModel.localModels.loadConfig(force = true) },
+                )
+            }
+
+            Screen.BROWSER_DIAGNOSTICS -> BrowserDiagnosticsPage(
+                viewModel = viewModel,
+                state = browserState,
+                bridgeSupported = bridgeSupportsBrowser,
+                onBack = { leaveServerPage(Screen.SETTINGS) },
+                onOpenMarket = {
+                    viewModel.market.openInstallUrlDialog(BRIDGE_ZIP_URL)
+                    screen = Screen.MARKET
+                },
+                onOpenConsole = openConsole,
+            )
+
+            Screen.PLUGIN_MANAGE -> PluginManagePage(
+                viewModel = viewModel,
+                state = pluginManageState,
+                pluginId = managedPluginId,
+                onBack = { screen = Screen.MARKET },
+                onOpenDependency = { operationId ->
+                    dependencyOrigin = Screen.PLUGIN_MANAGE
+                    viewModel.dependencyUpgrade.open(operationId)
+                    screen = Screen.DEPENDENCY_UPGRADE
+                },
+                onOpenConsole = openConsole,
+            )
+
+            Screen.DEPENDENCY_UPGRADE -> DependencyUpgradePage(
+                viewModel = viewModel,
+                state = dependencyUpgradeState,
+                onBack = { screen = dependencyOrigin },
+                onOpenConsole = openConsole,
+            )
+
+            Screen.ALLOW_NO_AUTH -> AllowNoAuthPage(
+                viewModel = viewModel,
+                state = allowNoAuthHostsState,
+                onBack = { screen = Screen.SECURITY },
+                onOpenConsole = openConsole,
+            )
+
+            Screen.RUNTIME -> {
+                LaunchedEffect(Unit) {
+                    viewModel.runtime.loadAcp()
+                    viewModel.runtime.loadHarness()
+                }
+                io.qwenpaw.node.ui.settings.RuntimeScreen(
+                    acp = acpState,
+                    harness = harnessState,
+                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onEnsureLoaded = {},
+                    onSaveNodePath = viewModel.runtime::saveNodePath,
+                    onSaveAcpAgent = viewModel.runtime::saveAcpAgent,
+                    onProbeHarness = viewModel.runtime::probe,
+                    onLoginHarness = viewModel.runtime::login,
+                    onLogoutHarness = viewModel.runtime::logout,
+                    onOpenHarnessDetail = viewModel.runtime::openDetail,
+                    onInstallHarness = { url ->
+                        viewModel.market.openInstallUrlDialog(url)
+                        screen = Screen.MARKET
+                    },
+                    onDismissHarnessLogin = viewModel.runtime::dismissLogin,
+                    onDismissHarnessDetail = viewModel.runtime::dismissDetail,
+                    onDismissAcpNotice = viewModel.runtime::dismissAcpNotice,
+                    onDismissHarnessNotice = viewModel.runtime::dismissHarnessNotice,
+                    agentExtras = agentExtrasState,
+                    onLoadAgentExtras = { viewModel.runtime.loadAgentExtras() },
+                    onPromptFile = viewModel.runtime::setPromptFile,
+                    onAgentLanguage = viewModel.runtime::setAgentLanguage,
+                    onCodingEnabled = viewModel.runtime::setCodingEnabled,
+                    onAdvisorEnabled = viewModel.runtime::setAdvisorEnabled,
+                    onAdvisorFlag = viewModel.runtime::setAdvisorFlag,
+                    onAdvisorNumbers = viewModel.runtime::setAdvisorNumbers,
+                    onLoopCreate = viewModel.runtime::openCreateCustomLoop,
+                    onLoopEdit = viewModel.runtime::openEditCustomLoop,
+                    onLoopDelete = viewModel.runtime::deleteCustomLoop,
+                    onLoopDuplicate = viewModel.runtime::duplicateCustomLoop,
+                    onLoopDraft = viewModel.runtime::setCustomLoopDraft,
+                    onLoopSave = viewModel.runtime::saveCustomLoop,
+                    onLoopClose = viewModel.runtime::closeCustomLoopEditor,
+                    onDismissAgentExtrasNotice = viewModel.runtime::dismissAgentExtrasNotice,
+                )
+            }
+
+            Screen.AGENTS -> {
+                LaunchedEffect(Unit) {
+                    viewModel.agents.setCurrentAgent(
+                        instances.firstOrNull { it.id == activeId }?.agentId,
+                    )
+                    viewModel.agents.refresh()
+                }
+                val bridge = appState.bridgeStatus
+                val portabilityReady = appState.bridgeFeaturesEnabled &&
+                    bridge is io.qwenpaw.node.data.plugin.BridgeStatus.Ready &&
+                    bridge.info.supports("portability")
+                io.qwenpaw.node.ui.agents.AgentsScreen(
+                    state = agentsState,
+                    exportState = backupState.agentExport,
+                    portabilityReady = portabilityReady,
+                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onEnsureLoaded = {},
+                    onCreate = viewModel.agents::create,
+                    onCopy = viewModel.agents::copy,
+                    onRename = viewModel.agents::rename,
+                    onSetEnabled = viewModel.agents::setEnabled,
+                    onSetPinned = viewModel.agents::setPinned,
+                    onMove = viewModel.agents::move,
+                    onDelete = viewModel.agents::delete,
+                    onUseAsCurrent = viewModel.agents::useAsCurrent,
+                    onOpenConfig = { id ->
+                        viewModel.agents.useAsCurrent(id)
+                        consoleAgentOrigin = Screen.AGENTS
+                        screen = Screen.CONSOLE_AGENT
+                    },
+                    onExport = { agent, sink ->
+                        viewModel.backup.startAgentExport(agent.id, agent.name, sink)
+                    },
+                    onDismissExport = viewModel.backup::dismissAgentExport,
+                    onOpenPortability = { screen = Screen.PORTABILITY },
+                    onDismissNotice = viewModel.agents::dismissNotice,
+                    onSaveBackend = viewModel.agents::saveBackend,
+                )
+            }
+
+            Screen.RUNNING_CONFIG -> {
+                io.qwenpaw.node.ui.settings.RunningConfigScreen(
+                    state = runningConfigState,
+                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onEnsureLoaded = { viewModel.settingsConfig.loadRunningConfig() },
+                    onSave = viewModel.settingsConfig::saveRunningConfig,
+                    onDismissNotice = viewModel.settingsConfig::dismissRunningNotice,
+                )
+            }
+
+            Screen.SECURITY -> {
+                io.qwenpaw.node.ui.settings.SecurityScreen(
+                    state = securityState,
+                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onEnsureLoaded = { viewModel.settingsConfig.loadSecurity() },
+                    onToolGuard = viewModel.settingsConfig::saveToolGuardEnabled,
+                    onFileGuard = viewModel.settingsConfig::saveFileGuardEnabled,
+                    onSandbox = viewModel.settingsConfig::saveSandboxEnabled,
+                    onDenyPaths = viewModel.settingsConfig::saveDenyPathsProtection,
+                    onSkillScanner = viewModel.settingsConfig::saveSkillScannerMode,
+                    onClearBlockedHistory = viewModel.settingsConfig::clearBlockedSkillHistory,
+                    onRemoveBlockedEntry = viewModel.settingsConfig::removeBlockedSkillEntry,
+                    onAddWhitelist = viewModel.settingsConfig::addSkillWhitelist,
+                    onRemoveWhitelist = viewModel.settingsConfig::removeSkillWhitelist,
+                    onDismissNotice = viewModel.settingsConfig::dismissSecurityNotice,
+                    onOpenAllowNoAuthHosts = {
+                        viewModel.allowNoAuthHosts.ensureLoaded()
+                        screen = Screen.ALLOW_NO_AUTH
+                    },
+                )
+            }
+
+            Screen.MODELS -> {
+                // 每次进入重拉：默认模型可能在别处改过（聊天页切模型、Web 控制台），
+                // 用 ensureLoaded 会一直显示上次进入时的值。
+                LaunchedEffect(Unit) { viewModel.models.refresh() }
+                io.qwenpaw.node.ui.settings.ModelsScreen(
+                    state = modelsState,
+                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onPickDefault = { scope, providerId, model ->
+                        viewModel.models.setDefault(scope, providerId, model)
+                    },
+                    onRetry = viewModel.models::refresh,
+                    onDismissNotice = viewModel.models::dismissNotice,
+                    onOpenConsole = openConsole,
+                    onOpenProvider = { providerId ->
+                        modelAdminKey = providerId
+                        viewModel.modelsAdmin.open(providerId)
+                        screen = Screen.MODEL_ADMIN
+                    },
+                    onOpenProviderAdd = {
+                        viewModel.providerAdd.begin()
+                        screen = Screen.PROVIDER_ADD
+                    },
+                    onOpenModelDefaults = {
+                        viewModel.modelDefaults.ensureLoaded()
+                        screen = Screen.MODEL_DEFAULTS
+                    },
+                    onSelectTab = viewModel.models::setTab,
+                )
+            }
+
+            Screen.PROVIDER_ADD -> ProviderAddPage(
+                viewModel = viewModel,
+                onBack = { screen = Screen.MODELS },
+                onSaved = {
+                    viewModel.models.setTab(io.qwenpaw.node.data.model.ProviderScope.LOCAL)
+                    viewModel.models.refresh()
+                    screen = Screen.MODELS
+                },
+            )
+
+            Screen.MODEL_DEFAULTS -> ModelDefaultsPage(
+                viewModel = viewModel,
+                onBack = {
+                    viewModel.modelDefaults.clear()
+                    screen = Screen.MODELS
+                },
+            )
+
+            Screen.MODEL_ADMIN -> ModelsAdminPage(
+                viewModel = viewModel,
+                onBack = {
+                    viewModel.modelsAdmin.clear()
+                    modelAdminKey = null
+                    screen = Screen.MODELS
+                },
+                retryKey = { modelAdminKey },
+                openConsole = openConsole,
+                onOpenUrl = { url -> confirmBrowser(url) },
+            )
+
+            Screen.SKILLS -> {
+                // 每次进入重拉：技能可能在 Web 控制台改过，缓存的列表会停在旧状态。
+                LaunchedEffect(Unit) { viewModel.skills.refresh() }
+                io.qwenpaw.node.ui.skills.SkillsScreen(
+                    state = skillsState,
+                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onRefresh = viewModel.skills::refresh,
+                    onOpenSkill = viewModel.skills::openSkill,
+                    onOpenPoolSkill = viewModel.skills::openPoolSkill,
+                    onCloseDetail = viewModel.skills::closeDetail,
+                    onSetEnabled = viewModel.skills::setEnabled,
+                    onBeginEdit = viewModel.skills::beginEdit,
+                    onOptimize = {
+                        viewModel.skills.beginEdit()
+                        viewModel.skills.optimizeEdit()
+                    },
+                    onUpdateDraft = viewModel.skills::updateDraft,
+                    onSaveEdit = viewModel.skills::saveEdit,
+                    onCancelEdit = viewModel.skills::cancelEdit,
+                    onCreate = viewModel.skills::create,
+                    onDelete = { name -> viewModel.skills.delete(name) {} },
+                    onDismissNotice = viewModel.skills::dismissNotice,
+                    onImportZip = viewModel.skills::importZip,
+                    onRetryImport = viewModel.skills::retryImport,
+                    onDismissImportConflicts = viewModel.skills::dismissImportConflicts,
+                    onOpenBroadcast = viewModel.skills::openBroadcast,
+                    onToggleBroadcastTarget = viewModel.skills::toggleBroadcastTarget,
+                    onRunBroadcast = viewModel.skills::runBroadcast,
+                    onDismissBroadcast = viewModel.skills::dismissBroadcast,
+                    onBatchEnable = viewModel.skills::batchEnable,
+                    onBatchDisable = viewModel.skills::batchDisable,
+                    onBatchDelete = viewModel.skills::batchDelete,
+                    onOpenConfig = { name ->
+                        skillConfigKey = name
+                        viewModel.skillConfig.open(name)
+                        screen = Screen.SKILL_CONFIG
+                    },
+                    onOpenPoolAdmin = { screen = Screen.SKILL_POOL },
+                    onOpenConsole = openConsole,
+                )
+            }
+
+            Screen.SKILL_CONFIG -> SkillConfigPage(
+                viewModel = viewModel,
+                onBack = {
+                    viewModel.skillConfig.clear()
+                    skillConfigKey = null
+                    screen = Screen.SKILLS
+                },
+                retryKey = { skillConfigKey },
+                openConsole = openConsole,
+            )
+
+            Screen.SKILL_POOL -> SkillPoolPage(
+                viewModel = viewModel,
+                onBack = {
+                    viewModel.skillPool.clear()
+                    screen = Screen.SKILLS
+                },
+                onOpenEditor = { name ->
+                    if (name == null) {
+                        viewModel.skillPool.beginCreate()
+                    } else {
+                        viewModel.skillPool.beginEdit(name)
+                    }
+                    screen = Screen.SKILL_POOL_EDIT
+                },
+                onOpenBuiltin = {
+                    viewModel.skillPool.openBuiltinLibrary()
+                    screen = Screen.SKILL_POOL_BUILTIN
+                },
+                onOpenImport = { screen = Screen.SKILL_POOL_IMPORT },
+                openConsole = openConsole,
+            )
+
+            Screen.SKILL_POOL_EDIT -> SkillPoolEditorPage(
+                viewModel = viewModel,
+                onBack = {
+                    viewModel.skillPool.cancelEditor()
+                    screen = Screen.SKILL_POOL
+                },
+                onSaved = { screen = Screen.SKILL_POOL },
+            )
+
+            Screen.SKILL_POOL_BUILTIN -> SkillPoolBuiltinPage(
+                viewModel = viewModel,
+                onBack = {
+                    viewModel.skillPool.closeBuiltinLibrary()
+                    screen = Screen.SKILL_POOL
+                },
+            )
+
+            Screen.SKILL_POOL_IMPORT -> SkillPoolImportPage(
+                viewModel = viewModel,
+                onBack = {
+                    viewModel.skillPool.closeUpload()
+                    screen = Screen.SKILL_POOL
+                },
+                onImported = { screen = Screen.SKILL_POOL },
+            )
+
+            Screen.MCP -> McpAdminPage(
+                viewModel = viewModel,
+                state = mcpState,
+                onBack = { leaveServerPage(Screen.SETTINGS) },
+                onOpenConsole = openConsole,
+            )
+
+            Screen.MARKET -> {
+                io.qwenpaw.node.ui.market.MarketScreen(
+                    state = marketState,
+                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onEnsureLoaded = viewModel.market::ensureLoaded,
+                    onSetTab = viewModel.market::setTab,
+                    onQuery = viewModel.market::setQuery,
+                    onCategory = viewModel.market::setCategory,
+                    onSearch = viewModel.market::search,
+                    onPluginQuery = viewModel.market::setPluginQuery,
+                    onSearchPlugins = viewModel.market::searchPlugins,
+                    onOpenResult = viewModel.market::openResult,
+                    onInstallPluginFile = viewModel.market::installPluginFromFile,
+                    onInstallPluginUrl = viewModel.market::installPluginFromUrl,
+                    onForcePluginInstall = viewModel.market::forcePluginInstall,
+                    onDismissPluginInstall = viewModel.market::dismissPluginInstall,
+                    onImportSkill = viewModel.market::startHubInstall,
+                    onCancelHubInstall = viewModel.market::cancelHubInstall,
+                    onDismissHubInstall = viewModel.market::dismissHubInstall,
+                    onDismissNotice = viewModel.market::dismissNotice,
+                    onStopHubPolling = viewModel.market::stopHubPolling,
+                    onConsumePrefill = viewModel.market::consumePrefill,
+                    onManagePlugin = { pluginId ->
+                        managedPluginId = pluginId
+                        viewModel.pluginManage.open(pluginId)
+                        screen = Screen.PLUGIN_MANAGE
+                    },
+                    onOpenDependency = { operationId ->
+                        dependencyOrigin = Screen.MARKET
+                        viewModel.dependencyUpgrade.open(operationId)
+                        screen = Screen.DEPENDENCY_UPGRADE
+                    },
+                    onDismissDependency = viewModel.market::dismissDependencyConflict,
+                    onRefreshPlugins = viewModel.market::refreshPlugins,
+                )
+            }
+
+            Screen.ACL -> {
+                LaunchedEffect(Unit) { viewModel.acl.refresh() }
+                io.qwenpaw.node.ui.acl.AclScreen(
+                    state = aclState,
+                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onRefresh = viewModel.acl::refresh,
+                    onSetTab = viewModel.acl::setTab,
+                    onToggleSelected = viewModel.acl::toggleSelected,
+                    onAct = viewModel.acl::act,
+                    onRemark = viewModel.acl::remark,
+                    onRemoveMember = viewModel.acl::removeMember,
+                    onAddMemberFull = viewModel.acl::addMemberFull,
+                    onEditEntry = viewModel.acl::editEntry,
+                    onResumeProcessing = viewModel.acl::resumeProcessing,
+                    onMailFilter = viewModel.acl::setMailFilter,
+                    onDismissNotice = viewModel.acl::dismissNotice,
+                    currentAgentId = instances.firstOrNull { it.id == activeId }?.agentId
+                        ?: "default",
+                    onOpenConsole = openConsole,
+                )
+            }
+
+            Screen.INBOX -> {
+                io.qwenpaw.node.ui.inbox.InboxScreen(
+                    state = inboxState,
+                    onBack = { screen = Screen.LIST },
+                    onRefresh = viewModel.inbox::refresh,
+                    onLoadMore = viewModel.inbox::loadMore,
+                    onMarkAllRead = viewModel.inbox::markAllRead,
+                    onMarkRead = viewModel.inbox::markRead,
+                    onDelete = viewModel.inbox::delete,
+                    onDismissError = viewModel.inbox::dismissError,
+                    onSourceFilter = viewModel.inbox::setSourceFilter,
+                    onAgentFilter = viewModel.inbox::setAgentFilter,
+                    onLoadAgents = viewModel.inbox::loadAgentOptions,
+                )
+            }
+
+            Screen.TERMINAL -> {
+                val terminalState by viewModel.terminal.state.collectAsState()
+                io.qwenpaw.node.ui.terminal.TerminalScreen(
+                    state = terminalState,
+                    actions = io.qwenpaw.node.ui.terminal.TerminalActions(
+                        open = viewModel.terminal::open,
+                        chooseLocal = viewModel.terminal::chooseLocal,
+                        chooseSsh = viewModel.terminal::chooseSsh,
+                        chooseDirect = viewModel.terminal::chooseDirect,
+                        switchSource = viewModel.terminal::switchSource,
+                        dismissSource = viewModel.terminal::dismissSourceDialog,
+                        newTab = viewModel.terminal::newTab,
+                        selectTab = viewModel.terminal::selectTab,
+                        closeActive = viewModel.terminal::closeActive,
+                        onLeave = viewModel.terminal::onLeave,
+                        respondHostKey = viewModel.terminal::respondHostKey,
+                        clearHostKey = viewModel.terminal::clearHostKey,
+                        dismissNotice = viewModel.terminal::dismissNotice,
+                        dismissError = viewModel.terminal::dismissError,
+                        reconnect = viewModel.terminal::reconnect,
+                        selectShell = viewModel.terminal::selectShell,
+                        setAsDefault = viewModel.terminal::setAsDefaultChecked,
+                        setFontSize = viewModel.terminal::setFontSize,
+                        claimPinchTip = viewModel.terminal::claimPinchTip,
+                        renameTab = viewModel.terminal::renameTab,
+                    ),
+                    onBack = {
+                        viewModel.terminal.onLeave()
+                        screen = terminalOrigin
+                    },
+                )
+            }
+
+            Screen.GIT -> {
+                val gitState by viewModel.git.state.collectAsState()
+                io.qwenpaw.node.ui.git.GitScreen(
+                    state = gitState,
+                    actions = io.qwenpaw.node.ui.git.GitActions(
+                        open = viewModel.git::open,
+                        acknowledge = viewModel.git::acknowledgeNotice,
+                        refresh = viewModel.git::load,
+                        showDiff = viewModel.git::showDiff,
+                        showCommitDiff = viewModel.git::showCommitDiff,
+                        stage = viewModel.git::stage,
+                        unstage = viewModel.git::unstage,
+                        commit = viewModel.git::commit,
+                        updateMessage = viewModel.git::updateMessage,
+                        selectTab = viewModel.git::selectTab,
+                        dismissDiff = viewModel.git::dismissDiff,
+                        dismissError = viewModel.git::dismissError,
+                        dismissNotice = viewModel.git::dismissNotice,
+                        requestCheckout = viewModel.git::requestCheckout,
+                        confirmCheckout = viewModel.git::confirmCheckout,
+                        dismissCheckout = viewModel.git::dismissCheckout,
+                        requestDiscard = viewModel.git::requestDiscard,
+                        confirmDiscard = viewModel.git::confirmDiscard,
+                        dismissDiscard = viewModel.git::dismissDiscard,
+                        requestRevert = viewModel.git::requestRevert,
+                        confirmRevert = viewModel.git::confirmRevert,
+                        dismissRevert = viewModel.git::dismissRevert,
+                    ),
+                    onBack = { screen = Screen.WORKSPACE },
+                    onOpenConsole = openConsole,
+                )
+            }
+
+            Screen.CONSOLE, Screen.CONSOLE_AGENT, Screen.CONSOLE_GLOBAL,
+            Screen.CONSOLE_EXTENSIONS, Screen.TOOLS, Screen.ENVIRONMENTS,
+            Screen.OFFLOAD, Screen.CRON, Screen.CRON_EDIT -> ConsoleRoute(
+                page = consolePageOf(current) ?: ConsolePage.HOME,
+                serverName = consoleServerName,
+                serverAddress = consoleServerAddress,
+                agentName = consoleAgentName,
+                agents = consoleAgents,
+                currentAgentId = consoleAgentId,
+                toolsState = toolsState,
+                envsState = envsState,
+                offloadState = offloadState,
+                cronState = cronState,
+                callbacks = ConsoleRouteCallbacks(
+                    onSwitchAgent = { viewModel.agents.useAsCurrent(it) },
+                    onOpenScope = { scope ->
+                        if (scope == ConsoleScopeId.AGENT) consoleAgentOrigin = Screen.CONSOLE
+                        screen = when (scope) {
+                            ConsoleScopeId.AGENT -> Screen.CONSOLE_AGENT
+                            ConsoleScopeId.GLOBAL -> Screen.CONSOLE_GLOBAL
+                            ConsoleScopeId.EXTENSIONS -> Screen.CONSOLE_EXTENSIONS
+                        }
+                    },
+                    onOpenEntry = { openConsoleEntry(it) },
+                    onOpenAppSettings = {
+                        serverPageOrigin = null
+                        screen = Screen.SETTINGS
+                    },
+                    onBackHome = {
+                        serverPageOrigin = null
+                        screen = Screen.SETTINGS
+                    },
+                    onBackScope = {
+                        serverPageOrigin = null
+                        screen = Screen.CONSOLE
+                    },
+                    onBackAgentList = {
+                        serverPageOrigin = null
+                        screen = consoleAgentOrigin
+                        consoleAgentOrigin = Screen.CONSOLE
+                    },
+                    onBackAgentScope = { leaveServerPage(Screen.CONSOLE_AGENT) },
+                    onBackGlobalScope = { leaveServerPage(Screen.CONSOLE_GLOBAL) },
+                    onBackCron = { screen = Screen.CRON },
+                    onEnsureAgents = {
+                        viewModel.agents.setCurrentAgent(activeInstance?.agentId)
+                        viewModel.agents.refresh()
+                    },
+                    onLoadTools = { viewModel.settingsConfig.loadTools() },
+                    onToggleTool = viewModel.settingsConfig::toggleTool,
+                    onToolAsync = viewModel.settingsConfig::setToolAsync,
+                    onSaveToolConfig = viewModel.settingsConfig::saveToolConfig,
+                    onLoadEnvs = { viewModel.settingsConfig.loadEnvs() },
+                    onSaveEnvs = viewModel.settingsConfig::saveEnvs,
+                    onSaveAuthEnabled = viewModel.settingsConfig::saveAuthEnabled,
+                    onDeleteEnv = viewModel.settingsConfig::deleteEnv,
+                    onResetEnv = viewModel.settingsConfig::resetEnv,
+                    onLoadOffload = { viewModel.settingsConfig.loadOffload() },
+                    onSetOffload = viewModel.settingsConfig::setOffload,
+                    onLoadCron = { viewModel.cron.refresh() },
+                    onToggleCron = viewModel.cron::setEnabled,
+                    onRunCron = viewModel.cron::runNow,
+                    onPromoteCron = viewModel.cron::promote,
+                    onDeleteCron = viewModel.cron::delete,
+                    onLoadCronHistory = viewModel.cron::loadHistory,
+                    dismissCronRowError = viewModel.cron::dismissRowError,
+                    dismissCronError = viewModel.cron::dismissError,
+                    onSetCronTimezone = viewModel.cron::setServerTimezone,
+                    onHeartbeatEnabled = viewModel.cron::setHeartbeatEnabled,
+                    onRunHeartbeat = viewModel.cron::runHeartbeatNow,
+                    onNewCron = {
+                        viewModel.cron.edit(null)
+                        screen = Screen.CRON_EDIT
+                    },
+                    onEditCron = {
+                        viewModel.cron.edit(it)
+                        screen = Screen.CRON_EDIT
+                    },
+                    onLoadCronTargets = { viewModel.cron.loadTargets() },
+                    onSaveCron = { spec, originalId ->
+                        viewModel.cron.save(spec, originalId) { ok ->
+                            if (ok) screen = Screen.CRON
+                        }
+                    },
+                ),
+            )
+
+            Screen.SETTINGS -> settingsContent()
             Screen.RUN_LOG -> {
                 io.qwenpaw.node.ui.log.RunLogScreen(
                     entries = viewModel.logEntries,
@@ -2062,7 +2238,7 @@ private fun QwenPawNav(
                     },
                     onImport = { logImportLauncher.launch(arrayOf("text/plain", "*/*")) },
                     // 日志页从设置进入，返回也回设置，比直接跳聊天页更符合层级。
-                    onBack = { screen = Screen.SETTINGS },
+                    onBack = { leaveServerPage(Screen.SETTINGS) },
                 )
             }
         }
@@ -2874,25 +3050,47 @@ private fun ModelDefaultsPage(
  * `usageOrigin` 只影响用量统计：它有两个入口（对话列表顶栏与设置页），
  * 固定回列表会让「设置 → 用量 → 返回」跳过设置页那一层。
  */
-private fun parentOf(screen: Screen, usageOrigin: Screen): Screen? = when (screen) {
+private fun consolePageOf(screen: Screen): ConsolePage? = when (screen) {
+    Screen.CONSOLE -> ConsolePage.HOME
+    Screen.CONSOLE_AGENT -> ConsolePage.AGENT
+    Screen.CONSOLE_GLOBAL -> ConsolePage.GLOBAL
+    Screen.CONSOLE_EXTENSIONS -> ConsolePage.EXTENSIONS
+    Screen.TOOLS -> ConsolePage.TOOLS
+    Screen.ENVIRONMENTS -> ConsolePage.ENVIRONMENTS
+    Screen.OFFLOAD -> ConsolePage.OFFLOAD
+    Screen.CRON -> ConsolePage.CRON
+    Screen.CRON_EDIT -> ConsolePage.CRON_EDIT
+    else -> null
+}
+
+private fun parentOf(
+    screen: Screen,
+    usageOrigin: Screen,
+    serverPageOrigin: Screen?,
+): Screen? = when (screen) {
     Screen.CHAT -> null
     Screen.LIST -> Screen.CHAT
     Screen.SETTINGS, Screen.ARCHIVED, Screen.INBOX, Screen.SEARCH -> Screen.LIST
+    Screen.CONSOLE -> Screen.SETTINGS
+    Screen.CONSOLE_AGENT, Screen.CONSOLE_GLOBAL, Screen.CONSOLE_EXTENSIONS -> Screen.CONSOLE
     Screen.COMMUNITY -> Screen.SETTINGS
     Screen.TOKEN_USAGE -> usageOrigin
     Screen.RUN_LOG -> Screen.SETTINGS
-    // 工作区文件、备份、检查点、模型与提供商、技能、MCP、扩展市场都从设置页进入，返回也回设置页。
-    Screen.WORKSPACE, Screen.BACKUP, Screen.CHECKPOINT, Screen.MODELS,
-    Screen.SKILLS, Screen.MCP, Screen.MARKET, Screen.RUNNING_CONFIG, Screen.SECURITY,
-    Screen.AGENTS, Screen.RUNTIME, Screen.PORTABILITY, Screen.APP_CENTER,
-    Screen.CHANNEL, Screen.LOCAL_MODELS, Screen.BROWSER_DIAGNOSTICS, Screen.PLUGIN_MANAGE,
-    Screen.ACL -> Screen.SETTINGS
+    // 服务端页面从本机设置或控制台进入；返回时优先回到进入前的作用域。
+    Screen.TOOLS, Screen.CRON, Screen.RUNNING_CONFIG, Screen.SKILLS, Screen.MCP,
+    Screen.RUNTIME, Screen.PORTABILITY, Screen.WORKSPACE, Screen.CHECKPOINT,
+    Screen.CHANNEL, Screen.ENVIRONMENTS, Screen.OFFLOAD, Screen.MODELS,
+    Screen.LOCAL_MODELS, Screen.AGENTS, Screen.SECURITY, Screen.ACL, Screen.BACKUP,
+    Screen.BROWSER_DIAGNOSTICS, Screen.MARKET, Screen.APP_CENTER ->
+        serverPageOrigin ?: Screen.SETTINGS
+    Screen.SKILL_POOL -> serverPageOrigin ?: Screen.SKILLS
+    Screen.CRON_EDIT -> Screen.CRON
     Screen.CHANNEL_CONFIG -> Screen.CHANNEL
     Screen.SKILL_CONFIG -> Screen.SKILLS
-    Screen.SKILL_POOL -> Screen.SKILLS
     Screen.SKILL_POOL_EDIT, Screen.SKILL_POOL_BUILTIN, Screen.SKILL_POOL_IMPORT -> Screen.SKILL_POOL
     Screen.MODEL_ADMIN, Screen.PROVIDER_ADD, Screen.MODEL_DEFAULTS -> Screen.MODELS
     // 依赖升级从插件管理或市场进入，显式返回由页面回调处理；系统返回回插件管理。
+    Screen.PLUGIN_MANAGE -> Screen.MARKET
     Screen.DEPENDENCY_UPGRADE -> Screen.PLUGIN_MANAGE
     // 免鉴权地址是安全页的下一层。
     Screen.ALLOW_NO_AUTH -> Screen.SECURITY

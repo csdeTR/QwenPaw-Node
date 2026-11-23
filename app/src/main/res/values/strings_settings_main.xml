@@ -8,6 +8,8 @@
     <string name="settings_title">设置</string>
     <string name="settings_version">版本 %1$s</string>
     <string name="settings_version_subtitle">QwenPaw Node 版本 %1$s</string>
+    <string name="settings_title_local">本机设置</string>
+    <string name="settings_subtitle_local">只影响这台设备与本机连接</string>
     <string name="settings_action_download">下载</string>
     <string name="settings_action_verify">验证</string>
     <string name="settings_action_preview">预览</string>

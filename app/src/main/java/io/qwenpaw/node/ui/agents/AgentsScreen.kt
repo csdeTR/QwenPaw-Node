@@ -68,6 +68,8 @@ fun AgentsScreen(
     onMove: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
     onUseAsCurrent: (String) -> Unit,
+    /** 进入控制台的智能体配置；回调负责先把该智能体设为当前。 */
+    onOpenConfig: (String) -> Unit = {},
     onExport: (AgentDto, DownloadSink) -> Unit,
     onDismissExport: () -> Unit,
     onOpenPortability: () -> Unit,
@@ -243,6 +245,7 @@ fun AgentsScreen(
                     onMoveUp = { onMove(row.agent.id, -1) },
                     onMoveDown = { onMove(row.agent.id, 1) },
                     onUse = { onUseAsCurrent(row.agent.id) },
+                    onConfig = { onOpenConfig(row.agent.id) },
                     onEdit = { editing = row.agent },
                     onBackend = { backendTarget = row.agent },
                     onCopy = { copying = row.agent },
@@ -379,6 +382,7 @@ private fun AgentCard(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onUse: () -> Unit,
+    onConfig: () -> Unit,
     onEdit: () -> Unit,
     onBackend: () -> Unit,
     onCopy: () -> Unit,
@@ -454,6 +458,7 @@ private fun AgentCard(
                 SmallAction(stringResource(R.string.agents_action_use_current), onClick = onUse)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                SmallAction(stringResource(R.string.console_scope_agent), onConfig)
                 SmallAction(stringResource(R.string.action_edit), onEdit)
                 if (showBackend) {
                     SmallAction(stringResource(R.string.agents_action_backend), onBackend)

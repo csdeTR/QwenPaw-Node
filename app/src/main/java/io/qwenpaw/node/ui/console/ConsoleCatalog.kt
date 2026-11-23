@@ -1,0 +1,236 @@
+package io.qwenpaw.node.ui.console
+
+import androidx.annotation.StringRes
+import io.qwenpaw.node.R
+
+/** 控制台入口。只描述入口本身，目标 Screen 由导航层穷举映射。 */
+enum class ConsoleEntryId {
+    RUNNING_CONFIG,
+    TOOLS,
+    SKILLS,
+    MCP,
+    ACP,
+    CHANNELS,
+    IMPORT,
+    WORKSPACE,
+    GIT,
+    CHECKPOINT,
+    CRON,
+    AGENTS,
+    MODELS,
+    LOCAL_MODELS,
+    SKILL_POOL,
+    SECURITY,
+    ACL,
+    ENVIRONMENTS,
+    OFFLOAD,
+    TOKEN_USAGE,
+    BACKUP,
+    TERMINAL,
+    BROWSER,
+    MARKET,
+    APP_CENTER,
+}
+
+enum class ConsoleScopeId { AGENT, GLOBAL, EXTENSIONS }
+
+data class ConsoleEntry(
+    val id: ConsoleEntryId,
+    @StringRes val titleRes: Int,
+    @StringRes val subtitleRes: Int,
+)
+
+data class ConsoleScope(
+    val id: ConsoleScopeId,
+    @StringRes val titleRes: Int,
+    @StringRes val descriptionRes: Int,
+    val entries: List<ConsoleEntry>,
+)
+
+/**
+ * 控制台的固定入口表。
+ *
+ * 三个作用域与上游控制台一致；本机设置不在这里，直接复用现有设置页。
+ * 没有独立页面的能力（Bridge、服务端语言、语音转写、服务器状态）不放进表里，
+ * 避免出现点不开的入口。
+ */
+object ConsoleCatalog {
+
+    private val runningConfig = ConsoleEntry(
+        ConsoleEntryId.RUNNING_CONFIG,
+        R.string.console_entry_running,
+        R.string.console_entry_running_sub,
+    )
+    private val tools = ConsoleEntry(
+        ConsoleEntryId.TOOLS,
+        R.string.console_entry_tools,
+        R.string.console_entry_tools_sub,
+    )
+    private val skills = ConsoleEntry(
+        ConsoleEntryId.SKILLS,
+        R.string.console_entry_skills,
+        R.string.console_entry_skills_sub,
+    )
+    private val mcp = ConsoleEntry(
+        ConsoleEntryId.MCP,
+        R.string.console_entry_mcp,
+        R.string.console_entry_mcp_sub,
+    )
+    private val acp = ConsoleEntry(
+        ConsoleEntryId.ACP,
+        R.string.console_entry_acp,
+        R.string.console_entry_acp_sub,
+    )
+    private val channels = ConsoleEntry(
+        ConsoleEntryId.CHANNELS,
+        R.string.console_entry_channels,
+        R.string.console_entry_channels_sub,
+    )
+    private val import = ConsoleEntry(
+        ConsoleEntryId.IMPORT,
+        R.string.console_entry_import,
+        R.string.console_entry_import_sub,
+    )
+    private val workspace = ConsoleEntry(
+        ConsoleEntryId.WORKSPACE,
+        R.string.console_entry_workspace,
+        R.string.console_entry_workspace_sub,
+    )
+    private val git = ConsoleEntry(
+        ConsoleEntryId.GIT,
+        R.string.console_entry_git,
+        R.string.console_entry_git_sub,
+    )
+    private val checkpoint = ConsoleEntry(
+        ConsoleEntryId.CHECKPOINT,
+        R.string.console_entry_checkpoint,
+        R.string.console_entry_checkpoint_sub,
+    )
+    private val cron = ConsoleEntry(
+        ConsoleEntryId.CRON,
+        R.string.console_entry_cron,
+        R.string.console_entry_cron_sub,
+    )
+    private val agents = ConsoleEntry(
+        ConsoleEntryId.AGENTS,
+        R.string.console_entry_agents,
+        R.string.console_entry_agents_sub,
+    )
+    private val models = ConsoleEntry(
+        ConsoleEntryId.MODELS,
+        R.string.console_entry_models,
+        R.string.console_entry_models_sub,
+    )
+    private val localModels = ConsoleEntry(
+        ConsoleEntryId.LOCAL_MODELS,
+        R.string.console_entry_local_models,
+        R.string.console_entry_local_models_sub,
+    )
+    private val skillPool = ConsoleEntry(
+        ConsoleEntryId.SKILL_POOL,
+        R.string.console_entry_skill_pool,
+        R.string.console_entry_skill_pool_sub,
+    )
+    private val security = ConsoleEntry(
+        ConsoleEntryId.SECURITY,
+        R.string.console_entry_security,
+        R.string.console_entry_security_sub,
+    )
+    private val acl = ConsoleEntry(
+        ConsoleEntryId.ACL,
+        R.string.console_entry_acl,
+        R.string.console_entry_acl_sub,
+    )
+    private val environments = ConsoleEntry(
+        ConsoleEntryId.ENVIRONMENTS,
+        R.string.console_entry_envs,
+        R.string.console_entry_envs_sub,
+    )
+    private val offload = ConsoleEntry(
+        ConsoleEntryId.OFFLOAD,
+        R.string.console_entry_offload,
+        R.string.console_entry_offload_sub,
+    )
+    private val usage = ConsoleEntry(
+        ConsoleEntryId.TOKEN_USAGE,
+        R.string.console_entry_usage,
+        R.string.console_entry_usage_sub,
+    )
+    private val backup = ConsoleEntry(
+        ConsoleEntryId.BACKUP,
+        R.string.console_entry_backup,
+        R.string.console_entry_backup_sub,
+    )
+    private val terminal = ConsoleEntry(
+        ConsoleEntryId.TERMINAL,
+        R.string.console_entry_terminal,
+        R.string.console_entry_terminal_sub,
+    )
+    private val browser = ConsoleEntry(
+        ConsoleEntryId.BROWSER,
+        R.string.console_entry_browser,
+        R.string.console_entry_browser_sub,
+    )
+    private val market = ConsoleEntry(
+        ConsoleEntryId.MARKET,
+        R.string.console_entry_market,
+        R.string.console_entry_market_sub,
+    )
+    private val appCenter = ConsoleEntry(
+        ConsoleEntryId.APP_CENTER,
+        R.string.console_entry_app_center,
+        R.string.console_entry_app_center_sub,
+    )
+
+    val scopes: List<ConsoleScope> = listOf(
+        ConsoleScope(
+            id = ConsoleScopeId.AGENT,
+            titleRes = R.string.console_scope_agent,
+            descriptionRes = R.string.console_scope_agent_desc,
+            entries = listOf(
+                runningConfig,
+                tools,
+                skills,
+                mcp,
+                acp,
+                channels,
+                import,
+                workspace,
+                git,
+                checkpoint,
+                cron,
+            ),
+        ),
+        ConsoleScope(
+            id = ConsoleScopeId.GLOBAL,
+            titleRes = R.string.console_scope_global,
+            descriptionRes = R.string.console_scope_global_desc,
+            entries = listOf(
+                agents,
+                models,
+                localModels,
+                skillPool,
+                security,
+                acl,
+                environments,
+                offload,
+                usage,
+                backup,
+                terminal,
+                browser,
+            ),
+        ),
+        ConsoleScope(
+            id = ConsoleScopeId.EXTENSIONS,
+            titleRes = R.string.console_scope_extensions,
+            descriptionRes = R.string.console_scope_extensions_desc,
+            entries = listOf(market, appCenter),
+        ),
+    )
+
+    fun scope(id: ConsoleScopeId): ConsoleScope =
+        scopes.first { it.id == id }
+
+    val entryIds: List<ConsoleEntryId> =
+        scopes.flatMap { scope -> scope.entries.map { it.id } }
+}
