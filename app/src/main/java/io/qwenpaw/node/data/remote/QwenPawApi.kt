@@ -8,6 +8,7 @@ import io.qwenpaw.node.data.model.AllowNoAuthHostsDto
 import io.qwenpaw.node.data.model.ApiErrorDetailDto
 import io.qwenpaw.node.data.model.AcpNodeRuntimeDto
 import io.qwenpaw.node.data.model.AgentBackendDto
+import io.qwenpaw.node.data.model.AgentCreateRequestDto
 import io.qwenpaw.node.data.model.AgentBackendsDto
 import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.ui.i18n.Texts
@@ -858,18 +859,14 @@ class QwenPawApi(
     fun agents(conn: Connection): List<AgentDto> =
         decode(request(conn, "GET", "/api/agents"), AgentListDto.serializer()).agents
 
-    /** `POST /api/agents`。`id` 留空由服务端生成。 */
-    fun createAgent(
-        conn: Connection,
-        name: String,
-        description: String = "",
-        id: String? = null,
-    ): AgentRefDto {
-        val body = buildJsonObject {
-            put("name", name)
-            if (description.isNotBlank()) put("description", description)
-            id?.trim()?.takeIf { it.isNotEmpty() }?.let { put("id", it) }
-        }
+    /**
+     * `POST /api/agents`。`id` 留空由服务端生成。
+     *
+     * 完整载荷由 [AgentCreateRequestDto] 序列化：工作区、初始技能、邮箱、
+     * 第三方后端与 backend_settings 都按服务端字段名提交，不再只发三个字段。
+     */
+    fun createAgent(conn: Connection, request: AgentCreateRequestDto): AgentRefDto {
+        val body = json.encodeToJsonElement(AgentCreateRequestDto.serializer(), request).jsonObject
         return decode(
             request(conn, "POST", "/api/agents", body),
             AgentRefDto.serializer(),

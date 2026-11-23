@@ -2063,6 +2063,15 @@ class AppViewModel(
         ).also { allowNoAuthHostsHolder = it }
 
     /** 从其他客户端导入。 */
+    /** 新建智能体页的草稿与技能池；Activity 重建后仍保留。 */
+    private var agentCreateHolder: io.qwenpaw.node.ui.agents.AgentCreateViewModel? = null
+
+    val agentCreate: io.qwenpaw.node.ui.agents.AgentCreateViewModel
+        get() = agentCreateHolder ?: io.qwenpaw.node.ui.agents.AgentCreateViewModel(
+            openSkills = { activeConnection()?.let { api.poolSkills(it) }.orEmpty() },
+            openBackends = { activeConnection()?.let { api.agentsBackends(it) }.orEmpty() },
+        ).also { agentCreateHolder = it }
+
     private var portabilityHolder: io.qwenpaw.node.ui.agents.PortabilityViewModel? = null
 
     val portability: io.qwenpaw.node.ui.agents.PortabilityViewModel

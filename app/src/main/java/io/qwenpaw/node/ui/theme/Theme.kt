@@ -11,10 +11,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -26,7 +27,19 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
 /** 主题模式：跟随系统 / 强制浅色 / 强制深色。 */
-enum class ThemeMode { SYSTEM, LIGHT, DARK }
+enum class ThemeMode {
+    SYSTEM, LIGHT, DARK;
+
+    /** 解析后的明暗。系统深浅色由调用方传入，避免在非 Compose 代码里读 CompositionLocal。 */
+    fun resolveDark(systemDark: Boolean): Boolean = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK -> true
+    }
+}
+
+/** 当前生效的明暗，供不直接持有 mode 的组件读取（如智能体背景选择）。 */
+val LocalQwenDarkTheme = staticCompositionLocalOf { false }
 
 /** QwenPaw 品牌色，取自 Console 的真实设计变量。 */
 val Accent = Color(0xFFFF7F16)
@@ -150,11 +163,7 @@ fun QwenPawTheme(
     misans: FontFamily? = null,
     content: @Composable () -> Unit,
 ) {
-    val dark = when (mode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
+    val dark = mode.resolveDark(isSystemInDarkTheme())
     val base = if (dark) DarkColors else LightColors
     val sel = remember(dark) { selectionColors(dark) }
     // 字体族查表较贵，按字号和字体分别缓存，避免每次重组都重建整套排版。
@@ -166,13 +175,19 @@ fun QwenPawTheme(
     val view = LocalView.current
     if (!view.isInEditMode) {
         val context = LocalContext.current
-        LaunchedEffect(dark) {
-            val window = (context as? Activity)?.window ?: return@LaunchedEffect
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !dark
+        // 窗口底色与系统栏图标必须跟着解析后的明暗走：只改 Compose 配色时，
+        // 页面滑动或 Activity 重建的第一帧会露出上一次启动的窗口底色。
+        SideEffect {
+            val window = (context as? Activity)?.window ?: return@SideEffect
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(base.background.toArgb()))
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !dark
+            controller.isAppearanceLightNavigationBars = !dark
         }
     }
 
     CompositionLocalProvider(
+        LocalQwenDarkTheme provides dark,
         LocalChatFontScale provides FontScaling.chat(chatScale),
         // 注释色跟着明暗走：深色主题下用 60% 白，否则用 54% 黑。
         LocalCaptionColor provides if (dark) Color(0x99FFFFFF) else Color(0x8A141413),

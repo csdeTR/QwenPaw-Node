@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -71,7 +70,7 @@ fun LanguageGateScreen(onConfirm: (AppLanguage) -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
-        Card(Modifier.fillMaxWidth()) {
+        io.qwenpaw.node.ui.design.QwenCard {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -102,6 +101,7 @@ fun LanguageGateScreen(onConfirm: (AppLanguage) -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(11.dp),
         ) {
             Text(stringResource(R.string.language_gate_continue))
         }

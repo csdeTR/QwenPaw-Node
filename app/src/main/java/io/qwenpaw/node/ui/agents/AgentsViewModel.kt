@@ -99,26 +99,36 @@ class AgentsViewModel(
         }
     }
 
-    fun create(name: String, description: String, id: String, onResult: (Boolean) -> Unit) {
+    /**
+     * 按完整草稿创建智能体。成功后只刷新列表，不自动切换当前实例
+     * （与官方 Console 一致）；返回新 id 供「创建后导入」使用。
+     */
+    fun create(
+        draft: AgentCreateDraft,
+        allSkills: List<String>,
+        builtinSkills: List<String>,
+        onResult: (newId: String?, error: String?) -> Unit,
+    ) {
         val conn = connection() ?: return
         _state.update { it.copy(busy = true, error = null, notice = null) }
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    api.createAgent(conn, name.trim(), description.trim(), id.trim().ifBlank { null })
+                    api.createAgent(conn, draft.toRequestDto(allSkills, builtinSkills))
                 }
-            }.onSuccess {
+            }.onSuccess { created ->
                 _state.update {
                     it.copy(
                         busy = false,
-                        notice = Texts.get(R.string.agents_notice_created, name.trim()),
+                        notice = Texts.get(R.string.agents_notice_created, draft.name.trim()),
                     )
                 }
                 refresh()
-                onResult(true)
+                onResult(created.id.ifBlank { null }, null)
             }.onFailure { e ->
-                _state.update { it.copy(busy = false, error = ErrorText.of(e)) }
-                onResult(false)
+                val message = ErrorText.of(e)
+                _state.update { it.copy(busy = false, error = message) }
+                onResult(null, message)
             }
         }
     }

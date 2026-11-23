@@ -162,6 +162,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+    // 1.0 单一 NavHost：底栏一级页与二级页共用一个返回栈。
+    implementation("androidx.navigation:navigation-compose:2.8.5")
     // 用量统计的趋势折线。选 2.0.0 而不是更新的版本：它的 compose-bom 为 2024.12.01，
     // 与本项目完全一致；2.1 之后会把 Compose 一起抬高，3.x 已转 KMP、要求 Kotlin 2.4。
     implementation("com.patrykandpatrick.vico:compose:2.0.0")

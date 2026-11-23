@@ -176,14 +176,18 @@ fun HomeSettingsScreen(
                             },
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = preferences.hitokotoUrl,
-                        onValueChange = { apply(preferences.copy(hitokotoUrl = it)) },
-                        label = { Text(stringResource(R.string.home_settings_hitokoto_url)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    // 接口地址只属于「远程」来源：预置文案来自应用内资源，
+                    // 放一个地址输入框会让用户以为两者都要配。
+                    if (preferences.hitokotoSource == HitokotoSource.REMOTE) {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = preferences.hitokotoUrl,
+                            onValueChange = { apply(preferences.copy(hitokotoUrl = it)) },
+                            label = { Text(stringResource(R.string.home_settings_hitokoto_url)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
 
@@ -654,19 +658,27 @@ private fun HomePreview(preferences: HomePreferences) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = if (preferences.subtitleMode == HomeSubtitleMode.HITOKOTO) {
-                    stringResource(R.string.home_hitokoto_preset_text)
-                } else {
-                    preferences.fixedSubtitle.ifBlank {
-                        stringResource(R.string.home_default_subtitle)
-                    }
-                },
+                text = homeSubtitlePreview(preferences),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 }
+
+/**
+ * 预览用副标题。远程一句话要等首页真正请求回来才有内容，设置页只显示
+ * 来源与请求地址，不伪装成已经取到；预置来源直接显示预置文案。
+ */
+@Composable
+internal fun homeSubtitlePreview(preferences: HomePreferences): String =
+    when {
+        preferences.subtitleMode != HomeSubtitleMode.HITOKOTO ->
+            preferences.fixedSubtitle.ifBlank { stringResource(R.string.home_default_subtitle) }
+        preferences.hitokotoSource == HitokotoSource.PRESET ->
+            stringResource(R.string.home_hitokoto_preset_text)
+        else -> stringResource(R.string.home_settings_hitokoto_remote_preview)
+    }
 
 @Composable
 private fun previewGreeting(preferences: HomePreferences): String {

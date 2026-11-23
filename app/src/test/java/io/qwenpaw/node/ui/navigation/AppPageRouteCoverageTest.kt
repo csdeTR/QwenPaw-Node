@@ -1,0 +1,80 @@
+package io.qwenpaw.node.ui.navigation
+
+import io.qwenpaw.node.ui.shell.AppTab
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 页面覆盖：每个 AppPage 要么有固定路由，要么有明确的参数化构造器，
+ * 不允许出现「枚举里有、导航里到不了」的页面。
+ */
+class AppPageRouteCoverageTest {
+
+    private val parameterised = setOf(
+        AppPage.AGENT_PROFILE,
+        AppPage.SKILL_CONFIG,
+        AppPage.CHANNEL_CONFIG,
+        AppPage.MODEL_ADMIN,
+        AppPage.PLUGIN_MANAGE,
+    )
+
+    @Test
+    fun everyPageIsReachable() {
+        val missing = AppPage.entries.filter { page ->
+            AppPageRoutes.routeOf(page) == null && page !in parameterised
+        }
+        assertEquals(emptyList<AppPage>(), missing)
+    }
+
+    @Test
+    fun parameterisedPagesUseDedicatedBuilders() {
+        assertTrue(AppRoutes.agentProfile("x").startsWith("agents/profile/"))
+        assertTrue(AppRoutes.skillConfig("x").startsWith("console/skills/config/"))
+        assertTrue(AppRoutes.channelConfig("x").startsWith("console/channels/"))
+        assertTrue(AppRoutes.modelProvider("x").startsWith("console/models/provider/"))
+        assertTrue(AppRoutes.plugin("x").startsWith("console/plugin/"))
+    }
+
+    @Test
+    fun tabPagesMapToTabRoots() {
+        AppTab.entries.forEach { tab ->
+            val route = AppRoutes.tabRoute(tab)
+            assertEquals(tab, AppRoutes.tabOfRoute(route))
+            assertTrue(AppPageRoutes.isTabPage(AppPageRoutes.pageOfTab(tab)))
+            assertEquals(AppPageRoutes.pageOfTab(tab), AppPageRoutes.pageOfPattern(route))
+        }
+        assertEquals(6, AppTab.entries.size)
+    }
+
+    @Test
+    fun nonTabPagesAreNotTabRoots() {
+        AppPage.entries.filterNot { AppPageRoutes.isTabPage(it) }.forEach { page ->
+            val route = AppPageRoutes.routeOf(page)
+            if (route != null) {
+                assertNull(AppRoutes.tabOfRoute(route))
+            }
+        }
+    }
+
+    @Test
+    fun terminalAndInboxAreBothTabRootsAndFullscreenPages() {
+        assertNotNull(AppRoutes.tabOfRoute(AppRoutes.TAB_TERMINAL))
+        assertEquals(AppRoutes.TERMINAL, AppPageRoutes.routeOf(AppPage.TERMINAL))
+        assertNull(AppRoutes.tabOfRoute(AppRoutes.TERMINAL))
+
+        assertNotNull(AppRoutes.tabOfRoute(AppRoutes.TAB_INBOX))
+        assertEquals(AppRoutes.INBOX_FULL, AppPageRoutes.routeOf(AppPage.INBOX))
+        assertNull(AppRoutes.tabOfRoute(AppRoutes.INBOX_FULL))
+    }
+
+    @Test
+    fun tabOfPageMatchesBottomBarEntry() {
+        assertEquals(AppTab.HOME, AppRoutes.tabOfRoute(AppPageRoutes.routeOf(AppPage.HOME)))
+        assertEquals(AppTab.AGENTS, AppRoutes.tabOfRoute(AppPageRoutes.routeOf(AppPage.AGENTS)))
+        assertEquals(AppTab.CHATS, AppRoutes.tabOfRoute(AppPageRoutes.routeOf(AppPage.LIST)))
+        assertEquals(AppTab.CONSOLE, AppRoutes.tabOfRoute(AppPageRoutes.routeOf(AppPage.CONSOLE)))
+    }
+}

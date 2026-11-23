@@ -51,11 +51,68 @@ class AgentsApiTest {
                 """{"id":"work","workspace_dir":"/w/work","enabled":true,"pinned":false}""",
             ),
         )
-        val ref = api.createAgent(conn, "工作", "用于项目", "work")
+        val ref = api.createAgent(
+            conn,
+            io.qwenpaw.node.data.model.AgentCreateRequestDto(
+                id = "work",
+                name = "工作",
+                description = "用于项目",
+            ),
+        )
         assertEquals("work", ref.id)
         val request = server.takeRequest()
         assertEquals("/api/agents", request.path)
-        assertEquals("""{"name":"工作","description":"用于项目","id":"work"}""", request.body.readUtf8())
+        assertEquals("""{"id":"work","name":"工作","description":"用于项目"}""", request.body.readUtf8())
+    }
+
+    @Test
+    fun `create sends full workspace mail skills and backend payload`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"id":"full","workspace_dir":"/w/full"}"""))
+        api.createAgent(
+            conn,
+            io.qwenpaw.node.data.model.AgentCreateRequestDto(
+                id = "full",
+                name = "完整",
+                workspaceDir = "/w/full",
+                skillNames = listOf("a", "b"),
+                mail = io.qwenpaw.node.data.model.AgentMailConfigDto(
+                    isNewAccount = true,
+                    credential = io.qwenpaw.node.data.model.AgentMailCredentialDto(
+                        name = "bot",
+                        domain = "corp.example",
+                        authCode = "1234567890abcdef",
+                        provider = "tencent_exmail",
+                    ),
+                    push = io.qwenpaw.node.data.model.AgentMailPushConfigDto(
+                        mode = "agent_all",
+                        pollIntervalSeconds = 30,
+                        accessControlEnabled = true,
+                    ),
+                ),
+            ),
+        )
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"workspace_dir\":\"/w/full\""))
+        assertTrue(body.contains("\"skill_names\":[\"a\",\"b\"]"))
+        assertTrue(body.contains("\"is_new_account\":true"))
+        assertTrue(body.contains("\"auth_code\":\"1234567890abcdef\""))
+        assertTrue(body.contains("\"provider\":\"tencent_exmail\""))
+        assertTrue(body.contains("\"mode\":\"agent_all\""))
+        assertTrue(body.contains("\"access_control_enabled\":true"))
+    }
+
+    @Test
+    fun `create omits null fields in json`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"id":"plain"}"""))
+        api.createAgent(
+            conn,
+            io.qwenpaw.node.data.model.AgentCreateRequestDto(name = "Plain"),
+        )
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"name\":\"Plain\""))
+        assertTrue(!body.contains("workspace_dir"))
+        assertTrue(!body.contains("mail"))
+        assertTrue(!body.contains("backend"))
     }
 
     @Test

@@ -6,7 +6,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,7 +82,8 @@ fun AgentsScreen(
     portabilityReady: Boolean,
     onBack: () -> Unit,
     onEnsureLoaded: () -> Unit,
-    onCreate: (name: String, description: String, id: String, onResult: (Boolean) -> Unit) -> Unit,
+    /** 新建走独立页面，不再用三字段弹窗。 */
+    onOpenCreate: () -> Unit,
     onCopy: (sourceId: String, name: String, copySkills: Boolean, copyJobs: Boolean, onResult: (Boolean) -> Unit) -> Unit,
     onRename: (agentId: String, name: String, description: String, onResult: (Boolean) -> Unit) -> Unit,
     onSetEnabled: (String, Boolean) -> Unit,
@@ -99,15 +99,15 @@ fun AgentsScreen(
     onOpenChat: (String) -> Unit = {},
     onNewChat: () -> Unit = {},
     presentationStore: AgentPresentationStore? = null,
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = io.qwenpaw.node.ui.theme.LocalQwenDarkTheme.current,
     onExport: (AgentDto, DownloadSink) -> Unit,
     onDismissExport: () -> Unit,
-    onOpenPortability: () -> Unit,
+    /** 为已有智能体导入数据；entry 由创建页底部的同一入口复用。 */
+    onOpenPortability: (agentId: String) -> Unit,
     onDismissNotice: () -> Unit,
     onSaveBackend: (String, String) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
-    var creating by remember { mutableStateOf(false) }
     var backendTarget by remember { mutableStateOf<AgentDto?>(null) }
     var editing by remember { mutableStateOf<AgentDto?>(null) }
     var copying by remember { mutableStateOf<AgentDto?>(null) }
@@ -139,7 +139,7 @@ fun AgentsScreen(
                 ),
                 actions = {
                     IconButton(
-                        onClick = { creating = true },
+                        onClick = onOpenCreate,
                         enabled = !state.busy,
                     ) {
                         Icon(
@@ -238,41 +238,6 @@ fun AgentsScreen(
                 }
             }
 
-            SectionHeader(stringResource(R.string.agents_section_import))
-            Card {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.agents_import_target_title),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (portabilityReady) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                        Text(
-                            text = if (portabilityReady) {
-                                stringResource(R.string.agents_import_subtitle)
-                            } else {
-                                stringResource(R.string.agents_import_requires_plugin)
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(
-                        onClick = onOpenPortability,
-                        enabled = portabilityReady,
-                    ) { Text(stringResource(R.string.agents_action_start)) }
-                }
-            }
-
             SectionHeader(
                 title = stringResource(R.string.agents_section_agents),
                 trailing = pluralStringResource(
@@ -289,6 +254,7 @@ fun AgentsScreen(
                     // 2.2.2 没有 agents/backends；只在本机确实有第三方后端时显示入口，
                     // 否则旧服务端上会出现一个空对话框。
                     showBackend = state.backends.size > 1,
+                    portabilityReady = portabilityReady,
                     onSetEnabled = { onSetEnabled(row.agent.id, it) },
                     onSetPinned = { onSetPinned(row.agent.id, it) },
                     onMoveUp = { onMove(row.agent.id, -1) },
@@ -306,6 +272,7 @@ fun AgentsScreen(
                     },
                     onConfig = { onOpenConfig(row.agent.id) },
                     onProfile = { onOpenProfile(row.agent.id) },
+                    onImport = { onOpenPortability(row.agent.id) },
                     onEdit = { editing = row.agent },
                     onBackend = { backendTarget = row.agent },
                     onCopy = { copying = row.agent },
@@ -319,30 +286,13 @@ fun AgentsScreen(
         }
     }
 
-    if (creating) {
-        AgentFormDialog(
-            title = stringResource(R.string.agents_dialog_create),
-            showId = true,
-            busy = state.busy,
-            onDismiss = { creating = false },
-            onConfirm = { name, id, description, done ->
-                onCreate(name, description, id) { ok ->
-                    if (ok) creating = false
-                    done(ok)
-                }
-            },
-        )
-    }
-
     editing?.let { agent ->
-        AgentFormDialog(
-            title = stringResource(R.string.agents_dialog_edit),
+        AgentEditDialog(
             initialName = agent.name,
             initialDescription = agent.description,
-            showId = false,
             busy = state.busy,
             onDismiss = { editing = null },
-            onConfirm = { name, _, description, done ->
+            onConfirm = { name, description, done ->
                 onRename(agent.id, name, description) { ok ->
                     if (ok) editing = null
                     done(ok)
@@ -493,6 +443,7 @@ private fun AgentCard(
     current: Boolean,
     busy: Boolean,
     showBackend: Boolean,
+    portabilityReady: Boolean,
     darkTheme: Boolean,
     presentationStore: AgentPresentationStore?,
     onSetEnabled: (Boolean) -> Unit,
@@ -505,6 +456,7 @@ private fun AgentCard(
     onProfile: () -> Unit,
     onEdit: () -> Unit,
     onBackend: () -> Unit,
+    onImport: () -> Unit,
     onCopy: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
@@ -664,6 +616,15 @@ private fun AgentCard(
                                 onProfile()
                             },
                         )
+                        if (portabilityReady) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.agents_action_import_data)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onImport()
+                                },
+                            )
+                        }
                         if (showBackend) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.agents_action_backend)) },
@@ -863,28 +824,24 @@ private fun statusText(row: AgentRow): String {
     }
 }
 
+/** 已存在智能体的名称与描述编辑。新建走独立页面，不再复用这个弹窗。 */
 @Composable
-private fun AgentFormDialog(
-    title: String,
-    showId: Boolean,
+private fun AgentEditDialog(
     busy: Boolean,
     initialName: String = "",
-    initialId: String = "",
     initialDescription: String = "",
     onDismiss: () -> Unit,
-    onConfirm: (name: String, id: String, description: String, onResult: (Boolean) -> Unit) -> Unit,
+    onConfirm: (name: String, description: String, onResult: (Boolean) -> Unit) -> Unit,
 ) {
     var name by remember { mutableStateOf(initialName) }
-    var id by remember { mutableStateOf(initialId) }
     var description by remember { mutableStateOf(initialDescription) }
     var error by remember { mutableStateOf<String?>(null) }
     // 提交回调不在组合上下文里，文案先在组合期取好。
-    val idInvalidText = stringResource(R.string.agents_error_id_invalid)
     val operationFailedText = stringResource(R.string.agents_error_operation_failed)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(stringResource(R.string.agents_dialog_edit)) },
         text = {
             Column {
                 OutlinedTextField(
@@ -894,19 +851,6 @@ private fun AgentFormDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (showId) {
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = id,
-                        onValueChange = { id = it; error = null },
-                        label = { Text(stringResource(R.string.agents_field_id_optional)) },
-                        supportingText = {
-                            Text(stringResource(R.string.agents_field_id_hint))
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = description,
@@ -928,15 +872,7 @@ private fun AgentFormDialog(
             TextButton(
                 enabled = !busy && name.isNotBlank(),
                 onClick = {
-                    if (showId && id.isNotBlank()) {
-                        val valid = id.matches(Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}[a-zA-Z0-9]$")) &&
-                            id != "default"
-                        if (!valid) {
-                            error = idInvalidText
-                            return@TextButton
-                        }
-                    }
-                    onConfirm(name, id, description) { ok ->
+                    onConfirm(name, description) { ok ->
                         if (!ok) error = operationFailedText
                     }
                 },

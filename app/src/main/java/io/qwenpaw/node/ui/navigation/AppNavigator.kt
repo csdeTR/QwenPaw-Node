@@ -1,0 +1,111 @@
+package io.qwenpaw.node.ui.navigation
+
+import androidx.compose.runtime.Stable
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import io.qwenpaw.node.ui.shell.AppTab
+
+/**
+ * 导航动作的唯一入口。页面只调用这里，不直接改状态、不自己维护 parentOf。
+ *
+ * 一级 tab 用 Navigation 的 saveState/restoreState 保存各自的页面状态；
+ * 二级页一律 push 到当前栈顶，返回交给 NavController。tab 根处的返回
+ * 由 [back] 按 [TabHistory] 回到上一个看过的 tab。
+ */
+@Stable
+class AppNavigator(
+    private val navController: NavHostController,
+    private val tabs: () -> List<AppTab>,
+    private val history: () -> TabHistory,
+    private val onHistoryChange: (TabHistory) -> Unit,
+) {
+    val currentRoute: String?
+        get() = navController.currentDestination?.route
+
+    val currentTab: AppTab?
+        get() = AppRoutes.tabOfRoute(currentRoute)
+
+    /** 底栏点击。当前就在该 tab 根时不重复入栈。 */
+    fun openTab(tab: AppTab) {
+        val from = currentTab
+        if (from == tab) return
+        history().retain(tabs()).let { kept ->
+            onHistoryChange(kept.fallback(tab).visit(tab))
+        }
+        val direction = tabDirection(tabs(), from, tab)
+        navigateTab(tab)
+    }
+
+    /** 进入二级页。 */
+    fun open(route: String) {
+        navController.navigate(route) {
+            launchSingleTop = true
+        }
+    }
+
+    /**
+     * 把当前二级页替换成另一个路由（如检查点里由状态驱动的只读对话页）。
+     * 仍按 push 处理，避免用户看到页面先退再进。
+     */
+    fun replace(route: String) {
+        navController.navigate(route) {
+            popUpTo(currentRoute ?: return@navigate) { inclusive = true }
+            launchSingleTop = true
+        }
+    }
+
+    fun popTo(route: String, inclusive: Boolean = false) {
+        navController.popBackStack(route, inclusive)
+    }
+
+    /**
+     * 系统返回或页面顶栏返回。
+     *
+     * @return true 表示已消费；false 表示已在最底层，可交给系统退出。
+     */
+    fun back(): Boolean {
+        val tab = currentTab
+        if (tab != null) {
+            val retained = history().retain(tabs())
+            val (next, previous) = retained.back()
+            if (previous != null && previous != tab) {
+                onHistoryChange(next)
+                navigateTab(previous)
+                return true
+            }
+            if (tab != AppTab.HOME) {
+                onHistoryChange(retained.visit(AppTab.HOME))
+                navigateTab(AppTab.HOME)
+                return true
+            }
+            return false
+        }
+        return navController.popBackStack()
+    }
+
+    /** 当前 tab 被底栏配置移除：清掉这一支页面，回首页。 */
+    fun ensureTabAvailable(tabs: List<AppTab>) {
+        val tab = currentTab
+        if (tab != null && tab !in tabs) {
+            onHistoryChange(history().retain(tabs).fallback(AppTab.HOME).visit(AppTab.HOME))
+            navigateTab(AppTab.HOME)
+        }
+    }
+
+    fun syncTabHistory() {
+        currentTab?.let { tab ->
+            val next = history().retain(tabs()).fallback(tab).visit(tab)
+            if (next != history()) onHistoryChange(next)
+        }
+    }
+
+    private fun navigateTab(tab: AppTab) {
+        navController.navigate(AppRoutes.tabRoute(tab)) {
+            // 首页始终是图起点；切 tab 只在起点之上保留当前根，
+            // 其余 tab 根用 saveState 记住滚动位置与页内状态。
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+}

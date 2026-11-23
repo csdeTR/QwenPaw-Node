@@ -315,6 +315,9 @@ fun SettingsScreen(
 
     // 一级页当前打开的分区。MAIN 是列表，其余是子页。
     var section by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
+    // 首页头像直接进入资料页时，资料页就是这次导航的根：返回应回首页而不是设置一级。
+    // 从设置一级正常点进资料页时保持 false，返回仍回设置一级。
+    var profileIsEntryRoot by rememberSaveable { mutableStateOf(false) }
     // 待确认移除的实例。移除会连带清掉地址与智能体选择，点一下就走太危险。
     var pendingRemove by remember { mutableStateOf<InstanceConfig?>(null) }
 
@@ -329,6 +332,7 @@ fun SettingsScreen(
     androidx.compose.runtime.LaunchedEffect(openProfileOnEnter) {
         if (openProfileOnEnter) {
             section = SettingsPage.PROFILE
+            profileIsEntryRoot = true
             onConsumeOpenProfileOnEnter()
         }
     }
@@ -367,7 +371,9 @@ fun SettingsScreen(
     )
 
     // 系统返回键按层级后退：表单 → 方式选择 → 关闭添加；子页 → 一级列表。
-    androidx.activity.compose.BackHandler(enabled = nav.page != SettingsPage.MAIN) {
+    androidx.activity.compose.BackHandler(
+        enabled = nav.page != SettingsPage.MAIN || (nav.page == SettingsPage.MAIN && profileIsEntryRoot),
+    ) {
         when (nav.page) {
             SettingsPage.ADD_FORM, SettingsPage.ADD_WIZARD -> addMode = null
             SettingsPage.ADD_MODE -> adding = false
@@ -375,7 +381,13 @@ fun SettingsScreen(
             SettingsPage.APPEARANCE_PREVIEW -> section = SettingsPage.APPEARANCE
             // 受信任的连接是服务器页的下一级，返回时回到服务器而不是一级列表。
             SettingsPage.TRUSTED -> section = SettingsPage.SERVER
-            else -> section = SettingsPage.MAIN
+            // 首页头像直接进入的资料页是入口根，返回直接退出设置。
+            SettingsPage.PROFILE -> if (profileIsEntryRoot) onBack() else section = SettingsPage.MAIN
+            SettingsPage.MAIN -> if (profileIsEntryRoot) onBack()
+            else -> {
+                section = SettingsPage.MAIN
+                profileIsEntryRoot = false
+            }
         }
     }
 
@@ -753,7 +765,11 @@ fun SettingsScreen(
                         SettingsPage.MAIN -> onBack()
                         SettingsPage.APPEARANCE_PREVIEW -> section = SettingsPage.APPEARANCE
                         SettingsPage.TRUSTED -> section = SettingsPage.SERVER
-                        else -> section = SettingsPage.MAIN
+                        SettingsPage.PROFILE -> if (profileIsEntryRoot) onBack() else section = SettingsPage.MAIN
+                        else -> {
+                            section = SettingsPage.MAIN
+                            profileIsEntryRoot = false
+                        }
                     }
                 },
                 subtitle = if (page == SettingsPage.MAIN) {

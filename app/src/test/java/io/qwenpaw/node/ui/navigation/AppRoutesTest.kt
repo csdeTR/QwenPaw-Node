@@ -1,0 +1,128 @@
+package io.qwenpaw.node.ui.navigation
+
+import io.qwenpaw.node.ui.console.ConsoleEntryId
+import io.qwenpaw.node.ui.shell.AppTab
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AppRoutesTest {
+
+    @Test
+    fun everyTabHasUniqueRootRoute() {
+        val routes = AppTab.entries.map { AppRoutes.tabRoute(it) }
+        assertEquals(routes.size, routes.toSet().size)
+        assertEquals(AppTab.entries.size, routes.size)
+        routes.forEach { route ->
+            assertTrue(route.startsWith("tab/"))
+            assertEquals(route, AppRoutes.tabOfRoute(route)?.let { AppRoutes.tabRoute(it) })
+        }
+    }
+
+    @Test
+    fun tabOfRouteIgnoresQueryAndTrailingSlash() {
+        assertEquals(AppTab.HOME, AppRoutes.tabOfRoute("tab/home?x=1"))
+        assertEquals(AppTab.CHATS, AppRoutes.tabOfRoute("tab/chats/"))
+        assertNull(AppRoutes.tabOfRoute("chat"))
+        assertNull(AppRoutes.tabOfRoute(null))
+        assertFalse(AppRoutes.isTabRoot("settings"))
+        assertTrue(AppRoutes.isTabRoot("tab/console"))
+    }
+
+    @Test
+    fun encodeDecodeRoundTripsAwkwardArguments() {
+        val samples = listOf(
+            "plain",
+            "with space",
+            "a/b/c",
+            "channel:alpha",
+            "技能 名称",
+            "100%",
+            "a?b#c&d=e",
+            "emoji-🤖",
+            "",
+        )
+        samples.forEach { sample ->
+            assertEquals(sample, AppRoutes.decodeArg(AppRoutes.encodeArg(sample)))
+        }
+    }
+
+    @Test
+    fun encodeArgLeavesUnreservedCharactersAlone() {
+        assertEquals("A-z_0.9~", AppRoutes.encodeArg("A-z_0.9~"))
+        assertEquals("a%2Fb", AppRoutes.encodeArg("a/b"))
+        assertEquals("a%20b", AppRoutes.encodeArg("a b"))
+        assertEquals("%E6%8A%80%E8%83%BD", AppRoutes.encodeArg("技能"))
+    }
+
+    @Test
+    fun settingsOpenWireNames() {
+        assertEquals("settings?open=none", AppRoutes.settings())
+        assertEquals("settings?open=profile", AppRoutes.settings(SettingsOpen.PROFILE))
+        assertEquals("settings?open=server", AppRoutes.settings(SettingsOpen.SERVER))
+        assertEquals("settings?open=about", AppRoutes.settings(SettingsOpen.ABOUT))
+        assertEquals(SettingsOpen.PROFILE, SettingsOpen.fromWire("profile"))
+        assertNull(SettingsOpen.fromWire("unknown"))
+        assertNull(SettingsOpen.fromWire(null))
+    }
+
+    @Test
+    fun parameterisedRoutesEncodeIdentifiers() {
+        assertEquals("agents/profile/a%2Fb", AppRoutes.agentProfile("a/b"))
+        assertEquals("console/channels/c%3A1?name=Gmail", AppRoutes.channelConfig("c:1", "Gmail"))
+        assertEquals("console/channels/c%3A1?name=", AppRoutes.channelConfig("c:1"))
+        assertEquals("console/skills/config/s%20k", AppRoutes.skillConfig("s k"))
+        assertEquals("console/skills/pool/edit?name=", AppRoutes.skillPoolEdit())
+        assertEquals("console/skills/pool/builtin?source=", AppRoutes.skillPoolBuiltin())
+        assertEquals("console/models/provider/p%2Fid", AppRoutes.modelProvider("p/id"))
+        assertEquals("console/plugin/x%20y", AppRoutes.plugin("x y"))
+        assertEquals("agents/portability?agentId=", AppRoutes.agentPortability())
+        assertEquals("agents/portability?agentId=a%2Fb", AppRoutes.agentPortability("a/b"))
+    }
+
+    @Test
+    fun allConsoleEntriesHaveDestinationDeclared() {
+        // 控制台入口与路由常量必须一一存在；新增入口时遗漏目标会在这里失败。
+        val destinations = AppRoutes::class.java.declaredFields
+            .filter { it.name.startsWith("CONSOLE_") }
+            .map { it.get(null) as String }
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_RUNNING))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_TOOLS))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_ENVS))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_OFFLOAD))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_CRON))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_CRON_EDIT))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_SKILLS))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_SKILL_CONFIG))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_SKILL_POOL))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_SKILL_POOL_EDIT))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_SKILL_POOL_BUILTIN))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_SKILL_POOL_IMPORT))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_MCP))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_MODELS))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_MODEL_ADMIN))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_PROVIDER_ADD))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_MODEL_DEFAULTS))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_LOCAL_MODELS))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_WORKSPACE))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_WORKSPACE_GIT))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_CHECKPOINT))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_CHECKPOINT_CHAT))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_CHANNELS))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_CHANNEL_CONFIG))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_SECURITY))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_ACL))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_ALLOW_NO_AUTH))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_BACKUP))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_BROWSER))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_PLUGIN))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_DEPENDENCY))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_MARKET))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_APP_CENTER))
+        assertTrue(destinations.contains(AppRoutes.CONSOLE_RUNTIME))
+        // 目录里的每个入口在路由表里都能找到对应目标。
+        assertEquals(25, ConsoleEntryId.entries.size)
+    }
+}

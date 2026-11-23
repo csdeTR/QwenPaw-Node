@@ -45,7 +45,23 @@ data class PortabilityUiState(
 class PortabilityViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
+    /** 导入目标；空表示当前实例绑定的智能体。 */
+    private var targetAgentId: String? = null,
 ) {
+    /** 连接同服务器同凭据，只把 agentId 换成导入目标。 */
+    private fun conn(): Connection? {
+        val base = connection() ?: return null
+        val target = targetAgentId?.takeIf { it.isNotBlank() } ?: return base
+        return base.copy(agentId = target)
+    }
+
+    /** 设置导入目标；页面从路由参数拿不到时有 ViewModel 兜底。 */
+    fun setTargetAgent(agentId: String?) {
+        if (targetAgentId == agentId) return
+        targetAgentId = agentId
+        if (agentId != null) load()
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow(PortabilityUiState())
@@ -54,7 +70,7 @@ class PortabilityViewModel(
     private var pollJob: Job? = null
 
     fun load() {
-        val conn = connection() ?: run {
+        val conn = conn() ?: run {
             _state.update {
                 it.copy(loading = false, error = Texts.get(R.string.portability_error_not_connected))
             }
@@ -102,7 +118,7 @@ class PortabilityViewModel(
     }
 
     fun createJob() {
-        val conn = connection() ?: return
+        val conn = conn() ?: return
         val sources = _state.value.selectedSources.toList()
         if (sources.isEmpty()) {
             _state.update { it.copy(error = Texts.get(R.string.portability_error_no_source)) }
@@ -148,7 +164,7 @@ class PortabilityViewModel(
     }
 
     fun startImport() {
-        val conn = connection() ?: return
+        val conn = conn() ?: return
         val current = _state.value
         val job = current.job ?: return
         if (current.selectedAssets.isEmpty() && current.sessions.values.none { it }) {
@@ -173,7 +189,7 @@ class PortabilityViewModel(
     }
 
     fun retryFailed() {
-        val conn = connection() ?: return
+        val conn = conn() ?: return
         val current = _state.value
         val job = current.job ?: return
         val selections = buildSelections(job, current.selectedAssets, current.sessions)
@@ -194,7 +210,7 @@ class PortabilityViewModel(
     }
 
     fun cancel() {
-        val conn = connection() ?: return
+        val conn = conn() ?: return
         val job = _state.value.job ?: return
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { api.portabilityCancelJob(conn, job.jobId) } }
@@ -204,7 +220,7 @@ class PortabilityViewModel(
     }
 
     private fun startPolling(jobId: String) {
-        val conn = connection() ?: return
+        val conn = conn() ?: return
         pollJob?.cancel()
         pollJob = scope.launch {
             repeat(400) {

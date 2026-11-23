@@ -1,0 +1,755 @@
+package io.qwenpaw.node.ui.agents
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.qwenpaw.node.R
+import io.qwenpaw.node.data.model.AgentBackendDto
+import io.qwenpaw.node.data.model.PoolSkillDto
+import io.qwenpaw.node.ui.common.SecretVisibilityTrailingIcon
+import io.qwenpaw.node.ui.common.rememberSecretVisibility
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenChip
+import io.qwenpaw.node.ui.design.QwenSectionHeader
+import io.qwenpaw.node.ui.design.QwenStickyActionBar
+import io.qwenpaw.node.ui.design.QwenSwitchRow
+import io.qwenpaw.node.ui.design.QwenTopBar
+import io.qwenpaw.node.ui.theme.QwenIcons
+import io.qwenpaw.node.ui.design.QwenTokens
+
+/**
+ * 新建智能体。
+ *
+ * 字段与官方 Console `/settings/agents` 对齐：后端类型、标识、名称、描述、
+ * 工作目录、邮箱、初始技能，以及「创建后导入其他客户端数据」。
+ * 邮箱只在 qwenpaw 后端出现；第三方后端改为显示其 config_fields。
+ */
+@Composable
+fun AgentCreateScreen(
+    state: AgentCreateUiState,
+    portabilityReady: Boolean,
+    onBack: () -> Unit,
+    onDraftChange: ((AgentCreateDraft) -> AgentCreateDraft) -> Unit,
+    onTouch: () -> Unit,
+    onEnsureOptions: () -> Unit,
+    onSave: (onResult: (String?) -> Unit) -> Unit,
+    onOpenPortability: (String) -> Unit,
+) {
+    LaunchedEffect(Unit) { onEnsureOptions() }
+    BackHandler { onBack() }
+
+    val draft = state.draft
+    val validation = state.validation
+    var saving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+    var skillQuery by remember { mutableStateOf("") }
+
+    fun invalid(text: String?): Boolean = state.fieldTouched && text != null
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = io.qwenpaw.node.ui.common.pageContentInsets(),
+        topBar = {
+            QwenTopBar(
+                title = stringResource(R.string.agent_create_title),
+                subtitle = stringResource(R.string.agent_create_subtitle),
+                onBack = onBack,
+            )
+        },
+        bottomBar = {
+            // 键盘弹起时保存栏跟着抬高，否则会被输入法盖住、点击落到系统手势区。
+            QwenStickyActionBar(
+                modifier = Modifier
+                    .windowInsetsPadding(io.qwenpaw.node.ui.common.bottomBarInsets()),
+                primaryLabel = if (saving) {
+                    stringResource(R.string.agent_create_action_saving)
+                } else {
+                    stringResource(R.string.agent_create_action_save)
+                },
+                onPrimary = {
+                    onTouch()
+                    if (!state.canSave) return@QwenStickyActionBar
+                    saving = true
+                    saveError = null
+                    onSave { newId ->
+                        saving = false
+                        if (newId == null) {
+                            saveError = ""
+                        } else if (draft.importAfterCreate) {
+                            onOpenPortability(newId)
+                        } else {
+                            onBack()
+                        }
+                    }
+                },
+                primaryEnabled = state.canSave,
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = QwenTokens.pagePadding),
+        ) {
+            state.error?.let { message ->
+                Spacer(Modifier.height(8.dp))
+                QwenCard {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(QwenTokens.cardPadding),
+                    )
+                }
+            }
+            if (saveError != null) {
+                Spacer(Modifier.height(8.dp))
+                QwenCard {
+                    Text(
+                        text = state.error ?: stringResource(R.string.agent_create_error_created),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(QwenTokens.cardPadding),
+                    )
+                }
+            }
+
+            QwenSectionHeader(stringResource(R.string.agent_create_section_backend))
+            QwenCard {
+                Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
+                    val backends = state.backends.ifEmpty {
+                        listOf(AgentBackendDto(id = AgentCreateDraft.QWENPAW_BACKEND, label = "QwenPaw"))
+                    }
+                    BackendRow(
+                        backends = backends,
+                        selected = draft.backend,
+                        onSelect = { backend ->
+                            onDraftChange {
+                                if (backend == AgentCreateDraft.QWENPAW_BACKEND) {
+                                    it.copy(backend = backend, selectedSkills = emptySet())
+                                } else {
+                                    it.copy(
+                                        backend = backend,
+                                        mailMode = AgentMailMode.NONE,
+                                        initialSkills = InitialSkillChoice.NONE,
+                                        selectedSkills = emptySet(),
+                                    )
+                                }
+                            }
+                        },
+                    )
+                    if (!draft.isQwenPaw) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = stringResource(R.string.agent_create_backend_settings),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        state.backends.firstOrNull { it.id == draft.backend }
+                            ?.configFields
+                            ?.forEach { field ->
+                                val fieldName = (field["name"] as? kotlinx.serialization.json.JsonPrimitive)
+                                    ?.content.orEmpty()
+                                if (fieldName.isBlank()) return@forEach
+                                val name = fieldName
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedTextField(
+                                    value = draft.backendSettings[name].orEmpty(),
+                                    onValueChange = { value ->
+                                        onDraftChange {
+                                            it.copy(
+                                                                backendSettings = it.backendSettings + (name to value),
+                                            )
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            (field["label"] as? kotlinx.serialization.json.JsonPrimitive)
+                                                ?.content ?: name,
+                                        )
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                    }
+                }
+            }
+
+            QwenSectionHeader(stringResource(R.string.agent_create_section_basic))
+            QwenCard {
+                Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
+                    OutlinedTextField(
+                        value = draft.id,
+                        onValueChange = { value -> onDraftChange { it.copy(id = value) }; onTouch() },
+                        label = { Text(stringResource(R.string.agents_field_id_optional)) },
+                        supportingText = {
+                            Text(
+                                text = when (validation.idError) {
+                                    AgentIdError.RESERVED ->
+                                        stringResource(R.string.agent_create_error_id_reserved)
+                                    AgentIdError.LENGTH ->
+                                        stringResource(R.string.agent_create_error_id_length)
+                                    AgentIdError.CHARACTERS ->
+                                        stringResource(R.string.agent_create_error_id_chars)
+                                    null -> stringResource(R.string.agents_field_id_hint)
+                                },
+                            )
+                        },
+                        isError = invalid(validation.idError?.name),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = draft.name,
+                        onValueChange = { value -> onDraftChange { it.copy(name = value) }; onTouch() },
+                        label = { Text(stringResource(R.string.agents_field_name)) },
+                        isError = invalid(validation.nameError?.name),
+                        supportingText = if (invalid(validation.nameError?.name)) {
+                            { Text(stringResource(R.string.agent_create_error_name)) }
+                        } else {
+                            null
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions.Default,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = draft.description,
+                        onValueChange = { value -> onDraftChange { it.copy(description = value) } },
+                        label = { Text(stringResource(R.string.agents_field_description_optional)) },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            QwenSectionHeader(stringResource(R.string.agent_create_section_workspace))
+            QwenCard {
+                Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
+                    OutlinedTextField(
+                        value = draft.workspaceDir,
+                        onValueChange = { value -> onDraftChange { it.copy(workspaceDir = value) } },
+                        label = { Text(stringResource(R.string.agent_create_section_workspace)) },
+                        supportingText = {
+                            Text(stringResource(R.string.agent_create_workspace_hint))
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            if (draft.isQwenPaw) {
+                QwenSectionHeader(stringResource(R.string.agent_create_section_mail))
+                QwenCard {
+                    Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            QwenChip(
+                                label = stringResource(R.string.agent_create_mail_none),
+                                selected = draft.mailMode == AgentMailMode.NONE,
+                                onClick = {
+                                    onDraftChange { it.copy(mailMode = AgentMailMode.NONE) }
+                                },
+                            )
+                            QwenChip(
+                                label = stringResource(R.string.agent_create_mail_personal),
+                                selected = draft.mailMode == AgentMailMode.PERSONAL,
+                                onClick = {
+                                    onDraftChange { it.copy(mailMode = AgentMailMode.PERSONAL) }
+                                },
+                            )
+                            QwenChip(
+                                label = stringResource(R.string.agent_create_mail_dedicated),
+                                selected = draft.mailMode == AgentMailMode.DEDICATED,
+                                onClick = {
+                                    onDraftChange { it.copy(mailMode = AgentMailMode.DEDICATED) }
+                                },
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = when (draft.mailMode) {
+                                AgentMailMode.NONE -> ""
+                                AgentMailMode.PERSONAL ->
+                                    stringResource(R.string.agent_create_mail_personal_hint)
+                                AgentMailMode.DEDICATED ->
+                                    stringResource(R.string.agent_create_mail_dedicated_hint)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (draft.mailMode != AgentMailMode.NONE) {
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = draft.mailAccount,
+                                onValueChange = { value -> onDraftChange { it.copy(mailAccount = value) } },
+                                label = { Text(stringResource(R.string.agent_create_mail_account)) },
+                                isError = invalid(validation.mailError?.name),
+                                supportingText = if (invalid(validation.mailError?.name)) {
+                                    {
+                                        Text(
+                                            when (validation.mailError) {
+                                                AgentMailError.ACCOUNT_MISSING ->
+                                                    stringResource(R.string.agent_create_error_mail_account)
+                                                AgentMailError.DOMAIN_MISSING ->
+                                                    stringResource(R.string.agent_create_error_mail_domain)
+                                                AgentMailError.PROVIDER_MISSING ->
+                                                    stringResource(R.string.agent_create_error_mail_provider)
+                                                AgentMailError.AUTH_CODE_LENGTH ->
+                                                    stringResource(R.string.agent_create_error_mail_auth_code)
+                                                null -> ""
+                                            },
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            MailDomainField(
+                                domain = draft.mailDomain,
+                                onDomain = { value -> onDraftChange { it.copy(mailDomain = value) } },
+                            )
+                            if (draft.isCustomMailDomain) {
+                                Spacer(Modifier.height(10.dp))
+                                ProviderField(
+                                    provider = draft.mailProvider,
+                                    onProvider = { value -> onDraftChange { it.copy(mailProvider = value) } },
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            AuthCodeField(
+                                value = draft.mailAuthCode,
+                                onValue = { value -> onDraftChange { it.copy(mailAuthCode = value) } },
+                                isError = invalid(validation.mailError?.name),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = stringResource(R.string.agent_create_mail_push),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                QwenChip(
+                                    label = stringResource(R.string.agent_create_mail_push_off),
+                                    selected = draft.mailPushMode == MailPushMode.OFF,
+                                    onClick = {
+                                        onDraftChange { it.copy(mailPushMode = MailPushMode.OFF) }
+                                    },
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                QwenChip(
+                                    label = stringResource(R.string.agent_create_mail_push_all),
+                                    selected = draft.mailPushMode == MailPushMode.AGENT_ALL,
+                                    onClick = {
+                                        onDraftChange { it.copy(mailPushMode = MailPushMode.AGENT_ALL) }
+                                    },
+                                )
+                            }
+                            QwenSwitchRow(
+                                title = stringResource(R.string.agent_create_mail_access_control),
+                                subtitle = stringResource(R.string.agent_create_mail_access_control_hint),
+                                checked = draft.mailAccessControl,
+                                onCheckedChange = { value ->
+                                    onDraftChange { it.copy(mailAccessControl = value) }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (draft.isQwenPaw) {
+                QwenSectionHeader(
+                    title = stringResource(R.string.agent_create_section_skills),
+                    trailing = {
+                        Text(
+                            text = stringResource(
+                                R.string.agent_create_skills_selected,
+                                if (draft.selectedSkills.isEmpty()) {
+                                    when (draft.initialSkills) {
+                                        InitialSkillChoice.ALL -> state.allSkillNames.size
+                                        InitialSkillChoice.BUILTIN -> state.builtinSkillNames.size
+                                        InitialSkillChoice.NONE -> 0
+                                    }
+                                } else {
+                                    draft.selectedSkills.size
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                )
+                QwenCard {
+                    Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            QwenChip(
+                                label = stringResource(R.string.agent_create_skills_all),
+                                selected = draft.initialSkills == InitialSkillChoice.ALL &&
+                                    draft.selectedSkills.isEmpty(),
+                                onClick = {
+                                    onDraftChange {
+                                        it.copy(
+                                            initialSkills = InitialSkillChoice.ALL,
+                                            selectedSkills = emptySet(),
+                                        )
+                                    }
+                                },
+                            )
+                            QwenChip(
+                                label = stringResource(R.string.agent_create_skills_builtin),
+                                selected = draft.initialSkills == InitialSkillChoice.BUILTIN &&
+                                    draft.selectedSkills.isEmpty(),
+                                onClick = {
+                                    onDraftChange {
+                                        it.copy(
+                                            initialSkills = InitialSkillChoice.BUILTIN,
+                                            selectedSkills = emptySet(),
+                                        )
+                                    }
+                                },
+                            )
+                            QwenChip(
+                                label = stringResource(R.string.agent_create_skills_none),
+                                selected = draft.initialSkills == InitialSkillChoice.NONE &&
+                                    draft.selectedSkills.isEmpty(),
+                                onClick = {
+                                    onDraftChange {
+                                        it.copy(
+                                            initialSkills = InitialSkillChoice.NONE,
+                                            selectedSkills = emptySet(),
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        when {
+                            state.skillsLoading -> {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = stringResource(R.string.agent_create_skills_loading),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            state.skillsError != null -> Text(
+                                text = stringResource(R.string.agent_create_skills_failed),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            state.skills.isEmpty() -> Text(
+                                text = stringResource(R.string.agent_create_skills_empty),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            else -> {
+                                OutlinedTextField(
+                                    value = skillQuery,
+                                    onValueChange = { skillQuery = it },
+                                    label = { Text(stringResource(R.string.agent_create_skills_search)) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                val visible = state.skills.filter {
+                                    skillQuery.isBlank() ||
+                                        it.name.contains(skillQuery, ignoreCase = true) ||
+                                        it.description.contains(skillQuery, ignoreCase = true)
+                                }
+                                Column(modifier = Modifier.heightIn(max = 260.dp)) {
+                                    LazyColumn {
+                                        items(visible, key = { it.name }) { skill ->
+                                            SkillCheckRow(
+                                                skill = skill,
+                                                checked = skill.name in draft.selectedSkills,
+                                                onToggle = {
+                                                    onDraftChange {
+                                                        val next = it.selectedSkills.toMutableSet()
+                                                        if (!next.add(skill.name)) next.remove(skill.name)
+                                                        it.copy(
+                                                            selectedSkills = next,
+                                                            initialSkills = InitialSkillChoice.NONE,
+                                                        )
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            QwenSectionHeader(stringResource(R.string.agent_create_section_import))
+            QwenCard {
+                Column {
+                    QwenSwitchRow(
+                        title = stringResource(R.string.agent_create_import_switch),
+                        subtitle = if (portabilityReady && draft.isQwenPaw) {
+                            stringResource(R.string.agent_create_import_hint)
+                        } else {
+                            stringResource(R.string.agent_create_import_unavailable)
+                        },
+                        checked = draft.importAfterCreate && portabilityReady && draft.isQwenPaw,
+                        enabled = portabilityReady && draft.isQwenPaw,
+                        onCheckedChange = { value ->
+                            onDraftChange { it.copy(importAfterCreate = value) }
+                        },
+                    )
+                    if (draft.importAfterCreate && portabilityReady && draft.isQwenPaw) {
+                        Text(
+                            text = stringResource(R.string.agents_import_subtitle),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(
+                                start = QwenTokens.cardPadding,
+                                end = QwenTokens.cardPadding,
+                                bottom = 12.dp,
+                            ),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(28.dp))
+        }
+    }
+}
+
+@Composable
+private fun BackendRow(
+    backends: List<AgentBackendDto>,
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    Column {
+        backends.forEach { backend ->
+            val enabled = backend.isAvailable || backend.id == AgentCreateDraft.QWENPAW_BACKEND
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = enabled) { onSelect(backend.id) }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .background(
+                            color = if (backend.id == selected) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                        )
+                        .then(
+                            if (backend.id == selected) {
+                                Modifier.padding(4.dp)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = backend.label.ifBlank { backend.id },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (backend.id == selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (enabled) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    if (backend.status.isNotBlank() && !enabled) {
+                        Text(
+                            text = stringResource(R.string.agent_create_backend_unavailable),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MailDomainField(domain: String, onDomain: (String) -> Unit) {
+    OutlinedTextField(
+        value = domain,
+        onValueChange = onDomain,
+        label = { Text(stringResource(R.string.agent_create_mail_domain)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun ProviderField(provider: String, onProvider: (String) -> Unit) {
+    Column {
+        Text(
+            text = stringResource(R.string.agent_create_mail_provider),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CustomMailProviders.forEach { id ->
+                QwenChip(
+                    label = id,
+                    selected = provider == id,
+                    onClick = { onProvider(id) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuthCodeField(
+    value: String,
+    onValue: (String) -> Unit,
+    isError: Boolean,
+) {
+    val secret = rememberSecretVisibility()
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValue,
+        label = { Text(stringResource(R.string.agent_create_mail_auth_code)) },
+        supportingText = { Text(stringResource(R.string.agent_create_mail_auth_code_hint)) },
+        isError = isError,
+        singleLine = true,
+        visualTransformation = if (secret.visible) {
+            VisualTransformation.None
+        } else {
+            PasswordVisualTransformation()
+        },
+        trailingIcon = {
+            SecretVisibilityTrailingIcon(visible = secret.visible, onToggle = secret.toggle)
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun SkillCheckRow(
+    skill: PoolSkillDto,
+    checked: Boolean,
+    onToggle: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .background(
+                    color = if (checked) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                    shape = RoundedCornerShape(6.dp),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) {
+                Icon(
+                    imageVector = QwenIcons.check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondary,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = skill.name,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (skill.description.isNotBlank()) {
+                Text(
+                    text = skill.description,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (skill.isBuiltin) {
+            Text(
+                text = stringResource(R.string.agent_create_skills_builtin),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}

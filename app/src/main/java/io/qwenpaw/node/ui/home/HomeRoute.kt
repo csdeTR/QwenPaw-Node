@@ -91,8 +91,11 @@ fun HomeRoute(
         )
     }
     val presetHitokoto = stringResource(R.string.home_hitokoto_preset_text)
-    var remoteHitokoto by remember(preferences.hitokotoUrl) { mutableStateOf<String?>(null) }
-    LaunchedEffect(preferences.hitokotoUrl) {
+    var remoteHitokoto by remember(preferences.hitokotoUrl, preferences.hitokotoSource) {
+        mutableStateOf<String?>(null)
+    }
+    // 来源与地址一起作为请求键：切到预置要清掉旧结果，切回远程要重新请求。
+    LaunchedEffect(preferences.hitokotoUrl, preferences.hitokotoSource) {
         remoteHitokoto = if (preferences.hitokotoSource == HitokotoSource.REMOTE) {
             withContext(Dispatchers.IO) { fetchHitokoto(preferences.hitokotoUrl) }
         } else {

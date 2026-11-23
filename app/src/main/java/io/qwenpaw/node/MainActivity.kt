@@ -14,14 +14,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -55,6 +47,14 @@ import io.qwenpaw.node.ui.chat.ChatScreen
 import io.qwenpaw.node.ui.chat.ChatUiState
 import io.qwenpaw.node.ui.chat.SearchScreen
 import io.qwenpaw.node.ui.chat.timeLabel
+import io.qwenpaw.node.ui.navigation.AppNavHost
+import io.qwenpaw.node.ui.navigation.AppNavigator
+import io.qwenpaw.node.ui.navigation.AppPage
+import io.qwenpaw.node.ui.navigation.AppPageRoutes
+import io.qwenpaw.node.ui.navigation.AppRoutes
+import io.qwenpaw.node.ui.navigation.SettingsOpen
+import io.qwenpaw.node.ui.navigation.TabHistory
+import androidx.navigation.compose.currentBackStackEntryAsState
 import io.qwenpaw.node.ui.home.HomeActions
 import io.qwenpaw.node.ui.home.HomePreferencesStore
 import io.qwenpaw.node.ui.home.HomeRoute
@@ -145,15 +145,21 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 } else {
-                    QwenPawNav(
-                        appState = appState,
-                        chatState = chatState,
-                        instances = instances,
-                        activeId = activeId,
-                        viewModel = viewModel,
-                        chatVm = chatVm,
-                        app = app,
-                    )
+                    // 根 Surface 保证页面滑动时不会透出窗口底色；配色由主题统一提供。
+                    androidx.compose.material3.Surface(
+                        modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.background,
+                    ) {
+                        QwenPawNav(
+                            appState = appState,
+                            chatState = chatState,
+                            instances = instances,
+                            activeId = activeId,
+                            viewModel = viewModel,
+                            chatVm = chatVm,
+                            app = app,
+                        )
+                    }
                 }
             }
 
@@ -205,9 +211,6 @@ class MainActivity : ComponentActivity() {
 private const val BRIDGE_ZIP_URL =
     "https://github.com/csdeTR/QwenPaw-Node-Bridge/releases/latest/download/qwenpaw-node-bridge.zip"
 
-// 枚举顺序即页面层级：聊天页是主页面，其余页面按深度排在其后，
-// 用于 AnimatedContent 判断进入方向是「深入」还是「返回」。
-private enum class Screen { HOME, CHAT, LIST, SETTINGS, HOME_SETTINGS, TABBAR_SETTINGS, CONSOLE, CONSOLE_AGENT, AGENT_PROFILE, CONSOLE_GLOBAL, CONSOLE_EXTENSIONS, TOOLS, ENVIRONMENTS, OFFLOAD, CRON, CRON_EDIT, ARCHIVED, TOKEN_USAGE, RUN_LOG, MESSAGE_SOURCE, INBOX, ACL, SEARCH, WORKSPACE, BACKUP, CHECKPOINT, CHECKPOINT_CHAT, MODELS, MODEL_ADMIN, PROVIDER_ADD, MODEL_DEFAULTS, SKILLS, SKILL_CONFIG, SKILL_POOL, SKILL_POOL_EDIT, SKILL_POOL_BUILTIN, SKILL_POOL_IMPORT, MCP, MARKET, RUNNING_CONFIG, SECURITY, AGENTS, RUNTIME, PORTABILITY, APP_CENTER, CHANNEL, CHANNEL_CONFIG, LOCAL_MODELS, TERMINAL, GIT, BROWSER_DIAGNOSTICS, PLUGIN_MANAGE, DEPENDENCY_UPGRADE, ALLOW_NO_AUTH, COMMUNITY }
 
 @Composable
 private fun QwenPawNav(
@@ -219,45 +222,46 @@ private fun QwenPawNav(
     chatVm: io.qwenpaw.node.ui.chat.ChatViewModel,
     app: QwenPawApp,
 ) {
-    var screen by remember { mutableStateOf(Screen.HOME) }
-    // 本机设置可以从首页头像、控制台或对话列表进入；返回时回到入口所在的一级页。
-    var settingsOrigin by remember { mutableStateOf(Screen.HOME) }
-    var homeSettingsOrigin by remember { mutableStateOf(Screen.HOME) }
-    var openProfileOnEnter by remember { mutableStateOf(false) }
-    var openServerOnEnter by remember { mutableStateOf(false) }
-    var agentProfileId by remember { mutableStateOf<String?>(null) }
-    // 服务端页面可能从本机设置或控制台进入；记住入口作用域，返回时回原处。
-    var serverPageOrigin by remember { mutableStateOf<Screen?>(null) }
-    // 智能体配置可从控制台或智能体管理进入，返回时回到各自的入口。
-    var consoleAgentOrigin by remember { mutableStateOf(Screen.CONSOLE) }
-    fun leaveServerPage(default: Screen) {
-        screen = serverPageOrigin ?: default
-        serverPageOrigin = null
-    }
-    // 终端可从设置、对话列表或通知进入；返回时回到进入前那一页。
-    var terminalOrigin by remember { mutableStateOf(Screen.SETTINGS) }
-    var channelConfigKey by remember { mutableStateOf<String?>(null) }
-    var skillConfigKey by remember { mutableStateOf<String?>(null) }
-    var modelAdminKey by remember { mutableStateOf<String?>(null) }
-    // 用量统计有两个入口（对话列表顶栏、设置页）。记住是谁打开的，
-    // 返回时才回到进入前那一层——固定回列表会让「设置 → 用量 → 返回」跳过设置页。
-    var usageOrigin by remember { mutableStateOf(Screen.LIST) }
-    // 插件管理从扩展市场进入；依赖升级可能从插件管理或市场安装冲突进入。
-    var managedPluginId by remember { mutableStateOf<String?>(null) }
-    var dependencyOrigin by remember { mutableStateOf(Screen.MARKET) }
     val context = LocalContext.current
     val appTabPreferences = remember { AppTabPreferences(context) }
     var appTabs by remember { mutableStateOf(appTabPreferences.load()) }
+    // 1.0 导航以 NavController 为唯一页面状态：一级 tab 根与二级页共用一个返回栈。
+    val navController = androidx.navigation.compose.rememberNavController()
+    var tabHistory by rememberSaveable(stateSaver = TabHistory.Saver) {
+        mutableStateOf(TabHistory(listOf(AppTab.HOME)))
+    }
+    val currentEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = currentEntry?.destination?.route
+    val currentPage = AppPageRoutes.pageOfPattern(currentRoute)
+    val selectedTab = AppRoutes.tabOfRoute(currentRoute)?.takeIf { it in appTabs }
+    val routeArgs = currentEntry?.arguments
+    val navigator = AppNavigator(
+        navController = navController,
+        tabs = { appTabs },
+        history = { tabHistory },
+        onHistoryChange = { tabHistory = it },
+    )
+    // 参数页在进程重建后从路由参数恢复；正常跳转时由调用点先写入 ViewModel。
+    val channelConfigKey = routeArgs?.getString("key")?.takeIf { currentPage == AppPage.CHANNEL_CONFIG }
+    val skillConfigKey = routeArgs?.getString("name")?.takeIf { currentPage == AppPage.SKILL_CONFIG }
+    val modelAdminKey = routeArgs?.getString("id")?.takeIf { currentPage == AppPage.MODEL_ADMIN }
+    val managedPluginId = routeArgs?.getString("id")?.takeIf { currentPage == AppPage.PLUGIN_MANAGE }
+    // 路由里的 open 参数只消费一次：设置页自己把分区切过去后，后续重组与返回
+    // 都不应再被同一个参数拉回资料/服务器分区。记的是入口 id 而不是布尔，
+    // 进程重建后 NavController 恢复同一个 id，参数也不会被重复消费。
+    var settingsOpenConsumedEntry by rememberSaveable { mutableStateOf<String?>(null) }
+    val routeOpen = if (settingsOpenConsumedEntry == currentEntry?.id) {
+        null
+    } else {
+        SettingsOpen.fromWire(routeArgs?.getString("open"))
+    }
     val homePreferencesStore = remember { HomePreferencesStore(context) }
     var homePreferences by remember {
         mutableStateOf(homePreferencesStore.load().normalized())
     }
     val agentPresentationStore = remember { io.qwenpaw.node.ui.agents.AgentPresentationStore(context) }
-    val darkTheme = when (appState.themeMode) {
-        io.qwenpaw.node.ui.theme.ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        io.qwenpaw.node.ui.theme.ThemeMode.LIGHT -> false
-        io.qwenpaw.node.ui.theme.ThemeMode.DARK -> true
-    }
+    // 智能体背景与首页卡片跟随实际生效的明暗，而不是再解析一次主题模式。
+    val darkTheme = io.qwenpaw.node.ui.theme.LocalQwenDarkTheme.current
     val scope = rememberCoroutineScope()
     val confirmBrowser = io.qwenpaw.node.ui.common.rememberBrowserConfirm()
     // Web 进入提示与「去 Web 控制台」共用一个打开动作；地址不可用时不给无效按钮。
@@ -271,14 +275,13 @@ private fun QwenPawNav(
     // 「关闭检查更新」的两步跳转：先落到设置-关于，再在那里弹二次确认。
     var openAboutOnEnter by remember { mutableStateOf(false) }
     var pendingDisableUpdateCheck by remember { mutableStateOf(false) }
-    // 原文页要显示的那条消息。与 Screen 一起构成页面状态，
-    // 单独存一份而不是塞进 Screen 枚举的参数里，是为了让枚举本身保持无载荷。
+    // 原文页要显示的那条消息。与页面标识一起构成页面状态，
+    // 单独存一份而不是塞进页面枚举的参数里，是为了让枚举本身保持无载荷。
     var sourceText by remember { mutableStateOf<String?>(null) }
     val lastChatId by viewModel.lastChatId.collectAsState()
     LaunchedEffect(Unit) {
         io.qwenpaw.node.notify.TerminalSessionNotifier.openRequests.collect {
-            if (screen != Screen.TERMINAL) terminalOrigin = screen
-            screen = Screen.TERMINAL
+            if (currentPage != AppPage.TERMINAL) navigator.open(AppRoutes.TERMINAL)
             io.qwenpaw.node.notify.TerminalSessionNotifier.consumeOpen()
         }
     }
@@ -291,10 +294,10 @@ private fun QwenPawNav(
     // 从扩展市场装完插件回到设置页时，立即重探一次，开关不必等下次前台恢复。
     // 插件更新检查跟在 bridgeStatus 之后：冷启动时探测可能还没回来，
     // 只看 screen 会让第一次进入聊天页白跑一次判定。
-    LaunchedEffect(screen, appState.bridgeStatus) {
-        if (screen == Screen.SETTINGS) viewModel.refreshBridgeStatus()
+    LaunchedEffect(currentPage, appState.bridgeStatus) {
+        if (currentPage == AppPage.SETTINGS) viewModel.refreshBridgeStatus()
         // 进入对话列表或聊天页时问一次插件更新；6 小时冷却由 ViewModel 判定。
-        if (screen == Screen.LIST || screen == Screen.CHAT) viewModel.checkPluginUpdateIfDue()
+        if (currentPage == AppPage.LIST || currentPage == AppPage.CHAT) viewModel.checkPluginUpdateIfDue()
     }
 
     // 每日首次启动静默查一次 APK 新版本。判定读的是已落盘的检查日期，
@@ -742,82 +745,38 @@ private fun QwenPawNav(
     }
 
     fun openConsoleEntry(entry: ConsoleEntryId) {
-        val origin = when (entry) {
-            ConsoleEntryId.RUNNING_CONFIG,
-            ConsoleEntryId.TOOLS,
-            ConsoleEntryId.SKILLS,
-            ConsoleEntryId.MCP,
-            ConsoleEntryId.ACP,
-            ConsoleEntryId.CHANNELS,
-            ConsoleEntryId.IMPORT,
-            ConsoleEntryId.WORKSPACE,
-            ConsoleEntryId.GIT,
-            ConsoleEntryId.CHECKPOINT,
-            ConsoleEntryId.CRON -> Screen.CONSOLE_AGENT
-
-            ConsoleEntryId.MARKET,
-            ConsoleEntryId.APP_CENTER -> Screen.CONSOLE_EXTENSIONS
-
-            ConsoleEntryId.TOKEN_USAGE,
-            ConsoleEntryId.TERMINAL -> null
-
-            else -> Screen.CONSOLE_GLOBAL
-        }
-        serverPageOrigin = origin
         when (entry) {
-            ConsoleEntryId.RUNNING_CONFIG -> screen = Screen.RUNNING_CONFIG
-            ConsoleEntryId.TOOLS -> screen = Screen.TOOLS
-            ConsoleEntryId.SKILLS -> screen = Screen.SKILLS
-            ConsoleEntryId.MCP -> screen = Screen.MCP
-            ConsoleEntryId.ACP -> screen = Screen.RUNTIME
-            ConsoleEntryId.CHANNELS -> screen = Screen.CHANNEL
-            ConsoleEntryId.IMPORT -> screen = Screen.PORTABILITY
-            ConsoleEntryId.WORKSPACE -> screen = Screen.WORKSPACE
-            ConsoleEntryId.GIT -> screen = Screen.GIT
-            ConsoleEntryId.CHECKPOINT -> screen = Screen.CHECKPOINT
-            ConsoleEntryId.CRON -> screen = Screen.CRON
-            ConsoleEntryId.AGENTS -> screen = Screen.AGENTS
-            ConsoleEntryId.MODELS -> screen = Screen.MODELS
-            ConsoleEntryId.LOCAL_MODELS -> screen = Screen.LOCAL_MODELS
-            ConsoleEntryId.SKILL_POOL -> screen = Screen.SKILL_POOL
-            ConsoleEntryId.SECURITY -> screen = Screen.SECURITY
-            ConsoleEntryId.ACL -> screen = Screen.ACL
-            ConsoleEntryId.ENVIRONMENTS -> screen = Screen.ENVIRONMENTS
-            ConsoleEntryId.OFFLOAD -> screen = Screen.OFFLOAD
+            ConsoleEntryId.RUNNING_CONFIG -> navigator.open(AppRoutes.CONSOLE_RUNNING)
+            ConsoleEntryId.TOOLS -> navigator.open(AppRoutes.CONSOLE_TOOLS)
+            ConsoleEntryId.SKILLS -> navigator.open(AppRoutes.CONSOLE_SKILLS)
+            ConsoleEntryId.MCP -> navigator.open(AppRoutes.CONSOLE_MCP)
+            ConsoleEntryId.ACP -> navigator.open(AppRoutes.CONSOLE_RUNTIME)
+            ConsoleEntryId.CHANNELS -> navigator.open(AppRoutes.CONSOLE_CHANNELS)
+            ConsoleEntryId.IMPORT -> navigator.open(AppRoutes.agentPortability())
+            ConsoleEntryId.WORKSPACE -> navigator.open(AppRoutes.CONSOLE_WORKSPACE)
+            ConsoleEntryId.GIT -> navigator.open(AppRoutes.CONSOLE_WORKSPACE_GIT)
+            ConsoleEntryId.CHECKPOINT -> navigator.open(AppRoutes.CONSOLE_CHECKPOINT)
+            ConsoleEntryId.CRON -> navigator.open(AppRoutes.CONSOLE_CRON)
+            ConsoleEntryId.AGENTS -> navigator.openTab(AppTab.AGENTS)
+            ConsoleEntryId.MODELS -> navigator.open(AppRoutes.CONSOLE_MODELS)
+            ConsoleEntryId.LOCAL_MODELS -> navigator.open(AppRoutes.CONSOLE_LOCAL_MODELS)
+            ConsoleEntryId.SKILL_POOL -> navigator.open(AppRoutes.CONSOLE_SKILL_POOL)
+            ConsoleEntryId.SECURITY -> navigator.open(AppRoutes.CONSOLE_SECURITY)
+            ConsoleEntryId.ACL -> navigator.open(AppRoutes.CONSOLE_ACL)
+            ConsoleEntryId.ENVIRONMENTS -> navigator.open(AppRoutes.CONSOLE_ENVS)
+            ConsoleEntryId.OFFLOAD -> navigator.open(AppRoutes.CONSOLE_OFFLOAD)
             ConsoleEntryId.TOKEN_USAGE -> {
-                usageOrigin = Screen.CONSOLE_GLOBAL
-                screen = Screen.TOKEN_USAGE
+                viewModel.usage.ensureLoaded()
+                navigator.open(AppRoutes.TOKEN_USAGE)
             }
-            ConsoleEntryId.BACKUP -> screen = Screen.BACKUP
+            ConsoleEntryId.BACKUP -> navigator.open(AppRoutes.CONSOLE_BACKUP)
             ConsoleEntryId.TERMINAL -> {
-                terminalOrigin = Screen.CONSOLE_GLOBAL
-                screen = Screen.TERMINAL
+                viewModel.terminal.open()
+                navigator.open(AppRoutes.TERMINAL)
             }
-            ConsoleEntryId.BROWSER -> screen = Screen.BROWSER_DIAGNOSTICS
-            ConsoleEntryId.MARKET -> screen = Screen.MARKET
-            ConsoleEntryId.APP_CENTER -> screen = Screen.APP_CENTER
-        }
-    }
-
-    // 屏幕是 Compose 内部状态，系统返回键默认会直接退出 Activity。
-    // 按层级后退而不是一律回聊天页：从列表进设置再返回时应当回到列表，
-    // 否则「设置盖住列表」的层级关系在返回时被跳过，滑向也就无从推导。
-    BackHandler(enabled = appState.connected && screen != Screen.HOME) {
-        if (screen == Screen.CHAT) {
-            screen = Screen.LIST
-        } else if (screen == Screen.TERMINAL) {
-            screen = terminalOrigin
-        } else if (screen in TAB_ROOT_SCREENS) {
-            screen = Screen.HOME
-        } else if (screen == Screen.SETTINGS) {
-            screen = settingsOrigin
-        } else if (screen == Screen.HOME_SETTINGS) {
-            screen = homeSettingsOrigin
-        } else {
-            parentOf(screen, usageOrigin, serverPageOrigin)?.let {
-                screen = it
-                serverPageOrigin = null
-            }
+            ConsoleEntryId.BROWSER -> navigator.open(AppRoutes.CONSOLE_BROWSER)
+            ConsoleEntryId.MARKET -> navigator.open(AppRoutes.CONSOLE_MARKET)
+            ConsoleEntryId.APP_CENTER -> navigator.open(AppRoutes.CONSOLE_APP_CENTER)
         }
     }
 
@@ -917,7 +876,8 @@ private fun QwenPawNav(
                     TextButton(
                         onClick = {
                             viewModel.cancelInstanceSwitch()
-                            screen = Screen.TERMINAL
+                            viewModel.terminal.open()
+                            navigator.open(AppRoutes.TERMINAL)
                         },
                     ) { Text(stringResource(R.string.main_open_terminal_page)) }
                     TextButton(onClick = viewModel::confirmInstanceSwitch) {
@@ -932,7 +892,7 @@ private fun QwenPawNav(
     }
 
     // 头像裁剪是一个全屏模态层：放在页面切换之前，盖住任何页面。
-    // 用早返回而不是塞进 Screen 枚举，是因为裁剪属于「选图的后续」，
+    // 用早返回而不是塞进页面枚举，是因为裁剪属于「选图的后续」，
     // 不该出现在页面栈里，也不该被 AnimatedContent 的滑动动画带动。
     val pendingCrop = cropping
     if (pendingCrop?.bitmap != null) {
@@ -980,6 +940,63 @@ private fun QwenPawNav(
     //
     // 抽屉位移取半屏，子页取三分之一屏：位移太小在快速动画里会被看成单纯的淡入，
     // 看不出滑动方向。
+    // 首页、列表与控制台分支体积大，单独放成 composable lambda，避免 NavHost 内容
+    // lambda 超过 JVM 方法上限（64 KB）。
+    val homeContent: @Composable () -> Unit = {
+        HomeRoute(
+            activeInstance = instances.firstOrNull { it.id == activeId },
+            appState = appState,
+            chatState = chatVmState,
+            agentsState = agentsState,
+            inboxUnread = inboxUnread,
+            lastChatId = lastChatId,
+            preferences = homePreferences,
+            presentationStore = agentPresentationStore,
+            darkTheme = darkTheme,
+            userAvatarFile = remember(avatarVersion) {
+                app.avatarStore.fileFor(io.qwenpaw.node.avatar.AvatarStore.KIND_USER)
+            },
+            viewModel = viewModel,
+            chatVm = chatVm,
+            onOpenSettings = { navigator.open(AppRoutes.settings(SettingsOpen.SERVER)) },
+            onOpenProfile = { navigator.open(AppRoutes.settings(SettingsOpen.PROFILE)) },
+            onOpenChat = { chatId ->
+                chatVm.openChat(chatId)
+                navigator.open(AppRoutes.CHAT)
+            },
+            onOpenChats = { navigator.openTab(AppTab.CHATS) },
+            onNewChat = {
+                chatVm.createChat()
+                navigator.open(AppRoutes.CHAT)
+            },
+            onOpenAgentConfig = { navigator.open(AppRoutes.CONSOLE_AGENT) },
+            onOpenHomeSettings = { navigator.open(AppRoutes.HOME_SETTINGS) },
+            onQuickEntry = { entryId ->
+                when (entryId) {
+                    QuickEntryIds.NEW_CHAT -> {
+                        chatVm.createChat()
+                        navigator.open(AppRoutes.CHAT)
+                    }
+                    QuickEntryIds.TERMINAL -> {
+                        viewModel.terminal.open()
+                        navigator.open(AppRoutes.TERMINAL)
+                    }
+                    QuickEntryIds.WORKSPACE -> navigator.open(AppRoutes.CONSOLE_WORKSPACE)
+                    QuickEntryIds.INBOX -> {
+                        viewModel.inbox.refresh()
+                        navigator.open(AppRoutes.INBOX_FULL)
+                    }
+                    QuickEntryIds.SETTINGS -> navigator.open(AppRoutes.settings())
+                    else -> {
+                        val name = entryId.removePrefix("console:")
+                        ConsoleEntryId.entries.firstOrNull { it.name == name }?.let { entry ->
+                            openConsoleEntry(entry)
+                        }
+                    }
+                }
+            },
+        )
+    }
     // 聊天与设置分支体积大，单独放成 composable lambda，避免导航 lambda 超过 JVM 方法上限。
     val chatContent: @Composable () -> Unit = {
 
@@ -996,8 +1013,8 @@ private fun QwenPawNav(
                         localModel is io.qwenpaw.node.voice.LocalModelState.Ready,
                     imageLoader = imageLoader,
                     connection = connection,
-                    // 左上角按钮打开对话列表（附加页），不是在页面栈里返回。
-                    onBack = { screen = Screen.LIST },
+                    // 聊天的返回是二级页 pop，回到进入它的首页/列表/智能体。
+                    onBack = { if (!navigator.back()) navigator.openTab(AppTab.CHATS) },
                     voiceHoldMode = appState.voiceTrigger == io.qwenpaw.node.ui.VoiceTrigger.HOLD,
                     assistantCollapse = appState.assistantCollapse,
                     onDraftChange = chatVm::updateDraft,
@@ -1017,15 +1034,13 @@ private fun QwenPawNav(
                     },
                     onDelete = {
                         chatVmState.currentChatId?.let { chatVm.deleteChat(it) }
-                        // 删掉后回到聊天页，ViewModel 会自动接上一个对话。
-                        screen = Screen.CHAT
+                        // 删除后停在聊天页，ViewModel 会自动接上一个对话。
                     },
                     onTogglePin = {
                         chatVmState.currentChatId?.let { chatVm.togglePin(it) }
                     },
                     onArchive = {
                         chatVmState.currentChatId?.let { chatVm.archiveChat(it) }
-                        screen = Screen.CHAT
                     },
                     onExport = {
                         val name = chatVmState.currentChatName
@@ -1066,7 +1081,7 @@ private fun QwenPawNav(
                     onPendingScrollHandled = chatVm::clearPendingScroll,
                     onOpenSource = { text ->
                         sourceText = text
-                        screen = Screen.MESSAGE_SOURCE
+                        navigator.open(AppRoutes.CHAT_SOURCE)
                     },
                 )
                 }
@@ -1082,26 +1097,23 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     compactList = appState.compactList,
                     keepScreenOn = appState.keepScreenOn,
                     appVersion = BuildConfig.VERSION_NAME,
-                    onBack = {
-                        serverPageOrigin = null
-                        screen = settingsOrigin
-                    },
+                    onBack = { navigator.back() },
                     autoUpdateCheck = appState.autoUpdateCheck,
                     onAutoUpdateCheck = viewModel::setAutoUpdateCheck,
                     onCheckUpdate = { viewModel.checkForUpdates(silent = false) },
-                    openAboutOnEnter = openAboutOnEnter,
-                    onConsumeOpenAboutOnEnter = { openAboutOnEnter = false },
-                    openProfileOnEnter = openProfileOnEnter,
-                    onConsumeOpenProfileOnEnter = { openProfileOnEnter = false },
-                    openServerOnEnter = openServerOnEnter,
-                    onConsumeOpenServerOnEnter = { openServerOnEnter = false },
+                    openAboutOnEnter = openAboutOnEnter || routeOpen == SettingsOpen.ABOUT,
+                    onConsumeOpenAboutOnEnter = {
+                        openAboutOnEnter = false
+                        settingsOpenConsumedEntry = currentEntry?.id
+                    },
+                    openProfileOnEnter = routeOpen == SettingsOpen.PROFILE,
+                    onConsumeOpenProfileOnEnter = { settingsOpenConsumedEntry = currentEntry?.id },
+                    openServerOnEnter = routeOpen == SettingsOpen.SERVER,
+                    onConsumeOpenServerOnEnter = { settingsOpenConsumedEntry = currentEntry?.id },
                     pendingDisableUpdateCheck = pendingDisableUpdateCheck,
                     onConsumePendingDisableUpdateCheck = { pendingDisableUpdateCheck = false },
-                    onOpenHomeSettings = {
-                        homeSettingsOrigin = Screen.SETTINGS
-                        screen = Screen.HOME_SETTINGS
-                    },
-                    onOpenTabBarSettings = { screen = Screen.TABBAR_SETTINGS },
+                    onOpenHomeSettings = { navigator.open(AppRoutes.HOME_SETTINGS) },
+                    onOpenTabBarSettings = { navigator.open(AppRoutes.SETTINGS_TABBAR) },
                     onSwitch = { id -> viewModel.switchTo(id) },
                     onRemove = viewModel::remove,
                     onEditWithCredentials = viewModel::editInstanceWithCredentials,
@@ -1164,7 +1176,13 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onAdd = { draft, onResult ->
                         viewModel.connect(draft, onResult)
                     },
-                    onThemeMode = viewModel::setThemeMode,
+                    onThemeMode = { mode ->
+                        val changed = appState.themeMode != mode
+                        viewModel.setThemeMode(mode)
+                        // 手动切换后按平台标准重建 Activity：窗口底色、系统栏图标
+                        // 与 values-night 资源都要按新模式重新解析，不能只改 Compose 状态。
+                        if (changed) (context as? android.app.Activity)?.recreate()
+                    },
                     onUiScale = viewModel::setUiScale,
                     onChatScale = viewModel::setChatScale,
                     onUseMiSans = viewModel::setUseMiSans,
@@ -1196,7 +1214,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onBridgeFeaturesEnabled = viewModel::setBridgeFeaturesEnabled,
                     onInstallBridge = {
                         viewModel.market.openInstallUrlDialog(BRIDGE_ZIP_URL)
-                        screen = Screen.MARKET
+                        navigator.open(AppRoutes.CONSOLE_MARKET)
                     },
                     onLogout = viewModel::logout,
                     onUpdateProfile = viewModel::updateProfile,
@@ -1239,7 +1257,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onLogEnabled = viewModel::setLogEnabled,
                     logKinds = appState.logKinds,
                     onToggleLogKind = viewModel::toggleLogKind,
-                    onOpenLogs = { screen = Screen.RUN_LOG },
+                    onOpenLogs = { navigator.open(AppRoutes.RUN_LOG) },
                     onExportLogs = {
                         shareText(
                             context,
@@ -1322,126 +1340,18 @@ settingsStateHolder.SaveableStateProvider("settings") {
             }
     }
 
-    LaunchedEffect(appTabs, screen) {
-        if (screen in TAB_ROOT_SCREENS && screen.appTab() !in appTabs) {
-            screen = Screen.HOME
-        }
+    LaunchedEffect(appTabs, currentRoute) {
+        navigator.ensureTabAvailable(appTabs)
+        navigator.syncTabHistory()
     }
-    val selectedTab = screen.appTab()?.takeIf { it in appTabs }
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
-        AnimatedContent(
-            targetState = screen,
-            transitionSpec = {
-                // 方向由「入口按钮在哪条边缘」决定，返回是进入的反向。
-                // 对话列表由聊天页左上角的按钮打开，按抽屉处理：从左侧滑入、
-                // 退出时向左滑走，被盖住的聊天页只淡入淡出，不跟着平移。
-                val drawer = targetState == Screen.LIST || initialState == Screen.LIST
-                if (drawer) {
-                    val entering = targetState == Screen.LIST
-                    val enter = fadeIn(tween(200)) +
-                        slideInHorizontally(tween(240)) { if (entering) -it / 2 else 0 }
-                    val exit = fadeOut(tween(160)) +
-                        slideOutHorizontally(tween(240)) { if (entering) 0 else -it }
-                    enter togetherWith exit
-                } else {
-                    // 其余入口都在屏幕右侧（设置、已归档、用量的右上角或行尾箭头，
-                    // 日志是设置里的行），因此深入从右滑入、返回向右退出。
-                    val forward = parentOf(targetState, usageOrigin, serverPageOrigin) == initialState
-                    (fadeIn(tween(200)) +
-                        slideInHorizontally(tween(240)) { if (forward) it / 3 else -it / 3 })
-                        .togetherWith(
-                            fadeOut(tween(160)) +
-                                slideOutHorizontally(tween(240)) {
-                                    if (forward) -it / 3 else it / 3
-                                },
-                        )
-                }
-            },
-            label = "screen",
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = if (selectedTab != null) 62.dp else 0.dp),
+        AppNavHost(
+            navController = navController,
+            appTabs = appTabs,
         ) { current ->
         when (current) {
-            Screen.HOME -> HomeRoute(
-                activeInstance = instances.firstOrNull { it.id == activeId },
-                appState = appState,
-                chatState = chatVmState,
-                agentsState = agentsState,
-                inboxUnread = inboxUnread,
-                lastChatId = lastChatId,
-                preferences = homePreferences,
-                presentationStore = agentPresentationStore,
-                darkTheme = darkTheme,
-                userAvatarFile = remember(avatarVersion) {
-                    app.avatarStore.fileFor(io.qwenpaw.node.avatar.AvatarStore.KIND_USER)
-                },
-                viewModel = viewModel,
-                chatVm = chatVm,
-                onOpenSettings = {
-                    openServerOnEnter = true
-                    settingsOrigin = Screen.HOME
-                    screen = Screen.SETTINGS
-                },
-                onOpenProfile = {
-                    openProfileOnEnter = true
-                    settingsOrigin = Screen.HOME
-                    screen = Screen.SETTINGS
-                },
-                onOpenChat = { chatId ->
-                    chatVm.openChat(chatId)
-                    screen = Screen.CHAT
-                },
-                onOpenChats = { screen = Screen.LIST },
-                onNewChat = {
-                    chatVm.createChat()
-                    screen = Screen.CHAT
-                },
-                onOpenAgentConfig = {
-                    consoleAgentOrigin = Screen.HOME
-                    screen = Screen.CONSOLE_AGENT
-                },
-                onOpenHomeSettings = {
-                    homeSettingsOrigin = Screen.HOME
-                    screen = Screen.HOME_SETTINGS
-                },
-                onQuickEntry = { entryId ->
-                    when (entryId) {
-                        QuickEntryIds.NEW_CHAT -> {
-                            chatVm.createChat()
-                            screen = Screen.CHAT
-                        }
-                        QuickEntryIds.TERMINAL -> {
-                            terminalOrigin = Screen.HOME
-                            screen = Screen.TERMINAL
-                        }
-                        QuickEntryIds.WORKSPACE -> {
-                            serverPageOrigin = Screen.HOME
-                            screen = Screen.WORKSPACE
-                        }
-                        QuickEntryIds.INBOX -> {
-                            viewModel.inbox.refresh()
-                            screen = Screen.INBOX
-                        }
-                        QuickEntryIds.SETTINGS -> {
-                            settingsOrigin = Screen.HOME
-                            screen = Screen.SETTINGS
-                        }
-                        else -> {
-                            val name = entryId.removePrefix("console:")
-                            ConsoleEntryId.entries.firstOrNull { it.name == name }?.let { entry ->
-                                openConsoleEntry(entry)
-                                if (entry != ConsoleEntryId.TOKEN_USAGE &&
-                                    entry != ConsoleEntryId.TERMINAL
-                                ) {
-                                    serverPageOrigin = Screen.HOME
-                                }
-                            }
-                        }
-                    }
-                },
-            )
-            Screen.LIST -> {
+            AppPage.HOME -> homeContent()
+            AppPage.LIST -> {
                 // 列表页要显示收件箱未读角标，而角标只在进过收件箱后才有值；
                 // 每次落到列表页拉一次，代价是一页事件（默认 30 条）。
                 LaunchedEffect(Unit) { viewModel.inbox.refresh() }
@@ -1451,14 +1361,14 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     compact = appState.compactList,
                     previews = chatVmState.previews,
                     archivedCount = chatVmState.archivedChats.size,
-                    onBack = { screen = Screen.HOME },
+                    onBack = { if (!navigator.back()) navigator.openTab(AppTab.HOME) },
                     onOpen = { chatId ->
                         chatVm.openChat(chatId)
-                        screen = Screen.CHAT
+                        navigator.open(AppRoutes.CHAT)
                     },
                     onCreate = {
                         chatVm.createChat()
-                        screen = Screen.CHAT
+                        navigator.open(AppRoutes.CHAT)
                     },
                     onRename = chatVm::renameChat,
                     onDelete = chatVm::deleteChat,
@@ -1468,28 +1378,23 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onBatchDelete = chatVm::batchDelete,
                     onOpenArchived = {
                         chatVm.refreshArchivedChats()
-                        screen = Screen.ARCHIVED
+                        navigator.open(AppRoutes.CHAT_ARCHIVED)
                     },
                     onOpenTokenUsage = {
-                        usageOrigin = Screen.LIST
                         viewModel.usage.ensureLoaded()
-                        screen = Screen.TOKEN_USAGE
+                        navigator.open(AppRoutes.TOKEN_USAGE)
                     },
                     onOpenTerminal = {
-                        terminalOrigin = Screen.LIST
-                        screen = Screen.TERMINAL
+                        viewModel.terminal.open()
+                        navigator.open(AppRoutes.TERMINAL)
                     },
                     onOpenInbox = {
                         // 进入前刷新一次：未读数与列表内容都要是当前的。
                         viewModel.inbox.refresh()
-                        screen = Screen.INBOX
+                        navigator.open(AppRoutes.INBOX_FULL)
                     },
                     inboxUnread = inboxUnread,
-                    onOpenSettings = {
-                        serverPageOrigin = null
-                        settingsOrigin = Screen.LIST
-                        screen = Screen.SETTINGS
-                    },
+                    onOpenSettings = { navigator.open(AppRoutes.settings()) },
                     showArchiveTip = archiveTipVisible,
                     onSuppressArchiveTip = {
                         viewModel.suppressArchiveTipToday()
@@ -1529,7 +1434,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                             (appState.bridgeStatus as? io.qwenpaw.node.data.plugin.BridgeStatus.Ready)
                                 ?.info?.supports("search") == true
                         if (appState.bridgeFeaturesEnabled && supportsSearch) {
-                            { screen = Screen.SEARCH }
+                            { navigator.open(AppRoutes.CHAT_SEARCH) }
                         } else {
                             null
                         }
@@ -1537,38 +1442,38 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 )
             }
 
-            Screen.SEARCH -> {
+            AppPage.SEARCH -> {
                 SearchScreen(
                     state = searchState,
                     // 命中带的是 history.db 的 session_id，与对话 id 不是同一个值，
                     // 两种键都放进映射表，命中才能显示对话名。
                     chatNames = chatVmState.chats.associate { it.id to it.name } +
                         chatVmState.chats.associate { it.sessionId to it.name },
-                    onBack = { screen = Screen.LIST },
+                    onBack = { navigator.back() },
                     onSearch = chatVm::search,
                     onLoadMore = chatVm::loadMoreSearch,
                     onOpenHit = { hit ->
                         chatVm.openChatAtMessage(hit.sessionId, hit.msgId)
-                        screen = Screen.CHAT
+                        navigator.open(AppRoutes.CHAT)
                     },
                 )
             }
 
-            Screen.WORKSPACE -> {
+            AppPage.WORKSPACE -> {
                 LaunchedEffect(Unit) { viewModel.workspace.ensureLoaded() }
                 WorkspaceRoute(
                     viewModel = viewModel,
                     state = workspaceState,
-                    onBack = { leaveServerPage(Screen.SETTINGS) },
-                    onOpenGit = { screen = Screen.GIT },
+                    onBack = { navigator.back() },
+                    onOpenGit = { navigator.open(AppRoutes.CONSOLE_WORKSPACE_GIT) },
                 )
             }
 
-            Screen.BACKUP -> {
+            AppPage.BACKUP -> {
                 LaunchedEffect(Unit) { viewModel.backup.ensureLoaded() }
                 io.qwenpaw.node.ui.backup.BackupScreen(
                     state = backupState,
-                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onBack = { navigator.back() },
                     actions = io.qwenpaw.node.ui.backup.BackupActions(
                         refresh = viewModel.backup::refresh,
                         retryJob = viewModel.backup::refreshJob,
@@ -1600,16 +1505,18 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 )
             }
 
-            Screen.CHECKPOINT -> {
+            AppPage.CHECKPOINT -> {
                 LaunchedEffect(Unit) { viewModel.checkpoint.ensureLoaded() }
                 // 只读对话页是检查点的下一层：打开会话时切到 CHECKPOINT_CHAT，
-                // 返回时由 parentOf 回到检查点页，而不是一路退回设置。
+                // 返回时弹出这一页，自然回到检查点页。
                 LaunchedEffect(checkpointState.viewingSession?.sessionKey) {
-                    if (checkpointState.viewingSession != null) screen = Screen.CHECKPOINT_CHAT
+                    if (checkpointState.viewingSession != null) {
+                        navigator.open(AppRoutes.CONSOLE_CHECKPOINT_CHAT)
+                    }
                 }
                 io.qwenpaw.node.ui.checkpoint.CheckpointScreen(
                     state = checkpointState,
-                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onBack = { navigator.back() },
                     actions = io.qwenpaw.node.ui.checkpoint.CheckpointActions(
                         refresh = viewModel.checkpoint::refresh,
                         toggleAuto = viewModel.checkpoint::toggleAuto,
@@ -1640,11 +1547,11 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 )
             }
 
-            Screen.CHECKPOINT_CHAT -> {
+            AppPage.CHECKPOINT_CHAT -> {
                 val viewing = checkpointState.viewingSession
                 if (viewing == null) {
                     // 快照刚创建成功或已返回：这一帧之后由状态驱动切回检查点页。
-                    LaunchedEffect(Unit) { screen = Screen.CHECKPOINT }
+                    LaunchedEffect(Unit) { navigator.popTo(AppRoutes.CONSOLE_CHECKPOINT) }
                 } else {
                     CheckpointChatPane(
                         viewing = viewing,
@@ -1659,7 +1566,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         renderAssistantMarkdown = appState.renderAssistantMarkdown,
                         onBack = {
                             viewModel.checkpoint.closeSnapshot()
-                            screen = Screen.CHECKPOINT
+                            navigator.popTo(AppRoutes.CONSOLE_CHECKPOINT)
                         },
                         snapshotName = viewModel.checkpoint::setSnapshotName,
                         submitSnapshot = viewModel.checkpoint::submitSnapshot,
@@ -1668,17 +1575,17 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 }
             }
 
-            Screen.CHAT -> chatContent()
+            AppPage.CHAT -> chatContent()
             // 一条消息的原始 Markdown，从「选择文本」的询问里进入。
-            Screen.MESSAGE_SOURCE -> io.qwenpaw.node.ui.chat.MessageSourceScreen(
+            AppPage.MESSAGE_SOURCE -> io.qwenpaw.node.ui.chat.MessageSourceScreen(
                 text = sourceText.orEmpty(),
-                onBack = { screen = Screen.CHAT },
+                onBack = { navigator.back() },
             )
 
-            Screen.ARCHIVED -> {
+            AppPage.ARCHIVED -> {
                 io.qwenpaw.node.ui.chat.ArchivedScreen(
                     chats = chatVmState.archivedChats,
-                    onBack = { screen = Screen.LIST },
+                    onBack = { navigator.back() },
                     onUnarchive = { chatId ->
                         chatVm.unarchiveChat(chatId)
                     },
@@ -1690,21 +1597,24 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 )
             }
 
-            Screen.TOKEN_USAGE -> {
+            AppPage.TOKEN_USAGE -> {
                 io.qwenpaw.node.ui.stats.UsageScreen(
                     state = usageState,
-                    onBack = {
-                        parentOf(Screen.TOKEN_USAGE, usageOrigin, serverPageOrigin)?.let { screen = it }
-                    },
+                    onBack = { navigator.back() },
                     onRange = viewModel.usage::setRange,
                     onRetry = viewModel.usage::refresh,
                 )
             }
 
-            Screen.PORTABILITY -> {
+            AppPage.PORTABILITY -> {
+                // 目标智能体由路由参数决定：创建后导入用新 id，卡片菜单用该行 id。
+                val targetAgent = routeArgs?.getString("agentId")?.takeIf { it.isNotBlank() }
+                LaunchedEffect(targetAgent) {
+                    viewModel.portability.setTargetAgent(targetAgent)
+                }
                 io.qwenpaw.node.ui.agents.PortabilityImportScreen(
                     state = portabilityState,
-                    onBack = { screen = Screen.AGENTS },
+                    onBack = { navigator.back() },
                     onEnsureLoaded = viewModel.portability::load,
                     onToggleSource = viewModel.portability::toggleSource,
                     onCreateJob = viewModel.portability::createJob,
@@ -1719,21 +1629,21 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 )
             }
 
-            Screen.APP_CENTER -> {
+            AppPage.APP_CENTER -> {
                 val base = viewModel.activeBaseUrl()
                 io.qwenpaw.node.ui.apps.AppCenterScreen(
                     state = appCenterState,
                     baseUrl = base,
-                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onBack = { navigator.back() },
                     onEnsureLoaded = { viewModel.appCenter.refresh() },
                     onOpenConsole = { base?.let(confirmBrowser) },
                 )
             }
 
-            Screen.COMMUNITY -> {
+            AppPage.COMMUNITY -> {
                 io.qwenpaw.node.ui.community.CommunityScreen(
                     state = communityState,
-                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onBack = { navigator.back() },
                     onEnsureLoaded = viewModel.community::ensureLoaded,
                     onRefresh = viewModel.community::refresh,
                     onLoadMore = viewModel.community::loadMore,
@@ -1745,38 +1655,36 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 )
             }
 
-            Screen.CHANNEL -> {
+            AppPage.CHANNEL -> {
                 io.qwenpaw.node.ui.channels.ChannelScreen(
                     state = channelState,
-                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onBack = { navigator.back() },
                     onEnsureLoaded = { viewModel.channels.refresh() },
                     onRefresh = { viewModel.channels.refresh(force = true) },
                     onRepairChannel = viewModel.channels::repairChannel,
                     onOpenConfig = { key, name ->
-                        channelConfigKey = key
                         viewModel.channelConfig.open(key, name)
-                        screen = Screen.CHANNEL_CONFIG
+                        navigator.open(AppRoutes.channelConfig(key, name))
                     },
                     onConsumeNotice = viewModel.channels::consumeNotice,
                     onOpenConsole = openConsole,
                 )
             }
 
-            Screen.CHANNEL_CONFIG -> ChannelConfigPage(
+            AppPage.CHANNEL_CONFIG -> ChannelConfigPage(
                 viewModel = viewModel,
                 onBack = {
                     viewModel.channelConfig.clear()
-                    channelConfigKey = null
-                    screen = Screen.CHANNEL
+                    navigator.back()
                 },
                 retryKey = { channelConfigKey },
                 openConsole = openConsole,
             )
 
-            Screen.LOCAL_MODELS -> {
+            AppPage.LOCAL_MODELS -> {
                 io.qwenpaw.node.ui.localmodels.LocalModelsScreen(
                     state = localModelsState,
-                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onBack = { navigator.back() },
                     onEnsureLoaded = { viewModel.localModels.refresh() },
                     onStopPolling = viewModel.localModels::stopPolling,
                     onInstallRuntime = viewModel.localModels::installRuntime,
@@ -1795,46 +1703,45 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 )
             }
 
-            Screen.BROWSER_DIAGNOSTICS -> BrowserDiagnosticsPage(
+            AppPage.BROWSER_DIAGNOSTICS -> BrowserDiagnosticsPage(
                 viewModel = viewModel,
                 state = browserState,
                 bridgeSupported = bridgeSupportsBrowser,
-                onBack = { leaveServerPage(Screen.SETTINGS) },
+                onBack = { navigator.back() },
                 onOpenMarket = {
                     viewModel.market.openInstallUrlDialog(BRIDGE_ZIP_URL)
-                    screen = Screen.MARKET
+                    navigator.open(AppRoutes.CONSOLE_MARKET)
                 },
                 onOpenConsole = openConsole,
             )
 
-            Screen.PLUGIN_MANAGE -> PluginManagePage(
+            AppPage.PLUGIN_MANAGE -> PluginManagePage(
                 viewModel = viewModel,
                 state = pluginManageState,
                 pluginId = managedPluginId,
-                onBack = { screen = Screen.MARKET },
+                onBack = { navigator.back() },
                 onOpenDependency = { operationId ->
-                    dependencyOrigin = Screen.PLUGIN_MANAGE
                     viewModel.dependencyUpgrade.open(operationId)
-                    screen = Screen.DEPENDENCY_UPGRADE
+                    navigator.open(AppRoutes.CONSOLE_DEPENDENCY)
                 },
                 onOpenConsole = openConsole,
             )
 
-            Screen.DEPENDENCY_UPGRADE -> DependencyUpgradePage(
+            AppPage.DEPENDENCY_UPGRADE -> DependencyUpgradePage(
                 viewModel = viewModel,
                 state = dependencyUpgradeState,
-                onBack = { screen = dependencyOrigin },
+                onBack = { navigator.back() },
                 onOpenConsole = openConsole,
             )
 
-            Screen.ALLOW_NO_AUTH -> AllowNoAuthPage(
+            AppPage.ALLOW_NO_AUTH -> AllowNoAuthPage(
                 viewModel = viewModel,
                 state = allowNoAuthHostsState,
-                onBack = { screen = Screen.SECURITY },
+                onBack = { navigator.back() },
                 onOpenConsole = openConsole,
             )
 
-            Screen.RUNTIME -> {
+            AppPage.RUNTIME -> {
                 LaunchedEffect(Unit) {
                     viewModel.runtime.loadAcp()
                     viewModel.runtime.loadHarness()
@@ -1842,7 +1749,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 io.qwenpaw.node.ui.settings.RuntimeScreen(
                     acp = acpState,
                     harness = harnessState,
-                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onBack = { navigator.back() },
                     onEnsureLoaded = {},
                     onSaveNodePath = viewModel.runtime::saveNodePath,
                     onSaveAcpAgent = viewModel.runtime::saveAcpAgent,
@@ -1852,7 +1759,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onOpenHarnessDetail = viewModel.runtime::openDetail,
                     onInstallHarness = { url ->
                         viewModel.market.openInstallUrlDialog(url)
-                        screen = Screen.MARKET
+                        navigator.open(AppRoutes.CONSOLE_MARKET)
                     },
                     onDismissHarnessLogin = viewModel.runtime::dismissLogin,
                     onDismissHarnessDetail = viewModel.runtime::dismissDetail,
@@ -1877,7 +1784,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 )
             }
 
-            Screen.AGENTS -> AgentsRoute(
+            AppPage.AGENTS -> AgentsRoute(
                 viewModel = viewModel,
                 state = agentsState,
                 appState = appState,
@@ -1886,46 +1793,46 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 exportState = backupState.agentExport,
                 darkTheme = darkTheme,
                 presentationStore = agentPresentationStore,
-                onBack = { screen = Screen.HOME },
+                onBack = { if (!navigator.back()) navigator.openTab(AppTab.HOME) },
+                onOpenCreate = { navigator.open(AppRoutes.AGENT_CREATE) },
                 onOpenConfig = { id ->
                     viewModel.agents.useAsCurrent(id)
-                    consoleAgentOrigin = Screen.AGENTS
-                    screen = Screen.CONSOLE_AGENT
+                    navigator.open(AppRoutes.CONSOLE_AGENT)
                 },
-                onOpenProfile = { id ->
-                    agentProfileId = id
-                    screen = Screen.AGENT_PROFILE
-                },
+                onOpenProfile = { id -> navigator.open(AppRoutes.agentProfile(id)) },
                 onOpenChat = { chatId ->
                     chatVm.openChat(chatId)
-                    screen = Screen.CHAT
+                    navigator.open(AppRoutes.CHAT)
                 },
                 onNewChat = {
                     chatVm.createChat()
-                    screen = Screen.CHAT
+                    navigator.open(AppRoutes.CHAT)
                 },
-                onOpenPortability = { screen = Screen.PORTABILITY },
+                onOpenPortability = { agentId ->
+                    navigator.open(AppRoutes.agentPortability(agentId))
+                },
             )
-            Screen.AGENT_PROFILE -> AgentProfileRoute(
-                agent = agentsState.rows.firstOrNull { it.agent.id == agentProfileId }?.agent,
+            AppPage.AGENT_PROFILE -> AgentProfileRoute(
+                agent = agentsState.rows
+                    .firstOrNull { it.agent.id == routeArgs?.getString("agentId") }?.agent,
                 viewModel = viewModel,
                 presentationStore = agentPresentationStore,
-                onBack = { screen = Screen.AGENTS },
+                onBack = { navigator.back() },
             )
-            Screen.RUNNING_CONFIG -> {
+            AppPage.RUNNING_CONFIG -> {
                 io.qwenpaw.node.ui.settings.RunningConfigScreen(
                     state = runningConfigState,
-                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onBack = { navigator.back() },
                     onEnsureLoaded = { viewModel.settingsConfig.loadRunningConfig() },
                     onSave = viewModel.settingsConfig::saveRunningConfig,
                     onDismissNotice = viewModel.settingsConfig::dismissRunningNotice,
                 )
             }
 
-            Screen.SECURITY -> {
+            AppPage.SECURITY -> {
                 io.qwenpaw.node.ui.settings.SecurityScreen(
                     state = securityState,
-                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onBack = { navigator.back() },
                     onEnsureLoaded = { viewModel.settingsConfig.loadSecurity() },
                     onToolGuard = viewModel.settingsConfig::saveToolGuardEnabled,
                     onFileGuard = viewModel.settingsConfig::saveFileGuardEnabled,
@@ -1939,18 +1846,18 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onDismissNotice = viewModel.settingsConfig::dismissSecurityNotice,
                     onOpenAllowNoAuthHosts = {
                         viewModel.allowNoAuthHosts.ensureLoaded()
-                        screen = Screen.ALLOW_NO_AUTH
+                        navigator.open(AppRoutes.CONSOLE_ALLOW_NO_AUTH)
                     },
                 )
             }
 
-            Screen.MODELS -> {
+            AppPage.MODELS -> {
                 // 每次进入重拉：默认模型可能在别处改过（聊天页切模型、Web 控制台），
                 // 用 ensureLoaded 会一直显示上次进入时的值。
                 LaunchedEffect(Unit) { viewModel.models.refresh() }
                 io.qwenpaw.node.ui.settings.ModelsScreen(
                     state = modelsState,
-                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onBack = { navigator.back() },
                     onPickDefault = { scope, providerId, model ->
                         viewModel.models.setDefault(scope, providerId, model)
                     },
@@ -1958,58 +1865,56 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onDismissNotice = viewModel.models::dismissNotice,
                     onOpenConsole = openConsole,
                     onOpenProvider = { providerId ->
-                        modelAdminKey = providerId
                         viewModel.modelsAdmin.open(providerId)
-                        screen = Screen.MODEL_ADMIN
+                        navigator.open(AppRoutes.modelProvider(providerId))
                     },
                     onOpenProviderAdd = {
                         viewModel.providerAdd.begin()
-                        screen = Screen.PROVIDER_ADD
+                        navigator.open(AppRoutes.CONSOLE_PROVIDER_ADD)
                     },
                     onOpenModelDefaults = {
                         viewModel.modelDefaults.ensureLoaded()
-                        screen = Screen.MODEL_DEFAULTS
+                        navigator.open(AppRoutes.CONSOLE_MODEL_DEFAULTS)
                     },
                     onSelectTab = viewModel.models::setTab,
                 )
             }
 
-            Screen.PROVIDER_ADD -> ProviderAddPage(
+            AppPage.PROVIDER_ADD -> ProviderAddPage(
                 viewModel = viewModel,
-                onBack = { screen = Screen.MODELS },
+                onBack = { navigator.back() },
                 onSaved = {
                     viewModel.models.setTab(io.qwenpaw.node.data.model.ProviderScope.LOCAL)
                     viewModel.models.refresh()
-                    screen = Screen.MODELS
+                    navigator.back()
                 },
             )
 
-            Screen.MODEL_DEFAULTS -> ModelDefaultsPage(
+            AppPage.MODEL_DEFAULTS -> ModelDefaultsPage(
                 viewModel = viewModel,
                 onBack = {
                     viewModel.modelDefaults.clear()
-                    screen = Screen.MODELS
+                    navigator.back()
                 },
             )
 
-            Screen.MODEL_ADMIN -> ModelsAdminPage(
+            AppPage.MODEL_ADMIN -> ModelsAdminPage(
                 viewModel = viewModel,
                 onBack = {
                     viewModel.modelsAdmin.clear()
-                    modelAdminKey = null
-                    screen = Screen.MODELS
+                    navigator.back()
                 },
                 retryKey = { modelAdminKey },
                 openConsole = openConsole,
                 onOpenUrl = { url -> confirmBrowser(url) },
             )
 
-            Screen.SKILLS -> {
+            AppPage.SKILLS -> {
                 // 每次进入重拉：技能可能在 Web 控制台改过，缓存的列表会停在旧状态。
                 LaunchedEffect(Unit) { viewModel.skills.refresh() }
                 io.qwenpaw.node.ui.skills.SkillsScreen(
                     state = skillsState,
-                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onBack = { navigator.back() },
                     onRefresh = viewModel.skills::refresh,
                     onOpenSkill = viewModel.skills::openSkill,
                     onOpenPoolSkill = viewModel.skills::openPoolSkill,
@@ -2037,31 +1942,29 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onBatchDisable = viewModel.skills::batchDisable,
                     onBatchDelete = viewModel.skills::batchDelete,
                     onOpenConfig = { name ->
-                        skillConfigKey = name
                         viewModel.skillConfig.open(name)
-                        screen = Screen.SKILL_CONFIG
+                        navigator.open(AppRoutes.skillConfig(name))
                     },
-                    onOpenPoolAdmin = { screen = Screen.SKILL_POOL },
+                    onOpenPoolAdmin = { navigator.open(AppRoutes.CONSOLE_SKILL_POOL) },
                     onOpenConsole = openConsole,
                 )
             }
 
-            Screen.SKILL_CONFIG -> SkillConfigPage(
+            AppPage.SKILL_CONFIG -> SkillConfigPage(
                 viewModel = viewModel,
                 onBack = {
                     viewModel.skillConfig.clear()
-                    skillConfigKey = null
-                    screen = Screen.SKILLS
+                    navigator.back()
                 },
                 retryKey = { skillConfigKey },
                 openConsole = openConsole,
             )
 
-            Screen.SKILL_POOL -> SkillPoolPage(
+            AppPage.SKILL_POOL -> SkillPoolPage(
                 viewModel = viewModel,
                 onBack = {
                     viewModel.skillPool.clear()
-                    screen = Screen.SKILLS
+                    navigator.back()
                 },
                 onOpenEditor = { name ->
                     if (name == null) {
@@ -2069,53 +1972,53 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     } else {
                         viewModel.skillPool.beginEdit(name)
                     }
-                    screen = Screen.SKILL_POOL_EDIT
+                    navigator.open(AppRoutes.skillPoolEdit(name))
                 },
                 onOpenBuiltin = {
                     viewModel.skillPool.openBuiltinLibrary()
-                    screen = Screen.SKILL_POOL_BUILTIN
+                    navigator.open(AppRoutes.skillPoolBuiltin())
                 },
-                onOpenImport = { screen = Screen.SKILL_POOL_IMPORT },
+                onOpenImport = { navigator.open(AppRoutes.CONSOLE_SKILL_POOL_IMPORT) },
                 openConsole = openConsole,
             )
 
-            Screen.SKILL_POOL_EDIT -> SkillPoolEditorPage(
+            AppPage.SKILL_POOL_EDIT -> SkillPoolEditorPage(
                 viewModel = viewModel,
                 onBack = {
                     viewModel.skillPool.cancelEditor()
-                    screen = Screen.SKILL_POOL
+                    navigator.back()
                 },
-                onSaved = { screen = Screen.SKILL_POOL },
+                onSaved = { navigator.back() },
             )
 
-            Screen.SKILL_POOL_BUILTIN -> SkillPoolBuiltinPage(
+            AppPage.SKILL_POOL_BUILTIN -> SkillPoolBuiltinPage(
                 viewModel = viewModel,
                 onBack = {
                     viewModel.skillPool.closeBuiltinLibrary()
-                    screen = Screen.SKILL_POOL
+                    navigator.back()
                 },
             )
 
-            Screen.SKILL_POOL_IMPORT -> SkillPoolImportPage(
+            AppPage.SKILL_POOL_IMPORT -> SkillPoolImportPage(
                 viewModel = viewModel,
                 onBack = {
                     viewModel.skillPool.closeUpload()
-                    screen = Screen.SKILL_POOL
+                    navigator.back()
                 },
-                onImported = { screen = Screen.SKILL_POOL },
+                onImported = { navigator.back() },
             )
 
-            Screen.MCP -> McpAdminPage(
+            AppPage.MCP -> McpAdminPage(
                 viewModel = viewModel,
                 state = mcpState,
-                onBack = { leaveServerPage(Screen.SETTINGS) },
+                onBack = { navigator.back() },
                 onOpenConsole = openConsole,
             )
 
-            Screen.MARKET -> {
+            AppPage.MARKET -> {
                 io.qwenpaw.node.ui.market.MarketScreen(
                     state = marketState,
-                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onBack = { navigator.back() },
                     onEnsureLoaded = viewModel.market::ensureLoaded,
                     onSetTab = viewModel.market::setTab,
                     onQuery = viewModel.market::setQuery,
@@ -2135,25 +2038,23 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onStopHubPolling = viewModel.market::stopHubPolling,
                     onConsumePrefill = viewModel.market::consumePrefill,
                     onManagePlugin = { pluginId ->
-                        managedPluginId = pluginId
                         viewModel.pluginManage.open(pluginId)
-                        screen = Screen.PLUGIN_MANAGE
+                        navigator.open(AppRoutes.plugin(pluginId))
                     },
                     onOpenDependency = { operationId ->
-                        dependencyOrigin = Screen.MARKET
                         viewModel.dependencyUpgrade.open(operationId)
-                        screen = Screen.DEPENDENCY_UPGRADE
+                        navigator.open(AppRoutes.CONSOLE_DEPENDENCY)
                     },
                     onDismissDependency = viewModel.market::dismissDependencyConflict,
                     onRefreshPlugins = viewModel.market::refreshPlugins,
                 )
             }
 
-            Screen.ACL -> {
+            AppPage.ACL -> {
                 LaunchedEffect(Unit) { viewModel.acl.refresh() }
                 io.qwenpaw.node.ui.acl.AclScreen(
                     state = aclState,
-                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onBack = { navigator.back() },
                     onRefresh = viewModel.acl::refresh,
                     onSetTab = viewModel.acl::setTab,
                     onToggleSelected = viewModel.acl::toggleSelected,
@@ -2171,10 +2072,10 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 )
             }
 
-            Screen.INBOX -> {
+            AppPage.INBOX -> {
                 io.qwenpaw.node.ui.inbox.InboxScreen(
                     state = inboxState,
-                    onBack = { screen = Screen.LIST },
+                    onBack = { navigator.back() },
                     onRefresh = viewModel.inbox::refresh,
                     onLoadMore = viewModel.inbox::loadMore,
                     onMarkAllRead = viewModel.inbox::markAllRead,
@@ -2187,7 +2088,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 )
             }
 
-            Screen.TERMINAL -> {
+            AppPage.TERMINAL -> {
                 val terminalState by viewModel.terminal.state.collectAsState()
                 io.qwenpaw.node.ui.terminal.TerminalScreen(
                     state = terminalState,
@@ -2215,12 +2116,12 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     ),
                     onBack = {
                         viewModel.terminal.onLeave()
-                        screen = terminalOrigin
+                        navigator.back()
                     },
                 )
             }
 
-            Screen.GIT -> {
+            AppPage.GIT -> {
                 val gitState by viewModel.git.state.collectAsState()
                 io.qwenpaw.node.ui.git.GitScreen(
                     state = gitState,
@@ -2248,14 +2149,14 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         confirmRevert = viewModel.git::confirmRevert,
                         dismissRevert = viewModel.git::dismissRevert,
                     ),
-                    onBack = { screen = Screen.WORKSPACE },
+                    onBack = { navigator.back() },
                     onOpenConsole = openConsole,
                 )
             }
 
-            Screen.CONSOLE, Screen.CONSOLE_AGENT, Screen.CONSOLE_GLOBAL,
-            Screen.CONSOLE_EXTENSIONS, Screen.TOOLS, Screen.ENVIRONMENTS,
-            Screen.OFFLOAD, Screen.CRON, Screen.CRON_EDIT -> ConsoleRoute(
+            AppPage.CONSOLE, AppPage.CONSOLE_AGENT, AppPage.CONSOLE_GLOBAL,
+            AppPage.CONSOLE_EXTENSIONS, AppPage.TOOLS, AppPage.ENVIRONMENTS,
+            AppPage.OFFLOAD, AppPage.CRON, AppPage.CRON_EDIT -> ConsoleRoute(
                 page = consolePageOf(current) ?: ConsolePage.HOME,
                 serverName = consoleServerName,
                 serverAddress = consoleServerAddress,
@@ -2269,35 +2170,23 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 callbacks = ConsoleRouteCallbacks(
                     onSwitchAgent = { viewModel.agents.useAsCurrent(it) },
                     onOpenScope = { scope ->
-                        if (scope == ConsoleScopeId.AGENT) consoleAgentOrigin = Screen.CONSOLE
-                        screen = when (scope) {
-                            ConsoleScopeId.AGENT -> Screen.CONSOLE_AGENT
-                            ConsoleScopeId.GLOBAL -> Screen.CONSOLE_GLOBAL
-                            ConsoleScopeId.EXTENSIONS -> Screen.CONSOLE_EXTENSIONS
-                        }
+                        navigator.open(
+                            when (scope) {
+                                ConsoleScopeId.AGENT -> AppRoutes.CONSOLE_AGENT
+                                ConsoleScopeId.GLOBAL -> AppRoutes.CONSOLE_GLOBAL
+                                ConsoleScopeId.EXTENSIONS -> AppRoutes.CONSOLE_EXTENSIONS
+                            },
+                        )
                     },
                     onOpenEntry = { openConsoleEntry(it) },
-                    onOpenAppSettings = {
-                        serverPageOrigin = null
-                        settingsOrigin = Screen.CONSOLE
-                        screen = Screen.SETTINGS
-                    },
-                    onBackHome = {
-                        serverPageOrigin = null
-                        screen = Screen.HOME
-                    },
-                    onBackScope = {
-                        serverPageOrigin = null
-                        screen = Screen.CONSOLE
-                    },
-                    onBackAgentList = {
-                        serverPageOrigin = null
-                        screen = consoleAgentOrigin
-                        consoleAgentOrigin = Screen.CONSOLE
-                    },
-                    onBackAgentScope = { leaveServerPage(Screen.CONSOLE_AGENT) },
-                    onBackGlobalScope = { leaveServerPage(Screen.CONSOLE_GLOBAL) },
-                    onBackCron = { screen = Screen.CRON },
+                    onOpenAppSettings = { navigator.open(AppRoutes.settings()) },
+                    // 控制台首页是 tab 根：作用域的返回直接 pop 回它。
+                    onBackHome = { navigator.openTab(AppTab.CONSOLE) },
+                    onBackScope = { navigator.back() },
+                    onBackAgentList = { navigator.back() },
+                    onBackAgentScope = { navigator.back() },
+                    onBackGlobalScope = { navigator.back() },
+                    onBackCron = { navigator.back() },
                     onEnsureAgents = {
                         viewModel.agents.setCurrentAgent(activeInstance?.agentId)
                         viewModel.agents.refresh()
@@ -2326,39 +2215,72 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onRunHeartbeat = viewModel.cron::runHeartbeatNow,
                     onNewCron = {
                         viewModel.cron.edit(null)
-                        screen = Screen.CRON_EDIT
+                        navigator.open(AppRoutes.CONSOLE_CRON_EDIT)
                     },
                     onEditCron = {
                         viewModel.cron.edit(it)
-                        screen = Screen.CRON_EDIT
+                        navigator.open(AppRoutes.CONSOLE_CRON_EDIT)
                     },
                     onLoadCronTargets = { viewModel.cron.loadTargets() },
                     onSaveCron = { spec, originalId ->
                         viewModel.cron.save(spec, originalId) { ok ->
-                            if (ok) screen = Screen.CRON
+                            if (ok) navigator.popTo(AppRoutes.CONSOLE_CRON)
                         }
                     },
                 ),
             )
 
-            Screen.HOME_SETTINGS -> HomeSettingsScreen(
+            AppPage.HOME_SETTINGS -> HomeSettingsScreen(
                 preferences = homePreferences,
                 onPreferencesChange = { next ->
                     homePreferences = next
                     homePreferencesStore.save(next)
                 },
-                onBack = { screen = homeSettingsOrigin },
+                onBack = { navigator.back() },
             )
-            Screen.TABBAR_SETTINGS -> io.qwenpaw.node.ui.shell.TabBarSettingsScreen(
+            AppPage.TABBAR_SETTINGS -> io.qwenpaw.node.ui.shell.TabBarSettingsScreen(
                 tabs = appTabs,
                 onTabsChange = { next ->
                     appTabs = next
                     appTabPreferences.save(next)
                 },
-                onBack = { screen = Screen.SETTINGS },
+                onBack = { navigator.back() },
             )
-            Screen.SETTINGS -> settingsContent()
-            Screen.RUN_LOG -> {
+            AppPage.SETTINGS -> settingsContent()
+            // 智能体创建独立页在 S4 接入；在此之前路由存在但立即返回，避免不可达的空页。
+            AppPage.AGENT_CREATE -> {
+                val createState by viewModel.agentCreate.state.collectAsState()
+                val bridge = appState.bridgeStatus
+                val portabilityReady = appState.bridgeFeaturesEnabled &&
+                    bridge is io.qwenpaw.node.data.plugin.BridgeStatus.Ready &&
+                    bridge.info.supports("portability")
+                io.qwenpaw.node.ui.agents.AgentCreateScreen(
+                    state = createState,
+                    portabilityReady = portabilityReady,
+                    onBack = {
+                        viewModel.agentCreate.reset()
+                        navigator.back()
+                    },
+                    onDraftChange = viewModel.agentCreate::updateDraft,
+                    onTouch = viewModel.agentCreate::touch,
+                    onEnsureOptions = { viewModel.agentCreate.loadOptions() },
+                    onSave = { done ->
+                        viewModel.agents.create(
+                            draft = createState.draft,
+                            allSkills = createState.allSkillNames,
+                            builtinSkills = createState.builtinSkillNames,
+                        ) { newId, message ->
+                            viewModel.agentCreate.setError(message)
+                            done(newId)
+                        }
+                    },
+                    onOpenPortability = { newId ->
+                        viewModel.agentCreate.reset()
+                        navigator.replace(AppRoutes.agentPortability(newId))
+                    },
+                )
+            }
+            AppPage.RUN_LOG -> {
                 io.qwenpaw.node.ui.log.RunLogScreen(
                     entries = viewModel.logEntries,
                     enabled = appState.logEnabled,
@@ -2375,7 +2297,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     },
                     onImport = { logImportLauncher.launch(arrayOf("text/plain", "*/*")) },
                     // 日志页从设置进入，返回也回设置，比直接跳聊天页更符合层级。
-                    onBack = { leaveServerPage(Screen.SETTINGS) },
+                    onBack = { navigator.back() },
                 )
             }
         }
@@ -2386,10 +2308,8 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 tabs = appTabs,
                 selected = selectedTab,
                 onSelect = { tab ->
-                    serverPageOrigin = null
-                    if (tab == AppTab.TERMINAL) terminalOrigin = Screen.HOME
                     if (tab == AppTab.INBOX) viewModel.inbox.refresh()
-                    if (tab != selectedTab) screen = tab.tabScreen()
+                    navigator.openTab(tab)
                 },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
@@ -2437,7 +2357,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onClick = {
                         viewModel.dismissPairingNotice()
                         viewModel.market.openInstallUrlDialog(BRIDGE_ZIP_URL)
-                        screen = Screen.MARKET
+                        navigator.open(AppRoutes.CONSOLE_MARKET)
                     },
                 ) { Text(stringResource(R.string.pairing_notice_update)) }
             },
@@ -2460,7 +2380,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onClick = {
                         viewModel.clearBridgeGuide()
                         viewModel.market.openInstallUrlDialog(BRIDGE_ZIP_URL)
-                        screen = Screen.MARKET
+                        navigator.open(AppRoutes.CONSOLE_MARKET)
                     },
                 ) { Text(stringResource(R.string.bridge_guide_install)) }
             },
@@ -2514,8 +2434,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         viewModel.dismissUpdatePrompt()
                         openAboutOnEnter = true
                         pendingDisableUpdateCheck = true
-                        settingsOrigin = screen
-                        screen = Screen.SETTINGS
+                        navigator.open(AppRoutes.settings(SettingsOpen.ABOUT))
                     }) { Text(stringResource(R.string.update_action_disable_check)) }
                     TextButton(onClick = viewModel::dismissUpdatePrompt) {
                         Text(stringResource(R.string.update_action_later))
@@ -2583,8 +2502,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
         io.qwenpaw.node.ui.chat.VoiceModelRequiredDialog(
             onGoToSettings = {
                 showVoiceModelRequired = false
-                settingsOrigin = screen
-                screen = Screen.SETTINGS
+                navigator.open(AppRoutes.settings())
             },
             onDismiss = {
                 showVoiceModelRequired = false
@@ -3197,22 +3115,17 @@ private fun ModelDefaultsPage(
     )
 }
 
-/**
- * 页面的上一层。
- *
- * `usageOrigin` 只影响用量统计：它有两个入口（对话列表顶栏与设置页），
- * 固定回列表会让「设置 → 用量 → 返回」跳过设置页那一层。
- */
-private fun consolePageOf(screen: Screen): ConsolePage? = when (screen) {
-    Screen.CONSOLE -> ConsolePage.HOME
-    Screen.CONSOLE_AGENT -> ConsolePage.AGENT
-    Screen.CONSOLE_GLOBAL -> ConsolePage.GLOBAL
-    Screen.CONSOLE_EXTENSIONS -> ConsolePage.EXTENSIONS
-    Screen.TOOLS -> ConsolePage.TOOLS
-    Screen.ENVIRONMENTS -> ConsolePage.ENVIRONMENTS
-    Screen.OFFLOAD -> ConsolePage.OFFLOAD
-    Screen.CRON -> ConsolePage.CRON
-    Screen.CRON_EDIT -> ConsolePage.CRON_EDIT
+/** 控制台作用域与入口对应的壳页面。 */
+private fun consolePageOf(screen: AppPage): ConsolePage? = when (screen) {
+    AppPage.CONSOLE -> ConsolePage.HOME
+    AppPage.CONSOLE_AGENT -> ConsolePage.AGENT
+    AppPage.CONSOLE_GLOBAL -> ConsolePage.GLOBAL
+    AppPage.CONSOLE_EXTENSIONS -> ConsolePage.EXTENSIONS
+    AppPage.TOOLS -> ConsolePage.TOOLS
+    AppPage.ENVIRONMENTS -> ConsolePage.ENVIRONMENTS
+    AppPage.OFFLOAD -> ConsolePage.OFFLOAD
+    AppPage.CRON -> ConsolePage.CRON
+    AppPage.CRON_EDIT -> ConsolePage.CRON_EDIT
     else -> null
 }
 
@@ -3227,11 +3140,12 @@ private fun AgentsRoute(
     darkTheme: Boolean,
     presentationStore: io.qwenpaw.node.ui.agents.AgentPresentationStore,
     onBack: () -> Unit,
+    onOpenCreate: () -> Unit,
     onOpenConfig: (String) -> Unit,
     onOpenProfile: (String) -> Unit,
     onOpenChat: (String) -> Unit,
     onNewChat: () -> Unit,
-    onOpenPortability: () -> Unit,
+    onOpenPortability: (String) -> Unit,
 ) {
     LaunchedEffect(Unit) {
         activeAgentId?.let(viewModel.agents::setCurrentAgent)
@@ -3247,7 +3161,7 @@ private fun AgentsRoute(
         portabilityReady = portabilityReady,
         onBack = onBack,
         onEnsureLoaded = {},
-        onCreate = viewModel.agents::create,
+        onOpenCreate = onOpenCreate,
         onCopy = viewModel.agents::copy,
         onRename = viewModel.agents::rename,
         onSetEnabled = viewModel.agents::setEnabled,
@@ -3289,76 +3203,6 @@ private fun AgentProfileRoute(
             onBack = onBack,
         )
     }
-}
-
-private val TAB_ROOT_SCREENS = setOf(
-    Screen.HOME,
-    Screen.AGENTS,
-    Screen.LIST,
-    Screen.CONSOLE,
-)
-
-private fun AppTab.tabScreen(): Screen = when (this) {
-    AppTab.HOME -> Screen.HOME
-    AppTab.AGENTS -> Screen.AGENTS
-    AppTab.CHATS -> Screen.LIST
-    AppTab.CONSOLE -> Screen.CONSOLE
-    AppTab.TERMINAL -> Screen.TERMINAL
-    AppTab.INBOX -> Screen.INBOX
-}
-
-private fun Screen.appTab(): AppTab? = when (this) {
-    Screen.HOME -> AppTab.HOME
-    Screen.AGENTS -> AppTab.AGENTS
-    Screen.LIST -> AppTab.CHATS
-    Screen.CONSOLE -> AppTab.CONSOLE
-    Screen.TERMINAL -> AppTab.TERMINAL
-    Screen.INBOX -> AppTab.INBOX
-    else -> null
-}
-
-private fun parentOf(
-    screen: Screen,
-    usageOrigin: Screen,
-    serverPageOrigin: Screen?,
-): Screen? = when (screen) {
-    Screen.HOME -> null
-    Screen.HOME_SETTINGS -> Screen.HOME
-    Screen.TABBAR_SETTINGS -> Screen.SETTINGS
-    Screen.AGENT_PROFILE -> Screen.AGENTS
-    Screen.CHAT -> null
-    Screen.LIST -> Screen.CHAT
-    Screen.SETTINGS, Screen.ARCHIVED, Screen.INBOX, Screen.SEARCH -> Screen.LIST
-    Screen.CONSOLE -> Screen.SETTINGS
-    Screen.CONSOLE_AGENT, Screen.CONSOLE_GLOBAL, Screen.CONSOLE_EXTENSIONS -> Screen.CONSOLE
-    Screen.COMMUNITY -> Screen.SETTINGS
-    Screen.TOKEN_USAGE -> usageOrigin
-    Screen.RUN_LOG -> Screen.SETTINGS
-    // 服务端页面从本机设置或控制台进入；返回时优先回到进入前的作用域。
-    Screen.TOOLS, Screen.CRON, Screen.RUNNING_CONFIG, Screen.SKILLS, Screen.MCP,
-    Screen.RUNTIME, Screen.PORTABILITY, Screen.WORKSPACE, Screen.CHECKPOINT,
-    Screen.CHANNEL, Screen.ENVIRONMENTS, Screen.OFFLOAD, Screen.MODELS,
-    Screen.LOCAL_MODELS, Screen.AGENTS, Screen.SECURITY, Screen.ACL, Screen.BACKUP,
-    Screen.BROWSER_DIAGNOSTICS, Screen.MARKET, Screen.APP_CENTER ->
-        serverPageOrigin ?: Screen.SETTINGS
-    Screen.SKILL_POOL -> serverPageOrigin ?: Screen.SKILLS
-    Screen.CRON_EDIT -> Screen.CRON
-    Screen.CHANNEL_CONFIG -> Screen.CHANNEL
-    Screen.SKILL_CONFIG -> Screen.SKILLS
-    Screen.SKILL_POOL_EDIT, Screen.SKILL_POOL_BUILTIN, Screen.SKILL_POOL_IMPORT -> Screen.SKILL_POOL
-    Screen.MODEL_ADMIN, Screen.PROVIDER_ADD, Screen.MODEL_DEFAULTS -> Screen.MODELS
-    // 依赖升级从插件管理或市场进入，显式返回由页面回调处理；系统返回回插件管理。
-    Screen.PLUGIN_MANAGE -> Screen.MARKET
-    Screen.DEPENDENCY_UPGRADE -> Screen.PLUGIN_MANAGE
-    // 免鉴权地址是安全页的下一层。
-    Screen.ALLOW_NO_AUTH -> Screen.SECURITY
-    Screen.TERMINAL -> Screen.SETTINGS
-    // Git 从工作区文件页顶栏进入，返回也回工作区。
-    Screen.GIT -> Screen.WORKSPACE
-    // 检查点的只读对话页是检查点的下一层，返回直接回到检查点。
-    Screen.CHECKPOINT_CHAT -> Screen.CHECKPOINT
-    // 原文页从聊天页的气泡进入，返回也回聊天页。
-    Screen.MESSAGE_SOURCE -> Screen.CHAT
 }
 
 /** 工作区路由。单独成函数，避免导航 lambda 超过 JVM 方法大小上限。 */

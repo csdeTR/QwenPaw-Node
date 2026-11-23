@@ -271,6 +271,60 @@ data class AgentBackendsDto(
     val backends: List<AgentBackendDto> = emptyList(),
 )
 
+/**
+ * `POST /api/agents` 的完整载荷。
+ *
+ * 字段名严格按服务端 snake_case；除名字外都可省略。`mail` 只在 qwenpaw 后端允许，
+ * 第三方后端带 mail 会被 400 拒绝；`skill_names` 为空数组与省略等价。
+ */
+@Serializable
+data class AgentCreateRequestDto(
+    val id: String? = null,
+    val name: String = "",
+    val description: String? = null,
+    @SerialName("workspace_dir") val workspaceDir: String? = null,
+    val language: String? = null,
+    @SerialName("skill_names") val skillNames: List<String>? = null,
+    val mail: AgentMailConfigDto? = null,
+    val backend: String? = null,
+    @SerialName("backend_settings") val backendSettings: Map<String, String>? = null,
+)
+
+/** 邮箱配置：个人邮箱 is_new_account=false，专用邮箱 true。 */
+@Serializable
+data class AgentMailConfigDto(
+    @SerialName("is_new_account") val isNewAccount: Boolean = false,
+    val credential: AgentMailCredentialDto = AgentMailCredentialDto(),
+    val push: AgentMailPushConfigDto? = null,
+)
+
+@Serializable
+data class AgentMailCredentialDto(
+    val name: String = "",
+    val domain: String = "",
+    /** 16 位授权码或应用专用密码；服务端强校验长度。 */
+    @SerialName("auth_code") val authCode: String = "",
+    /** 已知域名留空由服务端自动识别；自定义域名必须填写企业服务商。 */
+    val provider: String = "",
+)
+
+@Serializable
+data class AgentMailPushConfigDto(
+    /** 界面只提供 off / agent_all；legacy 值仅用于回显旧配置。 */
+    val mode: String = "off",
+    val rules: List<AgentMailPushRuleDto> = emptyList(),
+    @SerialName("poll_interval_seconds") val pollIntervalSeconds: Int = 60,
+    @SerialName("access_control_enabled") val accessControlEnabled: Boolean = false,
+)
+
+@Serializable
+data class AgentMailPushRuleDto(
+    @SerialName("from_contains") val fromContains: String = "",
+    @SerialName("subject_contains") val subjectContains: String = "",
+    val action: String = "",
+)
+
+
 @Serializable
 data class HarnessesDto(
     val providers: List<HarnessProviderDto> = emptyList(),
@@ -1797,7 +1851,9 @@ data class PoolSkillDto(
     @SerialName("last_updated") val lastUpdated: String = "",
     @SerialName("auto_sync") val autoSync: Boolean = false,
     @SerialName("auto_update") val autoUpdate: Boolean = false,
-)
+) {
+    val isBuiltin: Boolean get() = source == "builtin"
+}
 
 /** 技能池详情，对应 `GET /api/skills/pool/{name}`。 */
 @Serializable

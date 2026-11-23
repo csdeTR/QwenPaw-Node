@@ -34,12 +34,21 @@ object AppLocale {
      */
     fun wrap(base: Context): Context {
         val language = read(base) ?: return base
-        val config = Configuration(base.resources.configuration)
         val locale = Locale.forLanguageTag(language.tag)
-        config.setLocale(locale)
-        config.setLocales(android.os.LocaleList(locale))
-        return base.createConfigurationContext(config)
+        return base.createConfigurationContext(localeConfig(Configuration(base.resources.configuration), locale))
     }
+
+    /**
+     * 只覆盖语言，其余字段沿用传入的基础配置。
+     *
+     * 不能复制整份旧 Configuration 再改语言：Activity 重建正是为了拿到新的 uiMode，
+     * 整份复制会把旧深浅色一起带回来。函数独立出来也给纯 JVM 单测留出入口。
+     */
+    fun localeConfig(base: Configuration, locale: Locale): Configuration =
+        Configuration(base).apply {
+            setLocale(locale)
+            setLocales(android.os.LocaleList(locale))
+        }
 
     /**
      * 老用户迁移判据：从未选择过语言、但设备上已有实例，说明是升级上来的老用户。
