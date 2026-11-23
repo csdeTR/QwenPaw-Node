@@ -491,6 +491,7 @@ fun ChatScreen(
                     onThinkingClick = { showThinkingDialog = true },
                     // 未知档也要显示入口，否则服务端新增档位后整项会消失。
                     approvalLabel = state.approvalLevel?.let { approvalLabel(it) },
+                    approvalLevel = state.approvalLevel,
                     onApprovalClick = { showApprovalDialog = true },
                     onCommandsClick = { showCommands = true },
                     // 全屏输入、工作区与魔法命令都从「+」进入，与附件、审批放在同一处。

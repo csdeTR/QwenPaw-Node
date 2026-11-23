@@ -112,8 +112,10 @@ fun ChatInputBar(
     /** 思考强度的中文描述，只用于无障碍播报；为空时退回「思考强度」。 */
     thinkingLabel: String? = null,
     onThinkingClick: () -> Unit = {},
-    /** 当前审批档位名。为 null 时「+」菜单不渲染「审批模式」这一项。 */
+    /** 当前审批档位名。为 null 时不渲染审批入口。 */
     approvalLabel: String? = null,
+    /** 当前审批档位代码，用于左侧工具行的图标区分。 */
+    approvalLevel: String? = null,
     onApprovalClick: () -> Unit = {},
     /** 打开「魔法命令」弹窗。 */
     onCommandsClick: () -> Unit = {},
@@ -230,6 +232,26 @@ fun ChatInputBar(
                             onFullscreenInput = onFullscreenInput,
                             onWorkspaceClick = onWorkspaceClick,
                         )
+                        if (approvalLevel != null) {
+                            Spacer(Modifier.width(2.dp))
+                            ComposerButton(
+                                description = approvalLabel.orEmpty(),
+                                onClick = onApprovalClick,
+                            ) {
+                                Icon(
+                                    imageVector = when (approvalLevel) {
+                                        "SMART", "JEV" -> QwenIcons.alertTriangle
+                                        else -> QwenIcons.shieldCheck
+                                    },
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                    tint = when (approvalLevel) {
+                                        "STRICT", "OFF" -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
                         if (!modelName.isNullOrBlank()) {
                             Spacer(Modifier.width(2.dp))
                             ModelNameButton(name = modelName, onClick = onModelClick)

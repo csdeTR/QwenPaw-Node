@@ -107,8 +107,8 @@ fun ChatTopBar(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = QwenIcons.listBullet,
-                    contentDescription = stringResource(R.string.chattop_chat_list_desc),
+                    imageVector = QwenIcons.arrowLeft,
+                    contentDescription = stringResource(R.string.action_back),
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp),
                 )
