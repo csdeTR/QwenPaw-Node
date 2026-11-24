@@ -11,7 +11,9 @@ import org.junit.Test
 class HitokotoBranchTest {
 
     private fun showsUrl(mode: HomeSubtitleMode, source: HitokotoSource): Boolean =
-        mode == HomeSubtitleMode.HITOKOTO && source == HitokotoSource.REMOTE
+        showHitokotoUrl(
+            HomePreferences(subtitleMode = mode, hitokotoSource = source),
+        )
 
     @Test
     fun fixedSubtitleShowsNoUrlRegardlessOfSource() {

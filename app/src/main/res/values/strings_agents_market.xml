@@ -41,7 +41,6 @@
     <string name="agents_field_id_optional">标识（可留空）</string>
     <string name="agents_field_id_hint">2–64 位字母、数字、下划线或连字符；不可为 default</string>
     <string name="agents_field_description_optional">描述（可留空）</string>
-    <string name="agents_error_id_invalid">标识格式不正确</string>
     <string name="agents_error_operation_failed">操作失败，请查看上方提示</string>
     <string name="agents_copy_name_suffix">%1$s 副本</string>
     <string name="agents_dialog_copy">复制智能体</string>
@@ -400,7 +399,6 @@
     <string name="agent_create_error_mail_domain">请填写域名</string>
     <string name="agent_create_error_mail_provider">自定义域名需要选择企业邮箱服务商</string>
     <string name="agent_create_error_mail_auth_code">授权码需为 16 位</string>
-    <string name="agent_create_error_created">创建失败，请查看服务端提示</string>
     <string name="agent_create_backend_settings">后端设置</string>
     <string name="agents_action_import_data">导入数据</string>
 </resources>

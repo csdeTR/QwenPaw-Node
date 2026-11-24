@@ -51,6 +51,9 @@ class AppTransitionsTest {
             AppTransitions.transitionEnter(NavMotion.PUSH, 1),
             AppTransitions.transitionEnter(NavMotion.NONE, 1),
         )
+        // 同页或未知方向时不做过渡，避免空导航闪一下。
+        assertEquals(EnterTransitionNone, AppTransitions.transitionEnter(NavMotion.NONE, 1))
+        assertEquals(ExitTransitionNone, AppTransitions.transitionExit(NavMotion.NONE, 1))
     }
 
     @Test

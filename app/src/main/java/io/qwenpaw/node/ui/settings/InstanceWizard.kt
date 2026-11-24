@@ -488,7 +488,7 @@ fun InstanceWizard(
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(11.dp))
                     .clickable(enabled = !connecting && !checkingLogin) {
                         step = wizardBackStep(
                             step,
@@ -687,7 +687,7 @@ private fun StepServer(
         onValueChange = onInstanceName,
         placeholder = { Text(stringResource(R.string.wizard_name_placeholder)) },
         singleLine = true,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(11.dp),
         modifier = Modifier.fillMaxWidth(),
     )
     Spacer(Modifier.height(4.dp))
@@ -714,7 +714,7 @@ private fun StepServer(
             onValueChange = { onUrl(foldFullWidth(it)) },
             placeholder = { Text(stringResource(R.string.wizard_address_placeholder)) },
             singleLine = true,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(11.dp),
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(4.dp))
@@ -734,7 +734,7 @@ private fun StepServer(
             onValueChange = onAlias,
             placeholder = { Text(stringResource(R.string.wizard_alias_placeholder)) },
             singleLine = true,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(11.dp),
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(4.dp))
@@ -782,7 +782,7 @@ private fun StepServer(
             onValueChange = onBasicUser,
             placeholder = { Text(stringResource(R.string.wizard_proxy_user)) },
             singleLine = true,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(11.dp),
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))
@@ -803,7 +803,7 @@ private fun StepServer(
                 )
             },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(11.dp),
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(4.dp))
@@ -912,12 +912,12 @@ private fun StepLogin(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(11.dp))
                 .background(MaterialTheme.colorScheme.secondaryContainer)
                 .border(
                     1.dp,
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                    RoundedCornerShape(10.dp),
+                    RoundedCornerShape(11.dp),
                 )
                 .padding(12.dp),
         ) {
@@ -971,7 +971,7 @@ private fun StepLogin(
                         onToggle = tokenVisibility.toggle,
                     )
                 },
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(11.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(6.dp))
@@ -988,8 +988,8 @@ private fun StepLogin(
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(11.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(11.dp))
                     .clickable(onClick = onScan)
                     .padding(horizontal = 16.dp, vertical = 9.dp),
             )
@@ -1049,7 +1049,7 @@ private fun StepLogin(
         value = username,
         onValueChange = onUsername,
         singleLine = true,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(11.dp),
         modifier = Modifier.fillMaxWidth(),
     )
     Spacer(Modifier.height(12.dp))
@@ -1073,7 +1073,7 @@ private fun StepLogin(
             )
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(11.dp),
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -1165,7 +1165,7 @@ private fun StepAgent(
                 onValueChange = onManualText,
                 placeholder = { Text("default") },
                 singleLine = true,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(11.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -1177,7 +1177,7 @@ private fun WizardAgentRow(agent: AgentDto, selected: Boolean, onClick: () -> Un
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(11.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.secondaryContainer
                 else MaterialTheme.colorScheme.surface,
@@ -1186,7 +1186,7 @@ private fun WizardAgentRow(agent: AgentDto, selected: Boolean, onClick: () -> Un
                 1.dp,
                 if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
                 else MaterialTheme.colorScheme.outlineVariant,
-                RoundedCornerShape(10.dp),
+                RoundedCornerShape(11.dp),
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1254,7 +1254,7 @@ private fun WizardButton(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(11.dp))
             .background(
                 when {
                     !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.16f)

@@ -3151,7 +3151,11 @@ private fun AgentsRoute(
 ) {
     LaunchedEffect(Unit) {
         activeAgentId?.let(viewModel.agents::setCurrentAgent)
-        viewModel.agents.refresh()
+    }
+    // 在列表里「设为当前」会切换实例绑定的智能体，AppViewModel 随即清空本 ViewModel；
+    // 清空后 loaded=false，这里补一次重拉，列表不会停在 0 个直到重启。
+    LaunchedEffect(state.loaded) {
+        if (!state.loaded) viewModel.agents.refresh()
     }
     val bridge = appState.bridgeStatus
     val portabilityReady = appState.bridgeFeaturesEnabled &&

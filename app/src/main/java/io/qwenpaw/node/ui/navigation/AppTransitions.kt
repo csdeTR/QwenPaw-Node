@@ -6,10 +6,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import io.qwenpaw.node.ui.shell.AppTab
 
 /** 导航层的动画种类。内容层的展开、错误条等动画不受这里影响。 */
@@ -83,15 +79,4 @@ fun tabDirection(order: List<AppTab>, from: AppTab?, to: AppTab?): Int {
     val toIndex = order.indexOf(to)
     if (fromIndex < 0 || toIndex < 0) return 1
     return if (toIndex > fromIndex) 1 else -1
-}
-
-/** 返回时实际采用的动画：二级页 pop 由 NavController 负责，tab 根回到历史 tab 用反向滑动。 */
-@Stable
-class AppNavigationMotion {
-    var motion by mutableStateOf(NavMotion.PUSH)
-        private set
-
-    fun mark(next: NavMotion) {
-        motion = next
-    }
 }

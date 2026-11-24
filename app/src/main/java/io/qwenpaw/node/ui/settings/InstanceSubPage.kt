@@ -20,13 +20,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.design.QwenTopBar
 
 /**
  * 实例表单的二级页外壳：反代验证与 SSH 直连共用。
  *
- * 顶栏直接复用设置页的 [SettingsTopBar]，正文边距与实例编辑表单一致，
+ * 顶栏复用「本机设置」的标题与副标题规格，正文边距与实例编辑表单一致，
  * 这样从编辑页点进去不会换一套观感。
  *
  * [subtitle] 是页名（「SSH 直连」等）。不写实例名：上一页顶栏已经写明
@@ -66,7 +69,12 @@ internal fun InstanceSubPage(
                     },
                 ),
         ) {
-            SettingsTopBar(onBack = onBack, subtitle = subtitle)
+            QwenTopBar(
+                title = stringResource(R.string.settings_title_local),
+                subtitle = subtitle,
+                onBack = onBack,
+                statusBarsPadding = false,
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

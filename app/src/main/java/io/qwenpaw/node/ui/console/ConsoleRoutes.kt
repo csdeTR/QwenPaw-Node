@@ -63,8 +63,8 @@ data class ConsoleRouteCallbacks(
 /**
  * 控制台全部页面的组合入口。
  *
- * 导航 lambda 已经接近 JVM 方法上限，控制台分支必须放在独立组合项里，
- * 否则新增页面会把 MainActivity 的 AnimatedContent 内容 lambda 撑爆。
+ * 控制台分支单独成组合项：NavHost 的内容 lambda 已接近 JVM 方法上限，
+ * 新增页面时不要再把整段页面代码塞回主导航。
  */
 @Composable
 fun ConsoleRoute(

@@ -178,7 +178,7 @@ fun HomeSettingsScreen(
                     }
                     // 接口地址只属于「远程」来源：预置文案来自应用内资源，
                     // 放一个地址输入框会让用户以为两者都要配。
-                    if (preferences.hitokotoSource == HitokotoSource.REMOTE) {
+                    if (showHitokotoUrl(preferences)) {
                         Spacer(Modifier.height(10.dp))
                         OutlinedTextField(
                             value = preferences.hitokotoUrl,
@@ -665,6 +665,11 @@ private fun HomePreview(preferences: HomePreferences) {
         }
     }
 }
+
+/** 接口地址只在「一言 + 第三方地址」时出现；预置与固定文案都不需要它。 */
+internal fun showHitokotoUrl(preferences: HomePreferences): Boolean =
+    preferences.subtitleMode == HomeSubtitleMode.HITOKOTO &&
+        preferences.hitokotoSource == HitokotoSource.REMOTE
 
 /**
  * 预览用副标题。远程一句话要等首页真正请求回来才有内容，设置页只显示

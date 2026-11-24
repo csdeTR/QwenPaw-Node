@@ -421,7 +421,7 @@ fun InstanceForm(
                 onValueChange = { instanceName = it },
                 placeholder = { Text(stringResource(R.string.connect_name_placeholder)) },
                 singleLine = true,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(11.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(12.dp))
@@ -626,7 +626,7 @@ fun InstanceForm(
                             value = username,
                             onValueChange = { username = it },
                             singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(11.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(10.dp))
@@ -660,7 +660,7 @@ fun InstanceForm(
                                 )
                             },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(11.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -748,7 +748,7 @@ fun InstanceForm(
                 loadingAgents -> Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(11.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .padding(horizontal = 12.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -769,7 +769,7 @@ fun InstanceForm(
                 agentError != null -> Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(11.dp))
                         .background(MaterialTheme.colorScheme.errorContainer)
                         .padding(12.dp),
                 ) {
@@ -851,7 +851,7 @@ fun InstanceForm(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(11.dp))
                     .background(
                         if (connecting) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
                         else MaterialTheme.colorScheme.primary,
@@ -902,7 +902,7 @@ fun InstanceForm(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(11.dp))
                         .clickable(enabled = !connecting, onClick = onCancel)
                         .padding(horizontal = 18.dp, vertical = 10.dp),
                 )
@@ -1221,7 +1221,7 @@ private fun TokenCredentialFields(
             )
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(11.dp),
         modifier = Modifier.fillMaxWidth(),
     )
     if (hasSavedToken && token.isBlank()) {
@@ -1308,7 +1308,7 @@ private fun ManualAgentIdField(
             onValueChange = onValueChange,
             placeholder = { Text("default") },
             singleLine = true,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(11.dp),
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -1319,7 +1319,7 @@ private fun AgentRow(agent: AgentDto, selected: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(11.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.secondaryContainer
                 else MaterialTheme.colorScheme.surface,
@@ -1328,7 +1328,7 @@ private fun AgentRow(agent: AgentDto, selected: Boolean, onClick: () -> Unit) {
                 1.dp,
                 if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
                 else MaterialTheme.colorScheme.outlineVariant,
-                RoundedCornerShape(10.dp),
+                RoundedCornerShape(11.dp),
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1392,12 +1392,12 @@ private fun SavedInstanceRow(instance: InstanceConfig, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(11.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(
                 1.dp,
                 MaterialTheme.colorScheme.outlineVariant,
-                RoundedCornerShape(10.dp),
+                RoundedCornerShape(11.dp),
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 11.dp),

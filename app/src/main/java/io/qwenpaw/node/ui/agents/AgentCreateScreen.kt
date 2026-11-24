@@ -83,7 +83,6 @@ fun AgentCreateScreen(
     val draft = state.draft
     val validation = state.validation
     var saving by remember { mutableStateOf(false) }
-    var saveError by remember { mutableStateOf<String?>(null) }
     var skillQuery by remember { mutableStateOf("") }
 
     fun invalid(text: String?): Boolean = state.fieldTouched && text != null
@@ -112,11 +111,10 @@ fun AgentCreateScreen(
                     onTouch()
                     if (!state.canSave) return@QwenStickyActionBar
                     saving = true
-                    saveError = null
                     onSave { newId ->
                         saving = false
                         if (newId == null) {
-                            saveError = ""
+                            // 服务端错误已写入 state.error，下方统一显示一次。
                         } else if (draft.importAfterCreate) {
                             onOpenPortability(newId)
                         } else {
@@ -124,7 +122,8 @@ fun AgentCreateScreen(
                         }
                     }
                 },
-                primaryEnabled = state.canSave,
+                // 提交中禁用，避免双击创建出两个智能体。
+                primaryEnabled = state.canSave && !saving,
             )
         },
     ) { padding ->
@@ -146,18 +145,6 @@ fun AgentCreateScreen(
                     )
                 }
             }
-            if (saveError != null) {
-                Spacer(Modifier.height(8.dp))
-                QwenCard {
-                    Text(
-                        text = state.error ?: stringResource(R.string.agent_create_error_created),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(QwenTokens.cardPadding),
-                    )
-                }
-            }
-
             QwenSectionHeader(stringResource(R.string.agent_create_section_backend))
             QwenCard {
                 Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {

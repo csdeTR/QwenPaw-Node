@@ -2,8 +2,6 @@ package io.qwenpaw.node.ui.settings
 
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -74,6 +72,7 @@ import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.common.pageImePadding
 import io.qwenpaw.node.ui.i18n.AppLanguage
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.navigation.AppTransitions
 import io.qwenpaw.node.ui.theme.ThemeMode
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -378,15 +377,14 @@ fun SettingsScreen(
             SettingsPage.ADD_FORM, SettingsPage.ADD_WIZARD -> addMode = null
             SettingsPage.ADD_MODE -> adding = false
             SettingsPage.EDIT -> editing = null
-            SettingsPage.APPEARANCE_PREVIEW -> section = SettingsPage.APPEARANCE
-            // 受信任的连接是服务器页的下一级，返回时回到服务器而不是一级列表。
-            SettingsPage.TRUSTED -> section = SettingsPage.SERVER
-            // 首页头像直接进入的资料页是入口根，返回直接退出设置。
-            SettingsPage.PROFILE -> if (profileIsEntryRoot) onBack() else section = SettingsPage.MAIN
-            SettingsPage.MAIN -> if (profileIsEntryRoot) onBack()
-            else -> {
-                section = SettingsPage.MAIN
-                profileIsEntryRoot = false
+            else -> when (settingsBackAction(nav.page, profileIsEntryRoot)) {
+                SettingsBack.EXIT -> onBack()
+                SettingsBack.MAIN -> {
+                    section = SettingsPage.MAIN
+                    profileIsEntryRoot = false
+                }
+                SettingsBack.APPEARANCE -> section = SettingsPage.APPEARANCE
+                SettingsBack.SERVER -> section = SettingsPage.SERVER
             }
         }
     }
@@ -517,20 +515,15 @@ fun SettingsScreen(
     androidx.compose.animation.AnimatedContent(
         targetState = nav,
         transitionSpec = {
-            // 子页的入口都在行尾箭头（屏幕右边缘），因此深入从右滑入、返回向右退出。
-            val forward = targetState.page.ordinal > initialState.page.ordinal
-            (androidx.compose.animation.fadeIn(
-                androidx.compose.animation.core.tween(180),
-            ) + androidx.compose.animation.slideInHorizontally(
-                androidx.compose.animation.core.tween(220),
-            ) { if (forward) it / 3 else -it / 3 })
-                .togetherWith(
-                    androidx.compose.animation.fadeOut(
-                        androidx.compose.animation.core.tween(140),
-                    ) + androidx.compose.animation.slideOutHorizontally(
-                        androidx.compose.animation.core.tween(220),
-                    ) { if (forward) -it / 3 else it / 3 },
-                )
+            // 与主导航同一规则：进入子页从右覆盖，返回时当前页向右退出。
+            // 方向由显式的父子关系判断，不按枚举序号猜测。
+            val back = settingsParent(initialState.page) == targetState.page &&
+                targetState.page != initialState.page
+            if (back) {
+                AppTransitions.popEnter() togetherWith AppTransitions.popExit()
+            } else {
+                AppTransitions.pushEnter() togetherWith AppTransitions.pushExit()
+            }
         },
         label = "settings-page",
     ) { current ->
@@ -556,7 +549,9 @@ fun SettingsScreen(
                     .then(if (addProxyAuthOpen) Modifier else Modifier.imePadding()),
             ) {
                 if (!addProxyAuthOpen) {
-                    SettingsTopBar(
+                    QwenTopBar(
+                        title = stringResource(R.string.settings_title_local),
+                        statusBarsPadding = false,
                         onBack = {
                             if (addMode != null) addMode = null else adding = false
                         },
@@ -665,7 +660,9 @@ fun SettingsScreen(
                         .padding(padding),
                 ) {
                     if (!editProxyAuthOpen) {
-                        SettingsTopBar(
+                        QwenTopBar(
+                            title = stringResource(R.string.settings_title_local),
+                            statusBarsPadding = false,
                             onBack = { editing = null },
                             subtitle = stringResource(R.string.settings_edit_instance),
                         )
@@ -758,18 +755,19 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            SettingsTopBar(
+            QwenTopBar(
+                title = stringResource(R.string.settings_title_local),
+                statusBarsPadding = false,
                 // 字号预览是外观页的下一级，返回要回到外观，不能一键跳回一级列表。
                 onBack = {
-                    when (page) {
-                        SettingsPage.MAIN -> onBack()
-                        SettingsPage.APPEARANCE_PREVIEW -> section = SettingsPage.APPEARANCE
-                        SettingsPage.TRUSTED -> section = SettingsPage.SERVER
-                        SettingsPage.PROFILE -> if (profileIsEntryRoot) onBack() else section = SettingsPage.MAIN
-                        else -> {
+                    when (settingsBackAction(page, profileIsEntryRoot)) {
+                        SettingsBack.EXIT -> onBack()
+                        SettingsBack.MAIN -> {
                             section = SettingsPage.MAIN
                             profileIsEntryRoot = false
                         }
+                        SettingsBack.APPEARANCE -> section = SettingsPage.APPEARANCE
+                        SettingsBack.SERVER -> section = SettingsPage.SERVER
                     }
                 },
                 subtitle = if (page == SettingsPage.MAIN) {
@@ -939,6 +937,44 @@ fun SettingsScreen(
                         ),
                         onClick = { section = SettingsPage.TRUSTED },
                     )
+                }
+
+                // 配套插件总开关：没有它，导入、浏览器诊断、全文检索等入口永远不会出现。
+                // 未安装时点开关先走安装引导，不能只把开关拨成开却没有任何能力。
+                SectionHeader(stringResource(R.string.settings_bridge_title))
+                Card {
+                    val bridgeReady = bridgeStatus as? io.qwenpaw.node.data.plugin.BridgeStatus.Ready
+                    SwitchRow(
+                        title = stringResource(R.string.settings_bridge_enable_title),
+                        subtitle = when (bridgeStatus) {
+                            is io.qwenpaw.node.data.plugin.BridgeStatus.Ready -> stringResource(
+                                R.string.settings_bridge_ready_detail,
+                                bridgeStatus.info.pluginVersion,
+                                if (bridgeFeaturesEnabled) {
+                                    stringResource(R.string.settings_bridge_feature_on)
+                                } else {
+                                    stringResource(R.string.settings_bridge_feature_off)
+                                },
+                            )
+                            io.qwenpaw.node.data.plugin.BridgeStatus.Absent ->
+                                stringResource(R.string.settings_bridge_unavailable)
+                            io.qwenpaw.node.data.plugin.BridgeStatus.Unknown ->
+                                stringResource(R.string.settings_bridge_unknown)
+                        },
+                        checked = bridgeReady != null && bridgeFeaturesEnabled,
+                        enabled = bridgeReady != null,
+                        onCheckedChange = { enabled ->
+                            if (bridgeReady != null) onBridgeFeaturesEnabled(enabled)
+                        },
+                    )
+                    // 只在确认未安装时给安装入口；401 等 Unknown 状态不代表没装。
+                    if (bridgeStatus is io.qwenpaw.node.data.plugin.BridgeStatus.Absent) {
+                        Divider()
+                        ActionRow(
+                            text = stringResource(R.string.bridge_guide_install),
+                            onClick = onInstallBridge,
+                        )
+                    }
                 }
                 }
 
@@ -1535,10 +1571,45 @@ fun SettingsScreen(
 /**
  * 设置页内的层级。
  *
- * 顺序即深度，子页一律排在 MAIN 之后：`AnimatedContent` 用它判断这次切换
- * 是「深入」还是「返回」，从而决定滑动方向。ADD_* 与 EDIT 是实例表单，
- * 深度最大，排在最后。
+ * 层级由 `settingsParent` 显式给出；枚举顺序只决定分区列表的展示顺序，
+ * 不再用于判断滑动方向。
  */
+/** 设置页返回键的去向。 */
+internal enum class SettingsBack { EXIT, MAIN, APPEARANCE, SERVER }
+
+/**
+ * 返回动作。资料页作为入口根时退出设置；正常进入时回设置一级。
+ * 顶栏返回与系统返回共用这一份判断，避免两处分支漂移。
+ */
+internal fun settingsBackAction(page: SettingsPage, profileIsEntryRoot: Boolean): SettingsBack =
+    when (page) {
+        SettingsPage.MAIN -> SettingsBack.EXIT
+        SettingsPage.PROFILE ->
+            if (profileIsEntryRoot) SettingsBack.EXIT else SettingsBack.MAIN
+        SettingsPage.APPEARANCE_PREVIEW -> SettingsBack.APPEARANCE
+        SettingsPage.TRUSTED -> SettingsBack.SERVER
+        else -> SettingsBack.MAIN
+    }
+
+/** 设置内分区的上一层；用于判断这次切换是进入还是返回。 */
+internal fun settingsParent(page: SettingsPage): SettingsPage? = when (page) {
+    SettingsPage.MAIN -> null
+    SettingsPage.SERVER,
+    SettingsPage.PROFILE,
+    SettingsPage.APPEARANCE,
+    SettingsPage.MESSAGES,
+    SettingsPage.VOICE,
+    SettingsPage.BEHAVIOR,
+    SettingsPage.LOGS,
+    SettingsPage.ABOUT -> SettingsPage.MAIN
+    SettingsPage.TRUSTED -> SettingsPage.SERVER
+    SettingsPage.APPEARANCE_PREVIEW -> SettingsPage.APPEARANCE
+    SettingsPage.ADD_MODE -> SettingsPage.MAIN
+    SettingsPage.ADD_FORM,
+    SettingsPage.ADD_WIZARD -> SettingsPage.ADD_MODE
+    SettingsPage.EDIT -> SettingsPage.MAIN
+}
+
 internal enum class SettingsPage {
     MAIN,
     SERVER,
@@ -1584,16 +1655,6 @@ private fun serverSummary(instances: List<InstanceConfig>, activeId: String?): S
     } else {
         Texts.get(R.string.settings_server_summary_named, name, host)
     }
-}
-
-@Composable
-internal fun SettingsTopBar(onBack: () -> Unit, subtitle: String) {
-    QwenTopBar(
-        title = stringResource(R.string.settings_title_local),
-        subtitle = subtitle,
-        onBack = onBack,
-        statusBarsPadding = false,
-    )
 }
 
 @Composable
