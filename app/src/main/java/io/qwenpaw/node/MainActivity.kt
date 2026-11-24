@@ -223,6 +223,13 @@ private fun QwenPawNav(
     app: QwenPawApp,
 ) {
     val context = LocalContext.current
+    // 终端页离开时输入法可能仍挂在窗口上；用窗口 InsetsController 收起比
+    // SoftwareKeyboardController 更可靠（后者依赖焦点节点，pop 时已经失效）。
+    fun hideIme() {
+        val window = (context as? android.app.Activity)?.window ?: return
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+            .hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+    }
     val appTabPreferences = remember { AppTabPreferences(context) }
     var appTabs by remember { mutableStateOf(appTabPreferences.load()) }
     // 1.0 导航以 NavController 为唯一页面状态：一级 tab 根与二级页共用一个返回栈。
@@ -2117,6 +2124,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         renameTab = viewModel.terminal::renameTab,
                     ),
                     onBack = {
+                        hideIme()
                         viewModel.terminal.onLeave()
                         navigator.back()
                     },

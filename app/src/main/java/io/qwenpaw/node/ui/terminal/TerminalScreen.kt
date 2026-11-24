@@ -123,7 +123,12 @@ fun TerminalScreen(
         topBar = {
             TerminalTopBar(
                 state = state,
-                onBack = onBack,
+                // 离开终端时收起输入法：终端页刚获得焦点，直接 pop 会让键盘
+                // 留在来源页上，把对话列表盖住。
+                onBack = {
+                    keyboard?.hide()
+                    onBack()
+                },
                 onSwitch = actions.switchSource,
                 onNew = actions.newTab,
                 onClose = {
