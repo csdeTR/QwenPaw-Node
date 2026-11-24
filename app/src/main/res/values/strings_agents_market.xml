@@ -62,6 +62,7 @@
     <string name="agents_notice_current_switched">已切换当前实例的智能体</string>
 
     <string name="portability_title">从其他客户端导入</string>
+    <string name="portability_target">导入到 %1$s</string>
     <string name="portability_action_dismiss_notice">清除提示</string>
     <string name="portability_section_sources">选择来源</string>
     <string name="portability_empty_sources">没有可用的导入来源。请在服务端安装 Codex 或 Qoder，并先完成一次登录。</string>

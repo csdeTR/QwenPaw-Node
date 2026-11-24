@@ -1614,6 +1614,8 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 }
                 io.qwenpaw.node.ui.agents.PortabilityImportScreen(
                     state = portabilityState,
+                    targetAgentName = agentsState.rows
+                        .firstOrNull { it.agent.id == targetAgent }?.agent?.name,
                     onBack = { navigator.back() },
                     onEnsureLoaded = viewModel.portability::load,
                     onToggleSource = viewModel.portability::toggleSource,

@@ -30,7 +30,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
-import io.qwenpaw.node.ui.common.AdminTopBar
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.WebEntryDialog
@@ -72,7 +72,7 @@ fun AllowNoAuthHostsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = pageContentInsets(),
         topBar = {
-            AdminTopBar(
+            QwenTopBar(
                 title = stringResource(R.string.allow_hosts_title),
                 onBack = onBack,
                 // 名单没读到时不给保存入口：空名单提交会把服务端配置覆盖掉。

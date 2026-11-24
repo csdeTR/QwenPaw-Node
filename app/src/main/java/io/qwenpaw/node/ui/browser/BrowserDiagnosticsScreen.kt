@@ -40,11 +40,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.data.model.BrowserCheckDto
 import io.qwenpaw.node.data.model.BrowserChromeStatusDto
 import io.qwenpaw.node.data.model.BrowserSelfTestDto
 import io.qwenpaw.node.ui.TimeLabels
-import io.qwenpaw.node.ui.common.AdminTopBar
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.settings.Card
@@ -129,7 +129,7 @@ fun BrowserDiagnosticsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            AdminTopBar(
+            QwenTopBar(
                 title = stringResource(R.string.browser_title),
                 onBack = onBack,
             )

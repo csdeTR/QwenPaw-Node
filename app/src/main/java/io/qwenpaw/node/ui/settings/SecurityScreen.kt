@@ -30,7 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
-import io.qwenpaw.node.ui.common.AdminTopBar
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.theme.QwenIcons
 import kotlinx.serialization.json.contentOrNull
@@ -92,7 +92,7 @@ fun SecurityScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AdminTopBar(title = stringResource(R.string.security_title), onBack = onBack) },
+        topBar = { QwenTopBar(title = stringResource(R.string.security_title), onBack = onBack) },
     ) { padding ->
         Column(
             modifier = Modifier

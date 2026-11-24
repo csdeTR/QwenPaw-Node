@@ -36,11 +36,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.data.model.ActiveModelDto
 import io.qwenpaw.node.ui.chat.ModelChoice
 import io.qwenpaw.node.ui.chat.OptionDialog
 import io.qwenpaw.node.ui.chat.OptionItem
-import io.qwenpaw.node.ui.common.AdminTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -96,7 +96,7 @@ fun ModelDefaultsScreen(
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.background),
             ) {
-                AdminTopBar(
+                QwenTopBar(
                     title = stringResource(R.string.models_rework_defaults_title),
                     onBack = onBack,
                     action = if (state.tab == DefaultsTab.AGENT) {

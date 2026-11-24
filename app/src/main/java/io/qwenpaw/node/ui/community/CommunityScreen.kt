@@ -30,7 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
-import io.qwenpaw.node.ui.common.AdminTopBar
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.settings.Chip
 import kotlinx.serialization.json.JsonArray
@@ -59,7 +59,7 @@ fun CommunityScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = pageContentInsets(),
         topBar = {
-            AdminTopBar(
+            QwenTopBar(
                 title = stringResource(R.string.community_title),
                 onBack = if (state.detail != null || state.detailLoading) onClosePost else onBack,
             )

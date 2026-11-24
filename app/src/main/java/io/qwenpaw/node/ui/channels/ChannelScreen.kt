@@ -28,8 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.data.channel.channelDisplayNameRes
-import io.qwenpaw.node.ui.common.AdminTopBar
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.settings.Card
@@ -65,7 +65,7 @@ fun ChannelScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            AdminTopBar(
+            QwenTopBar(
                 title = stringResource(R.string.channels_title),
                 onBack = onBack,
                 action = stringResource(R.string.channels_refresh),

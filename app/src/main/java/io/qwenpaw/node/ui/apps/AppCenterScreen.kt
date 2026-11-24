@@ -24,8 +24,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.data.model.PawAppDto
-import io.qwenpaw.node.ui.common.AdminTopBar
 import io.qwenpaw.node.ui.settings.Card
 import io.qwenpaw.node.ui.settings.SectionHeader
 
@@ -49,7 +49,7 @@ fun AppCenterScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AdminTopBar(title = stringResource(R.string.appcenter_title), onBack = onBack) },
+        topBar = { QwenTopBar(title = stringResource(R.string.appcenter_title), onBack = onBack) },
     ) { padding ->
         Column(
             modifier = Modifier

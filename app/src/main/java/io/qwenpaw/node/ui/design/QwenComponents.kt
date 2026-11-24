@@ -25,6 +25,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -50,6 +51,10 @@ fun QwenTopBar(
     /** 页面已在 Scaffold 中让开状态栏时传 false，避免重复留白。 */
     statusBarsPadding: Boolean = true,
     showDivider: Boolean = true,
+    /** 二级页右侧的单动作按钮；忙碌时换成进度环并禁点。 */
+    action: String? = null,
+    busy: Boolean = false,
+    onAction: () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Column(
@@ -102,6 +107,24 @@ fun QwenTopBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            if (busy) {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp)
+                        .size(18.dp),
+                    strokeWidth = 2.dp,
+                )
+            } else if (action != null) {
+                Text(
+                    text = action,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onAction)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
             }
             actions()
         }

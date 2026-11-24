@@ -27,10 +27,10 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.data.model.PortabilityAssetDto
 import io.qwenpaw.node.data.model.PortabilityJobDto
 import io.qwenpaw.node.data.model.PortabilityProviderDto
-import io.qwenpaw.node.ui.common.AdminTopBar
 import io.qwenpaw.node.ui.settings.Card
 import io.qwenpaw.node.ui.settings.SectionHeader
 import io.qwenpaw.node.ui.settings.SwitchRow
@@ -44,6 +44,8 @@ import io.qwenpaw.node.ui.settings.SwitchRow
 @Composable
 fun PortabilityImportScreen(
     state: PortabilityUiState,
+    /** 导入目标智能体的显示名；为空表示当前实例绑定的智能体。 */
+    targetAgentName: String? = null,
     onBack: () -> Unit,
     onEnsureLoaded: () -> Unit,
     onToggleSource: (String) -> Unit,
@@ -63,7 +65,15 @@ fun PortabilityImportScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { AdminTopBar(title = stringResource(R.string.portability_title), onBack = onBack) },
+        topBar = {
+            QwenTopBar(
+                title = stringResource(R.string.portability_title),
+                subtitle = targetAgentName?.takeIf { it.isNotBlank() }?.let {
+                    stringResource(R.string.portability_target, it)
+                },
+                onBack = onBack,
+            )
+        },
     ) { padding ->
         Column(
             modifier = Modifier

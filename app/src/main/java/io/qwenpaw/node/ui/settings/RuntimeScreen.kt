@@ -36,8 +36,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.data.model.HarnessProviderDto
-import io.qwenpaw.node.ui.common.AdminTopBar
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.pageContentInsets
 import kotlinx.serialization.json.booleanOrNull
@@ -102,7 +102,7 @@ fun RuntimeScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = pageContentInsets(),
         topBar = {
-            AdminTopBar(
+            QwenTopBar(
                 title = stringResource(R.string.runtime_title),
                 onBack = onBack,
                 busy = acp.saving || harness.saving,

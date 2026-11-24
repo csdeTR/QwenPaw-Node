@@ -31,7 +31,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.qwenpaw.node.R
-import io.qwenpaw.node.ui.common.AdminTopBar
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.common.WebEntryDialog
 
 /**
@@ -61,7 +61,7 @@ fun DependencyUpgradeScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            AdminTopBar(
+            QwenTopBar(
                 title = stringResource(R.string.plugin_admin_dep_title),
                 onBack = onBack,
                 action = stringResource(R.string.plugin_admin_dep_action_recheck),

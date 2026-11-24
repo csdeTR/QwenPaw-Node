@@ -42,12 +42,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.data.localmodel.isActiveDownload
 import io.qwenpaw.node.data.localmodel.progressFraction
 import io.qwenpaw.node.data.localmodel.progressLabelRes
 import io.qwenpaw.node.data.model.LocalModelDto
 import io.qwenpaw.node.data.model.LocalModelProgressDto
-import io.qwenpaw.node.ui.common.AdminTopBar
 import io.qwenpaw.node.ui.common.ChoiceDialog
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
@@ -102,7 +102,7 @@ fun LocalModelsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = pageContentInsets(),
-        topBar = { AdminTopBar(title = stringResource(R.string.local_models_title), onBack = onBack) },
+        topBar = { QwenTopBar(title = stringResource(R.string.local_models_title), onBack = onBack) },
     ) { padding ->
         Column(
             modifier = Modifier

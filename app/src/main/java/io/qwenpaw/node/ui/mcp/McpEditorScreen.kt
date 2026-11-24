@@ -36,7 +36,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
-import io.qwenpaw.node.ui.common.AdminTopBar
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.common.ChoiceDialog
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
 
@@ -68,7 +68,7 @@ internal fun McpEditorScreen(
     BackHandler { requestExit() }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        AdminTopBar(
+        QwenTopBar(
             title = stringResource(
                 if (draft.isNew) R.string.mcp_admin_title_new else R.string.mcp_admin_title_edit,
             ),

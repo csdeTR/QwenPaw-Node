@@ -28,8 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.chat.APPROVAL_OPTIONS
-import io.qwenpaw.node.ui.common.AdminTopBar
 import io.qwenpaw.node.ui.common.pageContentInsets
 
 /**
@@ -54,7 +54,7 @@ fun RunningConfigScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = pageContentInsets(),
         topBar = {
-            AdminTopBar(
+            QwenTopBar(
                 title = stringResource(R.string.runconfig_title),
                 onBack = onBack,
                 action = stringResource(R.string.action_save),
