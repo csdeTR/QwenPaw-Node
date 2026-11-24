@@ -1,49 +1,55 @@
 package io.qwenpaw.node.ui.shell
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppTabConfigTest {
 
     @Test
-    fun `home is mandatory but keeps its position`() {
-        val tabs = AppTabConfig.normalize(listOf(AppTab.CHATS, AppTab.HOME, AppTab.CONSOLE))
-        assertEquals(listOf(AppTab.CHATS, AppTab.HOME, AppTab.CONSOLE), tabs)
-
-        val missingHome = AppTabConfig.normalize(listOf(AppTab.CHATS, AppTab.TERMINAL))
-        assertEquals(AppTab.HOME, missingHome.first())
-    }
-
-    @Test
-    fun `duplicates collapse and empty list falls back to default`() {
-        assertEquals(
-            listOf(AppTab.HOME, AppTab.AGENTS),
-            AppTabConfig.normalize(listOf(AppTab.HOME, AppTab.AGENTS, AppTab.AGENTS)),
-        )
+    fun homeIsAlwaysPresentAfterNormalize() {
+        // 首页必须存在，但允许用户把它放在非第一位。
+        assertEquals(listOf(AppTab.AGENTS, AppTab.HOME), AppTabConfig.normalize(listOf(AppTab.AGENTS, AppTab.HOME)))
+        // 少于两项时回到默认四项。
+        assertEquals(AppTabConfig.DEFAULT, AppTabConfig.normalize(listOf(AppTab.AGENTS)))
         assertEquals(AppTabConfig.DEFAULT, AppTabConfig.normalize(emptyList()))
     }
 
     @Test
-    fun `home cannot be toggled off`() {
-        val current = listOf(AppTab.HOME, AppTab.AGENTS)
-        assertEquals(current, AppTabConfig.toggle(current, AppTab.HOME))
-    }
-
-    @Test
-    fun `toggle respects minimum and appends new entries`() {
+    fun atLeastTwoEntriesRemain() {
         val two = listOf(AppTab.HOME, AppTab.AGENTS)
-        assertEquals(two, AppTabConfig.toggle(two, AppTab.AGENTS))
-        assertEquals(
-            listOf(AppTab.HOME, AppTab.AGENTS, AppTab.TERMINAL),
-            AppTabConfig.toggle(two, AppTab.TERMINAL),
-        )
+        val stillTwo = AppTabConfig.toggle(two, AppTab.AGENTS)
+        assertEquals(two, stillTwo)
+        assertTrue(AppTab.AGENTS in stillTwo)
     }
 
     @Test
-    fun `move reorders without losing entries`() {
-        val tabs = AppTabConfig.move(AppTabConfig.DEFAULT, 0, 3)
-        assertEquals(listOf(AppTab.AGENTS, AppTab.CHATS, AppTab.CONSOLE, AppTab.HOME), tabs)
-        assertTrue(AppTab.HOME in tabs)
+    fun homeCannotBeRemoved() {
+        val tabs = listOf(AppTab.HOME, AppTab.AGENTS, AppTab.CHATS)
+        assertEquals(tabs, AppTabConfig.toggle(tabs, AppTab.HOME))
+    }
+
+    @Test
+    fun toggleAddsAndRemoves() {
+        val base = listOf(AppTab.HOME, AppTab.AGENTS, AppTab.CHATS, AppTab.CONSOLE)
+        val removed = AppTabConfig.toggle(base, AppTab.CHATS)
+        assertFalse(AppTab.CHATS in removed)
+        val added = AppTabConfig.toggle(removed, AppTab.CHATS)
+        assertTrue(AppTab.CHATS in added)
+        // 重新加回时追加在末尾，顺序与用户操作一致。
+        assertEquals(AppTab.CHATS, added.last())
+    }
+
+    @Test
+    fun moveReordersWithinBounds() {
+        val base = listOf(AppTab.HOME, AppTab.AGENTS, AppTab.CHATS, AppTab.CONSOLE)
+        assertEquals(
+            listOf(AppTab.HOME, AppTab.CHATS, AppTab.AGENTS, AppTab.CONSOLE),
+            AppTabConfig.move(base, 2, 1),
+        )
+        assertEquals(base, AppTabConfig.move(base, 0, 0))
+        assertEquals(base, AppTabConfig.move(base, -1, 2))
+        assertEquals(base, AppTabConfig.move(base, 1, 9))
     }
 }

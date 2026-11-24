@@ -282,6 +282,7 @@ fun AgentCreateScreen(
                                 label = stringResource(R.string.agent_create_mail_none),
                                 selected = draft.mailMode == AgentMailMode.NONE,
                                 onClick = {
+                                    onTouch()
                                     onDraftChange { it.copy(mailMode = AgentMailMode.NONE) }
                                 },
                             )
@@ -289,6 +290,7 @@ fun AgentCreateScreen(
                                 label = stringResource(R.string.agent_create_mail_personal),
                                 selected = draft.mailMode == AgentMailMode.PERSONAL,
                                 onClick = {
+                                    onTouch()
                                     onDraftChange { it.copy(mailMode = AgentMailMode.PERSONAL) }
                                 },
                             )
@@ -296,6 +298,7 @@ fun AgentCreateScreen(
                                 label = stringResource(R.string.agent_create_mail_dedicated),
                                 selected = draft.mailMode == AgentMailMode.DEDICATED,
                                 onClick = {
+                                    onTouch()
                                     onDraftChange { it.copy(mailMode = AgentMailMode.DEDICATED) }
                                 },
                             )
