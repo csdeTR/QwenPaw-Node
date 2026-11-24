@@ -159,9 +159,17 @@ fun AgentCreateScreen(
                                 if (backend == AgentCreateDraft.QWENPAW_BACKEND) {
                                     it.copy(backend = backend, selectedSkills = emptySet())
                                 } else {
+                                    // 第三方后端不支持邮箱：凭据也一并从内存里清掉，
+                                    // 不只是不发；切回 QwenPaw 时不应残留上一次的授权码。
                                     it.copy(
                                         backend = backend,
                                         mailMode = AgentMailMode.NONE,
+                                        mailAccount = "",
+                                        mailDomain = "163.com",
+                                        mailProvider = "",
+                                        mailAuthCode = "",
+                                        mailPushMode = MailPushMode.OFF,
+                                        mailAccessControl = false,
                                         initialSkills = InitialSkillChoice.NONE,
                                         selectedSkills = emptySet(),
                                     )
