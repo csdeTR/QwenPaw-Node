@@ -2,8 +2,7 @@
 <resources>
     <string name="agents_title_manage">智能体管理</string>
     <string name="agents_action_new">新建</string>
-    <string name="agents_action_dismiss_notice">清除提示</string>
-    <string name="agents_section_export">导出</string>
+        <string name="agents_section_export">导出</string>
     <string name="agents_export_stage_creating">正在创建临时备份…</string>
     <string name="agents_export_stage_building">正在打包智能体「%1$s」…</string>
     <string name="agents_export_stage_exporting">正在写入所选位置…</string>
@@ -24,8 +23,7 @@
     <string name="agents_delete_impact_data">该智能体的会话、定时任务与技能</string>
     <string name="agents_delete_impact_no_trash">服务端没有回收站，删除后无法恢复</string>
     <string name="agents_badge_default">默认</string>
-    <string name="agents_badge_current">当前实例</string>
-    <string name="agents_label_enabled">启用</string>
+        <string name="agents_label_enabled">启用</string>
     <string name="agents_action_move_up">上移</string>
     <string name="agents_action_move_down">下移</string>
     <string name="agents_action_pin">置顶</string>
@@ -177,8 +175,7 @@
     <string name="market_plugin_search_placeholder">搜索平台上的插件</string>
     <string name="market_loading_online_plugins">正在读取在线插件市场</string>
     <string name="market_empty_plugins">没有匹配的插件</string>
-    <string name="market_hint_install">安装插件请使用 Web 控制台或服务端的插件安装命令；本页不下载、不安装。</string>
-    <string name="market_action_import">导入</string>
+        <string name="market_action_import">导入</string>
     <string name="market_label_version">版本 %1$s</string>
     <string name="market_action_upgrade">升级</string>
     <string name="market_badge_installed">已安装</string>
@@ -304,8 +301,7 @@
     <string name="mcp_state_empty">服务端没有配置 MCP 客户端，可在 Web 控制台添加</string>
     <string name="mcp_label_default_policy">默认策略：</string>
     <string name="mcp_suffix_oauth_required">" · 需要 OAuth 授权"</string>
-    <string name="mcp_hint_console">MCP 客户端的新增、连接参数与 OAuth 授权请在 Web 控制台完成；这里只做启停、工具白名单与访问策略。</string>
-    <string name="mcp_tools_disabled">该客户端已停用，先启用后才能读取工具列表。</string>
+        <string name="mcp_tools_disabled">该客户端已停用，先启用后才能读取工具列表。</string>
     <string name="mcp_tools_hint_checked">只勾选的工具会被加载</string>
     <string name="mcp_tools_loading">正在读取工具列表</string>
     <string name="mcp_tools_empty">该 MCP 服务端没有提供工具</string>
@@ -338,7 +334,9 @@
     <string name="agent_profile_subtitle">名称、头像与卡片背景</string>
     <string name="agent_profile_name">名称</string>
     <string name="agent_profile_description">描述</string>
-    <string name="agent_profile_avatar">头像</string>
+    <string name="agent_profile_avatar">智能体头像</string>
+    <string name="agent_profile_restore">恢复默认</string>
+    <string name="agent_profile_avatar_fallback">未设置时使用资料页的「智能体默认头像」</string>
     <string name="agent_profile_light_bg">浅色背景</string>
     <string name="agent_profile_dark_bg">深色背景</string>
     <string name="agent_profile_brightness">背景亮度</string>
@@ -350,6 +348,11 @@
     <string name="agent_profile_read_failed">读取图片失败</string>
     <string name="agent_profile_save_failed">保存失败</string>
     <string name="agent_profile_open">编辑资料与背景</string>
+    <string name="agent_profile_enter_mode_title">进入对话时</string>
+    <string name="agent_profile_enter_mode_subtitle">点击智能体卡片后的默认去向</string>
+    <string name="agent_profile_enter_ask">每次询问</string>
+    <string name="agent_profile_enter_pick">指定对话</string>
+    <string name="agent_profile_enter_pick_value">指定：%1$s</string>
 
     <!-- 新建智能体独立页。字段顺序与官方 Console /settings/agents 一致。 -->
     <string name="agent_create_title">新建智能体</string>
@@ -368,8 +371,7 @@
     <string name="agent_create_mail_account">邮箱账号</string>
     <string name="agent_create_mail_domain">域名</string>
     <string name="agent_create_mail_provider">服务商</string>
-    <string name="agent_create_mail_provider_auto">自动识别</string>
-    <string name="agent_create_mail_auth_code">授权码或应用专用密码</string>
+        <string name="agent_create_mail_auth_code">授权码或应用专用密码</string>
     <string name="agent_create_mail_auth_code_hint">16 位；在邮箱网页端生成</string>
     <string name="agent_create_mail_push">推送模式</string>
     <string name="agent_create_mail_push_off">不推送</string>

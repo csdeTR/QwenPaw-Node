@@ -158,60 +158,20 @@ fun McpScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .clickable {
-                                when (page) {
-                                    McpPage.EDIT -> actions.onCancelEdit()
-                                    McpPage.DETAIL -> {
-                                        nav = McpPage.LIST
-                                        actions.onCloseDetail()
-                                    }
+            io.qwenpaw.node.ui.design.QwenTopBar(
+                title = if (page == McpPage.LIST) "MCP" else (selected?.name ?: "MCP"),
+                onBack = {
+                    when (page) {
+                        McpPage.EDIT -> actions.onCancelEdit()
+                        McpPage.DETAIL -> {
+                            nav = McpPage.LIST
+                            actions.onCloseDetail()
+                        }
 
-                                    McpPage.LIST -> onBack()
-                                }
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = QwenIcons.arrowLeft,
-                            contentDescription = stringResource(R.string.action_back),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        McpPage.LIST -> onBack()
                     }
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = if (page == McpPage.LIST) "MCP" else (selected?.name ?: "MCP"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
-                )
-            }
+                },
+            )
         },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -329,7 +289,7 @@ private fun McpList(
                 onClick = actions.onStartCreate,
             )
         }
-        ConsoleHint(onOpenConsole = onOpenConsole)
+        ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
         CardBox {
             if (state.clients.isEmpty()) {
                 Text(

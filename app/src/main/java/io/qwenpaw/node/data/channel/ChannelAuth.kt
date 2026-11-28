@@ -55,14 +55,9 @@ fun mergeChannelCredentials(current: JsonObject, credentials: JsonObject): JsonO
         put("enabled", JsonPrimitive(true))
     })
 
-/** 服务端有二维码处理的五个内置频道。仅在 2.2.2（schemas 不含 `qrcode_available`）时作为回落。 */
-val QR_CAPABLE_CHANNELS = listOf("wechat", "wecom", "dingtalk", "feishu", "qq")
-
-fun isQrCapable(key: String): Boolean = key in QR_CAPABLE_CHANNELS
-
 /** 一个频道的能力与状态，来自 `GET /api/config/channels/schemas` 的同一行。 */
 data class ChannelCapability(
-    /** 服务端是否声明可扫码。2.3.0 起由频道插件的能力描述决定。 */
+    /** 服务端是否声明可扫码，由频道插件的能力描述决定。 */
     val qrAvailable: Boolean,
     /** `missing_code` / `disabled` / `validation_pending` / `validated` / `running`；2.2.2 为 null。 */
     val availability: String?,
@@ -81,21 +76,11 @@ data class ChannelCapability(
     val missingPlugin: Boolean get() = isMissingPlugin(availability, repairAction)
 }
 
-/**
- * 解析频道能力。
- *
- * 2.3.0 起频道实现是插件，能否扫码由 `qrcode_available` 声明；2.2.2 没有这个字段，
- * 回落到内置五频道名单。用「字段是否存在」区分两者，而不是猜服务端版本。
- */
-fun channelCapability(key: String, schema: JsonObject?): ChannelCapability {
-    val hasFlag = schema?.containsKey("qrcode_available") == true
+/** 解析频道能力；2.3.0.post1 起能否扫码完全由 `qrcode_available` 声明。 */
+fun channelCapability(schema: JsonObject?): ChannelCapability {
     val repair = schema?.get("repair") as? JsonObject
     return ChannelCapability(
-        qrAvailable = if (hasFlag) {
-            jsonBoolean(schema!!, "qrcode_available")
-        } else {
-            isQrCapable(key)
-        },
+        qrAvailable = schema?.let { jsonBoolean(it, "qrcode_available") } ?: false,
         availability = schema?.let { jsonString(it, "availability") },
         label = schema?.let { jsonString(it, "label") },
         repairAction = repair?.let { jsonString(it, "action") },

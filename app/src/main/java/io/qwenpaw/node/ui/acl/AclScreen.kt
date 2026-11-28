@@ -104,7 +104,17 @@ fun AclScreen(
 
     val groups = if (state.tab == AclTab.CHAT) state.chatChannels else state.visibleMailChannels
 
-    Scaffold { padding ->
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            io.qwenpaw.node.ui.design.QwenTopBar(
+                title = stringResource(R.string.acl_title),
+                onBack = onBack,
+                action = stringResource(R.string.action_refresh),
+                onAction = onRefresh,
+            )
+        },
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -112,40 +122,29 @@ fun AclScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onBack) { Text(stringResource(R.string.action_back)) }
-                Text(
-                    text = stringResource(R.string.acl_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onRefresh) { Text(stringResource(R.string.action_refresh)) }
-            }
             ConsoleHint(onOpenConsole = onOpenConsole)
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    text = stringResource(R.string.acl_tab_chat),
-                    selected = state.tab == AclTab.CHAT,
-                ) { onSetTab(AclTab.CHAT) }
-                FilterChip(
-                    text = if (state.mailPendingCount > 0) {
-                        stringResource(R.string.acl_tab_mail) +
-                            " (" + state.mailPendingCount + ")"
-                    } else {
-                        stringResource(R.string.acl_tab_mail)
-                    },
-                    selected = state.tab == AclTab.MAIL,
-                ) { onSetTab(AclTab.MAIL) }
-            }
+            io.qwenpaw.node.ui.design.QwenSegmented(
+                segments = listOf(
+                    io.qwenpaw.node.ui.design.QwenSegment(
+                        AclTab.CHAT.name,
+                        stringResource(R.string.acl_tab_chat),
+                    ),
+                    io.qwenpaw.node.ui.design.QwenSegment(
+                        AclTab.MAIL.name,
+                        if (state.mailPendingCount > 0) {
+                            stringResource(R.string.acl_tab_mail) +
+                                " (" + state.mailPendingCount + ")"
+                        } else {
+                            stringResource(R.string.acl_tab_mail)
+                        },
+                    ),
+                ),
+                selected = state.tab.name,
+                onSelect = { next ->
+                    AclTab.entries.firstOrNull { it.name == next }?.let(onSetTab)
+                },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
 
             if (state.tab == AclTab.MAIL) {
                 if (state.mailAgents.isEmpty()) {
@@ -219,7 +218,8 @@ fun AclScreen(
 
             if (state.selected.isNotEmpty()) {
                 Surface(
-                    tonalElevation = 2.dp,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
@@ -559,7 +559,9 @@ private fun PendingCard(
     onToggle: () -> Unit,
     onRemark: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+    io.qwenpaw.node.ui.design.QwenCard(
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+    ) {
         Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.Top) {
             Checkbox(checked = checked, onCheckedChange = { onToggle() })
             Column(modifier = Modifier.weight(1f)) {
@@ -599,7 +601,9 @@ private fun GroupCard(
     onRemove: (userId: String, blacklist: Boolean) -> Unit,
     onEdit: (userId: String, info: io.qwenpaw.node.data.model.AclUserInfoDto, blacklist: Boolean) -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+    io.qwenpaw.node.ui.design.QwenCard(
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+    ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(group, fontWeight = FontWeight.Medium)
             ListBlock(
@@ -671,7 +675,9 @@ private fun PauseCard(
     busy: Boolean,
     onResume: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+    io.qwenpaw.node.ui.design.QwenCard(
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+    ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
                 text = stringResource(R.string.acl_pause_title),

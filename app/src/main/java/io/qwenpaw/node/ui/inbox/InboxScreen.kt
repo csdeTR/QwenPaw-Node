@@ -65,7 +65,8 @@ import io.qwenpaw.node.ui.theme.QwenIcons
 @Composable
 fun InboxScreen(
     state: InboxUiState,
-    onBack: () -> Unit,
+    /** 底栏一级页传 null，不显示返回按钮。 */
+    onBack: (() -> Unit)?,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onMarkAllRead: () -> Unit,

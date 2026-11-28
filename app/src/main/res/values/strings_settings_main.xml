@@ -5,10 +5,8 @@
 -->
 <resources>
     <!-- 通用动作与标题 -->
-    <string name="settings_title">设置</string>
-    <string name="settings_version">版本 %1$s</string>
-    <string name="settings_version_subtitle">QwenPaw Node 版本 %1$s</string>
-    <string name="settings_title_local">本机设置</string>
+        <string name="settings_version">版本 %1$s</string>
+        <string name="settings_title_local">本机设置</string>
     <string name="settings_subtitle_local">只影响这台设备与本机连接</string>
     <string name="settings_action_download">下载</string>
     <string name="settings_action_verify">验证</string>
@@ -22,18 +20,10 @@
     <string name="settings_action_confirm">确认</string>
 
     <!-- 一级列表 -->
-    <string name="settings_nav_server_config_subtitle">模型、工具、访问与运维</string>
-    <string name="settings_section_favorites">收藏</string>
-    <string name="settings_fav_on">已收藏</string>
-    <string name="settings_fav_off">收藏</string>
-    <string name="settings_group_models_agents">模型与智能体</string>
-    <string name="settings_group_tools_extensions">工具与扩展</string>
-    <string name="settings_group_access_security">访问与安全</string>
-    <string name="settings_group_data_ops">数据与运维</string>
-    <string name="settings_nav_server">服务器</string>
+                                    <string name="settings_nav_server">服务器</string>
     <string name="settings_section_profile_appearance">个人资料与外观</string>
     <string name="settings_nav_profile">我的资料</string>
-    <string name="settings_nav_profile_subtitle">昵称、我的头像与智能体头像</string>
+    <string name="settings_nav_profile_subtitle">昵称、我的头像与智能体默认头像</string>
     <string name="settings_nav_appearance">外观</string>
     <string name="settings_nav_appearance_subtitle">深浅色、字号、MiSans 字体</string>
     <string name="settings_nav_messages">消息显示</string>
@@ -45,8 +35,7 @@
     <string name="settings_nav_behavior_subtitle">紧凑排版、屏幕常亮</string>
     <string name="settings_nav_logs">运行日志</string>
     <string name="settings_nav_logs_subtitle">记录开关、记录类型、查看与分享</string>
-    <string name="settings_section_server_config">服务端配置</string>
-    <string name="settings_bridge_title">配套插件</string>
+        <string name="settings_bridge_title">配套插件</string>
     <string name="settings_bridge_feature_on">功能已开启</string>
     <string name="settings_bridge_feature_off">功能已关闭</string>
     <string name="settings_bridge_unavailable">未安装，点击下方按钮前往安装</string>
@@ -55,64 +44,18 @@
     <string name="settings_bridge_ready_detail">v%1$s · %2$s</string>
     <string name="settings_lock_portrait_title">锁定竖屏</string>
     <string name="settings_lock_portrait_subtitle">开启后界面固定在竖屏；关闭后跟随系统方向。</string>
-    <string name="settings_nav_browser_title">浏览器控制链路</string>
-    <string name="settings_nav_browser_subtitle">诊断 Chrome 扩展与配套插件的连接状态</string>
-    <string name="settings_nav_tools">工具</string>
-    <string name="settings_nav_tools_subtitle">开关与异步执行</string>
-    <plurals name="settings_tools_enabled_summary">
+                    <plurals name="settings_tools_enabled_summary">
         <item quantity="other">%1$d / %2$d 个已启用</item>
     </plurals>
-    <string name="settings_nav_envs">环境变量</string>
-    <string name="settings_nav_envs_subtitle">读写服务端环境变量</string>
-    <plurals name="settings_envs_configured_summary">
+            <plurals name="settings_envs_configured_summary">
         <item quantity="other">%1$d 项已配置</item>
     </plurals>
-    <string name="settings_nav_cron">定时任务</string>
-    <string name="settings_nav_cron_subtitle">按计划自动执行</string>
-    <plurals name="settings_cron_jobs_summary">
+            <plurals name="settings_cron_jobs_summary">
         <item quantity="other">%1$d 个任务</item>
     </plurals>
-    <string name="settings_nav_models">模型与提供商</string>
-    <string name="settings_nav_models_subtitle">默认模型与连通性测试</string>
-    <string name="settings_nav_agents">智能体管理</string>
-    <string name="settings_nav_agents_subtitle">新建、复制、启停、排序与导出</string>
-    <string name="settings_nav_runtime">运行时</string>
-    <string name="settings_nav_runtime_subtitle">ACP 命令、Node 运行时与外部智能体登录</string>
-    <string name="settings_nav_app_center">App 中心</string>
-    <string name="settings_nav_app_center_subtitle">查看已安装的 PawApp 并在浏览器打开</string>
-    <string name="settings_nav_community_subtitle">浏览社区问答与文章；发帖与点赞仍在 Web 控制台</string>
-    <string name="settings_nav_channels">频道</string>
-    <string name="settings_nav_channels_subtitle">为微信、钉钉等频道扫码授权</string>
-    <string name="settings_nav_local_models">本地模型</string>
-    <string name="settings_nav_local_models_subtitle">运行时状态、模型下载与进度</string>
-    <string name="settings_nav_skills">技能</string>
-    <string name="settings_nav_skills_subtitle">浏览、启停与编辑 SKILL.md</string>
-    <string name="settings_nav_mcp">MCP</string>
-    <string name="settings_nav_mcp_subtitle">客户端开关、工具白名单与策略</string>
-    <string name="settings_nav_market">扩展市场</string>
-    <string name="settings_nav_market_subtitle">技能市场、插件安装与已装插件管理</string>
-    <string name="settings_nav_workspace">工作区文件</string>
-    <string name="settings_nav_workspace_subtitle">浏览、预览与下载服务端文件</string>
-    <string name="settings_nav_terminal">终端</string>
-    <string name="settings_nav_terminal_subtitle">服务端 PTY 与 SSH 两种来源</string>
-    <string name="settings_nav_backup">备份</string>
-    <string name="settings_nav_backup_subtitle">创建、导出与恢复服务端配置与工作区</string>
-    <string name="settings_nav_checkpoint">检查点</string>
-    <string name="settings_nav_checkpoint_subtitle">查看时间线并回滚到之前的状态</string>
-    <string name="settings_nav_offload">后台策略</string>
-    <string name="settings_nav_offload_subtitle_offload">工具超时后转入后台</string>
-    <string name="settings_nav_offload_subtitle_abort">工具超时后直接中止</string>
-    <string name="settings_nav_running_config">运行配置</string>
-    <string name="settings_nav_running_config_subtitle">最大迭代、输入长度与上下文压缩</string>
-    <string name="settings_nav_security">安全</string>
-    <string name="settings_nav_security_subtitle">工具与文件防护、沙箱、技能扫描</string>
-    <string name="settings_nav_server_language">服务端界面语言</string>
-    <string name="settings_upload_limit_title">上传上限</string>
-    <string name="settings_upload_limit_unread">尚未读取</string>
-    <string name="settings_upload_limit_none">不限制</string>
-    <string name="settings_nav_usage">用量统计</string>
-    <string name="settings_nav_usage_subtitle">Token、调用与工具趋势</string>
-    <string name="settings_nav_about">关于</string>
+                                                                                <string name="settings_nav_workspace">工作区文件</string>
+                                                            <string name="settings_nav_server_language">服务端界面语言</string>
+                        <string name="settings_nav_about">关于</string>
 
     <!-- 子页标题（sectionTitle） -->
     <string name="settings_section_font_preview">字号预览</string>
@@ -149,20 +92,24 @@
     <string name="settings_ui_scale_subtitle">当前 %1$s</string>
     <string name="settings_chat_scale_title">聊天字号</string>
     <string name="settings_chat_scale_subtitle">只影响对话正文；当前 %1$s</string>
-    <string name="settings_use_misans_title">使用 MiSans 字体</string>
+    <string name="settings_use_misans_title">强制使用 MiSans 字体</string>
     <string name="settings_use_misans_ready">替换系统默认字体</string>
     <string name="settings_use_misans_not_ready">需先在下方下载字体</string>
     <string name="settings_theme_system">跟随系统</string>
     <string name="settings_theme_light">浅色</string>
     <string name="settings_theme_dark">深色</string>
+    <string name="settings_language_bilingual" translatable="false">界面语言/Display Language</string>
+    <string name="settings_language_subtitle" translatable="false">设置 QwenPaw Node 的语言，不影响 QwenPaw / Sets QwenPaw Node\'s language only; QwenPaw is unaffected.</string>
+    <string name="settings_instance_badge">实例</string>
 
     <!-- 我的资料页 -->
     <string name="settings_avatar_user_title">我的头像</string>
-    <string name="settings_avatar_user_subtitle">显示在消息右侧</string>
-    <string name="settings_avatar_agent_title">智能体头像</string>
-    <string name="settings_avatar_agent_subtitle">显示在消息左侧</string>
+    <string name="settings_avatar_user_subtitle">显示在消息右侧，支持动图形式的GIF，仅在本机生效</string>
+    <string name="settings_avatar_agent_title">智能体默认头像</string>
+    <string name="settings_avatar_agent_subtitle">未在智能体配置页「编辑资料与背景」中设置头像时，回退显示该默认头像；仅在本机生效</string>
+    <string name="settings_avatar_restore">恢复默认</string>
     <string name="settings_use_server_avatar_title">使用 QwenPaw 服务端头像</string>
-    <string name="settings_use_server_avatar_subtitle">读取网页端设置的头像；本机头像优先</string>
+    <string name="settings_use_server_avatar_subtitle">忽略 QwenPaw Node 的设置，仍然使用服务端「头像管理」设置的头像</string>
     <string name="settings_image_processing_title">图片处理</string>
     <string name="settings_image_processing_subtitle">静态图片裁剪为正方形并压缩到 500×500；GIF 动图原样保存并循环播放。头像在对话里显示为 32dp 的圆形，超过这个尺寸的部分会被裁掉</string>
     <string name="settings_nickname_title">我的昵称</string>
@@ -251,8 +198,7 @@
     </plurals>
     <string name="settings_instance_address_marker_session">（本次指定）</string>
     <string name="settings_instance_address_marker_saved">（已指定）</string>
-    <string name="settings_instance_agent_line">智能体：%1$s</string>
-    <string name="settings_instance_agent_chip">智能体 %1$s</string>
+        <string name="settings_instance_agent_chip">智能体 %1$s</string>
     <string name="settings_instance_address_collapse">收起地址</string>
     <string name="settings_instance_address_choose">选择地址</string>
     <string name="settings_instance_credentials_saved">本机已保存登录凭据</string>
@@ -318,7 +264,6 @@
 
     <!-- 服务端界面语言选择框（LanguagePickerDialog.kt） -->
     <string name="serverlang_hint">只影响 QwenPaw Web 控制台的语言，不改变本应用的界面。</string>
-    <string name="serverlang_current_desc">当前语言</string>
 
     <!-- 语音页的服务端设置（0.7.6） -->
     <string name="settings_audio_mode_title">入站音频模式</string>
@@ -359,8 +304,7 @@
     <string name="settings_server_avatar_upload">上传</string>
     <string name="settings_server_avatar_clear">清除</string>
     <string name="settings_server_avatar_history">历史头像</string>
-    <string name="settings_server_avatar_empty">服务端还没有头像</string>
-    <string name="main_server_avatar_too_large">图片超过 2 MB，无法上传</string>
+        <string name="main_server_avatar_too_large">图片超过 2 MB，无法上传</string>
     <string name="settings_nav_tabbar">底栏</string>
     <string name="settings_nav_tabbar_sub">入口与顺序</string>
 </resources>

@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -61,6 +62,7 @@ import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.ui.backup.AgentExportUiState
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenTextAction
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.settings.Card
 import io.qwenpaw.node.ui.settings.SectionHeader
@@ -80,7 +82,10 @@ fun AgentsScreen(
     state: AgentsUiState,
     exportState: AgentExportUiState?,
     portabilityReady: Boolean,
-    onBack: () -> Unit,
+    defaultAgentAvatarFile: java.io.File? = null,
+    /** 非空表示这是控制台里的管理子页；为空时作为底栏一级页显示。 */
+    onBack: (() -> Unit)? = null,
+    onOpenManage: () -> Unit = {},
     onEnsureLoaded: () -> Unit,
     /** 新建走独立页面，不再用三字段弹窗。 */
     onOpenCreate: () -> Unit,
@@ -126,26 +131,42 @@ fun AgentsScreen(
     }
 
     LaunchedEffect(Unit) { onEnsureLoaded() }
+    LaunchedEffect(state.notice, state.error) {
+        val message = state.notice ?: state.error
+        if (message != null) {
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            onDismissNotice()
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             QwenTopBar(
-                title = stringResource(R.string.tab_agents),
+                title = stringResource(
+                    if (onBack != null) R.string.agents_title_manage else R.string.tab_agents,
+                ),
                 subtitle = pluralStringResource(
                     R.plurals.agents_count,
                     state.rows.size,
                     state.rows.size,
                 ),
+                onBack = onBack,
                 actions = {
-                    IconButton(
-                        onClick = onOpenCreate,
-                        enabled = !state.busy,
-                    ) {
-                        Icon(
-                            imageVector = QwenIcons.plus,
-                            contentDescription = stringResource(R.string.agents_action_new),
+                    if (onBack == null) {
+                        io.qwenpaw.node.ui.design.QwenTextAction(
+                            label = stringResource(R.string.home_manage),
+                            onClick = onOpenManage,
                         )
+                        IconButton(
+                            onClick = onOpenCreate,
+                            enabled = !state.busy,
+                        ) {
+                            Icon(
+                                imageVector = QwenIcons.plus,
+                                contentDescription = stringResource(R.string.agents_action_new),
+                            )
+                        }
                     }
                 },
             )
@@ -160,7 +181,11 @@ fun AgentsScreen(
                 .padding(bottom = 24.dp),
         ) {
             Text(
-                text = stringResource(R.string.agents_list_hint),
+                text = if (onBack != null) {
+                    stringResource(R.string.agents_manage_hint)
+                } else {
+                    stringResource(R.string.agents_list_hint)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 10.dp),
@@ -174,29 +199,6 @@ fun AgentsScreen(
                 ) {
                     CircularProgressIndicator()
                 }
-            }
-
-            state.error?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                )
-            }
-            state.notice?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                )
-            }
-            if (state.error != null || state.notice != null) {
-                TextButton(
-                    onClick = onDismissNotice,
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                ) { Text(stringResource(R.string.agents_action_dismiss_notice)) }
             }
 
             exportState?.let { export ->
@@ -251,6 +253,8 @@ fun AgentsScreen(
                     row = row,
                     current = row.agent.id == state.currentAgentId,
                     busy = state.busy,
+                    management = onBack != null,
+                    defaultAgentAvatarFile = defaultAgentAvatarFile,
                     // 2.2.2 没有 agents/backends；只在本机确实有第三方后端时显示入口，
                     // 否则旧服务端上会出现一个空对话框。
                     showBackend = state.backends.size > 1,
@@ -356,58 +360,37 @@ fun AgentsScreen(
     }
 
     chatPickerAgent?.let { agent ->
-        AlertDialog(
-            onDismissRequest = { chatPickerAgent = null },
-            title = { Text(stringResource(R.string.agents_action_enter_chat)) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    TextButton(
+        io.qwenpaw.node.ui.design.QwenActionSheet(
+            title = stringResource(R.string.agents_action_enter_chat),
+            actions = buildList {
+                add(
+                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                        label = stringResource(R.string.chatlist_new_chat),
+                        icon = QwenIcons.plus,
                         onClick = {
                             presentationStore?.update(agent.id) { it.chooseNewChat() }
                             chatPickerAgent = null
                             onNewChat()
                         },
-                    ) {
-                        Text(stringResource(R.string.chatlist_new_chat))
-                    }
-                    if (chats.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.chatlist_empty_no_chats),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        chats.forEach { chat ->
-                            TextButton(
-                                onClick = {
-                                    presentationStore?.update(agent.id) {
-                                        it.chooseEnterChat(chat.id)
-                                    }
-                                    chatPickerAgent = null
-                                    onOpenChat(chat.id)
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = chat.name.ifBlank { chat.id },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
+                    ),
+                )
+                chats.forEach { chat ->
+                    add(
+                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                            label = chat.name.ifBlank { chat.id },
+                            icon = QwenIcons.messageSquare,
+                            onClick = {
+                                presentationStore?.update(agent.id) {
+                                    it.chooseEnterChat(chat.id)
+                                }
+                                chatPickerAgent = null
+                                onOpenChat(chat.id)
+                            },
+                        ),
+                    )
                 }
             },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { chatPickerAgent = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { chatPickerAgent = null },
         )
     }
 
@@ -437,11 +420,14 @@ fun AgentsScreen(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun AgentCard(
     row: AgentRow,
     current: Boolean,
     busy: Boolean,
+    management: Boolean,
+    defaultAgentAvatarFile: java.io.File?,
     showBackend: Boolean,
     portabilityReady: Boolean,
     darkTheme: Boolean,
@@ -466,7 +452,9 @@ private fun AgentCard(
     var menuOpen by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
     val surface = MaterialTheme.colorScheme.surface
-    val avatarFile = remember(agent.id) { presentationStore?.avatar(agent.id) }
+    val avatarFile = remember(agent.id, defaultAgentAvatarFile) {
+        presentationStore?.avatar(agent.id) ?: defaultAgentAvatarFile
+    }
     val backgroundFile = remember(agent.id, darkTheme) {
         presentationStore?.background(agent.id, darkTheme)
     }
@@ -491,7 +479,6 @@ private fun AgentCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 132.dp)
             .clip(shape)
             .background(
                 Brush.linearGradient(
@@ -502,7 +489,7 @@ private fun AgentCard(
                 ),
             )
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .clickable(enabled = !busy) {
+            .clickable(enabled = !busy && !management) {
                 if (current) onEnterChat() else onUse()
             },
     ) {
@@ -532,9 +519,9 @@ private fun AgentCard(
                     ),
                 ),
         )
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AgentAvatar(file = avatarFile, size = 50.dp)
+                AgentAvatar(file = avatarFile, size = 46.dp)
                 Spacer(Modifier.width(11.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -566,7 +553,7 @@ private fun AgentCard(
                             text = agentSummary(agent.description),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -582,155 +569,152 @@ private fun AgentCard(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    DropdownMenu(
-                        expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
-                    ) {
-                        if (!current) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.agents_action_use_current)) },
-                                onClick = {
-                                    menuOpen = false
-                                    onUse()
-                                },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.console_scope_agent)) },
-                            onClick = {
-                                menuOpen = false
-                                onConfig()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_edit)) },
-                            onClick = {
-                                menuOpen = false
-                                onEdit()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.agent_profile_open)) },
-                            onClick = {
-                                menuOpen = false
-                                onProfile()
-                            },
-                        )
-                        if (portabilityReady) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.agents_action_import_data)) },
-                                onClick = {
-                                    menuOpen = false
-                                    onImport()
-                                },
-                            )
-                        }
-                        if (showBackend) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.agents_action_backend)) },
-                                onClick = {
-                                    menuOpen = false
-                                    onBackend()
-                                },
-                            )
-                        }
-                        if (!isDefault) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (agent.pinned) {
-                                            stringResource(R.string.agents_action_unpin)
-                                        } else {
-                                            stringResource(R.string.agents_action_pin)
-                                        },
+                    if (menuOpen) {
+                        io.qwenpaw.node.ui.design.QwenActionSheet(
+                            title = agent.name.ifBlank { agent.id },
+                            actions = buildList {
+                                if (!current) {
+                                    add(
+                                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                                            label = stringResource(
+                                                R.string.agents_action_use_current,
+                                            ),
+                                            onClick = onUse,
+                                        ),
                                     )
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    onSetPinned(!agent.pinned)
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.agents_action_move_up)) },
-                                onClick = {
-                                    menuOpen = false
-                                    onMoveUp()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.agents_action_move_down)) },
-                                onClick = {
-                                    menuOpen = false
-                                    onMoveDown()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (agent.enabled) {
-                                            stringResource(R.string.agents_action_disable)
-                                        } else {
-                                            stringResource(R.string.agents_label_enabled)
-                                        },
+                                }
+                                add(
+                                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                                        label = stringResource(R.string.console_scope_agent),
+                                        icon = QwenIcons.blocks,
+                                        onClick = onConfig,
+                                    ),
+                                )
+                                add(
+                                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                                        label = stringResource(R.string.agent_profile_open),
+                                        icon = QwenIcons.pencil,
+                                        onClick = onProfile,
+                                    ),
+                                )
+                                if (management) {
+                                    if (portabilityReady) {
+                                        add(
+                                            io.qwenpaw.node.ui.design.QwenSheetAction(
+                                                label = stringResource(
+                                                    R.string.agents_action_import_data,
+                                                ),
+                                                icon = QwenIcons.download,
+                                                onClick = onImport,
+                                            ),
+                                        )
+                                    }
+                                    if (showBackend) {
+                                        add(
+                                            io.qwenpaw.node.ui.design.QwenSheetAction(
+                                                label = stringResource(
+                                                    R.string.agents_action_backend,
+                                                ),
+                                                icon = QwenIcons.server,
+                                                onClick = onBackend,
+                                            ),
+                                        )
+                                    }
+                                    add(
+                                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                                            label = stringResource(R.string.action_copy),
+                                            icon = QwenIcons.copy,
+                                            onClick = onCopy,
+                                        ),
                                     )
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    onSetEnabled(!agent.enabled)
-                                },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_copy)) },
-                            onClick = {
-                                menuOpen = false
-                                onCopy()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.agents_section_export)) },
-                            onClick = {
-                                menuOpen = false
-                                onExport()
-                            },
-                        )
-                        if (!isDefault) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.action_delete),
-                                        color = MaterialTheme.colorScheme.error,
+                                    add(
+                                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                                            label = stringResource(R.string.agents_section_export),
+                                            icon = QwenIcons.share,
+                                            onClick = onExport,
+                                        ),
                                     )
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    onDelete()
-                                },
-                            )
-                        }
+                                    if (!isDefault) {
+                                        add(
+                                            io.qwenpaw.node.ui.design.QwenSheetAction(
+                                                label = stringResource(R.string.action_delete),
+                                                icon = QwenIcons.delete,
+                                                danger = true,
+                                                onClick = onDelete,
+                                            ),
+                                        )
+                                    }
+                                }
+                            },
+                            onDismiss = { menuOpen = false },
+                        )
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
             if (!agent.enabled) {
+                Spacer(Modifier.height(6.dp))
                 AgentBadge(stringResource(R.string.agents_state_disabled))
             }
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (management) {
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.foundation.layout.FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (!isDefault) {
+                        QwenTextAction(
+                            label = if (agent.pinned) {
+                                stringResource(R.string.agents_action_unpin)
+                            } else {
+                                stringResource(R.string.agents_action_pin)
+                            },
+                            onClick = { onSetPinned(!agent.pinned) },
+                        )
+                        QwenTextAction(
+                            label = stringResource(R.string.agents_action_move_up),
+                            onClick = onMoveUp,
+                        )
+                        QwenTextAction(
+                            label = stringResource(R.string.agents_action_move_down),
+                            onClick = onMoveDown,
+                        )
+                        QwenTextAction(
+                            label = if (agent.enabled) {
+                                stringResource(R.string.agents_action_disable)
+                            } else {
+                                stringResource(R.string.agents_label_enabled)
+                            },
+                            onClick = { onSetEnabled(!agent.enabled) },
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Spacer(Modifier.weight(1f))
-                if (current) {
-                    TextButton(onClick = onEnterChat, enabled = !busy) {
-                        Text(stringResource(R.string.agents_action_enter_chat))
-                    }
+                if (management) {
+                    QwenTextAction(
+                        label = stringResource(R.string.console_scope_agent),
+                        onClick = onConfig,
+                    )
+                } else if (current) {
+                    QwenTextAction(
+                        label = stringResource(R.string.agents_action_enter_chat),
+                        onClick = onEnterChat,
+                    )
                 } else {
-                    TextButton(onClick = onUse, enabled = !busy) {
-                        Text(stringResource(R.string.agents_action_use_current))
-                    }
+                    QwenTextAction(
+                        label = stringResource(R.string.agents_action_use_current),
+                        onClick = onUse,
+                    )
                 }
             }
         }
     }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
 }
 
 private fun agentSummary(raw: String, limit: Int = 80): String {
@@ -782,18 +766,6 @@ private fun AgentBadge(text: String) {
             color = MaterialTheme.colorScheme.secondary,
         )
     }
-}
-
-@Composable
-private fun Badge(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.secondary,
-        modifier = Modifier
-            .padding(horizontal = 4.dp)
-            .then(Modifier),
-    )
 }
 
 @Composable

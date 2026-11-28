@@ -251,6 +251,19 @@ fun ChatListScreen(
                 },
             )
         },
+        floatingActionButton = {
+            if (!selecting) {
+                androidx.compose.material3.ExtendedFloatingActionButton(
+                    onClick = onCreate,
+                    icon = {
+                        Icon(QwenIcons.plus, contentDescription = null)
+                    },
+                    text = { Text(stringResource(R.string.chatlist_new_chat)) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+        },
         bottomBar = {
             if (selecting) {
                 BatchActionBar(
@@ -321,6 +334,10 @@ fun ChatListScreen(
                 else -> LazyColumn(
                     state = rememberLazyListState(),
                     modifier = Modifier.fillMaxSize(),
+                    // 右下角新建对话 FAB 会盖住最后一条；给列表留出它和底栏的高度。
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        bottom = 88.dp,
+                    ),
                 ) {
                     // 不分组时只有一个无标题分区，表头不渲染。
                     sections.forEach { section ->
@@ -344,51 +361,60 @@ fun ChatListScreen(
                                 )
                             }
                         }
-                        items(section.chats, key = { it.id }) { chat ->
-                            ChatRow(
-                                chat = chat,
-                                compact = compact,
-                                preview = previews[chat.id],
-                                selecting = selecting,
-                                checked = chat.id in selected,
-                                iconStore = iconStore,
-                                iconVersion = iconVersion,
-                                onClick = {
-                                    if (selecting) {
-                                        selected = if (chat.id in selected) {
-                                            selected - chat.id
+                        item(key = "card:${section.key}") {
+                            io.qwenpaw.node.ui.design.QwenCard(
+                                modifier = Modifier.padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    bottom = 12.dp,
+                                ),
+                            ) {
+                                section.chats.forEachIndexed { index, chat ->
+                                    ChatRow(
+                                        chat = chat,
+                                        compact = compact,
+                                        preview = previews[chat.id],
+                                        selecting = selecting,
+                                        checked = chat.id in selected,
+                                        iconStore = iconStore,
+                                        iconVersion = iconVersion,
+                                        onClick = {
+                                            if (selecting) {
+                                                selected = if (chat.id in selected) {
+                                                    selected - chat.id
+                                                } else {
+                                                    selected + chat.id
+                                                }
+                                            } else {
+                                                onOpen(chat.id)
+                                            }
+                                        },
+                                        onRename = {
+                                            renameText = chat.name
+                                            renaming = chat
+                                        },
+                                        onDelete = { deleting = chat },
+                                        onTogglePin = { onTogglePin(chat.id) },
+                                        onArchive = {
+                                            if (showArchiveTip) {
+                                                archiveTipChecked = false
+                                                archiving = chat
+                                            } else {
+                                                onArchive(chat.id)
+                                            }
+                                        },
+                                        onSetIcon = iconStore?.let { { iconTarget = chat } },
+                                        onMoveToGroup = if (groups.any { it.kind != "default" }) {
+                                            { movingToGroup = chat }
                                         } else {
-                                            selected + chat.id
-                                        }
-                                    } else {
-                                        onOpen(chat.id)
+                                            null
+                                        },
+                                    )
+                                    if (index != section.chats.lastIndex) {
+                                        io.qwenpaw.node.ui.design.QwenDivider()
                                     }
-                                },
-                                onRename = {
-                                    renameText = chat.name
-                                    renaming = chat
-                                },
-                                onDelete = { deleting = chat },
-                                onTogglePin = { onTogglePin(chat.id) },
-                                onArchive = {
-                                    if (showArchiveTip) {
-                                        archiveTipChecked = false
-                                        archiving = chat
-                                    } else {
-                                        onArchive(chat.id)
-                                    }
-                                },
-                                // 只有传入了存储才提供入口；预览/测试环境没有存储，
-                                // 显示一个点了没反应的菜单项比不显示更糟。
-                                onSetIcon = iconStore?.let { { iconTarget = chat } },
-                                // 分组列表为空时同样不提供入口：没有可选目标，
-                                // 菜单项点开后只会是一个空对话框。
-                                onMoveToGroup = if (groups.any { it.kind != "default" }) {
-                                    { movingToGroup = chat }
-                                } else {
-                                    null
-                                },
-                            )
+                                }
+                            }
                         }
                     }
                 }
@@ -875,6 +901,7 @@ private fun ListHeader(
     /** 全文检索入口。null 表示不可用，按钮置灰并显示说明行。 */
     onOpenGlobalSearch: (() -> Unit)? = null,
 ) {
+    var moreOpen by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -924,89 +951,115 @@ private fun ListHeader(
                 )
             } else {
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.chatlist_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = pluralStringResource(R.plurals.chatlist_total_count, count, count),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                Spacer(Modifier.weight(1f))
-                IconButtonCell(
-                    icon = QwenIcons.plus,
-                    description = stringResource(R.string.chatlist_new_chat),
-                    onClick = onCreate,
-                )
-                // 收件箱入口。有未读时叠一个数字角标，没有时不额外占位。
-                Box(contentAlignment = Alignment.TopEnd) {
-                    IconButtonCell(
-                        icon = QwenIcons.bell,
-                        description = if (inboxUnread > 0) {
-                            pluralStringResource(
-                                R.plurals.chatlist_inbox_unread,
-                                inboxUnread,
-                                inboxUnread,
-                            )
-                        } else {
-                            stringResource(R.string.chatlist_inbox)
-                        },
-                        onClick = onOpenInbox,
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.chatlist_eyebrow),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (inboxUnread > 0) {
-                        Box(
-                            modifier = Modifier
-                                .padding(top = 2.dp, end = 2.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.error)
-                                .padding(horizontal = 4.dp, vertical = 1.dp),
-                        ) {
-                            Text(
-                                text = if (inboxUnread > 99) "99+" else "$inboxUnread",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onError,
-                            )
-                        }
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = stringResource(R.string.chatlist_title),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.chatlist_total_count,
+                                count,
+                                count,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 3.dp),
+                        )
                     }
                 }
-                if (archivedCount > 0) {
+                Box {
                     IconButtonCell(
-                        icon = QwenIcons.packageIcon,
-                        description = pluralStringResource(
-                            R.plurals.chatlist_archived_count,
-                            archivedCount,
-                            archivedCount,
-                        ),
-                        onClick = onOpenArchived,
+                        icon = QwenIcons.moreVertical,
+                        description = stringResource(R.string.chatlist_more),
+                        onClick = { moreOpen = true },
                     )
+                    if (moreOpen) {
+                        io.qwenpaw.node.ui.design.QwenActionSheet(
+                            title = stringResource(R.string.chatlist_more),
+                            actions = buildList {
+                                add(
+                                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                                        label = stringResource(R.string.chatlist_inbox),
+                                        icon = QwenIcons.bell,
+                                        subtitle = if (inboxUnread > 0) {
+                                            if (inboxUnread > 99) "99+" else "$inboxUnread"
+                                        } else {
+                                            null
+                                        },
+                                        onClick = onOpenInbox,
+                                    ),
+                                )
+                                if (archivedCount > 0) {
+                                    add(
+                                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                                            label = pluralStringResource(
+                                                R.plurals.chatlist_archived_count,
+                                                archivedCount,
+                                                archivedCount,
+                                            ),
+                                            icon = QwenIcons.packageIcon,
+                                            onClick = onOpenArchived,
+                                        ),
+                                    )
+                                }
+                                add(
+                                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                                        label = stringResource(R.string.chatlist_token_usage),
+                                        icon = QwenIcons.barChart,
+                                        onClick = onOpenTokenUsage,
+                                    ),
+                                )
+                                if (count > 0) {
+                                    add(
+                                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                                            label = stringResource(R.string.chatlist_batch_manage),
+                                            icon = QwenIcons.clipboardList,
+                                            onClick = onToggleSelecting,
+                                        ),
+                                    )
+                                }
+                                add(
+                                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                                        label = if (onOpenGlobalSearch != null) {
+                                            stringResource(R.string.chatlist_full_search)
+                                        } else {
+                                            stringResource(R.string.chatlist_full_search) +
+                                                "（" + stringResource(R.string.chatlist_need_plugin) + "）"
+                                        },
+                                        icon = QwenIcons.search,
+                                        enabled = onOpenGlobalSearch != null,
+                                        onClick = { onOpenGlobalSearch?.invoke() },
+                                    ),
+                                )
+                                add(
+                                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                                        label = stringResource(R.string.chatlist_terminal),
+                                        icon = QwenIcons.terminal,
+                                        onClick = onOpenTerminal,
+                                    ),
+                                )
+                                add(
+                                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                                        label = stringResource(R.string.chatlist_settings),
+                                        icon = QwenIcons.settings,
+                                        onClick = onOpenSettings,
+                                    ),
+                                )
+                            },
+                            onDismiss = { moreOpen = false },
+                        )
+                    }
                 }
-                IconButtonCell(
-                    icon = QwenIcons.barChart,
-                    description = stringResource(R.string.chatlist_token_usage),
-                    onClick = onOpenTokenUsage,
-                )
-                if (count > 0) {
-                    IconButtonCell(
-                        icon = QwenIcons.clipboardList,
-                        description = stringResource(R.string.chatlist_batch_manage),
-                        onClick = onToggleSelecting,
-                    )
-                }
-                IconButtonCell(
-                    icon = QwenIcons.terminal,
-                    description = stringResource(R.string.chatlist_terminal),
-                    onClick = onOpenTerminal,
-                )
-                IconButtonCell(
-                    icon = QwenIcons.settings,
-                    description = stringResource(R.string.chatlist_settings),
-                    onClick = onOpenSettings,
-                )
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -1020,28 +1073,24 @@ private fun ListHeader(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant,
-                            RoundedCornerShape(10.dp),
-                        )
-                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         imageVector = QwenIcons.search,
                         contentDescription = null,
-                        modifier = Modifier.size(15.dp),
+                        modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.width(7.dp))
+                    Spacer(Modifier.width(8.dp))
                     Box(modifier = Modifier.weight(1f)) {
                         if (query.isEmpty()) {
                             Text(
                                 text = stringResource(R.string.chatlist_search_hint),
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -1049,7 +1098,7 @@ private fun ListHeader(
                             value = query,
                             onValueChange = onQueryChange,
                             singleLine = true,
-                            textStyle = MaterialTheme.typography.bodySmall.copy(
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
                                 color = MaterialTheme.colorScheme.onSurface,
                             ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -1079,20 +1128,16 @@ private fun ListHeader(
                 // 与 QwenPaw 网页版的单击循环一致，不必额外开菜单。
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant,
-                            RoundedCornerShape(10.dp),
-                        )
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
                         .clickable(onClick = onGroupMode)
-                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                        .padding(horizontal = 11.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = groupMode.label,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -1121,64 +1166,15 @@ private fun ListHeader(
                     }
                 }
             }
-            // 全文检索入口。不可用时保留按钮并置灰，比整个隐藏更容易让人知道
-            // 「这个能力存在，但需要插件」，也不必再找一个地方解释它。
-            val globalSearch = onOpenGlobalSearch
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (globalSearch != null) MaterialTheme.colorScheme.surfaceVariant
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                        )
-                        .then(
-                            if (globalSearch != null) Modifier.clickable(onClick = globalSearch)
-                            else Modifier
-                        )
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = QwenIcons.search,
-                            contentDescription = null,
-                            tint = if (globalSearch != null) MaterialTheme.colorScheme.onSurfaceVariant
-                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.chatlist_full_search),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (globalSearch != null) MaterialTheme.colorScheme.onSurfaceVariant
-                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        )
-                    }
-                }
-                if (globalSearch == null) {
-                    Text(
-                        text = stringResource(R.string.chatlist_need_plugin),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                }
-            }
-            // 频道筛选只在候选多于一个时出现：只有一个渠道的实例上这一行不该占位置。
+            // 全文检索已移入右上角更多菜单；这里只保留频道筛选。
             if (showChannelFilter) {
                 Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        // 候选不设上限时不换行，横向滚动比撑高顶栏更可控。
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ChannelChip(
                         label = stringResource(R.string.chatlist_channel_all),
@@ -1371,14 +1367,6 @@ private fun ChatRow(
                 },
             )
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(start = 14.dp)
-                .height(1.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant),
-        )
     }
 }
 

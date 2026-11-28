@@ -66,12 +66,6 @@ data class ChannelConfigUiState(
     val repairing: Boolean = false,
     /** 插件没装或运行时缺失：显示安装面板，不显示通用错误。 */
     val missingPlugin: Boolean = false,
-    /** 服务端版本低于门槛：整页提示并隐藏表单与保存。 */
-    val versionUnsupported: Boolean = false,
-    /** 无法确认服务端版本：显示提示但放行。 */
-    val versionUnknown: Boolean = false,
-    /** 服务端版本原文，用于「当前版本 x.y.z」这句提示。 */
-    val serverVersionRaw: String? = null,
 )
 
 /**
@@ -86,8 +80,6 @@ data class ChannelConfigUiState(
 class ChannelConfigViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
-    /** 当前实例记录的服务端版本；未接时返回 null，界面按「无法确认」处理。 */
-    private val serverVersion: () -> String? = { null },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(ChannelConfigUiState())
@@ -102,18 +94,11 @@ class ChannelConfigViewModel(
 
     fun open(channelKey: String, label: String? = null) {
         val conn = connection() ?: return
-        val version = serverVersion()
-        val gate = channelVersionGate(version)
         _state.value = ChannelConfigUiState(
             channelKey = channelKey,
             label = label.orEmpty(),
-            loading = gate != ChannelVersionGate.UNSUPPORTED,
-            loaded = gate == ChannelVersionGate.UNSUPPORTED,
-            versionUnsupported = gate == ChannelVersionGate.UNSUPPORTED,
-            versionUnknown = gate == ChannelVersionGate.UNKNOWN,
-            serverVersionRaw = version,
+            loading = true,
         )
-        if (gate == ChannelVersionGate.UNSUPPORTED) return
         scope.launch { load(conn) }
     }
 
@@ -134,7 +119,7 @@ class ChannelConfigViewModel(
         }
         val schema = fetched.first.getOrNull()?.get(key)
         val config = fetched.second.getOrNull()
-        val capability = channelCapability(key, schema)
+        val capability = channelCapability(schema)
         if (config == null) {
             if (capability.missingPlugin) {
                 _state.update {

@@ -148,25 +148,14 @@
     <!-- 模型与提供商：ModelsScreen 与 ModelsViewModel -->
     <string name="models_title">模型与提供商</string>
     <string name="models_action_retry_click">点击重试</string>
-    <string name="models_section_default">默认模型</string>
-    <string name="models_follow_global">跟随全局</string>
+        <string name="models_follow_global">跟随全局</string>
     <string name="models_default_hint">全局默认影响服务端所有智能体的默认模型；单个对话的模型仍可在聊天页切换。</string>
-    <string name="models_section_providers">提供商</string>
-    <string name="models_no_providers">服务端未配置提供商，请在 Web 控制台添加。</string>
-    <string name="models_no_models">未发现可用模型</string>
-    <plurals name="models_model_count">
+                <plurals name="models_model_count">
         <item quantity="other">%1$d 个模型</item>
     </plurals>
-    <string name="models_detail_disabled">%1$s · 已停用</string>
-    <string name="models_result_available">可用</string>
-    <string name="models_result_unavailable">不可用</string>
-    <string name="models_no_available_models">服务端未配置可用模型</string>
-    <string name="models_testing">测试中</string>
-    <string name="models_action_test">测试连接</string>
-    <string name="models_scope_global">全局默认</string>
+                            <string name="models_scope_global">全局默认</string>
     <string name="models_scope_agent">当前智能体默认</string>
     <string name="models_error_not_connected">尚未连接服务器</string>
-    <string name="models_scope_switched">%1$s已切换</string>
 
     <!-- LLM 双槽路由（0.7.6） -->
     <string name="models_llm_title">本地/云端双槽路由</string>
@@ -181,8 +170,7 @@
     <string name="security_deny_paths_unread">未读取</string>
     <string name="security_deny_paths_unsupported">当前服务端平台不支持</string>
     <string name="security_deny_paths_protected">已保护 %1$d 条路径</string>
-    <string name="security_deny_paths_none">尚未启用</string>
-    <string name="cfgvm_deny_paths_on">已开启拒绝路径保护</string>
+        <string name="cfgvm_deny_paths_on">已开启拒绝路径保护</string>
     <string name="cfgvm_deny_paths_off">已关闭拒绝路径保护</string>
 
     <!-- 运行时页「智能体」页签（0.7.6） -->

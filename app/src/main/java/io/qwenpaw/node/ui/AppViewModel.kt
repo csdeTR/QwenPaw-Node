@@ -69,11 +69,15 @@ data class BridgeGuidePrompt(
     val askMute: Boolean,
 )
 
+/** 首页服务器卡片的真实可达性；`connected` 只表示已经选定了实例。 */
+enum class ServerLinkState { UNKNOWN, CHECKING, ONLINE, OFFLINE }
+
 /** 应用级状态：连接、实例切换、外观偏好。 */
 data class AppState(
     val connecting: Boolean = false,
     val connectError: String? = null,
     val connected: Boolean = false,
+    val serverLink: ServerLinkState = ServerLinkState.UNKNOWN,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** 应用界面语言；null 表示用户尚未选择（仅全新安装会处于此状态）。 */
     val appLanguage: io.qwenpaw.node.ui.i18n.AppLanguage? = null,
@@ -393,8 +397,8 @@ class AppViewModel(
             showMessageStats = prefs.getBoolean(KEY_SHOW_STATS, false),
             userName = prefs.getString(KEY_USER_NAME, DEFAULT_USER_NAME)?.takeIf { it.isNotBlank() }
                 ?: DEFAULT_USER_NAME,
-            // 默认开启：网页端设过头像后手机上应直接看到同一张图。
-            useServerAvatar = prefs.getBoolean(KEY_SERVER_AVATAR, true),
+            // 默认关闭：只有本机换过头像时才出现开关，开启后才改用服务端头像。
+            useServerAvatar = prefs.getBoolean(KEY_SERVER_AVATAR, false),
             actionStyle = runCatching {
                 io.qwenpaw.node.ui.chat.ActionStyle.valueOf(
                     prefs.getString(
@@ -604,6 +608,41 @@ class AppViewModel(
         return repository.probeReachable(instance)
     }
 
+    private var serverLinkJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * 首页服务器卡片的连通状态。
+     *
+     * 不能用 `connected` 代替：它只表示「选过实例」，请求失败也不会清零。
+     * 这里按 `/api/version` 的真实探测结果更新，首页停留期间由页面定时调用。
+     */
+    fun refreshServerLink() {
+        if (repository.active() == null) {
+            _state.update { it.copy(serverLink = ServerLinkState.UNKNOWN) }
+            return
+        }
+        if (network?.online?.value == false) {
+            _state.update { it.copy(serverLink = ServerLinkState.OFFLINE) }
+            return
+        }
+        if (serverLinkJob?.isActive == true) return
+        _state.update { it.copy(serverLink = ServerLinkState.CHECKING) }
+        serverLinkJob = scope.launch {
+            val hit = withContext(Dispatchers.IO) {
+                runCatching { probeActive() }.getOrNull()
+            }
+            _state.update {
+                it.copy(
+                    serverLink = if (hit != null) {
+                        ServerLinkState.ONLINE
+                    } else {
+                        ServerLinkState.OFFLINE
+                    },
+                )
+            }
+        }
+    }
+
     /**
      * 后台探测地址，命中的地址与 [boundUrl] 不同时重绑并重载。
      *
@@ -636,6 +675,9 @@ class AppViewModel(
             // 冷启动就可能处于无网状态：drop(1) 会把当前值丢掉，
             // 这里先按当前值同步一次，否则顶栏会一直停在「正在连接…」或旧的「已连接」。
             chatViewModel.setNetworkState(monitor.online.value)
+            if (!monitor.online.value) {
+                _state.update { it.copy(serverLink = ServerLinkState.OFFLINE) }
+            }
             scope.launch {
                 // drop(1) 丢掉订阅瞬间的当前值：冷启动本来就绑过一次、拉过一次，
                 // 不丢会立刻重复拉一轮会话列表。
@@ -643,7 +685,11 @@ class AppViewModel(
                     // 断网时也要通知聊天页：那一行状态若继续显示「已连接」，
                     // 与用户眼前的事实相反，正是这一轮报上来的问题。
                     chatViewModel.setNetworkState(online)
-                    if (!online) return@collect
+                    if (!online) {
+                        _state.update { it.copy(serverLink = ServerLinkState.OFFLINE) }
+                        return@collect
+                    }
+                    refreshServerLink()
                     // 网络变了，地址解析结果也跟着变：先重绑，再重载。
                     refreshAll()
                 }
@@ -740,8 +786,16 @@ class AppViewModel(
             }.onSuccess { config ->
                 firstConnectInstanceId = config.id
                 bind(config)
-                _state.update { it.copy(connecting = false, connected = true, connectError = null) }
+                _state.update {
+                    it.copy(
+                        connecting = false,
+                        connected = true,
+                        connectError = null,
+                        serverLink = ServerLinkState.UNKNOWN,
+                    )
+                }
                 chatViewModel.refreshChats()
+                refreshServerLink()
                 onResult(true)
             }.onFailure { e ->
                 val hint = io.qwenpaw.node.data.remote.ErrorText.ofWithHint(
@@ -829,8 +883,15 @@ class AppViewModel(
     fun useSaved(instance: InstanceConfig) {
         if (blockInstanceSwitch(instance)) return
         bind(instance)
-        _state.update { it.copy(connected = true, connectError = null) }
+        _state.update {
+            it.copy(
+                connected = true,
+                connectError = null,
+                serverLink = ServerLinkState.UNKNOWN,
+            )
+        }
         chatViewModel.refreshChats()
+        refreshServerLink()
     }
 
     fun switchTo(id: String) {
@@ -868,7 +929,9 @@ class AppViewModel(
         // 否则重新添加同 id 的实例时会显示一条早已不存在的「本次使用」。
         _state.update { it.copy(sessionPicks = it.sessionPicks - id) }
         if (repository.active() == null) {
-            _state.update { it.copy(connected = false) }
+            _state.update {
+                it.copy(connected = false, serverLink = ServerLinkState.UNKNOWN)
+            }
         }
     }
 
@@ -1993,9 +2056,6 @@ class AppViewModel(
     fun activeBaseUrl(): String? =
         repository.active()?.let { repository.resolvedBaseUrl(it) }
 
-    /** 当前实例上次连接时记录的服务端版本；升级服务端后需重新验证才会刷新。 */
-    fun activeServerVersion(): String? = repository.active()?.serverVersion
-
     /** 频道列表与扫码授权。 */
     private var channelHolder: io.qwenpaw.node.ui.channels.ChannelViewModel? = null
 
@@ -2003,7 +2063,6 @@ class AppViewModel(
         get() = channelHolder ?: io.qwenpaw.node.ui.channels.ChannelViewModel(
             api = api,
             connection = ::activeConnection,
-            serverVersion = ::activeServerVersion,
         ).also { channelHolder = it }
 
     /** 单频道配置。按频道键区分，换绑时清空。 */
@@ -2013,7 +2072,6 @@ class AppViewModel(
         get() = channelConfigHolder ?: io.qwenpaw.node.ui.channels.ChannelConfigViewModel(
             api = api,
             connection = ::activeConnection,
-            serverVersion = ::activeServerVersion,
         ).also { channelConfigHolder = it }
 
     /** 本地模型：运行时状态、清单与下载进度。 */
@@ -2365,6 +2423,8 @@ class AppViewModel(
         // 转写结论同样按实例区分；换实例后必须重探，否则上一个实例的
         // 「已就绪」会让新实例的麦克风误开放。
         refreshTranscribeStatus()
+        _state.update { it.copy(serverLink = ServerLinkState.UNKNOWN) }
+        refreshServerLink()
     }
 
     private var inboxKey: String? = null
@@ -2427,7 +2487,8 @@ class AppViewModel(
         /** 用户昵称。 */
         private const val KEY_USER_NAME = "user_name"
         /** 是否使用服务端（网页端）头像。 */
-        private const val KEY_SERVER_AVATAR = "use_server_avatar"
+        // 1.0 改了开关语义：旧键的 true 来自旧默认值，不再沿用。
+        private const val KEY_SERVER_AVATAR = "use_server_avatar_v2"
         /** 消息底部操作行样式。 */
         private const val KEY_ACTION_STYLE = "message_action_style"
         /** 用户消息是否渲染 Markdown / LaTeX。 */

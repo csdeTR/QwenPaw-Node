@@ -73,21 +73,21 @@ class AcpHarnessApiTest {
     }
 
     @Test
-    fun `harness list parses three states`() = runBlocking {
+    fun `harness list parses plugin status shape`() = runBlocking {
         server.enqueue(
             MockResponse().setBody(
                 """{"providers":[
-                     {"id":"codex","name":"Codex","available":true,"installed":false,
-                      "authenticated":false,"error":"Codex runtime not found."},
-                     {"id":"qoder","name":"Qoder","available":true,"installed":true,
-                      "authenticated":true}]}""",
+                     {"id":"codex","label":"Codex","plugin_id":"qwenpaw-harness-codex",
+                      "status":"disabled","capabilities":[],"config_fields":[]},
+                     {"id":"qoder","label":"Qoder","plugin_id":"qwenpaw-harness-qoder",
+                      "status":"available"}]}""",
             ),
         )
         val list = api.harnesses(conn)
         assertEquals(2, list.size)
-        assertFalse(list[0].installed)
-        assertEquals("Codex runtime not found.", list[0].error)
-        assertTrue(list[1].authenticated)
+        assertEquals("Codex", list[0].displayName)
+        assertFalse(list[0].isAvailable)
+        assertTrue(list[1].isAvailable)
     }
 
     @Test

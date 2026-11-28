@@ -34,6 +34,7 @@ object AppRoutes {
 
     // 智能体。
     const val AGENT_CREATE = "agents/create"
+    const val AGENT_MANAGE = "agents/manage"
     const val AGENT_PORTABILITY = "agents/portability?agentId={agentId}"
     const val AGENT_PROFILE_PATTERN = "agents/profile/{agentId}"
 

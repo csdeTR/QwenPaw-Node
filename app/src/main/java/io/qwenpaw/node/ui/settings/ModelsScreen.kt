@@ -92,15 +92,10 @@ fun ModelsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = io.qwenpaw.node.ui.common.pageContentInsets(),
         topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background),
-            ) {
-                QwenTopBar(
-                    title = stringResource(R.string.models_title),
-                    onBack = onBack,
-                    actions = {
+            QwenTopBar(
+                title = stringResource(R.string.models_title),
+                onBack = onBack,
+                actions = {
                     Box(
                         modifier = Modifier
                             .size(34.dp)
@@ -125,62 +120,8 @@ fun ModelsScreen(
                             .clickable(onClick = onOpenProviderAdd)
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                     )
-                    },
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ScopeTab(
-                        label = stringResource(
-                            R.string.models_rework_tab_count,
-                            stringResource(R.string.models_rework_tab_cloud),
-                            cloudCount,
-                        ),
-                        selected = tab == ProviderScope.CLOUD,
-                        onClick = { onSelectTab(ProviderScope.CLOUD) },
-                    )
-                    ScopeTab(
-                        label = stringResource(
-                            R.string.models_rework_tab_count,
-                            stringResource(R.string.models_rework_tab_local),
-                            localCount,
-                        ),
-                        selected = tab == ProviderScope.LOCAL,
-                        onClick = { onSelectTab(ProviderScope.LOCAL) },
-                    )
-                }
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.models_rework_search_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = QwenIcons.search,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
-                )
-            }
+                },
+            )
         },
     ) { padding ->
         Box(
@@ -224,6 +165,40 @@ fun ModelsScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    item(key = "scope-tabs") {
+                        io.qwenpaw.node.ui.design.QwenSegmented(
+                            segments = listOf(
+                                io.qwenpaw.node.ui.design.QwenSegment(
+                                    ProviderScope.CLOUD.name,
+                                    stringResource(
+                                        R.string.models_rework_tab_count,
+                                        stringResource(R.string.models_rework_tab_cloud),
+                                        cloudCount,
+                                    ),
+                                ),
+                                io.qwenpaw.node.ui.design.QwenSegment(
+                                    ProviderScope.LOCAL.name,
+                                    stringResource(
+                                        R.string.models_rework_tab_count,
+                                        stringResource(R.string.models_rework_tab_local),
+                                        localCount,
+                                    ),
+                                ),
+                            ),
+                            selected = tab.name,
+                            onSelect = { next ->
+                                ProviderScope.entries.firstOrNull { it.name == next }
+                                    ?.let(onSelectTab)
+                            },
+                        )
+                    }
+                    item(key = "search") {
+                        io.qwenpaw.node.ui.design.QwenSearchField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = stringResource(R.string.models_rework_search_hint),
+                        )
+                    }
                     item(key = "defaults") {
                         DefaultsRow(
                             summary = stringResource(

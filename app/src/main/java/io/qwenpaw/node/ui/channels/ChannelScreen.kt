@@ -81,20 +81,7 @@ fun ChannelScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
-            // 版本过低时整页提示：这些实例上频道接口不存在，列表与安装操作都没有意义。
-            if (state.versionUnsupported) {
-                VersionBlockedNotice(state.serverVersionRaw)
-                return@Column
-            }
             ConsoleHint(onOpenConsole = onOpenConsole)
-            if (state.versionUnknown) {
-                Text(
-                    text = stringResource(R.string.channels_version_unknown),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                )
-            }
             if (state.loading && !state.loaded) {
                 Row(
                     modifier = Modifier
@@ -139,31 +126,6 @@ fun ChannelScreen(
                 Spacer(Modifier.height(4.dp))
             }
         }
-    }
-}
-
-/** 版本低于门槛的整页提示：只说明要求与当前版本，不给任何频道操作。 */
-@Composable
-private fun VersionBlockedNotice(currentVersion: String?) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 40.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = stringResource(R.string.channels_version_unsupported_title),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = stringResource(
-                R.string.channels_version_unsupported_message,
-                currentVersion.orEmpty(),
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

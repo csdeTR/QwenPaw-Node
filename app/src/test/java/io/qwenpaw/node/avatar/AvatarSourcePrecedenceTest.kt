@@ -6,8 +6,9 @@ import org.junit.Test
 /**
  * 用户头像的来源判定。
  *
- * 本地优先于服务端、开关只作用于服务端，是两条容易被后续改动悄悄颠倒的规则，
- * 所以把全部组合逐一钉住。函数是纯的，不需要 Robolectric。
+ * 开关打开时服务端优先，关闭时才用本机头像；没有本机头像时开关不显示。
+ * 规则容易被后续改动悄悄颠倒，所以把全部组合逐一钉住。
+ * 函数是纯的，不需要 Robolectric。
  */
 class AvatarSourcePrecedenceTest {
 
@@ -17,13 +18,18 @@ class AvatarSourcePrecedenceTest {
         hasServerImage: Boolean,
     ) = io.qwenpaw.node.ui.chat.resolveUserAvatar(hasLocal, serverEnabled, hasServerImage)
 
-    /** 本机有图时永远用它，开关状态与服务端是否有图都不影响。 */
+    /** 开关打开且服务端有图时，即使本机也有图也用服务端。 */
     @Test
-    fun `local image wins regardless of server`() {
+    fun `server image wins when switch is enabled`() {
         assertEquals(
-            io.qwenpaw.node.ui.chat.UserAvatarSource.LOCAL,
+            io.qwenpaw.node.ui.chat.UserAvatarSource.SERVER,
             resolve(hasLocal = true, serverEnabled = true, hasServerImage = true),
         )
+    }
+
+    /** 开关关闭时本机图优先；服务端没图时也回落到本机。 */
+    @Test
+    fun `local image is used when switch is off or server lacks image`() {
         assertEquals(
             io.qwenpaw.node.ui.chat.UserAvatarSource.LOCAL,
             resolve(hasLocal = true, serverEnabled = false, hasServerImage = true),

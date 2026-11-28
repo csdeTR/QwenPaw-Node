@@ -7,20 +7,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Harness 新旧 provider 形状与目录补齐。 */
+/** Harness provider 形状与目录补齐。 */
 class HarnessCompatTest {
-
-    @Test
-    fun `old shape keeps name and available`() {
-        val provider = HarnessProviderDto(
-            id = "codex",
-            name = "Codex",
-            available = true,
-            installed = true,
-        )
-        assertEquals("Codex", provider.displayName)
-        assertTrue(provider.isAvailable)
-    }
 
     @Test
     fun `new shape uses label and status`() {

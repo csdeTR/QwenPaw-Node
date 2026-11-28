@@ -514,11 +514,12 @@ fun SettingsScreen(
 
     androidx.compose.animation.AnimatedContent(
         targetState = nav,
+        modifier = Modifier.fillMaxSize(),
         transitionSpec = {
-            // 与主导航同一规则：进入子页从右覆盖，返回时当前页向右退出。
-            // 方向由显式的父子关系判断，不按枚举序号猜测。
-            val back = settingsParent(initialState.page) == targetState.page &&
-                targetState.page != initialState.page
+            // 与主导航同一规则：两页一起横向移动。方向按显式父子关系判断；
+            // 返回可能跨两级（表单 → 方式选择 → 一级），只比直接父级会误判成前进。
+            val back = targetState.page != initialState.page &&
+                settingsIsAncestor(targetState.page, initialState.page)
             if (back) {
                 AppTransitions.popEnter() togetherWith AppTransitions.popExit()
             } else {
@@ -844,6 +845,14 @@ fun SettingsScreen(
                     SectionHeader(stringResource(R.string.settings_section_this_phone))
                     Card {
                         NavRow(
+                            icon = QwenIcons.languages,
+                            title = stringResource(R.string.settings_language_bilingual),
+                            subtitle = stringResource(R.string.settings_language_subtitle),
+                            subtitleMaxLines = 3,
+                            onClick = { appLanguagePicker = true },
+                        )
+                        Divider()
+                        NavRow(
                             icon = QwenIcons.mic,
                             title = stringResource(R.string.settings_nav_voice),
                             subtitle = stringResource(R.string.settings_nav_voice_subtitle),
@@ -992,14 +1001,6 @@ fun SettingsScreen(
 
                 SettingsPage.APPEARANCE -> {
                 Card {
-                    // 语言放在最前：它决定界面文案，其余外观项都建立在语言之上。
-                    NavRow(
-                        icon = QwenIcons.globe,
-                        title = stringResource(R.string.settings_app_language_title),
-                        subtitle = stringResource(appLanguage.labelRes),
-                        onClick = { appLanguagePicker = true },
-                    )
-                    Divider()
                     // 主题不另起一行标题：三张预览卡下方各自写着「跟随系统」「浅色」「深色」，
                     // 选中的那张有描边，再加一行说明只是把同一件事说第二遍。
                     ThemeSelector(
@@ -1072,6 +1073,11 @@ fun SettingsScreen(
                 }
 
                 SettingsPage.PROFILE -> {
+                val hasLocalUserAvatar = remember(avatarVersion) {
+                    runCatching {
+                        avatarStore?.fileFor(io.qwenpaw.node.avatar.AvatarStore.KIND_USER)
+                    }.getOrNull() != null
+                }
                 Card {
                     AvatarRow(
                         title = stringResource(R.string.settings_avatar_user_title),
@@ -1082,23 +1088,16 @@ fun SettingsScreen(
                         onPick = onPickAvatar,
                         onRemove = onRemoveAvatar,
                     )
-                    Divider()
-                    AvatarRow(
-                        title = stringResource(R.string.settings_avatar_agent_title),
-                        subtitle = stringResource(R.string.settings_avatar_agent_subtitle),
-                        kind = io.qwenpaw.node.avatar.AvatarStore.KIND_AGENT,
-                        store = avatarStore,
-                        version = avatarVersion,
-                        onPick = onPickAvatar,
-                        onRemove = onRemoveAvatar,
-                    )
-                    Divider()
-                    SwitchRow(
-                        title = stringResource(R.string.settings_use_server_avatar_title),
-                        subtitle = stringResource(R.string.settings_use_server_avatar_subtitle),
-                        checked = useServerAvatar,
-                        onCheckedChange = onUseServerAvatar,
-                    )
+                    // 没有本机头像时默认就用服务端头像，不再展示一个没有选择意义的开关。
+                    if (hasLocalUserAvatar) {
+                        Divider()
+                        SwitchRow(
+                            title = stringResource(R.string.settings_use_server_avatar_title),
+                            subtitle = stringResource(R.string.settings_use_server_avatar_subtitle),
+                            checked = useServerAvatar,
+                            onCheckedChange = onUseServerAvatar,
+                        )
+                    }
                     Divider()
                     ServerAvatarRow(
                         file = serverAvatarFile,
@@ -1108,6 +1107,19 @@ fun SettingsScreen(
                     )
                     Divider()
                     NicknameRow(value = userName, onCommit = onUserName)
+                }
+                Spacer(Modifier.height(12.dp))
+                Card {
+                    AvatarRow(
+                        title = stringResource(R.string.settings_avatar_agent_title),
+                        subtitle = stringResource(R.string.settings_avatar_agent_subtitle),
+                        kind = io.qwenpaw.node.avatar.AvatarStore.KIND_AGENT,
+                        store = avatarStore,
+                        version = avatarVersion,
+                        removeLabel = stringResource(R.string.settings_avatar_restore),
+                        onPick = onPickAvatar,
+                        onRemove = onRemoveAvatar,
+                    )
                     Divider()
                     SettingLabel(
                         stringResource(R.string.settings_image_processing_title),
@@ -1591,6 +1603,17 @@ internal fun settingsBackAction(page: SettingsPage, profileIsEntryRoot: Boolean)
         else -> SettingsBack.MAIN
     }
 
+/** [from] 是否位于 [target] 的更深一层；返回可跨多级。 */
+internal fun settingsIsAncestor(target: SettingsPage, from: SettingsPage): Boolean {
+    var cursor = settingsParent(from)
+    var guard = 0
+    while (cursor != null && guard++ < SettingsPage.entries.size) {
+        if (cursor == target) return true
+        cursor = settingsParent(cursor)
+    }
+    return false
+}
+
 /** 设置内分区的上一层；用于判断这次切换是进入还是返回。 */
 internal fun settingsParent(page: SettingsPage): SettingsPage? = when (page) {
     SettingsPage.MAIN -> null
@@ -1812,6 +1835,7 @@ internal fun NavRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
+    subtitleMaxLines: Int = 1,
     /** 行尾附加控件，例如收藏按钮；不传时只显示箭头。 */
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -1848,7 +1872,7 @@ internal fun NavRow(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = subtitleMaxLines,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -1865,6 +1889,7 @@ internal fun NavRow(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun InstanceRow(
     instance: InstanceConfig,
@@ -1931,6 +1956,26 @@ private fun InstanceRow(
                     else -> ""
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // 没有自定义名称时，标题就是地址本身；补一个「实例」标签，
+                    // 避免用户把这一行误认成单纯的一串地址。
+                    val unnamed = instance.name.isBlank() ||
+                        instance.name == shown ||
+                        instance.name == compactUrl(shown)
+                    if (unnamed) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .padding(horizontal = 7.dp, vertical = 1.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_instance_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                    }
                     Text(
                         text = instance.name,
                         style = MaterialTheme.typography.bodyLarge,
@@ -1963,18 +2008,12 @@ private fun InstanceRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // 当前智能体单独一行。此前只能进「选择智能体」对话框才知道连的是谁，
-                // 而多智能体实例下不同智能体的对话互不可见，串号时用户没有可对照的线索。
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = stringResource(R.string.settings_instance_agent_line, instance.agentId),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
                 Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
@@ -1997,7 +2036,6 @@ private fun InstanceRow(
                     }
                     // 有多个地址时才需要手动选择。只有一个地址时点开也没得选。
                     if (instance.addresses.size > 1) {
-                        Spacer(Modifier.width(6.dp))
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
@@ -2020,14 +2058,14 @@ private fun InstanceRow(
                             )
                         }
                     }
-                    instance.serverVersion?.let {
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.settings_version, it),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
-                        )
-                    }
+                }
+                instance.serverVersion?.let {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = stringResource(R.string.settings_version, it),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
+                    )
                 }
             }
             Spacer(Modifier.width(8.dp))
@@ -2971,6 +3009,7 @@ private fun AvatarRow(
     version: Long,
     onPick: (String) -> Unit,
     onRemove: (String) -> Unit,
+    removeLabel: String? = null,
 ) {
     val hasAvatar = store?.kindFor(kind)?.let { it != io.qwenpaw.node.avatar.AvatarKind.NONE } == true
     val fallbackName = if (kind == io.qwenpaw.node.avatar.AvatarStore.KIND_USER) {
@@ -3012,7 +3051,7 @@ private fun AvatarRow(
         if (hasAvatar) {
             Spacer(Modifier.width(6.dp))
             MiniButton(
-                text = stringResource(R.string.action_remove),
+                text = removeLabel ?: stringResource(R.string.action_remove),
                 onClick = { onRemove(kind) },
                 danger = true,
             )

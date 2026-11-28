@@ -14,8 +14,7 @@
     <string name="local_models_download">下载</string>
     <string name="local_models_cancel">取消下载</string>
     <string name="local_models_empty">服务端未推荐可下载模型</string>
-    <string name="local_models_load_failed">读取本地模型信息失败：%1$s</string>
-    <string name="local_models_action_failed">操作失败：%1$s</string>
+        <string name="local_models_action_failed">操作失败：%1$s</string>
     <string name="local_models_busy">已有下载任务在进行</string>
     <string name="local_models_model_name">模型：%1$s</string>
     <string name="local_models_download_started">已开始下载模型</string>

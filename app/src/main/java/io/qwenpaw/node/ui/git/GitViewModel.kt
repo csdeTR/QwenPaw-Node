@@ -29,6 +29,8 @@ data class GitDiffView(
     val title: String,
     val text: String,
     val truncated: Boolean,
+    val change: GitChangeDto? = null,
+    val commit: GitLogEntryDto? = null,
 )
 
 /** 待确认的换分支动作。 */
@@ -60,6 +62,7 @@ data class GitUiState(
     val busy: Boolean = false,
     val error: String? = null,
     val notice: String? = null,
+    val commitOpen: Boolean = false,
     val pendingBranch: GitBranchAction? = null,
     val pendingDiscard: GitDiscardAction? = null,
     val pendingRevert: GitRevertAction? = null,
@@ -68,17 +71,17 @@ data class GitUiState(
         get() = status?.changes.orEmpty().filter { it.staged }
 
     val unstaged: List<GitChangeDto>
-        get() = status?.changes.orEmpty().filter { !it.staged && it.status != "?" }
+        get() = status?.changes.orEmpty().filter { !it.staged && !isUntrackedStatus(it.status) }
 
     val untracked: List<GitChangeDto>
-        get() = status?.changes.orEmpty().filter { !it.staged && it.status == "?" }
+        get() = status?.changes.orEmpty().filter { !it.staged && isUntrackedStatus(it.status) }
 }
 
 /**
  * Git 提交链路。
  *
  * 只做「看清楚改了什么，然后提交」：状态、diff、暂存、提交、历史。
- * 换分支、丢弃改动与反向提交都不在本版。
+ * 换分支、丢弃改动与反向提交只覆盖当前工作区，不提供推送与拉取。
  */
 class GitViewModel(
     private val api: QwenPawApi,
@@ -96,7 +99,14 @@ class GitViewModel(
         val conn = connection() ?: return
         val inst = instanceId() ?: return
         val acknowledged = store.gitNoticeAcknowledged(inst, conn.agentId)
-        _state.update { it.copy(acknowledged = acknowledged, loading = false) }
+        _state.update {
+            it.copy(
+                acknowledged = acknowledged,
+                loading = it.status == null,
+                diff = null,
+                commitOpen = false,
+            )
+        }
         if (acknowledged) load()
     }
 
@@ -110,10 +120,19 @@ class GitViewModel(
     }
 
     fun load() {
+        loadInternal(clearError = true)
+    }
+
+    private fun loadInternal(clearError: Boolean) {
         val conn = connection() ?: return
         loadJob?.cancel()
         loadJob = scope.launch {
-            _state.update { it.copy(loading = true, error = null) }
+            _state.update {
+                it.copy(
+                    loading = true,
+                    error = if (clearError) null else it.error,
+                )
+            }
             try {
                 val (status, log, branches) = withContext(Dispatchers.IO) {
                     Triple(
@@ -140,6 +159,7 @@ class GitViewModel(
 
     fun showDiff(change: GitChangeDto) {
         val conn = connection() ?: return
+        if (_state.value.busy) return
         scope.launch {
             _state.update { it.copy(busy = true, error = null) }
             try {
@@ -148,13 +168,13 @@ class GitViewModel(
                         conn,
                         path = change.path,
                         staged = change.staged,
-                        untracked = change.status == "?",
+                        untracked = isUntrackedStatus(change.status),
                     )
                 }
                 _state.update {
                     it.copy(
                         busy = false,
-                        diff = diffView(change.path, result.diff),
+                        diff = diffView(change.path, result.diff, change = change),
                     )
                 }
             } catch (e: Exception) {
@@ -163,18 +183,23 @@ class GitViewModel(
         }
     }
 
-    fun showCommitDiff(hash: String) {
+    fun showCommitDiff(entry: GitLogEntryDto) {
         val conn = connection() ?: return
+        if (_state.value.busy) return
         scope.launch {
             _state.update { it.copy(busy = true, error = null) }
             try {
                 val result = withContext(Dispatchers.IO) {
-                    api.gitCommitDiff(conn, hash)
+                    api.gitCommitDiff(conn, entry.hash)
                 }
                 _state.update {
                     it.copy(
                         busy = false,
-                        diff = diffView(hash.take(8), result.diff),
+                        diff = diffView(
+                            entry.hash.take(8),
+                            result.diff,
+                            commit = entry,
+                        ),
                     )
                 }
             } catch (e: Exception) {
@@ -185,11 +210,12 @@ class GitViewModel(
 
     fun stage(paths: List<String>) {
         val conn = connection() ?: return
+        if (_state.value.busy) return
         scope.launch {
             _state.update { it.copy(busy = true, error = null) }
             try {
                 withContext(Dispatchers.IO) { api.gitStage(conn, paths) }
-                _state.update { it.copy(busy = false) }
+                _state.update { it.copy(busy = false, diff = null) }
                 load()
             } catch (e: Exception) {
                 _state.update { it.copy(busy = false, error = ErrorText.of(e)) }
@@ -199,11 +225,12 @@ class GitViewModel(
 
     fun unstage(paths: List<String>) {
         val conn = connection() ?: return
+        if (_state.value.busy) return
         scope.launch {
             _state.update { it.copy(busy = true, error = null) }
             try {
                 withContext(Dispatchers.IO) { api.gitUnstage(conn, paths) }
-                _state.update { it.copy(busy = false) }
+                _state.update { it.copy(busy = false, diff = null) }
                 load()
             } catch (e: Exception) {
                 _state.update { it.copy(busy = false, error = ErrorText.of(e)) }
@@ -211,16 +238,35 @@ class GitViewModel(
         }
     }
 
-    fun commit() {
+    fun openCommitSheet() {
+        val current = _state.value
+        if (current.busy) return
+        if (current.staged.isEmpty() && current.unstaged.isEmpty() && current.untracked.isEmpty()) {
+            return
+        }
+        _state.update { it.copy(commitOpen = true, error = null, notice = null) }
+    }
+
+    fun dismissCommitSheet() {
+        if (_state.value.busy) return
+        _state.update { it.copy(commitOpen = false) }
+    }
+
+    /** [stageAll] 为真时先暂存全部未暂存与未跟踪文件，再提交。 */
+    fun commit(stageAll: Boolean) {
         val conn = connection() ?: return
-        val message = _state.value.message.trim()
+        val current = _state.value
+        if (current.busy) return
+        val message = current.message.trim()
         if (message.isEmpty()) {
             _state.update {
                 it.copy(notice = Texts.get(R.string.git_notice_message_required))
             }
             return
         }
-        if (_state.value.staged.isEmpty()) {
+        val pendingChanges = current.unstaged.size + current.untracked.size
+        val stageAllNeeded = shouldStageBeforeCommit(stageAll, pendingChanges)
+        if (current.staged.isEmpty() && !stageAllNeeded) {
             _state.update {
                 it.copy(notice = Texts.get(R.string.git_notice_nothing_staged))
             }
@@ -229,17 +275,25 @@ class GitViewModel(
         scope.launch {
             _state.update { it.copy(busy = true, error = null, notice = null) }
             try {
-                withContext(Dispatchers.IO) { api.gitCommit(conn, message) }
+                withContext(Dispatchers.IO) {
+                    if (stageAllNeeded) {
+                        api.gitStage(conn, emptyList())
+                    }
+                    api.gitCommit(conn, message)
+                }
                 _state.update {
                     it.copy(
                         busy = false,
                         message = "",
+                        commitOpen = false,
                         notice = Texts.get(R.string.git_notice_committed),
                     )
                 }
-                load()
             } catch (e: Exception) {
                 _state.update { it.copy(busy = false, error = ErrorText.of(e)) }
+            } finally {
+                // 暂存成功但提交失败时也要刷新，摘要不能停在旧数量。
+                loadInternal(clearError = false)
             }
         }
     }
@@ -338,6 +392,7 @@ class GitViewModel(
                     it.copy(
                         busy = false,
                         pendingDiscard = null,
+                        diff = null,
                         notice = Texts.get(R.string.git_notice_discarded, count),
                     )
                 }
@@ -405,6 +460,7 @@ class GitViewModel(
                     it.copy(
                         busy = false,
                         pendingRevert = null,
+                        diff = null,
                         notice = Texts.get(
                             R.string.git_notice_reverted,
                             action.entry.hash.take(8),
@@ -449,7 +505,12 @@ class GitViewModel(
         _state.value = GitUiState(loading = false)
     }
 
-    private fun diffView(title: String, text: String): GitDiffView {
+    private fun diffView(
+        title: String,
+        text: String,
+        change: GitChangeDto? = null,
+        commit: GitLogEntryDto? = null,
+    ): GitDiffView {
         val lines = text.lineSequence().toList()
         val truncatedLines = lines.size > MAX_DIFF_LINES
         var body = lines.take(MAX_DIFF_LINES).joinToString("\n")
@@ -459,6 +520,8 @@ class GitViewModel(
             title = title,
             text = body,
             truncated = truncatedLines || truncatedChars,
+            change = change,
+            commit = commit,
         )
     }
 

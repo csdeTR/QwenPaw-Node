@@ -47,6 +47,7 @@ enum class AppPage {
     RUNNING_CONFIG,
     SECURITY,
     AGENTS,
+    AGENT_MANAGE,
     RUNTIME,
     PORTABILITY,
     APP_CENTER,

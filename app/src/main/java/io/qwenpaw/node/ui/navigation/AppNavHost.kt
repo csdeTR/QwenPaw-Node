@@ -1,10 +1,15 @@
 package io.qwenpaw.node.ui.navigation
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -36,6 +41,7 @@ private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.RUN_LOG, AppPage.RUN_LOG),
     PageDestination(AppRoutes.COMMUNITY, AppPage.COMMUNITY),
     PageDestination(AppRoutes.AGENT_CREATE, AppPage.AGENT_CREATE),
+    PageDestination(AppRoutes.AGENT_MANAGE, AppPage.AGENT_MANAGE),
     PageDestination(AppRoutes.AGENT_PORTABILITY, AppPage.PORTABILITY, listOf("agentId")),
     PageDestination(AppRoutes.AGENT_PROFILE_PATTERN, AppPage.AGENT_PROFILE, listOf("agentId")),
     PageDestination(AppRoutes.CONSOLE_AGENT, AppPage.CONSOLE_AGENT),
@@ -136,6 +142,7 @@ object AppPageRoutes {
         AppPage.RUN_LOG -> AppRoutes.RUN_LOG
         AppPage.COMMUNITY -> AppRoutes.COMMUNITY
         AppPage.AGENT_CREATE -> AppRoutes.AGENT_CREATE
+        AppPage.AGENT_MANAGE -> AppRoutes.AGENT_MANAGE
         AppPage.CONSOLE_AGENT -> AppRoutes.CONSOLE_AGENT
         AppPage.CONSOLE_GLOBAL -> AppRoutes.CONSOLE_GLOBAL
         AppPage.CONSOLE_EXTENSIONS -> AppRoutes.CONSOLE_EXTENSIONS
@@ -199,6 +206,9 @@ fun AppNavHost(
     fun bothTabs(initialRoute: String?, targetRoute: String?): Boolean =
         AppPageRoutes.isTabRoot(initialRoute) && AppPageRoutes.isTabRoot(targetRoute)
 
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+
     NavHost(
         navController = navController,
         startDestination = AppRoutes.TAB_HOME,
@@ -223,8 +233,10 @@ fun AppNavHost(
         },
         popEnterTransition = {
             if (bothTabs(initialState.destination.route, targetState.destination.route)) {
+                // 回首页是通过 popBackStack 完成的；方向仍按「从哪个 tab 到哪个 tab」，
+                // 不能再交换两端的顺序，否则所有回到首页的动作都会被画成前进。
                 AppTransitions.tabEnter(
-                    direction(targetState.destination.route, initialState.destination.route),
+                    direction(initialState.destination.route, targetState.destination.route),
                 )
             } else {
                 AppTransitions.popEnter()
@@ -233,7 +245,7 @@ fun AppNavHost(
         popExitTransition = {
             if (bothTabs(initialState.destination.route, targetState.destination.route)) {
                 AppTransitions.tabExit(
-                    direction(targetState.destination.route, initialState.destination.route),
+                    direction(initialState.destination.route, targetState.destination.route),
                 )
             } else {
                 AppTransitions.popExit()
@@ -248,7 +260,11 @@ fun AppNavHost(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = AppTransitions.TAB_BAR_HEIGHT_DP.dp),
+                        .background(MaterialTheme.colorScheme.background)
+                        // 键盘盖住底栏时不再留它的高度，否则终端键栏会被顶起一条空白。
+                        .padding(
+                            bottom = if (imeVisible) 0.dp else AppTransitions.TAB_BAR_HEIGHT_DP.dp,
+                        ),
                 ) {
                     content(AppPageRoutes.pageOfTab(tab))
                 }
@@ -268,7 +284,15 @@ fun AppNavHost(
                     }
                 },
             ) {
-                content(destination.page)
+                // 每个目的地自带整屏底色：有的二级页根节点并未铺满，
+                // 少了这一层时滑动中的新旧页面会互相透出。
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    content(destination.page)
+                }
             }
         }
     }

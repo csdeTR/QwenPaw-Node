@@ -152,19 +152,23 @@ fun MarketScreen(
                         )
                     },
                 )
-                Row(
-                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TabChip(
-                        text = stringResource(R.string.market_tab_skills),
-                        selected = state.tab == MarketTab.SKILLS,
-                    ) { onSetTab(MarketTab.SKILLS) }
-                    TabChip(
-                        text = stringResource(R.string.market_tab_plugins),
-                        selected = state.tab == MarketTab.PLUGINS,
-                    ) { onSetTab(MarketTab.PLUGINS) }
-                }
+                io.qwenpaw.node.ui.design.QwenSegmented(
+                    segments = listOf(
+                        io.qwenpaw.node.ui.design.QwenSegment(
+                            MarketTab.SKILLS.name,
+                            stringResource(R.string.market_tab_skills),
+                        ),
+                        io.qwenpaw.node.ui.design.QwenSegment(
+                            MarketTab.PLUGINS.name,
+                            stringResource(R.string.market_tab_plugins),
+                        ),
+                    ),
+                    selected = state.tab.name,
+                    onSelect = { next ->
+                        MarketTab.entries.firstOrNull { it.name == next }?.let(onSetTab)
+                    },
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                )
             }
         },
     ) { padding ->

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="models_admin_title">提供商详情</string>
-    <string name="models_admin_not_found">没有找到该提供商</string>
+        <string name="models_admin_not_found">没有找到该提供商</string>
     <string name="models_admin_invalid_json">请求头或生成参数不是合法的 JSON 对象</string>
     <string name="models_admin_saved">提供商配置已保存</string>
     <string name="models_admin_no_changes">没有可保存的改动</string>
@@ -50,8 +49,7 @@
     <string name="models_admin_delete_model_message">确定删除模型 %1$s 吗？此操作不可撤销。</string>
     <string name="models_admin_probe">探测多模态</string>
     <string name="models_admin_probe_image">图片：%1$s</string>
-    <string name="models_admin_probe_video">视频：%1$s</string>
-    <string name="models_admin_hidden">已隐藏</string>
+        <string name="models_admin_hidden">已隐藏</string>
     <string name="models_admin_show">显示</string>
     <string name="models_admin_hide">隐藏</string>
     <string name="models_admin_pool_search">搜索模型</string>

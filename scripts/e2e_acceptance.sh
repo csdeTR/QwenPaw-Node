@@ -52,12 +52,23 @@ ADB_BIN="$SDK/platform-tools/adb"
 PKG="${ADB_PKG:-io.qwenpaw.node.debug}"
 DEBUG_DIR="$ROOT/app/build/outputs/apk/debug"
 OUT="$ROOT/build/e2e"
-# 默认服务端指向 LXC 测试容器 qp-test（稳定版 2.2.2.post1）。
+# 默认服务端指向 LXC 测试容器 qp-test（稳定版 2.3.0.post1）。
 # 测预发布版时用 QWENPAW_HOST=10.10.0.220:8088 覆盖。
 # 宿主机 10.0.2.2 不再使用：本机实例承载真实数据，不参与测试。
 HOST="${QWENPAW_HOST:-10.10.0.211:8088}"
 # API 用于脚本自身直接调服务端接口（不经设备），与设备访问的 HOST 同一个服务端。
 API="${QWENPAW_API:-http://10.10.0.211:8088}"
+API_TOKEN="${QWENPAW_API_TOKEN:-}"
+if [ -z "$API_TOKEN" ]; then
+  API_TOKEN="$(curl -s -m 5 -X POST "$API/api/auth/login" \
+    -H 'Content-Type: application/json' \
+    -d '{"username":"admin","password":"admin123"}' \
+    | python3 -c 'import sys,json
+try:
+ d=json.load(sys.stdin); print(d.get("token") or d.get("access_token") or "")
+except Exception:
+ print("")')"
+fi
 
 # 选设备：ADB_SERIAL 优先，否则取唯一在线设备。
 SERIAL="${ADB_SERIAL:-}"
@@ -192,7 +203,13 @@ screen_has() {
   find_xy "$1" >/dev/null
 }
 
-api_get() { curl -s -m 5 "$API$1"; }
+api_get() {
+  if [ -n "$API_TOKEN" ]; then
+    curl -s -m 5 -H "Authorization: Bearer $API_TOKEN" "$API$1"
+  else
+    curl -s -m 5 "$API$1"
+  fi
+}
 
 running_count() {
   api_get /api/chats | python3 -c '
@@ -254,7 +271,8 @@ want() {
 #   2. 在聊天页（有「会话列表」入口）→ 点入口
 #   3. 在附加页（设置/已归档/用量）→ 按一次返回键回到聊天页或列表页
 open_chat_list() {
-  if screen_has 'content-desc="批量管理"'; then
+  # 1.0 的对话列表有搜索框（按时间）与顶栏更多按钮。
+  if screen_has 'text="按时间"' && screen_has 'content-desc="更多操作"'; then
     return 0
   fi
   if screen_has 'content-desc="对话列表"'; then
@@ -262,14 +280,16 @@ open_chat_list() {
     sleep 3
     return 0
   fi
-  # 附加页：返回键回上层。只按一次，避免连按退到桌面。
-  "${ADB[@]}" shell input keyevent 4
-  sleep 3
-  if ! screen_has 'content-desc="批量管理"'; then
-    tap_text 'content-desc="对话列表"' || return 1
+  # 聊天页：返回键回列表。
+  if screen_has 'content-desc="发送"' || screen_has 'text="开始新的对话"'; then
+    "${ADB[@]}" shell input keyevent 4
     sleep 3
   fi
-  screen_has 'content-desc="批量管理"'
+  if ! screen_has 'text="按时间"'; then
+    tap_text 'content-desc="对话"' || true
+    sleep 3
+  fi
+  screen_has 'text="按时间"'
 }
 
 # 选第一个智能体卡片。
@@ -319,13 +339,18 @@ unblock_port
 echo "== 启动应用 =="
 "${ADB[@]}" shell am force-stop "$PKG"
 "${ADB[@]}" shell am start -n "$PKG/io.qwenpaw.node.MainActivity" >/dev/null
-sleep 6
+sleep 12
 # Android 13+ 首次启动会弹通知权限对话框，它是系统窗口，会挡住后面所有点击。
 # `pm grant` 在部分情况下不生效（pm clear 之后重新申请、或安装时权限被重置），
 # 所以这里再兜一次：对话框还在顶层就点 Allow。
 if "${ADB[@]}" shell dumpsys activity activities 2>/dev/null | grep -q GrantPermissionsActivity; then
   tap_text 'text="Allow"' || true
   sleep 2
+fi
+# 配套插件有新版本时会弹一次提示，先关掉再继续导航。
+if screen_has 'text="稍后"'; then
+  tap_text 'text="稍后"' || true
+  sleep 1
 fi
 shot 01-launch
 
@@ -398,10 +423,13 @@ PY
 fi
 shot 02-chat-list
 
-# 首页就是聊天页（不再是列表页）。判据换成聊天页独有的节点：
-# 输入框的发送按钮或空态文案。
-if ! screen_has 'content-desc="发送"' && ! screen_has 'text="开始新的对话"'; then
-  echo "聊天页异常，终止"; exit 1
+# 1.0 启动在首页；先切到对话 tab，再确认列表或聊天页可达。
+if ! screen_has 'content-desc="发送"' && ! screen_has 'text="开始新的对话"' && ! screen_has 'text="按时间"'; then
+  tap_text 'content-desc="对话"' || true
+  sleep 3
+fi
+if ! screen_has 'content-desc="发送"' && ! screen_has 'text="开始新的对话"' && ! screen_has 'text="按时间"'; then
+  echo "启动页异常，终止"; exit 1
 fi
 
 # 打开第一条会话：先确保在列表页，再点首行。
@@ -487,8 +515,8 @@ if want A4; then
   if type_and_send "please run a 120 second loop and report every 10 seconds"; then
     sleep 12
     shot 04-a4-running
-    # 停止按钮是文字「停止」而非 content-desc，早期版本写的「停止生成」永远找不到。
-    if tap_text 'text="停止"'; then
+    # 1.0 停止按钮是 content-desc「停止」；旧版是文字「停止」，两者都试。
+    if tap_text 'content-desc="停止"' || tap_text 'text="停止"'; then
       sleep 8
       shot 05-a4-stopped
       left="$(running_count)"

@@ -33,8 +33,8 @@ android {
         applicationId = "io.qwenpaw.node"
         minSdk = 26
         targetSdk = 35
-        versionCode = 28
-        versionName = "0.7.6"
+        versionCode = 29
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // 「关于」页里展示的仓库地址，单独抽成 BuildConfig 字段，
@@ -181,18 +181,12 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-gif:2.7.0")
 
-    // 扫描配对二维码。只用 CameraX 取帧、自己把 Y 平面喂给 ZXing 核心库，
-    // 不用 zxing-android-embedded：那条路把解码绑在 Android 视图上，
-    // 解码函数就无法在 JVM 单测里跑。
+    // 扫描配对二维码：CameraX 取帧，离线内置的 ML Kit 解码。
     implementation("androidx.camera:camera-core:1.5.3")
     implementation("androidx.camera:camera-camera2:1.5.3")
     implementation("androidx.camera:camera-lifecycle:1.5.3")
     implementation("androidx.camera:camera-view:1.5.3")
-    // 扫码识别改用离线内置的 ML Kit：弱光与倾斜场景比 ZXing 稳，
-    // 且不依赖 Google Play 服务，redroid 与国内设备都能用。
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
-    // 保留 ZXing 核心库给 JVM 往返测试与二维码生成。
-    implementation("com.google.zxing:core:3.5.4")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:okhttp-sse:4.12.0")

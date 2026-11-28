@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import io.qwenpaw.node.MainActivity
 import io.qwenpaw.node.R
@@ -18,6 +19,8 @@ import io.qwenpaw.node.R
  * TerminalViewModel 管理。任务从最近任务划掉时按用户约定结束全部会话。
  */
 class TerminalSessionService : Service() {
+
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -46,6 +49,7 @@ class TerminalSessionService : Service() {
         }
         val count = intent?.getIntExtra(EXTRA_COUNT, 1) ?: 1
         startForeground(NOTIFICATION_ID, buildNotification(count))
+        acquireWakeLock()
         return START_NOT_STICKY
     }
 
@@ -56,8 +60,27 @@ class TerminalSessionService : Service() {
     }
 
     override fun onDestroy() {
+        releaseWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
+    }
+
+    /** 会话期间保持 CPU 可运行，避免切到别的应用后长轮询被系统休眠打断。 */
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = power.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK,
+            "qwenpaw:terminal-sessions",
+        ).apply {
+            setReferenceCounted(false)
+            acquire()
+        }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.takeIf { it.isHeld }?.release()
+        wakeLock = null
     }
 
     private fun buildNotification(count: Int) = NotificationCompat.Builder(this, CHANNEL_ID)

@@ -644,9 +644,11 @@ data class MessageAppearance(
      */
     val serverUserAvatar: java.io.File? = null,
     /** 服务端头像开关。关掉后回落到本机头像或首字。 */
-    val useServerAvatar: Boolean = true,
+    val useServerAvatar: Boolean = false,
     /** 底部操作行用文字还是图标。 */
     val actionStyle: ActionStyle = ActionStyle.TEXT,
+    /** 当前智能体的独立头像；为空时 ChatAvatar 会回落到资料页默认头像。 */
+    val agentAvatarFile: java.io.File? = null,
 )
 
 /** 图片气泡：用户图靠右、助手图靠左，点击可全屏查看。 */
@@ -881,44 +883,41 @@ private fun TextBubble(
                     }
                 }
             }
-            // 菜单锚在这个气泡上，与列表页的行菜单同一范式。
-            androidx.compose.material3.DropdownMenu(
-                expanded = menuOpen,
-                onDismissRequest = { menuOpen = false },
-            ) {
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(stringResource(R.string.action_copy)) },
-                    leadingIcon = { MenuIcons.Leading(MenuAction.COPY) },
-                    onClick = {
-                        menuOpen = false
-                        copy(MarkdownPlainText.strip(message.text))
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.msg_copied),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    },
-                )
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(stringResource(R.string.msg_action_copy_markdown)) },
-                    leadingIcon = { MenuIcons.Leading(MenuAction.COPY_MARKDOWN) },
-                    onClick = {
-                        menuOpen = false
-                        copy(message.text)
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.msg_copied_markdown),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    },
-                )
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(stringResource(R.string.msg_action_select_text)) },
-                    leadingIcon = { MenuIcons.Leading(MenuAction.SELECT_TEXT) },
-                    onClick = {
-                        menuOpen = false
-                        askSource = true
-                    },
+            if (menuOpen) {
+                io.qwenpaw.node.ui.design.QwenActionSheet(
+                    title = stringResource(R.string.msg_actions_title),
+                    actions = listOf(
+                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                            label = stringResource(R.string.action_copy),
+                            icon = MenuIcons.of(MenuAction.COPY),
+                            onClick = {
+                                copy(MarkdownPlainText.strip(message.text))
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.msg_copied),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                        ),
+                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                            label = stringResource(R.string.msg_action_copy_markdown),
+                            icon = MenuIcons.of(MenuAction.COPY_MARKDOWN),
+                            onClick = {
+                                copy(message.text)
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.msg_copied_markdown),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                        ),
+                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                            label = stringResource(R.string.msg_action_select_text),
+                            icon = MenuIcons.of(MenuAction.SELECT_TEXT),
+                            onClick = { askSource = true },
+                        ),
+                    ),
+                    onDismiss = { menuOpen = false },
                 )
             }
         }
@@ -992,6 +991,7 @@ private fun MessageFrame(
                     kind = avatarKind,
                     name = displayName,
                     version = appearance.avatarVersion,
+                    localOverride = appearance.agentAvatarFile,
                 )
                 Spacer(Modifier.width(8.dp))
             }
@@ -1120,20 +1120,22 @@ private fun MessageAction(
     onClick: () -> Unit,
 ) {
     val modifier = Modifier
-        .clip(RoundedCornerShape(6.dp))
+        .clip(RoundedCornerShape(8.dp))
+        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
         .clickable(onClick = onClick)
-        .padding(horizontal = 6.dp, vertical = 3.dp)
+        .padding(horizontal = 9.dp, vertical = 4.dp)
     if (style == ActionStyle.ICON) {
         Icon(
             imageVector = MenuIcons.of(action) ?: QwenIcons.moreVertical,
             contentDescription = text,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = modifier.size(18.dp),
+            modifier = modifier.size(26.dp),
         )
     } else {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = modifier,
         )

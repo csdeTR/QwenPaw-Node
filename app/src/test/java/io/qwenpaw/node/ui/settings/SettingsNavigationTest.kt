@@ -45,6 +45,15 @@ class SettingsNavigationTest {
     }
 
     @Test
+    fun ancestorCheckSupportsMultiLevelBack() {
+        assertEquals(true, settingsIsAncestor(SettingsPage.MAIN, SettingsPage.ADD_FORM))
+        assertEquals(true, settingsIsAncestor(SettingsPage.ADD_MODE, SettingsPage.ADD_FORM))
+        assertEquals(true, settingsIsAncestor(SettingsPage.MAIN, SettingsPage.TRUSTED))
+        assertEquals(false, settingsIsAncestor(SettingsPage.ADD_FORM, SettingsPage.MAIN))
+        assertEquals(false, settingsIsAncestor(SettingsPage.MAIN, SettingsPage.MAIN))
+    }
+
+    @Test
     fun nestedSectionsReturnToTheirOwnParent() {
         assertEquals(SettingsPage.SERVER, settingsParent(SettingsPage.TRUSTED))
         assertEquals(

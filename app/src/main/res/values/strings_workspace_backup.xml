@@ -110,8 +110,7 @@
     </plurals>
 
     <!-- 工作区：编辑判据与错误 -->
-    <string name="workspace_edit_blocked_memory">记忆文件不支持编辑</string>
-    <string name="workspace_open_external">用系统应用打开</string>
+        <string name="workspace_open_external">用系统应用打开</string>
 
     <!-- 项目目录管理（0.7.6） -->
     <string name="workspace_project_manage">项目目录</string>

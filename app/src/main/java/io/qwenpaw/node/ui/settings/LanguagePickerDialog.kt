@@ -55,55 +55,16 @@ internal fun LanguagePickerDialog(
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = stringResource(R.string.settings_nav_server_language),
-                fontWeight = FontWeight.SemiBold,
+    io.qwenpaw.node.ui.design.QwenActionSheet(
+        title = stringResource(R.string.settings_nav_server_language),
+        message = stringResource(R.string.serverlang_hint),
+        actions = SERVER_LANGUAGES.map { option ->
+            io.qwenpaw.node.ui.design.QwenSheetAction(
+                label = stringResource(option.labelRes),
+                selected = option.code == current,
+                onClick = { onPick(option.code) },
             )
         },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                Text(
-                    text = stringResource(R.string.serverlang_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.padding(top = 8.dp))
-                SERVER_LANGUAGES.forEach { option ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onPick(option.code) }
-                            .padding(vertical = 12.dp, horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(option.labelRes),
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (option.code == current) {
-                            Icon(
-                                imageVector = QwenIcons.check,
-                                contentDescription = stringResource(
-                                    R.string.serverlang_current_desc,
-                                ),
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        },
+        onDismiss = onDismiss,
     )
 }

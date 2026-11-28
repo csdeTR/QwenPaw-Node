@@ -120,7 +120,7 @@ fun ModelsAdminScreen(
 
     val header: @Composable () -> Unit = {
         Column(modifier = Modifier.fillMaxWidth()) {
-            ConsoleHint(onOpenConsole = onOpenConsole)
+            ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

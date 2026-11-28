@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -57,12 +58,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.ServerLinkState
 import io.qwenpaw.node.ui.console.AgentSwitchDialog
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenDivider
 import io.qwenpaw.node.ui.design.QwenEmptyState
 import io.qwenpaw.node.ui.design.QwenListRow
 import io.qwenpaw.node.ui.design.QwenSectionHeader
+import io.qwenpaw.node.ui.design.QwenTextAction
 import io.qwenpaw.node.ui.design.QwenTokens
 import io.qwenpaw.node.ui.theme.QwenIcons
 import java.io.File
@@ -89,6 +92,9 @@ fun HomeScreen(
     val greeting = homeGreeting(preferences, now.hour)
     val subtitle = homeSubtitle(preferences, state.hitokoto)
     var showAgentSwitch by remember { mutableStateOf(false) }
+    var showContinue by remember { mutableStateOf(false) }
+    var continueChoice by remember { mutableStateOf<String?>(null) }
+    var showContinuePicker by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -109,23 +115,36 @@ fun HomeScreen(
                 onProfile = actions.onProfile,
             )
             Spacer(Modifier.height(6.dp))
+            var currentCardRendered = false
             preferences.cardOrder.forEach { card ->
                 if (card !in preferences.hiddenCards) {
                     when (card) {
-                        HomeCard.SERVER -> {
-                            Spacer(Modifier.height(QwenTokens.sectionGap))
-                            HomeServerCard(state.server, actions.onSwitchServer)
-                        }
-
-                        HomeCard.AGENT -> {
-                            Spacer(Modifier.height(QwenTokens.sectionGap))
-                            HomeAgentCard(
-                                agent = state.agent,
-                                hasAgents = state.agents.size > 1,
-                                onContinue = actions.onContinueChat,
-                                onNewChat = actions.onNewChat,
-                                onSwitch = { showAgentSwitch = true },
-                            )
+                        HomeCard.SERVER, HomeCard.AGENT -> {
+                            // 服务器与智能体合并为一张“当前连接与智能体”卡；
+                            // 卡片顺序取两者中先出现的位置，隐藏其中一段仍保留另一段。
+                            if (!currentCardRendered) {
+                                currentCardRendered = true
+                                Spacer(Modifier.height(QwenTokens.sectionGap))
+                                HomeCurrentCard(
+                                    server = state.server,
+                                    agent = state.agent,
+                                    showServer = HomeCard.SERVER !in preferences.hiddenCards,
+                                    showAgent = HomeCard.AGENT !in preferences.hiddenCards,
+                                    hasAgents = state.agents.size > 1,
+                                    onSwitchServer = actions.onSwitchServer,
+                                    onContinue = {
+                                        val fallback = state.continueGlobal?.id
+                                        if (fallback == null) {
+                                            actions.onNewChat()
+                                        } else {
+                                            continueChoice = fallback
+                                            showContinue = true
+                                        }
+                                    },
+                                    onNewChat = actions.onNewChat,
+                                    onSwitchAgent = { showAgentSwitch = true },
+                                )
+                            }
                         }
 
                         HomeCard.PENDING -> {
@@ -182,6 +201,161 @@ fun HomeScreen(
             },
             onDismiss = { showAgentSwitch = false },
         )
+    }
+
+    if (showContinue) {
+        val global = state.continueGlobal
+        val local = state.continueLocal
+        val picked = state.continueChoices.firstOrNull { it.id == continueChoice }
+        AlertDialog(
+            onDismissRequest = { showContinue = false },
+            title = { Text(stringResource(R.string.home_continue_title)) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    global?.let { chat ->
+                        ContinueChoiceRow(
+                            label = stringResource(R.string.home_continue_global),
+                            title = chat.title,
+                            detail = chat.time,
+                            selected = continueChoice == chat.id,
+                            onClick = { continueChoice = chat.id },
+                        )
+                    }
+                    local?.let { chat ->
+                        ContinueChoiceRow(
+                            label = stringResource(R.string.home_continue_local),
+                            title = chat.title,
+                            detail = chat.time,
+                            selected = continueChoice == chat.id,
+                            onClick = { continueChoice = chat.id },
+                        )
+                    }
+                    if (state.continueChoices.isNotEmpty()) {
+                        ContinueChoiceRow(
+                            label = stringResource(R.string.home_continue_pick),
+                            title = picked?.takeIf { it.id != global?.id && it.id != local?.id }?.title
+                                .orEmpty(),
+                            detail = picked?.takeIf { it.id != global?.id && it.id != local?.id }?.time
+                                .orEmpty(),
+                            selected = continueChoice != null &&
+                                continueChoice != global?.id &&
+                                continueChoice != local?.id,
+                            onClick = { showContinuePicker = true },
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.home_continue_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = continueChoice != null,
+                    onClick = {
+                        continueChoice?.let(actions.onOpenChat)
+                        showContinue = false
+                    },
+                ) { Text(stringResource(R.string.home_continue_action)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showContinue = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showContinuePicker) {
+        AlertDialog(
+            onDismissRequest = { showContinuePicker = false },
+            title = { Text(stringResource(R.string.home_continue_pick_title)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    state.continueChoices.forEach { chat ->
+                        ContinueChoiceRow(
+                            label = null,
+                            title = chat.title,
+                            detail = chat.time,
+                            selected = continueChoice == chat.id,
+                            onClick = {
+                                continueChoice = chat.id
+                                showContinuePicker = false
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showContinuePicker = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ContinueChoiceRow(
+    label: String?,
+    title: String,
+    detail: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            if (!label.isNullOrBlank()) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = listOf(title, detail).filter { it.isNotBlank() }.joinToString("  "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (detail.isNotBlank()) {
+                    Text(
+                        text = detail,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        if (selected) {
+            Icon(
+                imageVector = QwenIcons.check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 
@@ -319,90 +493,16 @@ private fun HomeCompactBar(
 }
 
 @Composable
-private fun HomeServerCard(server: HomeServerUi, onSwitch: () -> Unit) {
-    QwenCard {
-        Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = QwenIcons.server,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Spacer(Modifier.width(11.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = server.name.ifBlank { server.address },
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        StatusPill(
-                            label = stringResource(
-                                if (server.connected) R.string.home_connected else R.string.home_disconnected,
-                            ),
-                            active = server.connected,
-                        )
-                    }
-                    if (server.address.isNotBlank() && server.address != server.name) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = server.address,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                TextButton(onClick = onSwitch) {
-                    Text(stringResource(R.string.home_switch))
-                }
-            }
-            if (!server.version.isNullOrBlank() || !server.pluginVersion.isNullOrBlank()) {
-                Spacer(Modifier.height(10.dp))
-                QwenDivider()
-                Spacer(Modifier.height(9.dp))
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    if (!server.version.isNullOrBlank()) {
-                        Text(
-                            text = stringResource(R.string.home_server_version, server.version),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = QwenTokens.caption(),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (!server.pluginVersion.isNullOrBlank()) {
-                        Text(
-                            text = stringResource(R.string.home_plugin_version, server.pluginVersion),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = QwenTokens.caption(),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HomeAgentCard(
+private fun HomeCurrentCard(
+    server: HomeServerUi,
     agent: HomeAgentUi,
+    showServer: Boolean,
+    showAgent: Boolean,
     hasAgents: Boolean,
+    onSwitchServer: () -> Unit,
     onContinue: () -> Unit,
     onNewChat: () -> Unit,
-    onSwitch: () -> Unit,
+    onSwitchAgent: () -> Unit,
 ) {
     val shape = RoundedCornerShape(QwenTokens.cardRadius)
     val surface = MaterialTheme.colorScheme.surface
@@ -423,7 +523,6 @@ private fun HomeAgentCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 172.dp)
             .clip(shape)
             .background(
                 Brush.linearGradient(
@@ -467,10 +566,73 @@ private fun HomeAgentCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(QwenTokens.cardPadding + 2.dp),
+                .padding(14.dp),
         ) {
+            if (showServer) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = QwenIcons.server,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = server.name.ifBlank { server.address },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            val statusLabel = when {
+                                !server.connected -> stringResource(R.string.home_disconnected)
+                                server.link == ServerLinkState.ONLINE ->
+                                    stringResource(R.string.home_connected)
+                                server.link == ServerLinkState.OFFLINE ->
+                                    stringResource(R.string.home_connect_failed)
+                                else -> stringResource(R.string.home_connecting)
+                            }
+                            StatusPill(
+                                label = statusLabel,
+                                active = server.link == ServerLinkState.ONLINE,
+                                error = server.connected && server.link == ServerLinkState.OFFLINE,
+                            )
+                        }
+                        if (server.address.isNotBlank() && server.address != server.name) {
+                            Text(
+                                text = server.address,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    QwenTextAction(
+                        label = stringResource(R.string.home_switch),
+                        onClick = onSwitchServer,
+                    )
+                }
+            }
+            if (showServer && showAgent) {
+                Spacer(Modifier.height(10.dp))
+                QwenDivider()
+                Spacer(Modifier.height(10.dp))
+            }
+            if (showAgent) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AgentAvatar(file = agent.avatarFile, size = 50.dp)
+                AgentAvatar(file = agent.avatarFile, size = 46.dp)
                 Spacer(Modifier.width(11.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -512,18 +674,19 @@ private fun HomeAgentCard(
                     }
                 }
                 if (hasAgents) {
-                    TextButton(onClick = onSwitch) {
-                        Text(stringResource(R.string.home_switch))
-                    }
+                    QwenTextAction(
+                        label = stringResource(R.string.home_switch),
+                        onClick = onSwitchAgent,
+                    )
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onContinue,
                     modifier = Modifier
                         .weight(1f)
-                        .height(40.dp),
+                        .height(38.dp),
                     shape = RoundedCornerShape(11.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -541,7 +704,7 @@ private fun HomeAgentCard(
                     onClick = onNewChat,
                     modifier = Modifier
                         .weight(1f)
-                        .height(40.dp),
+                        .height(38.dp),
                     shape = RoundedCornerShape(11.dp),
                 ) {
                     Icon(
@@ -551,6 +714,34 @@ private fun HomeAgentCard(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.home_new_chat))
+                }
+            }
+            }
+            if (showServer &&
+                (!server.version.isNullOrBlank() || !server.pluginVersion.isNullOrBlank())
+            ) {
+                Spacer(Modifier.height(10.dp))
+                QwenDivider()
+                Spacer(Modifier.height(7.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    if (!server.version.isNullOrBlank()) {
+                        Text(
+                            text = stringResource(R.string.home_server_version, server.version),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = QwenTokens.caption(),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (!server.pluginVersion.isNullOrBlank()) {
+                        Text(
+                            text = stringResource(
+                                R.string.home_plugin_version,
+                                server.pluginVersion,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = QwenTokens.caption(),
+                        )
+                    }
                 }
             }
         }
@@ -607,9 +798,10 @@ private fun HomeRecentSection(
     onOpenAll: () -> Unit,
 ) {
     QwenSectionHeader(stringResource(R.string.home_recent)) {
-        TextButton(onClick = onOpenAll) {
-            Text(stringResource(R.string.home_all))
-        }
+        QwenTextAction(
+            label = stringResource(R.string.home_all),
+            onClick = onOpenAll,
+        )
     }
     QwenCard {
         if (chats.isEmpty()) {
@@ -644,9 +836,10 @@ private fun HomeQuickSection(
 ) {
     QwenSectionHeader(stringResource(R.string.home_quick)) {
         if (onManage != null) {
-            TextButton(onClick = onManage) {
-                Text(stringResource(R.string.home_manage))
-            }
+            QwenTextAction(
+                label = stringResource(R.string.home_manage),
+                onClick = onManage,
+            )
         }
     }
     if (groups.isEmpty() || groups.all { it.entries.isEmpty() }) {
@@ -787,16 +980,16 @@ private fun AgentAvatar(file: File?, size: Dp) {
 }
 
 @Composable
-private fun StatusPill(label: String, active: Boolean) {
-    val background = if (active) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant
+private fun StatusPill(label: String, active: Boolean, error: Boolean = false) {
+    val background = when {
+        error -> MaterialTheme.colorScheme.errorContainer
+        active -> MaterialTheme.colorScheme.secondaryContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant
     }
-    val textColor = if (active) {
-        MaterialTheme.colorScheme.secondary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+    val textColor = when {
+        error -> MaterialTheme.colorScheme.onErrorContainer
+        active -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Box(
         modifier = Modifier

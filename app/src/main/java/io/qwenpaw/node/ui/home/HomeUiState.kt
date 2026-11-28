@@ -1,6 +1,7 @@
 package io.qwenpaw.node.ui.home
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import io.qwenpaw.node.ui.ServerLinkState
 import io.qwenpaw.node.ui.console.ConsoleAgentOption
 import java.io.File
 
@@ -10,6 +11,7 @@ data class HomeServerUi(
     val version: String?,
     val pluginVersion: String?,
     val connected: Boolean,
+    val link: ServerLinkState,
 )
 
 data class HomeAgentUi(
@@ -60,6 +62,10 @@ data class HomeUiState(
     val agents: List<ConsoleAgentOption> = emptyList(),
     val pending: List<HomePendingUi> = emptyList(),
     val recentChats: List<HomeChatUi> = emptyList(),
+    /** 继续对话弹窗的候选项：全局最近、Node 最近与全部对话。 */
+    val continueGlobal: HomeChatUi? = null,
+    val continueLocal: HomeChatUi? = null,
+    val continueChoices: List<HomeChatUi> = emptyList(),
     val quickGroups: List<HomeQuickGroupUi> = emptyList(),
     val userAvatarFile: File? = null,
     val userName: String = "",

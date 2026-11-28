@@ -2,6 +2,9 @@
 <resources>
     <!-- 对话列表 ChatListScreen -->
     <string name="chatlist_new_chat">新建对话</string>
+    <string name="chatinput_placeholder_expanded">描述你的任务…</string>
+    <string name="chatlist_eyebrow">服务器级历史</string>
+    <string name="chatlist_more">更多操作</string>
     <string name="chatlist_empty_no_chats">还没有对话</string>
     <string name="chatlist_empty_no_match">没有匹配的对话</string>
     <string name="chatlist_empty_no_channel">该频道没有对话</string>
@@ -37,8 +40,7 @@
     <string name="chatlist_select_chats">选择对话</string>
     <string name="chatlist_select_all">全选</string>
     <string name="chatlist_deselect_all">取消全选</string>
-    <string name="chatlist_back_to_chat">返回聊天</string>
-    <string name="chatlist_title">对话</string>
+        <string name="chatlist_title">对话</string>
     <string name="chatlist_search_hint">搜索对话名称</string>
     <string name="chatlist_search_clear">清空搜索</string>
     <string name="chatlist_inbox">收件箱</string>
@@ -98,8 +100,7 @@
     </plurals>
 
     <!-- 聊天页顶栏 ChatTopBar -->
-    <string name="chattop_chat_list_desc">对话列表</string>
-    <string name="chattop_new_chat">新对话</string>
+        <string name="chattop_new_chat">新对话</string>
     <string name="chattop_generating">正在生成</string>
     <string name="chattop_link_offline">连接中断，点击重连</string>
     <string name="chattop_link_connecting">正在连接…</string>
@@ -127,16 +128,16 @@
     <string name="chattop_thinking_xhigh">极高</string>
     <string name="chattop_thinking_max">最高</string>
     <string name="chattop_thinking_budget">预算</string>
-    <string name="chattop_approval_strict">严格</string>
+    <string name="chattop_approval_strict">严格模式</string>
     <string name="chattop_approval_strict_hint">每次工具调用和外部文件访问前均需审批</string>
-    <string name="chattop_approval_smart">智能</string>
-    <string name="chattop_approval_smart_hint">低风险工具调用和外部文件访问操作自动执行，中高风险需审批</string>
+    <string name="chattop_approval_smart">智能模式</string>
+    <string name="chattop_approval_smart_hint">低风险自动执行，中高风险需审批</string>
     <string name="chattop_approval_jev">决策模型模式</string>
-    <string name="chattop_approval_jev_hint">由决策模型评估高风险工具调用，需先配置决策模型</string>
-    <string name="chattop_approval_need_decision">先在默认模型中配置决策模型</string>
-    <string name="chattop_approval_auto">自动</string>
-    <string name="chattop_approval_auto_hint">仅命中工具和文件审批规则的操作需审批（默认）</string>
-    <string name="chattop_approval_off">关闭防护</string>
+    <string name="chattop_approval_jev_hint">本地规则外由决策模型评估风险</string>
+    <string name="chattop_approval_need_decision">需先在模型设置中配置决策模型</string>
+    <string name="chattop_approval_auto">自动模式</string>
+    <string name="chattop_approval_auto_hint">仅命中规则的操作需审批（默认）</string>
+    <string name="chattop_approval_off">关闭模式</string>
     <string name="chattop_approval_off_hint">关闭工具和文件审批</string>
     <string name="chattop_approval_unknown">未知</string>
 

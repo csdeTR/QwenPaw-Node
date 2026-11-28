@@ -54,8 +54,11 @@ fun ChatAvatar(
     version: Long = 0,
     serverImage: File? = null,
     useServerAvatar: Boolean = true,
+    /** 单个智能体的独立头像；为空时回落到资料页的默认智能体头像。 */
+    localOverride: File? = null,
 ) {
-    val local = remember(kind, version) { runCatching { store?.fileFor(kind) }.getOrNull() }
+    val local = localOverride
+        ?: remember(kind, version) { runCatching { store?.fileFor(kind) }.getOrNull() }
     val source = remember(local, serverImage, useServerAvatar) {
         resolveUserAvatar(
             hasLocal = local != null,

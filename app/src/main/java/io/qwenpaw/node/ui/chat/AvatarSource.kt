@@ -15,17 +15,15 @@ enum class UserAvatarSource {
 /**
  * 决定用户头像显示哪一张。
  *
- * 本地优先于服务端：本机选的图片是用户在这台设备上的主动选择，
- * 而服务端那张是网页端的设置，两者冲突时以眼前这台设备为准。
- * 开关只作用于服务端来源——关掉它不该连带禁用本机头像，
- * 否则「关闭服务端头像」这个动作的含义会变成「清空我的头像」。
+ * 开关打开时服务端头像优先，即使本机也设过头像；开关关闭时才回落到本机。
+ * 没有本机头像时开关不显示，直接使用服务端图片。
  */
 fun resolveUserAvatar(
     hasLocal: Boolean,
     serverEnabled: Boolean,
     hasServerImage: Boolean,
 ): UserAvatarSource = when {
-    hasLocal -> UserAvatarSource.LOCAL
     serverEnabled && hasServerImage -> UserAvatarSource.SERVER
+    hasLocal -> UserAvatarSource.LOCAL
     else -> UserAvatarSource.INITIAL
 }

@@ -1,6 +1,8 @@
 package io.qwenpaw.node.ui.home
 
 import android.content.Context
+import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.i18n.Texts
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.LocalDateTime
@@ -76,6 +78,8 @@ data class HomePreferences(
     val subtitleMode: HomeSubtitleMode = HomeSubtitleMode.FIXED,
     val fixedSubtitle: String = "",
     val hitokotoSource: HitokotoSource = HitokotoSource.PRESET,
+    /** null 表示使用内置预置；空列表表示用户清空了预置。 */
+    val hitokotoPresets: List<String>? = null,
     val hitokotoUrl: String = "https://v1.hitokoto.cn/",
     val date: HomeDateOptions = HomeDateOptions(),
     val cardOrder: List<HomeCard> = DEFAULT_CARD_ORDER,
@@ -121,6 +125,9 @@ data class HomePreferences(
         return text
     }
 
+    /** 用户编辑过就用用户的，否则用应用内置的 13 条。 */
+    fun effectivePresets(): List<String> = hitokotoPresets ?: defaultPresetTexts()
+
     fun normalized(): HomePreferences {
         val order = (cardOrder.distinct() + DEFAULT_CARD_ORDER).distinct()
         val hidden = hiddenCards.intersect(order.toSet())
@@ -149,6 +156,12 @@ data class HomePreferences(
     }
 
     companion object {
+        fun defaultPresetTexts(): List<String> =
+            Texts.get(R.string.home_hitokoto_presets)
+                .lines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+
         val DEFAULT_CARD_ORDER = listOf(
             HomeCard.SERVER,
             HomeCard.AGENT,

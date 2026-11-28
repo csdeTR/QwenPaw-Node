@@ -27,7 +27,11 @@ class AppNavigator(
 
     /** 底栏点击。当前就在该 tab 根时不重复入栈。 */
     fun openTab(tab: AppTab) {
-        val from = currentTab
+        // 从二级页点底栏时 currentTab 为空；方向上仍应把被盖住的 tab 当作起点，
+        // 否则去首页永远按“向右”画。返回栈里最近的一级页就是那个起点。
+        val from = currentTab ?: navController.currentBackStack.value
+            .asReversed()
+            .firstNotNullOfOrNull { AppRoutes.tabOfRoute(it.destination.route) }
         if (from == tab) return
         history().retain(tabs()).let { kept ->
             onHistoryChange(kept.fallback(tab).visit(tab))

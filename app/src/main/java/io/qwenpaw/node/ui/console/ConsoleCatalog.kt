@@ -121,11 +121,6 @@ object ConsoleCatalog {
         R.string.console_entry_models,
         R.string.console_entry_models_sub,
     )
-    private val localModels = ConsoleEntry(
-        ConsoleEntryId.LOCAL_MODELS,
-        R.string.console_entry_local_models,
-        R.string.console_entry_local_models_sub,
-    )
     private val skillPool = ConsoleEntry(
         ConsoleEntryId.SKILL_POOL,
         R.string.console_entry_skill_pool,
@@ -208,7 +203,6 @@ object ConsoleCatalog {
             entries = listOf(
                 agents,
                 models,
-                localModels,
                 skillPool,
                 security,
                 acl,

@@ -1,10 +1,7 @@
 package io.qwenpaw.node.ui.common
 
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -12,11 +9,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenNoticeCard
 
 /**
  * 本进程内已经看过的 Web 提示页。
@@ -40,52 +37,51 @@ fun WebEntryDialog(pageKey: String, onOpenConsole: (() -> Unit)? = null) {
         seenPages += pageKey
         visible = false
     }
-    AlertDialog(
-        onDismissRequest = ::dismiss,
-        title = { Text(stringResource(R.string.web_notice_title)) },
-        text = { Text(stringResource(R.string.web_notice_message)) },
-        confirmButton = {
-            TextButton(onClick = ::dismiss) {
-                Text(stringResource(R.string.web_notice_continue))
+    io.qwenpaw.node.ui.design.QwenActionSheet(
+        title = stringResource(R.string.web_notice_title),
+        message = stringResource(R.string.web_notice_message),
+        actions = buildList {
+            add(
+                io.qwenpaw.node.ui.design.QwenSheetAction(
+                    label = stringResource(R.string.web_notice_continue),
+                    onClick = ::dismiss,
+                ),
+            )
+            if (onOpenConsole != null) {
+                add(
+                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                        label = stringResource(R.string.web_notice_open_console),
+                        onClick = {
+                            dismiss()
+                            onOpenConsole()
+                        },
+                    ),
+                )
             }
         },
-        dismissButton = if (onOpenConsole != null) {
-            {
-                TextButton(
-                    onClick = {
-                        dismiss()
-                        onOpenConsole()
-                    },
-                ) { Text(stringResource(R.string.web_notice_open_console)) }
-            }
-        } else {
-            null
-        },
+        onDismiss = ::dismiss,
     )
 }
 
-/** 管理页顶部的常驻说明。地址不可用时只显示文字，不给无效按钮。 */
+/**
+ * 管理页顶部的常驻说明。地址不可用时只显示文字，不给无效按钮。
+ *
+ * 默认给水平 16dp 留白；调用方自身已经留过水平间距时传 `modifier = Modifier`
+ * 或只加垂直间距，避免出现「四边有看不见的边框」一样的双重挤压。
+ */
 @Composable
-fun ConsoleHint(onOpenConsole: (() -> Unit)? = null) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.web_hint_console),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        if (onOpenConsole != null) {
-            TextButton(onClick = onOpenConsole) {
-                Text(
-                    text = stringResource(R.string.web_notice_open_console),
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-        }
-    }
+fun ConsoleHint(
+    onOpenConsole: (() -> Unit)? = null,
+    modifier: Modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+) {
+    QwenNoticeCard(
+        text = stringResource(R.string.web_hint_console),
+        modifier = modifier,
+        actionLabel = if (onOpenConsole != null) {
+            stringResource(R.string.web_notice_open_console)
+        } else {
+            null
+        },
+        onAction = onOpenConsole,
+    )
 }

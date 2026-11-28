@@ -1,5 +1,6 @@
 package io.qwenpaw.node.ui.chat
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,10 +46,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -136,6 +142,32 @@ fun ChatInputBar(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
+    // 展开后保持两行，直到用户离开页面：切换布局时输入框节点会被重建，
+    // 若用焦点直接决定展开态，节点重建的瞬间会把输入条缩回去。
+    var expanded by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(draft, attachments, voiceListening) {
+        if (draft.isNotBlank() || attachments.isNotEmpty() || voiceListening) expanded = true
+    }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            runCatching { focusRequester.requestFocus() }
+            keyboard?.show()
+        }
+    }
+    val density = LocalDensity.current
+    val imeBottom = WindowInsets.ime.getBottom(density)
+    var imeWasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(imeBottom) {
+        if (imeBottom > 0) {
+            imeWasVisible = true
+        } else if (imeWasVisible) {
+            imeWasVisible = false
+            // 键盘收起就回到精简一行；草稿仍在，重新点输入框即可继续。
+            expanded = false
+        }
+    }
     // 正在输入命令时给出候选。要求输入框有焦点：失去焦点后列表还挂着会盖住页面。
     val token = if (focused) slashToken(draft) else null
     val candidates = remember(token, commands) {
@@ -174,7 +206,7 @@ fun ChatInputBar(
                     .border(1.dp, borderColor, RoundedCornerShape(20.dp))
                     .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 6.dp),
             ) {
-                Column {
+                Column(modifier = Modifier.animateContentSize()) {
                     if (attachments.isNotEmpty()) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -189,131 +221,218 @@ fun ChatInputBar(
                         }
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 44.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (draft.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.chatinput_placeholder),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        BasicTextField(
-                            value = draft,
-                            onValueChange = onDraftChange,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                            maxLines = 6,
+                    if (expanded) {
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .onFocusChanged { focused = it.isFocused },
-                        )
-                    }
+                                .heightIn(min = 34.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            if (draft.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.chatinput_placeholder_expanded),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            BasicTextField(
+                                value = draft,
+                                onValueChange = onDraftChange,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                                maxLines = 6,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 120.dp)
+                                    .focusRequester(focusRequester)
+                                    .onFocusChanged {
+                                        focused = it.isFocused
+                                        if (it.isFocused) expanded = true
+                                    },
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(40.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AttachmentMenuButton(
-                            approvalLabel = approvalLabel,
-                            workspaceLabel = workspaceLabel,
-                            onAttach = onAttach,
-                            onCommandsClick = onCommandsClick,
-                            onApprovalClick = onApprovalClick,
-                            onFullscreenInput = onFullscreenInput,
-                            onWorkspaceClick = onWorkspaceClick,
-                        )
-                        if (approvalLevel != null) {
-                            Spacer(Modifier.width(2.dp))
-                            ComposerButton(
-                                description = approvalLabel.orEmpty(),
-                                onClick = onApprovalClick,
-                            ) {
-                                Icon(
-                                    imageVector = when (approvalLevel) {
-                                        "SMART", "JEV" -> QwenIcons.alertTriangle
-                                        else -> QwenIcons.shieldCheck
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(38.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AttachmentMenuButton(
+                                approvalLabel = approvalLabel,
+                                workspaceLabel = workspaceLabel,
+                                onAttach = onAttach,
+                                onCommandsClick = onCommandsClick,
+                                onApprovalClick = onApprovalClick,
+                                onFullscreenInput = onFullscreenInput,
+                                onWorkspaceClick = onWorkspaceClick,
+                            )
+                            if (approvalLevel != null) {
+                                Spacer(Modifier.width(2.dp))
+                                ComposerButton(
+                                    description = approvalLabel.orEmpty(),
+                                    onClick = onApprovalClick,
+                                ) {
+                                    val visual = approvalVisual(approvalLevel)
+                                    Icon(
+                                        imageVector = visual.icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                        tint = visual.tint,
+                                    )
+                                }
+                            }
+                            if (!modelName.isNullOrBlank()) {
+                                Spacer(Modifier.width(2.dp))
+                                ModelNameButton(name = modelName, onClick = onModelClick)
+                            }
+                            val thinkingDescription = thinkingLabel
+                                ?.takeIf { it.isNotBlank() }
+                                ?.let {
+                                    stringResource(R.string.chatinput_thinking_strength_value, it)
+                                }
+                                ?: stringResource(R.string.chatinput_thinking_strength)
+                            thinkingRatio?.let { ratio ->
+                                Spacer(Modifier.width(2.dp))
+                                ComposerButton(
+                                    description = thinkingDescription,
+                                    onClick = onThinkingClick,
+                                ) {
+                                    ThinkingBrainIcon(ratio = ratio)
+                                }
+                            }
+                            Spacer(Modifier.weight(1f))
+                            if (voiceVisible) {
+                                ComposerButton(
+                                    description = if (voiceHoldMode) {
+                                        stringResource(R.string.chatinput_voice_hold)
+                                    } else {
+                                        stringResource(R.string.chatinput_voice_tap)
                                     },
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = when (approvalLevel) {
-                                        "STRICT", "OFF" -> MaterialTheme.colorScheme.error
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    enabled = true,
+                                    highlighted = voiceListening,
+                                    onPress = if (voiceHoldMode) {
+                                        { pressing ->
+                                            if (pressing) onVoiceStart() else onVoiceStop()
+                                        }
+                                    } else {
+                                        null
                                     },
-                                )
+                                    onClick = {
+                                        if (voiceListening) onVoiceStop() else onVoiceStart()
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = QwenIcons.mic,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                        tint = composerIconTint(
+                                            dimmed = !voiceAvailable && !voiceLocalReady,
+                                            highlighted = voiceListening,
+                                        ),
+                                    )
+                                }
+                                Spacer(Modifier.width(2.dp))
                             }
+                            SendButton(
+                                running = running,
+                                enabled = draft.isNotBlank() || attachments.isNotEmpty(),
+                                onSend = onSend,
+                                onStop = onStop,
+                                round = false,
+                            )
                         }
-                        if (!modelName.isNullOrBlank()) {
-                            Spacer(Modifier.width(2.dp))
-                            ModelNameButton(name = modelName, onClick = onModelClick)
-                        }
-                        val thinkingDescription = thinkingLabel
-                            ?.takeIf { it.isNotBlank() }
-                            ?.let {
-                                stringResource(R.string.chatinput_thinking_strength_value, it)
-                            }
-                            ?: stringResource(R.string.chatinput_thinking_strength)
-                        thinkingRatio?.let { ratio ->
-                            Spacer(Modifier.width(2.dp))
-                            ComposerButton(
-                                description = thinkingDescription,
-                                onClick = onThinkingClick,
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AttachmentMenuButton(
+                                approvalLabel = approvalLabel,
+                                workspaceLabel = workspaceLabel,
+                                onAttach = onAttach,
+                                onCommandsClick = onCommandsClick,
+                                onApprovalClick = onApprovalClick,
+                                onFullscreenInput = onFullscreenInput,
+                                onWorkspaceClick = onWorkspaceClick,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 5.dp),
+                                contentAlignment = Alignment.CenterStart,
                             ) {
-                                ThinkingBrainIcon(ratio = ratio)
-                            }
-                        }
-                        Spacer(Modifier.weight(1f))
-                        // 开关关闭时整个按钮不渲染（不是置灰、不占位）。
-                        if (voiceVisible) {
-                            ComposerButton(
-                                description = if (voiceHoldMode) {
-                                    stringResource(R.string.chatinput_voice_hold)
-                                } else {
-                                    stringResource(R.string.chatinput_voice_tap)
-                                },
-                                enabled = true,
-                                highlighted = voiceListening,
-                                // 按住说话：按下开始、松手结束。
-                                // 点一下：在 start 与 stop 之间切换（由外部状态决定哪一次）。
-                                onPress = if (voiceHoldMode) {
-                                    { pressing ->
-                                        if (pressing) onVoiceStart() else onVoiceStop()
-                                    }
-                                } else {
-                                    null
-                                },
-                                onClick = {
-                                    if (voiceListening) onVoiceStop() else onVoiceStart()
-                                },
-                            ) {
-                                Icon(
-                                    imageVector = QwenIcons.mic,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = composerIconTint(
-                                        // 转写不可用也可点：由外部弹说明，而不是把入口藏起来。
-                                        dimmed = !voiceAvailable && !voiceLocalReady,
-                                        highlighted = voiceListening,
+                                if (draft.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.chatinput_placeholder),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = draft,
+                                    onValueChange = onDraftChange,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     ),
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(focusRequester)
+                                        .onFocusChanged {
+                                            focused = it.isFocused
+                                            if (it.isFocused) expanded = true
+                                        },
                                 )
                             }
-                            Spacer(Modifier.width(2.dp))
+                            if (voiceVisible) {
+                                ComposerButton(
+                                    description = if (voiceHoldMode) {
+                                        stringResource(R.string.chatinput_voice_hold)
+                                    } else {
+                                        stringResource(R.string.chatinput_voice_tap)
+                                    },
+                                    enabled = true,
+                                    highlighted = voiceListening,
+                                    onPress = if (voiceHoldMode) {
+                                        { pressing ->
+                                            if (pressing) onVoiceStart() else onVoiceStop()
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        if (voiceListening) onVoiceStop() else onVoiceStart()
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = QwenIcons.mic,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                        tint = composerIconTint(
+                                            dimmed = !voiceAvailable && !voiceLocalReady,
+                                            highlighted = voiceListening,
+                                        ),
+                                    )
+                                }
+                            }
+                            SendButton(
+                                running = running,
+                                enabled = draft.isNotBlank() || attachments.isNotEmpty(),
+                                onSend = onSend,
+                                onStop = onStop,
+                                round = true,
+                            )
                         }
-                        SendButton(
-                            running = running,
-                            enabled = draft.isNotBlank() || attachments.isNotEmpty(),
-                            onSend = onSend,
-                            onStop = onStop,
-                        )
                     }
                 }
             }
@@ -595,6 +714,7 @@ private fun SendButton(
     enabled: Boolean,
     onSend: () -> Unit,
     onStop: () -> Unit,
+    round: Boolean = false,
 ) {
     val active = running || enabled
     // 无障碍描述要在 semantics lambda 之外取：lambda 不是 Composable 上下文。
@@ -605,8 +725,14 @@ private fun SendButton(
     }
     Box(
         modifier = Modifier
-            .size(34.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .then(
+                if (round) {
+                    Modifier.size(40.dp)
+                } else {
+                    Modifier.width(46.dp).height(30.dp)
+                },
+            )
+            .clip(if (round) CircleShape else RoundedCornerShape(9.dp))
             .background(
                 if (active) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.outlineVariant,

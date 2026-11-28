@@ -82,6 +82,7 @@
     <string name="msg_selection_entered">已进入选择模式，「完成选择」按钮在这条消息下方</string>
     <string name="msg_action_copy_markdown">复制为 Markdown</string>
     <string name="msg_action_select_text">选择文本</string>
+    <string name="msg_actions_title">消息操作</string>
     <string name="msg_action_done_selecting">完成选择</string>
     <string name="msg_copied">已复制</string>
     <string name="msg_copied_markdown">已复制 Markdown</string>

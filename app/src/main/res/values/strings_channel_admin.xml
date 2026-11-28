@@ -40,5 +40,4 @@
     <string name="channel_config_saved">已保存并重新加载配置</string>
     <string name="channel_config_restarted">频道已重启</string>
     <string name="channel_config_busy">正在提交</string>
-    <string name="channel_config_enabled_hint">启用状态由下方「Enabled」字段控制；保存后服务端会重新加载该频道。</string>
-</resources>
+    </resources>

@@ -43,7 +43,7 @@ class BridgeUpdateStatusApiTest {
                 """
                 {"update_available":true,"latest_version":"0.5.0",
                  "latest_url":"https://example.invalid/bridge-0.5.0.zip",
-                 "notify_client":true,"checked_at":"2026-11-20T10:00:00Z"}
+                 "notify_client":true}
                 """.trimIndent(),
             ),
         )
@@ -54,7 +54,6 @@ class BridgeUpdateStatusApiTest {
         assertEquals("0.5.0", status.latestVersion)
         assertEquals("https://example.invalid/bridge-0.5.0.zip", status.latestUrl)
         assertTrue(status.notifyClient)
-        assertEquals("2026-11-20T10:00:00Z", status.checkedAt?.jsonPrimitive?.content)
         assertEquals(
             "/api/plugins/qwenpaw-node-bridge/update/status",
             server.takeRequest().path,
@@ -70,7 +69,6 @@ class BridgeUpdateStatusApiTest {
         assertFalse(status!!.updateAvailable)
         assertFalse(status.notifyClient)
         assertEquals("", status.latestVersion)
-        assertNull(status.checkedAt)
     }
 
     @Test

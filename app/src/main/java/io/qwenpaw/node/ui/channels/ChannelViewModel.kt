@@ -1,7 +1,6 @@
 package io.qwenpaw.node.ui.channels
 
 import io.qwenpaw.node.R
-import io.qwenpaw.node.data.ServerVersion
 import io.qwenpaw.node.data.channel.ChannelCapability
 import io.qwenpaw.node.data.channel.channelCapability
 import io.qwenpaw.node.data.channel.isMissingPlugin
@@ -46,28 +45,6 @@ data class ChannelRow(
 
     /** 插件没装或运行时缺失：主操作改为安装，配置仍可打开（面板里给安装入口）。 */
     val missingPlugin: Boolean get() = isMissingPlugin(availability, repairAction)
-}
-
-/** 频道功能对服务端版本的要求。 */
-enum class ChannelVersionGate {
-    /** 已确认满足 `2.3.0.post1`。 */
-    SUPPORTED,
-
-    /** 已确认低于门槛：整页提示，不发任何频道请求。 */
-    UNSUPPORTED,
-
-    /** 版本未知或无法解析：放行并提示可能不可用。 */
-    UNKNOWN,
-}
-
-/** 由服务端版本字符串判定频道功能是否可用；空值与无法解析都按未知处理。 */
-fun channelVersionGate(raw: String?): ChannelVersionGate {
-    val version = ServerVersion.parse(raw) ?: return ChannelVersionGate.UNKNOWN
-    return if (version.atLeast(ServerVersion.CHANNELS_MIN)) {
-        ChannelVersionGate.SUPPORTED
-    } else {
-        ChannelVersionGate.UNSUPPORTED
-    }
 }
 
 /**
@@ -116,12 +93,6 @@ data class ChannelUiState(
     val busyChannel: String? = null,
     /** 一次性提示；界面取走后调用 [ChannelViewModel.consumeNotice]。 */
     val noticeRes: Int? = null,
-    /** 服务端版本低于门槛：整页提示并隐藏列表与操作。 */
-    val versionUnsupported: Boolean = false,
-    /** 无法确认服务端版本：显示提示但放行。 */
-    val versionUnknown: Boolean = false,
-    /** 服务端版本原文，用于「当前版本 x.y.z」这句提示。 */
-    val serverVersionRaw: String? = null,
 )
 
 /**
@@ -136,8 +107,6 @@ data class ChannelUiState(
 class ChannelViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
-    /** 当前实例记录的服务端版本；未接时返回 null，界面按「无法确认」处理。 */
-    private val serverVersion: () -> String? = { null },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(ChannelUiState())
@@ -147,42 +116,17 @@ class ChannelViewModel(
     fun refresh(force: Boolean = false) {
         if (!force && (_state.value.loaded || _state.value.loading)) return
         val conn = connection() ?: return
-        val version = serverVersion()
-        when (channelVersionGate(version)) {
-            // 已知过低时整页提示即可：这些实例上频道接口会 404，发请求只会多一条无用的错误。
-            ChannelVersionGate.UNSUPPORTED -> {
-                retryJob?.cancel()
-                _state.update {
-                    it.copy(
-                        channels = emptyList(),
-                        loading = false,
-                        loaded = true,
-                        busyChannel = null,
-                        error = null,
-                        versionUnsupported = true,
-                        versionUnknown = false,
-                        serverVersionRaw = version,
-                    )
-                }
-                return
-            }
-
-            ChannelVersionGate.SUPPORTED, ChannelVersionGate.UNKNOWN -> Unit
-        }
         _state.update {
             it.copy(
                 loading = true,
                 error = null,
-                versionUnsupported = false,
-                versionUnknown = channelVersionGate(version) == ChannelVersionGate.UNKNOWN,
-                serverVersionRaw = version,
             )
         }
         scope.launch {
             val fetched = withContext(Dispatchers.IO) {
                 runCatching {
                     val channels = api.channels(conn)
-                    // schemas 是能力来源；2.2.2 上失败或字段缺失都不能挡住列表。
+                    // schemas 是能力来源；读取失败不能挡住列表。
                     val schemas = runCatching { api.channelSchemas(conn) }.getOrDefault(emptyMap())
                     channels to schemas
                 }
@@ -213,7 +157,7 @@ class ChannelViewModel(
         schemas: Map<String, JsonObject>,
     ): List<ChannelRow> {
         val rows = channels.map { (key, obj) ->
-            val capability: ChannelCapability = channelCapability(key, schemas[key])
+            val capability: ChannelCapability = channelCapability(schemas[key])
             ChannelRow(
                 key = key,
                 enabled = jsonBoolean(obj, "enabled"),

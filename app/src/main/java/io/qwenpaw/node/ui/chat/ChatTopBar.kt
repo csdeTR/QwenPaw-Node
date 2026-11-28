@@ -146,7 +146,7 @@ fun ChatTopBar(
                             running -> stringResource(R.string.chattop_generating)
                             offline -> stringResource(R.string.chattop_link_offline)
                             link == LinkState.UNKNOWN -> stringResource(R.string.chattop_link_connecting)
-                            else -> connectedLabel(boundUrl, boundLabel, serverName)
+                            else -> stringResource(R.string.chattop_connected)
                         }
                         Row(
                             // 「已通过 192.168.1.10:8088 连接至 QwenPaw」比原来的「已连接」
@@ -206,81 +206,74 @@ fun ChatTopBar(
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp),
                 )
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    // 刷新放在最前：断网恢复后最常见的动作就是它，
-                    // 而这一项不改变任何数据，误点的代价只是多一次请求。
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chattop_refresh)) },
-                        leadingIcon = { MenuIcons.Leading(MenuAction.REFRESH) },
-                        onClick = {
-                            menu = false
-                            onRefresh()
-                        },
-                    )
-                    if (readOnly) return@DropdownMenu
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chattop_rename)) },
-                        leadingIcon = { MenuIcons.Leading(MenuAction.RENAME) },
-                        onClick = {
-                            menu = false
-                            onRename()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                if (pinned) {
-                                    stringResource(R.string.chattop_unpin)
-                                } else {
-                                    stringResource(R.string.chattop_pin)
-                                },
+                if (menu) {
+                    io.qwenpaw.node.ui.design.QwenActionSheet(
+                        title = title.ifBlank { stringResource(R.string.chattop_new_chat) },
+                        actions = buildList {
+                            add(
+                                io.qwenpaw.node.ui.design.QwenSheetAction(
+                                    label = stringResource(R.string.chattop_refresh),
+                                    icon = MenuIcons.of(MenuAction.REFRESH),
+                                    onClick = onRefresh,
+                                ),
                             )
+                            if (!readOnly) {
+                                add(
+                                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                                        label = stringResource(R.string.chattop_rename),
+                                        icon = MenuIcons.of(MenuAction.RENAME),
+                                        onClick = onRename,
+                                    ),
+                                )
+                                add(
+                                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                                        label = if (pinned) {
+                                            stringResource(R.string.chattop_unpin)
+                                        } else {
+                                            stringResource(R.string.chattop_pin)
+                                        },
+                                        icon = MenuIcons.of(
+                                            if (pinned) MenuAction.UNPIN else MenuAction.PIN,
+                                        ),
+                                        onClick = onTogglePin,
+                                    ),
+                                )
+                                if (groups.isNotEmpty()) {
+                                    add(
+                                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                                            label = stringResource(
+                                                R.string.chattop_move_to_group,
+                                            ),
+                                            icon = MenuIcons.of(MenuAction.GROUP),
+                                            onClick = onOpenGroupDialog,
+                                        ),
+                                    )
+                                }
+                                add(
+                                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                                        label = stringResource(R.string.chattop_export),
+                                        icon = MenuIcons.of(MenuAction.EXPORT),
+                                        onClick = onExport,
+                                    ),
+                                )
+                                add(
+                                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                                        label = stringResource(R.string.chattop_archive),
+                                        icon = MenuIcons.of(MenuAction.ARCHIVE),
+                                        onClick = onArchive,
+                                    ),
+                                )
+                                add(
+                                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                                        label = stringResource(R.string.chattop_delete),
+                                        icon = MenuIcons.of(MenuAction.DELETE),
+                                        danger = true,
+                                        onClick = onDelete,
+                                    ),
+                                )
+                            }
                         },
-                        leadingIcon = {
-                            MenuIcons.Leading(if (pinned) MenuAction.UNPIN else MenuAction.PIN)
-                        },
-                        onClick = {
-                            menu = false
-                            onTogglePin()
-                        },
-                    )
-
-                    // 模型、思考强度、审批模式、工作区目录都收进了输入条：
-                    // 它们都作用于「接下来这一轮怎么跑」，放在发送键旁边更顺手，
-                    // 菜单里只留对话本身的动作。
-                    if (groups.isNotEmpty()) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chattop_move_to_group)) },
-                            leadingIcon = { MenuIcons.Leading(MenuAction.GROUP) },
-                            onClick = {
-                                menu = false
-                                onOpenGroupDialog()
-                            },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chattop_export)) },
-                        leadingIcon = { MenuIcons.Leading(MenuAction.EXPORT) },
-                        onClick = {
-                            menu = false
-                            onExport()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chattop_archive)) },
-                        leadingIcon = { MenuIcons.Leading(MenuAction.ARCHIVE) },
-                        onClick = {
-                            menu = false
-                            onArchive()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chattop_delete)) },
-                        leadingIcon = { MenuIcons.Leading(MenuAction.DELETE) },
-                        onClick = {
-                            menu = false
-                            onDelete()
-                        },
+                        onDismiss = { menu = false },
                     )
                 }
                 // 模型 / 审批 / 分组 / 思考强度四项的二级选择都改由外层渲染成居中对话框：

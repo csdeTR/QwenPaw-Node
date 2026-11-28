@@ -96,3 +96,5 @@
 ### 6.3 上游与发布
 
 **未经用户明确确认，不得 `git push`、不得打 tag 或发布 Release。** 本地提交可以；推送、tag 与 Release 必须逐次确认。撤回步骤见 [internal/release.md](internal/release.md)。
+## 7、界面
+**窄屏只固定应用顶栏，筛选、搜索、提示与页签随内容滚动；高频容器先用 Qwen 模板。** 细则见 [docs/ui-guidelines.md](docs/ui-guidelines.md) 第 9.28 节。

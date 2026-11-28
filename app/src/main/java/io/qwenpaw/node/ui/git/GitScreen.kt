@@ -1,6 +1,8 @@
 package io.qwenpaw.node.ui.git
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,21 +13,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Divider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -40,35 +40,41 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.data.model.GitBranchDto
 import io.qwenpaw.node.data.model.GitChangeDto
 import io.qwenpaw.node.data.model.GitLogEntryDto
-import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.WebEntryDialog
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenSegment
+import io.qwenpaw.node.ui.design.QwenSegmented
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
-import io.qwenpaw.node.ui.workspace.IconCircle
 
 data class GitActions(
     val open: () -> Unit,
     val acknowledge: () -> Unit,
     val refresh: () -> Unit,
     val showDiff: (GitChangeDto) -> Unit,
-    val showCommitDiff: (String) -> Unit,
+    val showCommitDiff: (GitLogEntryDto) -> Unit,
     val stage: (List<String>) -> Unit,
     val unstage: (List<String>) -> Unit,
-    val commit: () -> Unit,
+    val commit: (Boolean) -> Unit,
     val updateMessage: (String) -> Unit,
     val selectTab: (GitTab) -> Unit,
     val dismissDiff: () -> Unit,
     val dismissError: () -> Unit,
     val dismissNotice: () -> Unit,
+    val openCommitSheet: () -> Unit,
+    val dismissCommitSheet: () -> Unit,
     val requestCheckout: (String, Boolean) -> Unit,
     val confirmCheckout: () -> Unit,
     val dismissCheckout: () -> Unit,
@@ -85,61 +91,70 @@ fun GitScreen(
     state: GitUiState,
     actions: GitActions,
     onBack: () -> Unit,
+    serverName: String? = null,
     onOpenConsole: (() -> Unit)? = null,
 ) {
     var noticeDismissed by remember { mutableStateOf(false) }
     var showBranches by remember { mutableStateOf(false) }
-    var newBranch by remember { mutableStateOf("") }
+    val changesListState = rememberLazyListState()
+    val historyListState = rememberLazyListState()
 
     WebEntryDialog(pageKey = "git", onOpenConsole = onOpenConsole)
     LaunchedEffect(Unit) { actions.open() }
+    BackHandler(enabled = state.diff != null) { actions.dismissDiff() }
+
+    val context = LocalContext.current
+    LaunchedEffect(state.notice) {
+        val notice = state.notice ?: return@LaunchedEffect
+        android.widget.Toast.makeText(context, notice, android.widget.Toast.LENGTH_SHORT).show()
+        actions.dismissNotice()
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding()
-                    .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconCircle(
-                    icon = QwenIcons.arrowLeft,
-                    description = stringResource(R.string.action_back),
-                    onClick = onBack,
+            val diff = state.diff
+            if (diff != null) {
+                val change = diff.change
+                val commit = diff.commit
+                val title = when {
+                    change != null -> splitGitPath(change.path).name.ifBlank { change.path }
+                    commit != null -> stringResource(
+                        R.string.git_diff_commit_title,
+                        commit.hash.take(8),
+                    )
+                    else -> diff.title
+                }
+                val subtitle = when {
+                    change != null -> change.path
+                    commit != null -> commit.message.ifBlank {
+                        stringResource(R.string.git_no_commit_message)
+                    }
+                    else -> null
+                }
+                QwenTopBar(
+                    title = title,
+                    subtitle = subtitle,
+                    onBack = actions.dismissDiff,
+                    busy = state.busy,
                 )
-                Spacer(Modifier.width(4.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Git",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = state.status?.branch?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.git_workspace),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (state.status != null) {
-                    Text(
-                        text = state.status.branch.ifBlank { "HEAD" },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { showBranches = true }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-                IconCircle(
-                    icon = QwenIcons.refresh,
-                    description = stringResource(R.string.action_refresh),
-                    onClick = actions.refresh,
-                    enabled = !state.busy,
+            } else {
+                QwenTopBar(
+                    title = "Git",
+                    subtitle = serverName?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.git_workspace),
+                    onBack = onBack,
+                    action = stringResource(R.string.action_refresh),
+                    busy = state.busy || state.loading,
+                    onAction = actions.refresh,
+                    actions = {
+                        if (state.status != null) {
+                            GitBranchChip(
+                                branch = state.status.branch.ifBlank { "HEAD" },
+                                onClick = { showBranches = true },
+                            )
+                        }
+                    },
                 )
             }
         },
@@ -147,13 +162,19 @@ fun GitScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .imePadding(),
+                .padding(padding),
         ) {
+            val diff = state.diff
             when {
-                state.diff != null -> DiffScreen(
-                    diff = state.diff,
-                    onClose = actions.dismissDiff,
+                diff != null -> GitDiffScreen(
+                    diff = diff,
+                    busy = state.busy,
+                    error = state.error,
+                    onDismissError = actions.dismissError,
+                    onStage = { change -> actions.stage(listOf(change.path)) },
+                    onUnstage = { change -> actions.unstage(listOf(change.path)) },
+                    onDiscard = { change -> actions.requestDiscard(listOf(change.path)) },
+                    onRevert = actions.requestRevert,
                 )
 
                 !state.acknowledged -> GitIntro(
@@ -161,60 +182,54 @@ fun GitScreen(
                     onAcknowledge = actions.acknowledge,
                 )
 
-                state.loading -> Box(
+                state.status == null && state.loading -> Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) { CircularProgressIndicator() }
 
-                state.status == null -> Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = stringResource(R.string.git_error_status),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = state.error ?: stringResource(R.string.git_not_repo),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    TextButton(onClick = actions.refresh) {
-                        Text(stringResource(R.string.action_retry))
-                    }
-                }
+                state.status == null -> GitStatusError(
+                    message = state.error ?: stringResource(R.string.git_not_repo),
+                    onRetry = actions.refresh,
+                )
 
                 else -> Column(modifier = Modifier.fillMaxSize()) {
-                    ConsoleHint(onOpenConsole = onOpenConsole)
+                    if (state.loading) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                    }
                     state.error?.let { message ->
-                        GitBanner(
-                            text = message,
-                            isError = true,
-                            onDismiss = actions.dismissError,
-                        )
+                        Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                            GitBanner(
+                                text = message,
+                                isError = true,
+                                onDismiss = actions.dismissError,
+                            )
+                        }
                     }
-                    state.notice?.let { message ->
-                        GitBanner(
-                            text = message,
-                            isError = false,
-                            onDismiss = actions.dismissNotice,
-                        )
+                    Box(modifier = Modifier.weight(1f)) {
+                        when (state.tab) {
+                            GitTab.CHANGES -> GitChangesTab(
+                                state = state,
+                                actions = actions,
+                                listState = changesListState,
+                            )
+                            GitTab.HISTORY -> GitHistoryTab(
+                                state = state,
+                                listState = historyListState,
+                                onOpenCommit = actions.showCommitDiff,
+                                onSelectTab = actions.selectTab,
+                            )
+                        }
                     }
-                    GitTabs(state.tab, actions.selectTab)
-                    when (state.tab) {
-                        GitTab.CHANGES -> ChangesTab(
+                    if (state.tab == GitTab.CHANGES) {
+                        GitCommitBar(
                             state = state,
-                            actions = actions,
-                        )
-                        GitTab.HISTORY -> HistoryTab(
-                            state = state,
-                            onOpen = actions.showCommitDiff,
-                            onRevert = actions.requestRevert,
+                            onOpenCommit = actions.openCommitSheet,
                         )
                     }
                 }
@@ -222,13 +237,20 @@ fun GitScreen(
         }
     }
 
+    if (state.commitOpen) {
+        GitCommitSheet(
+            state = state,
+            onMessageChange = actions.updateMessage,
+            onDismiss = actions.dismissCommitSheet,
+            onCommit = actions.commit,
+        )
+    }
+
     if (!state.acknowledged && !noticeDismissed) {
         AlertDialog(
             onDismissRequest = { noticeDismissed = true },
             title = { Text(stringResource(R.string.git_intro_title)) },
-            text = {
-                Text(stringResource(R.string.git_intro_message))
-            },
+            text = { Text(stringResource(R.string.git_intro_message)) },
             confirmButton = {
                 TextButton(onClick = {
                     noticeDismissed = true
@@ -244,90 +266,14 @@ fun GitScreen(
     }
 
     if (showBranches) {
-        AlertDialog(
-            onDismissRequest = { showBranches = false },
-            title = { Text(stringResource(R.string.git_branches_title)) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 440.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    val branches = state.branches
-                    if (branches.isEmpty()) {
-                        Text(stringResource(R.string.git_branches_empty))
-                    } else {
-                        val remoteSuffix = stringResource(R.string.git_branch_remote)
-                        branches.forEach { branch ->
-                            val enabled = !branch.current && !branch.remote && !state.busy
-                            Text(
-                                text = buildString {
-                                    if (branch.current) append("● ")
-                                    append(branch.name)
-                                    if (branch.remote) append(remoteSuffix)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (enabled) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(enabled = enabled) {
-                                        showBranches = false
-                                        actions.requestCheckout(branch.name, false)
-                                    }
-                                    .padding(horizontal = 6.dp, vertical = 8.dp),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Divider()
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = stringResource(R.string.git_branch_create_section),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = newBranch,
-                        onValueChange = { newBranch = it },
-                        singleLine = true,
-                        placeholder = { Text(stringResource(R.string.git_branch_name_hint)) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        TextButton(
-                            onClick = {
-                                val name = newBranch.trim()
-                                if (name.isEmpty()) return@TextButton
-                                showBranches = false
-                                newBranch = ""
-                                actions.requestCheckout(name, true)
-                            },
-                            enabled = newBranch.isNotBlank() && !state.busy,
-                        ) {
-                            Text(stringResource(R.string.git_branch_create))
-                        }
-                    }
-                    Text(
-                        stringResource(R.string.git_branches_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        GitBranchDialog(
+            branches = state.branches,
+            busy = state.busy,
+            onCheckout = { branch, create ->
+                showBranches = false
+                actions.requestCheckout(branch, create)
             },
-            confirmButton = {
-                TextButton(onClick = { showBranches = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            },
+            onDismiss = { showBranches = false },
         )
     }
 
@@ -424,437 +370,67 @@ fun GitScreen(
 }
 
 @Composable
-private fun GitIntro(dismissed: Boolean, onAcknowledge: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = stringResource(R.string.git_pending_title),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = if (dismissed) {
-                stringResource(R.string.git_pending_dismissed)
-            } else {
-                stringResource(R.string.git_pending_hint)
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(16.dp))
-        Button(onClick = onAcknowledge) {
-            Text(stringResource(R.string.git_pending_continue))
-        }
-    }
-}
-
-@Composable
-private fun GitTabs(tab: GitTab, onSelect: (GitTab) -> Unit) {
+private fun GitBranchChip(branch: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        TabChip(stringResource(R.string.git_tab_changes), tab == GitTab.CHANGES) {
-            onSelect(GitTab.CHANGES)
-        }
-        TabChip(stringResource(R.string.git_tab_history), tab == GitTab.HISTORY) {
-            onSelect(GitTab.HISTORY)
-        }
-        if (tab == GitTab.CHANGES) {
-            val status = stringResource(R.string.git_workspace)
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = status,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            .padding(start = 4.dp)
+            .height(30.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(9.dp),
             )
-        }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = branch,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 112.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        androidx.compose.material3.Icon(
+            imageVector = QwenIcons.chevronDown,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(14.dp),
+        )
     }
 }
 
 @Composable
-private fun TabChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelMedium,
-        color = if (selected) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+internal fun GitTabs(
+    tab: GitTab,
+    changesCount: Int,
+    onSelect: (GitTab) -> Unit,
+) {
+    val changesLabel = if (changesCount > 0) {
+        stringResource(R.string.git_tab_changes_count, changesCount)
+    } else {
+        stringResource(R.string.git_tab_changes)
+    }
+    QwenSegmented(
+        segments = listOf(
+            QwenSegment(GitTab.CHANGES.name, changesLabel),
+            QwenSegment(
+                GitTab.HISTORY.name,
+                stringResource(R.string.git_tab_history),
+            ),
+        ),
+        selected = tab.name,
+        onSelect = { next ->
+            GitTab.entries.firstOrNull { it.name == next }?.let(onSelect)
         },
-        modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
     )
 }
 
 @Composable
-private fun ChangesTab(
-    state: GitUiState,
-    actions: GitActions,
-) {
-    val stagedTitle = stringResource(R.string.git_section_staged)
-    val unstagedTitle = stringResource(R.string.git_section_unstaged)
-    val untrackedTitle = stringResource(R.string.git_section_untracked)
-    Column(modifier = Modifier.fillMaxSize()) {
-        if (state.unstaged.isNotEmpty() || state.untracked.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.git_discard_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    onClick = {
-                        actions.requestDiscard(
-                            (state.unstaged + state.untracked).map { it.path }.distinct(),
-                        )
-                    },
-                    enabled = !state.busy,
-                ) { Text(stringResource(R.string.git_discard_all)) }
-            }
-        }
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                horizontal = 12.dp,
-                vertical = 4.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            val ahead = state.status?.ahead ?: 0
-            val behind = state.status?.behind ?: 0
-            if (ahead > 0 || behind > 0) {
-                item {
-                    Text(
-                        text = stringResource(R.string.git_ahead_behind, ahead, behind),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 4.dp),
-                    )
-                }
-            }
-            section(
-                title = stagedTitle,
-                changes = state.staged,
-                staged = true,
-                state = state,
-                actions = actions,
-            )
-            section(
-                title = unstagedTitle,
-                changes = state.unstaged,
-                staged = false,
-                state = state,
-                actions = actions,
-            )
-            section(
-                title = untrackedTitle,
-                changes = state.untracked,
-                staged = false,
-                state = state,
-                actions = actions,
-            )
-            if (state.staged.isEmpty() && state.unstaged.isEmpty() && state.untracked.isEmpty()) {
-                item {
-                    Text(
-                        text = stringResource(R.string.git_changes_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 24.dp),
-                    )
-                }
-            }
-        }
-        Divider()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedTextField(
-                value = state.message,
-                onValueChange = actions.updateMessage,
-                placeholder = { Text(stringResource(R.string.git_commit_message_hint)) },
-                maxLines = 3,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(8.dp))
-            Button(
-                onClick = actions.commit,
-                enabled = state.staged.isNotEmpty() &&
-                    state.message.isNotBlank() &&
-                    !state.busy,
-            ) { Text(stringResource(R.string.git_commit)) }
-        }
-    }
-}
-
-private fun androidx.compose.foundation.lazy.LazyListScope.section(
-    title: String,
-    changes: List<GitChangeDto>,
-    staged: Boolean,
-    state: GitUiState,
-    actions: GitActions,
-) {
-    if (changes.isEmpty()) return
-    item {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = pluralStringResource(
-                    R.plurals.git_section_count,
-                    changes.size,
-                    title,
-                    changes.size,
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                onClick = {
-                    if (staged) actions.unstage(emptyList())
-                    else actions.stage(emptyList())
-                },
-                enabled = !state.busy,
-            ) {
-                Text(
-                    if (staged) {
-                        stringResource(R.string.git_unstage_all)
-                    } else {
-                        stringResource(R.string.git_stage_all)
-                    },
-                )
-            }
-        }
-    }
-    items(changes, key = { "$title|${it.path}|${it.staged}" }) { change ->
-        ChangeRow(
-            change = change,
-            staged = staged,
-            enabled = !state.busy,
-            onClick = { actions.showDiff(change) },
-            onToggle = {
-                if (staged) actions.unstage(listOf(change.path))
-                else actions.stage(listOf(change.path))
-            },
-            onDiscard = if (staged) null else ({ actions.requestDiscard(listOf(change.path)) }),
-        )
-    }
-}
-
-@Composable
-private fun ChangeRow(
-    change: GitChangeDto,
-    staged: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    onToggle: () -> Unit,
-    onDiscard: (() -> Unit)?,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = change.status,
-            style = MaterialTheme.typography.labelMedium,
-            fontFamily = FontFamily.Monospace,
-            color = when (change.status) {
-                "D" -> MaterialTheme.colorScheme.error
-                "?" -> MaterialTheme.colorScheme.secondary
-                else -> MaterialTheme.colorScheme.primary
-            },
-            modifier = Modifier.width(20.dp),
-        )
-        Text(
-            text = change.path,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (onDiscard != null) {
-            TextButton(onClick = onDiscard, enabled = enabled) {
-                Text(stringResource(R.string.git_discard))
-            }
-        }
-        TextButton(onClick = onToggle, enabled = enabled) {
-            Text(
-                if (staged) {
-                    stringResource(R.string.git_unstage)
-                } else {
-                    stringResource(R.string.git_stage)
-                },
-            )
-        }
-    }
-}
-
-@Composable
-private fun HistoryTab(
-    state: GitUiState,
-    onOpen: (String) -> Unit,
-    onRevert: (GitLogEntryDto) -> Unit,
-) {
-    if (state.log.isEmpty()) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.git_history_empty),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        return
-    }
-    LazyColumn(
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            horizontal = 12.dp,
-            vertical = 4.dp,
-        ),
-    ) {
-        items(state.log, key = { it.hash }) { entry ->
-            HistoryRow(
-                entry = entry,
-                enabled = !state.busy,
-                onClick = { onOpen(entry.hash) },
-                onRevert = { onRevert(entry) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun HistoryRow(
-    entry: GitLogEntryDto,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    onRevert: () -> Unit,
-) {
-    val noMessage = stringResource(R.string.git_no_commit_message)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = entry.message.ifBlank { noMessage },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = "${entry.hash.take(8)}  ${entry.author}  ${entry.date}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        TextButton(onClick = onRevert, enabled = enabled) {
-            Text(stringResource(R.string.git_revert))
-        }
-    }
-    Divider()
-}
-
-@Composable
-private fun DiffScreen(
-    diff: GitDiffView,
-    onClose: () -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconCircle(
-                icon = QwenIcons.arrowLeft,
-                description = stringResource(R.string.action_back),
-                onClick = onClose,
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = diff.title,
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (diff.truncated) {
-            Text(
-                text = stringResource(R.string.git_diff_truncated),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-            )
-        }
-        SelectionContainer {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
-            ) {
-                items(diff.text.split('\n')) { line ->
-                    val color = when {
-                        line.startsWith("+++") || line.startsWith("---") ->
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        line.startsWith("+") -> MaterialTheme.colorScheme.primary
-                        line.startsWith("-") -> MaterialTheme.colorScheme.error
-                        line.startsWith("@@") -> MaterialTheme.colorScheme.secondary
-                        else -> MaterialTheme.colorScheme.onSurface
-                    }
-                    Text(
-                        text = line.ifEmpty { " " },
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = color,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GitBanner(
+internal fun GitBanner(
     text: String,
     isError: Boolean,
     onDismiss: () -> Unit,
@@ -862,16 +438,15 @@ private fun GitBanner(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(
                 if (isError) {
                     MaterialTheme.colorScheme.errorContainer
                 } else {
-                    MaterialTheme.colorScheme.surface
+                    MaterialTheme.colorScheme.surfaceVariant
                 },
             )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -882,8 +457,185 @@ private fun GitBanner(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        Text(
+            text = stringResource(R.string.action_close),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (isError) {
+                MaterialTheme.colorScheme.onErrorContainer
+            } else {
+                MaterialTheme.colorScheme.secondary
+            },
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onDismiss)
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+        )
     }
+}
+
+@Composable
+private fun GitIntro(dismissed: Boolean, onAcknowledge: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        QwenCard {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(R.string.git_pending_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = if (dismissed) {
+                        stringResource(R.string.git_pending_dismissed)
+                    } else {
+                        stringResource(R.string.git_pending_hint)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = onAcknowledge) {
+                    Text(stringResource(R.string.git_pending_continue))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GitStatusError(message: String, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        QwenCard {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = stringResource(R.string.git_error_status),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                TextButton(onClick = onRetry) {
+                    Text(stringResource(R.string.action_retry))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GitBranchDialog(
+    branches: List<GitBranchDto>,
+    busy: Boolean,
+    onCheckout: (String, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var newBranch by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.git_branches_title)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 440.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                if (branches.isEmpty()) {
+                    Text(stringResource(R.string.git_branches_empty))
+                } else {
+                    val currentSuffix = stringResource(R.string.git_branch_current)
+                    val remoteSuffix = stringResource(R.string.git_branch_remote)
+                    branches.forEach { branch ->
+                        val enabled = !branch.current && !branch.remote && !busy
+                        Text(
+                            text = buildString {
+                                append(branch.name)
+                                if (branch.current) append(currentSuffix)
+                                if (branch.remote) append(remoteSuffix)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (enabled) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = enabled) {
+                                    onCheckout(branch.name, false)
+                                }
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                androidx.compose.material3.HorizontalDivider()
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.git_branch_create_section),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = newBranch,
+                    onValueChange = { newBranch = it },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.git_branch_name_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(
+                        onClick = {
+                            val name = newBranch.trim()
+                            if (name.isEmpty()) return@TextButton
+                            newBranch = ""
+                            onCheckout(name, true)
+                        },
+                        enabled = newBranch.isNotBlank() && !busy,
+                    ) {
+                        Text(stringResource(R.string.git_branch_create))
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.git_branches_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_close))
+            }
+        },
+    )
 }

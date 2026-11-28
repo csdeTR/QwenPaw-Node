@@ -269,10 +269,4 @@ class AgentAndWorkspaceApiTest {
         assertTrue(api.availableCommands(conn).isEmpty())
     }
 
-    /** `items` 只是兼容键：响应形状没有实测记录时两种写法都能解析。 */
-    @Test
-    fun `items key is accepted as a fallback`() = runBlocking {
-        server.enqueue(MockResponse().setBody("""{"items":[{"name":"x"}]}"""))
-        assertEquals("x", api.availableCommands(conn).single().name)
-    }
 }

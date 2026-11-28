@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -92,6 +93,8 @@ fun TerminalScreen(
     state: TerminalUiState,
     actions: TerminalActions,
     onBack: () -> Unit,
+    /** 作为底栏一级页时不显示返回按钮；从控制台等二级入口进入时才显示。 */
+    showBack: Boolean = true,
 ) {
     val activeTab = state.activeTab
     val emulator = activeTab?.emulator
@@ -105,6 +108,9 @@ fun TerminalScreen(
     // 键盘动画期间冻结 termlib 的行列重排，稳定后一次提交，避免逐行隐藏/显示。
     val imeSettle = rememberImeSettleState()
     // Scaffold 的 padding 已经包含导航栏；IME 高度也含导航栏，这里减掉避免重复留白。
+    // 键盘位置必须跟实时 inset 走：此前的防抖值会在键盘收起时把这排按键
+    // 多顶住一百多毫秒，中间就露出一条空白。
+    val imeBottom = WindowInsets.ime.getBottom(density)
     val navigationBarsBottom = WindowInsets.navigationBars.getBottom(density)
     var confirmClose by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<TerminalTab?>(null) }
@@ -118,11 +124,18 @@ fun TerminalScreen(
         runCatching { focusRequester.requestFocus() }
     }
 
+    val bottomInsetPx = when {
+        imeBottom > 0 -> imeBottom
+        showBack -> navigationBarsBottom
+        else -> 0
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TerminalTopBar(
                 state = state,
+                showBack = showBack,
                 // 离开终端时收起输入法：终端页刚获得焦点，直接 pop 会让键盘
                 // 留在来源页上，把对话列表盖住。
                 onBack = {
@@ -147,7 +160,7 @@ fun TerminalScreen(
                 .padding(padding)
                 .padding(
                     bottom = with(density) {
-                        (imeSettle.bottomPx - navigationBarsBottom).coerceAtLeast(0).toDp()
+                        bottomInsetPx.coerceAtLeast(0).toDp()
                     },
                 ),
         ) {
@@ -426,6 +439,7 @@ private fun EmptyTerminal(onChoose: () -> Unit) {
 @Composable
 private fun TerminalTopBar(
     state: TerminalUiState,
+    showBack: Boolean,
     onBack: () -> Unit,
     onSwitch: () -> Unit,
     onNew: () -> Unit,
@@ -439,12 +453,16 @@ private fun TerminalTopBar(
             .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconCircle(
-            icon = QwenIcons.arrowLeft,
-            description = stringResource(R.string.action_back),
-            onClick = onBack,
-        )
-        Spacer(Modifier.width(4.dp))
+        if (showBack) {
+            IconCircle(
+                icon = QwenIcons.arrowLeft,
+                description = stringResource(R.string.action_back),
+                onClick = onBack,
+            )
+            Spacer(Modifier.width(4.dp))
+        } else {
+            Spacer(Modifier.width(12.dp))
+        }
         Column(modifier = Modifier.weight(1f)) {
             val defaultTitle = stringResource(R.string.terminal_default_title)
             Text(

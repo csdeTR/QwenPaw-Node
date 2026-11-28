@@ -42,7 +42,7 @@ private fun appTabLabelRes(tab: AppTab): Int = when (tab) {
 }
 
 internal fun appTabIcon(tab: AppTab): ImageVector = when (tab) {
-    AppTab.HOME -> QwenIcons.panelsTopLeft
+    AppTab.HOME -> QwenIcons.home
     AppTab.AGENTS -> QwenIcons.sparkles
     AppTab.CHATS -> QwenIcons.messageSquare
     AppTab.CONSOLE -> QwenIcons.blocks

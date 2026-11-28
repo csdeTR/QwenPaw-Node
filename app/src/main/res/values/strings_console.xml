@@ -42,9 +42,7 @@
     <string name="console_entry_agents_sub">新建、启停与排序</string>
     <string name="console_entry_models">模型与提供商</string>
     <string name="console_entry_models_sub">默认模型与连通性测试</string>
-    <string name="console_entry_local_models">本地模型</string>
-    <string name="console_entry_local_models_sub">运行时与下载</string>
-    <string name="console_entry_skill_pool">技能池</string>
+            <string name="console_entry_skill_pool">技能池</string>
     <string name="console_entry_skill_pool_sub">服务器级技能与分发</string>
     <string name="console_entry_security">安全</string>
     <string name="console_entry_security_sub">工具、文件与沙箱</string>

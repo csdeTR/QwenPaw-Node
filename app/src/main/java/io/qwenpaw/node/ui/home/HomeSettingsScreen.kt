@@ -176,6 +176,30 @@ fun HomeSettingsScreen(
                             },
                         )
                     }
+                    if (preferences.hitokotoSource == HitokotoSource.PRESET) {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = preferences.effectivePresets().joinToString("\n"),
+                            onValueChange = { raw ->
+                                apply(
+                                    preferences.copy(
+                                        hitokotoPresets = raw.lines()
+                                            .map { it.trim() }
+                                            .filter { it.isNotEmpty() },
+                                    ),
+                                )
+                            },
+                            label = {
+                                Text(stringResource(R.string.home_settings_hitokoto_presets_label))
+                            },
+                            supportingText = {
+                                Text(stringResource(R.string.home_settings_hitokoto_presets_hint))
+                            },
+                            minLines = 4,
+                            maxLines = 8,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     // 接口地址只属于「远程」来源：预置文案来自应用内资源，
                     // 放一个地址输入框会让用户以为两者都要配。
                     if (showHitokotoUrl(preferences)) {
@@ -681,7 +705,8 @@ internal fun homeSubtitlePreview(preferences: HomePreferences): String =
         preferences.subtitleMode != HomeSubtitleMode.HITOKOTO ->
             preferences.fixedSubtitle.ifBlank { stringResource(R.string.home_default_subtitle) }
         preferences.hitokotoSource == HitokotoSource.PRESET ->
-            stringResource(R.string.home_hitokoto_preset_text)
+            preferences.effectivePresets().firstOrNull()
+                ?: stringResource(R.string.home_default_subtitle)
         else -> stringResource(R.string.home_settings_hitokoto_remote_preview)
     }
 

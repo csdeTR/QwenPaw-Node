@@ -576,8 +576,6 @@ data class BridgeUpdateStatusDto(
     @SerialName("latest_version") val latestVersion: String = "",
     @SerialName("latest_url") val latestUrl: String = "",
     @SerialName("notify_client") val notifyClient: Boolean = false,
-    /** 插件回的是 epoch 秒整数；用 JsonElement 兼容旧测试/字符串形式。 */
-    @SerialName("checked_at") val checkedAt: JsonElement? = null,
 )
 
 /**
@@ -1167,19 +1165,11 @@ data class SlashCommandDto(
     val category: String = "",
 )
 
-/**
- * 命令列表响应。
- *
- * 服务端实测返回 `{"commands":[...]}`；`items` 只是兼容位——响应形状没有实测记录时，
- * 两种键名都能解析比只认一种更稳，代价是一个几乎不会用到的字段。
- */
+/** 命令列表响应，服务端实测返回 `{"commands":[...]}`。 */
 @Serializable
 data class AvailableCommandsDto(
     val commands: List<SlashCommandDto> = emptyList(),
-    val items: List<SlashCommandDto> = emptyList(),
-) {
-    val all: List<SlashCommandDto> get() = commands.ifEmpty { items }
-}
+)
 
 // ---------------- 定时任务 ----------------
 

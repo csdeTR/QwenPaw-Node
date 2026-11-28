@@ -116,21 +116,24 @@ fun RuntimeScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
-            Row(
+            io.qwenpaw.node.ui.design.QwenSegmented(
+                segments = listOf(
+                    io.qwenpaw.node.ui.design.QwenSegment(TAB_ACP.toString(), "ACP"),
+                    io.qwenpaw.node.ui.design.QwenSegment(TAB_HARNESS.toString(), "Harness"),
+                    io.qwenpaw.node.ui.design.QwenSegment(
+                        TAB_AGENT.toString(),
+                        stringResource(R.string.runtime_tab_agent),
+                    ),
+                ),
+                selected = tab.toString(),
+                onSelect = { next ->
+                    next.toIntOrNull()?.let { target ->
+                        tab = target
+                        if (target == TAB_AGENT) onLoadAgentExtras()
+                    }
+                },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Chip("ACP", selected = tab == TAB_ACP, onClick = { tab = TAB_ACP })
-                Chip("Harness", selected = tab == TAB_HARNESS, onClick = { tab = TAB_HARNESS })
-                Chip(
-                    stringResource(R.string.runtime_tab_agent),
-                    selected = tab == TAB_AGENT,
-                    onClick = {
-                        tab = TAB_AGENT
-                        onLoadAgentExtras()
-                    },
-                )
-            }
+            )
 
             when (tab) {
                 TAB_ACP -> AcpTab(

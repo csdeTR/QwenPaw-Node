@@ -22,6 +22,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +40,9 @@ data class OptionItem(
     val sublabel: String? = null,
     val selected: Boolean = false,
     val enabled: Boolean = true,
+    /** 行首图标；审批档位用 demo 的五色图标，其余对话框留空。 */
+    val icon: ImageVector? = null,
+    val iconTint: Color = Color.Unspecified,
 )
 
 /**
@@ -127,6 +132,23 @@ private fun OptionRow(item: OptionItem, onClick: () -> Unit) {
             .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        item.icon?.let { icon ->
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(item.iconTint.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = item.iconTint,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.width(11.dp))
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.label,

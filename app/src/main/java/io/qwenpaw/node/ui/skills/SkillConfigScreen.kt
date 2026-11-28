@@ -142,7 +142,7 @@ fun SkillConfigScreen(
                         .padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    ConsoleHint(onOpenConsole = onOpenConsole)
+                    ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
                     state.error?.let {
                         NoticeRow(it, true, onDismissNotice)
                     }

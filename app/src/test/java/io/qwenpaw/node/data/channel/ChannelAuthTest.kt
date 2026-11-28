@@ -106,17 +106,8 @@ class ChannelAuthTest {
     // ---- 频道清单 ----
 
     @Test
-    fun `only five channels support qr`() {
-        assertEquals(listOf("wechat", "wecom", "dingtalk", "feishu", "qq"), QR_CAPABLE_CHANNELS)
-        for (key in QR_CAPABLE_CHANNELS) assertTrue(isQrCapable(key))
-        for (key in listOf("telegram", "discord", "slack", "console", "voice", "onebot")) {
-            assertFalse(isQrCapable(key))
-        }
-    }
-
-    @Test
     fun `known channel names have resources and unknown ones do not`() {
-        for (key in QR_CAPABLE_CHANNELS + listOf("telegram", "console", "voice")) {
+        for (key in listOf("wechat", "wecom", "dingtalk", "feishu", "qq", "telegram", "console", "voice")) {
             assertTrue("missing name for $key", channelDisplayNameRes(key) != null)
         }
         assertNull(channelDisplayNameRes("third_party_channel"))
@@ -139,7 +130,7 @@ class ChannelAuthTest {
             "label" to "DingTalk",
             "availability" to "validated",
         )
-        val capability = channelCapability("some-plugin-channel", schema)
+        val capability = channelCapability(schema)
         assertTrue(capability.qrAvailable)
         assertEquals("DingTalk", capability.label)
         assertEquals("validated", capability.availability)
@@ -149,7 +140,6 @@ class ChannelAuthTest {
     fun `explicit false blocks a builtin channel`() {
         // 2.3.0 上内置频道也是插件，未安装时 qrcode_available=false。
         val capability = channelCapability(
-            "dingtalk",
             json("qrcode_available" to "false", "availability" to "missing_code"),
         )
         assertFalse(capability.qrAvailable)
@@ -157,12 +147,10 @@ class ChannelAuthTest {
     }
 
     @Test
-    fun `missing flag falls back to the builtin list`() {
-        // 2.2.2 的 schemas 没有 qrcode_available，按原五频道名单判断。
-        assertTrue(channelCapability("wechat", JsonObject(emptyMap())).qrAvailable)
-        assertFalse(channelCapability("telegram", JsonObject(emptyMap())).qrAvailable)
-        assertTrue(channelCapability("wechat", null).qrAvailable)
-        assertNull(channelCapability("wechat", null).label)
+    fun `missing qrcode flag means no qr`() {
+        assertFalse(channelCapability(JsonObject(emptyMap())).qrAvailable)
+        assertFalse(channelCapability(null).qrAvailable)
+        assertNull(channelCapability(null).label)
     }
 
     @Test
@@ -177,7 +165,7 @@ class ChannelAuthTest {
                 },
             ),
         )
-        val capability = channelCapability("dingtalk", schema)
+        val capability = channelCapability(schema)
         assertEquals("install", capability.repairAction)
         assertEquals("dingtalk", capability.pluginId)
         assertEquals("bundled:dingtalk", capability.repairSource)
@@ -193,8 +181,8 @@ class ChannelAuthTest {
                 },
             ),
         )
-        assertEquals("enable", channelCapability("telegram", enable).repairAction)
-        assertEquals("telegram", channelCapability("telegram", enable).pluginId)
+        assertEquals("enable", channelCapability(enable).repairAction)
+        assertEquals("telegram", channelCapability(enable).pluginId)
 
         val repair = JsonObject(
             mapOf(
@@ -204,7 +192,7 @@ class ChannelAuthTest {
                 },
             ),
         )
-        assertEquals("repair", channelCapability("feishu", repair).repairAction)
+        assertEquals("repair", channelCapability(repair).repairAction)
     }
 
     @Test
@@ -222,9 +210,7 @@ class ChannelAuthTest {
 
     @Test
     fun `diagnostic is surfaced`() {
-        val capability = channelCapability(
-            "dingtalk",
-            json("availability" to "failed", "diagnostic" to "plugin crashed"),
+        val capability = channelCapability(json("availability" to "failed", "diagnostic" to "plugin crashed"),
         )
         assertEquals("plugin crashed", capability.diagnostic)
     }
@@ -241,9 +227,7 @@ class ChannelAuthTest {
         assertFalse(isMissingPlugin("validation_pending", "repair"))
         assertFalse(isMissingPlugin(null, null))
 
-        val capability = channelCapability(
-            "dingtalk",
-            json("availability" to "missing_code"),
+        val capability = channelCapability(json("availability" to "missing_code"),
         )
         assertTrue(capability.missingPlugin)
     }

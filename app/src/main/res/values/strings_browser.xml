@@ -7,7 +7,7 @@
     <string name="browser_loading">正在读取控制链路状态…</string>
     <string name="browser_load_failed">读取控制链路状态失败：%1$s</string>
     <string name="browser_unsupported">当前服务端不支持浏览器诊断</string>
-    <string name="browser_unsupported_hint">该端点要求服务端 2.3.0 及以上版本并启用浏览器控制。升级服务端后重新进入本页。</string>
+    <string name="browser_unsupported_hint">该端点要求服务端 2.3.0.post1 及以上版本并启用浏览器控制插件。检查插件是否安装并启用后重新进入本页。</string>
 
     <!-- 控制链路状态 -->
     <string name="browser_section_status">控制链路状态</string>

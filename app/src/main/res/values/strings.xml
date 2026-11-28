@@ -8,8 +8,7 @@
     <string name="channel_terminal_name">终端会话</string>
     <string name="channel_terminal_desc">终端会话运行期间在通知栏常驻，便于回到终端或停止会话</string>
     <string name="notify_done_title">回复已完成 · %1$s</string>
-    <string name="notify_approval_title">有操作等待审批</string>
-    <string name="action_cancel">取消</string>
+        <string name="action_cancel">取消</string>
     <string name="app_language_zh_cn" translatable="false">简体中文</string>
     <string name="language_gate_title">选择界面语言</string>
     <string name="language_gate_subtitle">当前仅提供简体中文，选定后可在设置中更改。</string>
@@ -19,5 +18,5 @@
     <string name="agents_action_enter_chat">进入对话</string>
     <string name="agents_action_more">更多操作</string>
     <string name="agents_list_hint">点击卡片切换当前智能体，再点进入对话。</string>
-    <string name="agents_menu_manage">管理操作</string>
-</resources>
+    <string name="agents_manage_hint">在此页调整置顶、顺序与启停；卡片更多菜单可导入数据、切换后端、复制或删除。</string>
+    </resources>

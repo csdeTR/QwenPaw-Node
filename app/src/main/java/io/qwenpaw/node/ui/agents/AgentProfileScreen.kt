@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -55,9 +56,11 @@ import io.qwenpaw.node.avatar.AvatarIntake
 import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenChip
+import io.qwenpaw.node.ui.design.QwenListRow
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenStickyActionBar
 import io.qwenpaw.node.ui.design.QwenTopBar
+import io.qwenpaw.node.ui.theme.QwenIcons
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +72,8 @@ import kotlin.math.roundToInt
 fun AgentProfileScreen(
     agent: AgentDto,
     presentationStore: AgentPresentationStore,
+    defaultAgentAvatarFile: java.io.File? = null,
+    chats: List<io.qwenpaw.node.data.model.ChatSpecDto> = emptyList(),
     onRename: (
         agentId: String,
         name: String,
@@ -86,9 +91,18 @@ fun AgentProfileScreen(
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var pendingKind by remember { mutableStateOf<AgentPresentationStore.Kind?>(null) }
+    var enterSheet by remember { mutableStateOf(false) }
+    var chatSheet by remember { mutableStateOf(false) }
     val emptyName = stringResource(R.string.agent_profile_invalid_name)
     val readFailed = stringResource(R.string.agent_profile_read_failed)
     val saveFailed = stringResource(R.string.agent_profile_save_failed)
+
+    fun setEnterMode(newChat: Boolean, chatId: String?) {
+        presentationStore.update(agent.id) {
+            it.copy(enterNewChat = newChat, enterChatId = chatId)
+        }
+        presentation = presentationStore.get(agent.id)
+    }
 
     fun importImage(kind: AgentPresentationStore.Kind, bytes: ByteArray, maxSize: Int) {
         scope.launch {
@@ -146,28 +160,6 @@ fun AgentProfileScreen(
                 .padding(horizontal = 16.dp)
                 .padding(top = 12.dp, bottom = 20.dp),
         ) {
-            ProfilePreview(
-                agent = agent,
-                presentation = presentation,
-                presentationStore = presentationStore,
-                dark = darkPreview,
-                name = name.ifBlank { agent.id },
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QwenChip(
-                    label = stringResource(R.string.agent_profile_light_bg),
-                    selected = !darkPreview,
-                    onClick = { darkPreview = false },
-                )
-                QwenChip(
-                    label = stringResource(R.string.agent_profile_dark_bg),
-                    selected = darkPreview,
-                    onClick = { darkPreview = true },
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
             QwenSectionHeader(stringResource(R.string.agents_dialog_edit))
             QwenCard {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -189,10 +181,14 @@ fun AgentProfileScreen(
             }
 
             Spacer(Modifier.height(16.dp))
+            val hasCustomAvatar = presentation.avatarFile != null
             ImageSettingRow(
                 label = stringResource(R.string.agent_profile_avatar),
-                model = presentationStore.file(presentation.avatarFile),
+                model = presentationStore.file(presentation.avatarFile)
+                    ?: defaultAgentAvatarFile,
                 circular = true,
+                hasCustom = hasCustomAvatar,
+                removeLabel = stringResource(R.string.agent_profile_restore),
                 onPick = {
                     pendingKind = AgentPresentationStore.Kind.AVATAR
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -202,6 +198,14 @@ fun AgentProfileScreen(
                     presentation = presentationStore.get(agent.id)
                 },
             )
+            if (!hasCustomAvatar) {
+                Text(
+                    text = stringResource(R.string.agent_profile_avatar_fallback),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp),
+                )
+            }
             Spacer(Modifier.height(8.dp))
             ImageSettingRow(
                 label = stringResource(R.string.agent_profile_light_bg),
@@ -230,6 +234,55 @@ fun AgentProfileScreen(
                     presentation = presentationStore.get(agent.id)
                 },
             )
+
+            Spacer(Modifier.height(16.dp))
+            QwenSectionHeader(stringResource(R.string.agent_profile_enter_mode_title))
+            QwenCard {
+                val picked = chats.firstOrNull { it.id == presentation.enterChatId }
+                val modeLabel = when {
+                    presentation.enterNewChat -> stringResource(R.string.chatlist_new_chat)
+                    picked != null -> stringResource(
+                        R.string.agent_profile_enter_pick_value,
+                        picked.name.ifBlank { picked.id },
+                    )
+                    else -> stringResource(R.string.agent_profile_enter_ask)
+                }
+                QwenListRow(
+                    title = modeLabel,
+                    subtitle = stringResource(R.string.agent_profile_enter_mode_subtitle),
+                    onClick = { enterSheet = true },
+                ) {
+                    Icon(
+                        imageVector = QwenIcons.chevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            ProfilePreview(
+                agent = agent,
+                presentation = presentation,
+                presentationStore = presentationStore,
+                defaultAgentAvatarFile = defaultAgentAvatarFile,
+                dark = darkPreview,
+                name = name.ifBlank { agent.id },
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QwenChip(
+                    label = stringResource(R.string.agent_profile_light_bg),
+                    selected = !darkPreview,
+                    onClick = { darkPreview = false },
+                )
+                QwenChip(
+                    label = stringResource(R.string.agent_profile_dark_bg),
+                    selected = darkPreview,
+                    onClick = { darkPreview = true },
+                )
+            }
 
             Spacer(Modifier.height(16.dp))
             QwenSectionHeader(stringResource(R.string.agent_profile_brightness))
@@ -285,6 +338,57 @@ fun AgentProfileScreen(
             primaryEnabled = !saving,
         )
     }
+
+    if (enterSheet) {
+        io.qwenpaw.node.ui.design.QwenActionSheet(
+            title = stringResource(R.string.agent_profile_enter_mode_title),
+            actions = listOf(
+                io.qwenpaw.node.ui.design.QwenSheetAction(
+                    label = stringResource(R.string.agent_profile_enter_ask),
+                    selected = !presentation.enterNewChat && presentation.enterChatId == null,
+                    onClick = {
+                        setEnterMode(false, null)
+                        enterSheet = false
+                    },
+                ),
+                io.qwenpaw.node.ui.design.QwenSheetAction(
+                    label = stringResource(R.string.chatlist_new_chat),
+                    selected = presentation.enterNewChat,
+                    onClick = {
+                        setEnterMode(true, null)
+                        enterSheet = false
+                    },
+                ),
+                io.qwenpaw.node.ui.design.QwenSheetAction(
+                    label = stringResource(R.string.agent_profile_enter_pick),
+                    selected = presentation.enterChatId != null,
+                    onClick = {
+                        enterSheet = false
+                        chatSheet = true
+                    },
+                ),
+            ),
+            onDismiss = { enterSheet = false },
+        )
+    }
+
+    if (chatSheet) {
+        io.qwenpaw.node.ui.design.QwenActionSheet(
+            title = stringResource(R.string.agent_profile_enter_pick),
+            actions = chats.map { chat ->
+                io.qwenpaw.node.ui.design.QwenSheetAction(
+                    label = chat.name.ifBlank { chat.id },
+                    icon = QwenIcons.messageSquare,
+                    selected = presentation.enterChatId == chat.id,
+                    onClick = {
+                        setEnterMode(false, chat.id)
+                        chatSheet = false
+                    },
+                )
+            },
+            onDismiss = { chatSheet = false },
+        )
+    }
 }
 
 @Composable
@@ -292,6 +396,7 @@ private fun ProfilePreview(
     agent: AgentDto,
     presentation: AgentPresentation,
     presentationStore: AgentPresentationStore,
+    defaultAgentAvatarFile: java.io.File?,
     dark: Boolean,
     name: String,
 ) {
@@ -299,7 +404,7 @@ private fun ProfilePreview(
         if (dark) presentation.darkBackgroundFile ?: presentation.lightBackgroundFile
         else presentation.lightBackgroundFile ?: presentation.darkBackgroundFile,
     )
-    val avatar = presentationStore.file(presentation.avatarFile)
+    val avatar = presentationStore.file(presentation.avatarFile) ?: defaultAgentAvatarFile
     val brightness = presentation.brightness.coerceIn(0.5f, 1.4f)
     val filter = ColorFilter.colorMatrix(
         ColorMatrix(
@@ -316,7 +421,6 @@ private fun ProfilePreview(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 160.dp)
             .clip(shape)
             .background(
                 Brush.linearGradient(
@@ -407,6 +511,8 @@ private fun ImageSettingRow(
     label: String,
     model: File?,
     circular: Boolean,
+    hasCustom: Boolean = model != null,
+    removeLabel: String? = null,
     onPick: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -455,9 +561,9 @@ private fun ImageSettingRow(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
-            if (model != null) {
+            if (hasCustom) {
                 TextButton(onClick = onRemove) {
-                    Text(stringResource(R.string.agent_profile_remove))
+                    Text(removeLabel ?: stringResource(R.string.agent_profile_remove))
                 }
             }
             TextButton(onClick = onPick) {

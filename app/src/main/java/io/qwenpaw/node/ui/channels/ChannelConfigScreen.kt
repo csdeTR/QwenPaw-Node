@@ -118,7 +118,6 @@ fun ChannelConfigScreen(
                     enabled = state.fields.isNotEmpty() &&
                         !state.saving &&
                         !state.busy &&
-                        !state.versionUnsupported &&
                         !state.missingPlugin,
                 ) {
                     Text(
@@ -138,29 +137,6 @@ fun ChannelConfigScreen(
                 .padding(padding),
         ) {
             when {
-                // 已知版本过低：整页提示，表单、安装与保存都隐藏。
-                state.versionUnsupported -> Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 24.dp, vertical = 40.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = stringResource(R.string.channels_version_unsupported_title),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = stringResource(
-                            R.string.channels_version_unsupported_message,
-                            state.serverVersionRaw.orEmpty(),
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
                 state.loading -> Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
@@ -211,14 +187,7 @@ fun ChannelConfigScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     // Web 提示放在滚动区里：它只是说明，不该长期占住顶部可视空间。
-                    ConsoleHint(onOpenConsole = onOpenConsole)
-                    if (state.versionUnknown) {
-                        Text(
-                            text = stringResource(R.string.channels_version_unknown),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
                     state.error?.let { message ->
                         NoticeRow(
                             text = message,
@@ -440,7 +409,7 @@ private fun MissingPluginPanel(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        ConsoleHint(onOpenConsole = onOpenConsole)
+        ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
         state.error?.let { message ->
             NoticeRow(text = message, error = true, onDismiss = onDismissNotice)
         }

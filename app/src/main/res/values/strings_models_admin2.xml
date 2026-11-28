@@ -34,8 +34,7 @@
     <string name="models_model_thinking_unsupported">不支持</string>
     <string name="models_model_thinking_effort">离散档位</string>
     <string name="models_model_thinking_budget">数值预算</string>
-    <string name="models_model_thinking_control">控制方式</string>
-    <string name="models_model_thinking_wire">请求参数格式</string>
+        <string name="models_model_thinking_wire">请求参数格式</string>
     <string name="models_model_thinking_efforts">支持的档位</string>
     <string name="models_model_thinking_can_off">支持关闭思考</string>
     <string name="models_model_thinking_budget_min">最小预算</string>
@@ -56,8 +55,7 @@
     <string name="models_model_source_api">供应商 API</string>
     <string name="models_model_source_default">默认值</string>
     <string name="models_model_source_unknown">未知</string>
-    <string name="models_model_value_unknown">未知</string>
-    <string name="models_model_thinking_default_value">默认</string>
+        <string name="models_model_thinking_default_value">默认</string>
     <string name="models_model_thinking_off">关闭思考</string>
     <string name="models_wire_native">提供商协议默认</string>
     <string name="models_wire_compat_budget">OpenAI 兼容 · thinking_budget</string>

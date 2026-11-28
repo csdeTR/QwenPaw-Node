@@ -55,7 +55,7 @@ The goal is for the phone app to replace the web console wherever possible, so Q
 | 0.7.4 | Full management and Git writes | Model and provider add/edit/remove and authorization, channel configuration, skill pool management and automation, complete access-control lists, skill configuration; Git branch switching, discarding changes and reverting commits, each with impact preview and confirmation |
 | 0.7.5 | Security hardening | Cross-origin image credentials, storage fallback, QR validation, two-sided trusted addresses and tighter Bridge endpoints; companion plugin 0.5.1 adds i18n groundwork and release checksums |
 | 0.7.6 | Feature completion and feedback fixes | Remaining upstream capabilities: voice and workspace settings, account and avatars, memory writing and indexing, session/agent project directories, skill batch operations and AI optimization, runtime and LLM routing, read-only community; plus the decision-model approval level, a simplified decision-model form, pinned Web auth and a reorganized server page |
-| 1.0.0 | UI rewrite | Single new interface; HyperOS Super Island |
+| 1.0.0 | UI rewrite | Single new interface; navigation, home, chat, settings and console aligned with the demo and the official Console |
 | 1.0.1 | English language support | Full English UI; Simplified Chinese or English selectable on first launch and in Settings; no layout changes |
 
 The 1.0.0 UI rewrite keeps a single new interface. The planned Classic and OpenClaw Node styles were dropped because maintaining multiple UIs in parallel has no practical use case and only adds layout and copy maintenance.
@@ -74,7 +74,8 @@ The following limitations apply to the current release; later versions will move
 - **Approvals rely on polling**: once every 2.5 seconds; there is no push channel.
 - **Mermaid is not supported**: diagrams in code blocks are shown as source.
 - **Platform and ModelScope Spaces instances cannot be connected directly**: the platforms do not expose endpoints, and forwarding through a tunnel violates their terms, so such addresses are rejected during entry. Official-client Platform support uses the platform's own OAuth authorization and is not the same as connecting directly to a self-hosted instance.
-- **Only Xiaomi/Redmi HyperOS Super Island is supported; no adaptation is provided for Live Window, Atom Island, Fluid Cloud, or similar OEM equivalents.**
+- **Requires QwenPaw 2.3.0.post1 or newer.** Older 2.2.x and 2.3.0 servers are no longer verified; newer endpoints such as channels may return 404.
+- **No OEM live-activity integration (HyperOS Super Island, Live Window, Atom Island, Fluid Cloud, etc.).** These features require vendor developer approval, app-store review and device whitelisting, which do not fit the project's direct-APK distribution model.
 
 ## Internationalization
 

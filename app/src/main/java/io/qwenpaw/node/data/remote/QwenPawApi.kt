@@ -1652,7 +1652,7 @@ class QwenPawApi(
         decode(
             request(conn, "GET", "/api/workspace/commands/available"),
             AvailableCommandsDto.serializer(),
-        ).all
+        ).commands
 
     /**
      * token 用量汇总，对应 `GET /api/token-usage`。
@@ -4663,99 +4663,72 @@ class QwenPawApi(
         ).jsonObject
     }
 
-    /** `GET /api/workspace/watch` 的 SSE 帧流；页面离开时取消协程即可断开。 */
+    /** 建立 SSE 连接并把帧转成 Flow；页面离开时取消协程即可断开。 */
+    private fun sseFrames(request: okhttp3.Request): kotlinx.coroutines.flow.Flow<String> =
+        kotlinx.coroutines.flow.callbackFlow {
+            val streamClient = client.newBuilder()
+                .readTimeout(0, TimeUnit.MILLISECONDS)
+                .build()
+            val call = streamClient.newCall(request)
+            call.enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: IOException) {
+                    close()
+                }
+
+                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                    response.use { res ->
+                        if (!res.isSuccessful) {
+                            close()
+                            return
+                        }
+                        val reader = res.body?.charStream()?.buffered()
+                        if (reader == null) {
+                            close()
+                            return
+                        }
+                        val sse = io.qwenpaw.node.data.stream.SseReader(reader)
+                        try {
+                            while (!call.isCanceled()) {
+                                val frame = sse.nextFrame() ?: break
+                                trySend(frame)
+                            }
+                        } catch (_: Exception) {
+                            // 断开或取消都按流结束处理。
+                        }
+                    }
+                    close()
+                }
+            })
+            awaitClose { call.cancel() }
+        }
+
+    /** `GET /api/workspace/watch` 的 SSE 帧流。 */
     fun workspaceWatchFrames(
         conn: Connection,
         root: String,
-    ): kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.callbackFlow {
-        val streamClient = client.newBuilder()
-            .readTimeout(0, TimeUnit.MILLISECONDS)
-            .build()
-        val request = baseBuilder(
+    ): kotlinx.coroutines.flow.Flow<String> = sseFrames(
+        baseBuilder(
             conn,
             workspaceUrl(conn, "/api/workspace/watch", mapOf("root" to root)),
-        ).header("Accept", "text/event-stream").build()
-        val call = streamClient.newCall(request)
-        call.enqueue(object : okhttp3.Callback {
-            override fun onFailure(call: okhttp3.Call, e: IOException) {
-                close()
-            }
-
-            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
-                response.use { res ->
-                    if (!res.isSuccessful) {
-                        close()
-                        return
-                    }
-                    val reader = res.body?.charStream()?.buffered()
-                    if (reader == null) {
-                        close()
-                        return
-                    }
-                    val sse = io.qwenpaw.node.data.stream.SseReader(reader)
-                    try {
-                        while (!call.isCanceled()) {
-                            val frame = sse.nextFrame() ?: break
-                            trySend(frame)
-                        }
-                    } catch (_: Exception) {
-                        // 断开或取消都按流结束处理。
-                    }
-                }
-                close()
-            }
-        })
-        awaitClose { call.cancel() }
-    }
+        ).header("Accept", "text/event-stream").build(),
+    )
 
     /** `POST /api/skills/ai/optimize/stream` 的 SSE 帧流；帧为 `{text}` 或 `{error}`。 */
     fun optimizeSkillFrames(
         conn: Connection,
         content: String,
         language: String = "zh",
-    ): kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.callbackFlow {
-        val streamClient = client.newBuilder()
-            .readTimeout(0, TimeUnit.MILLISECONDS)
-            .build()
+    ): kotlinx.coroutines.flow.Flow<String> {
         val body = buildJsonObject {
             put("content", content)
             put("language", language)
         }.toString().toRequestBody(JSON_MEDIA)
-        val request = baseBuilder(conn, connUrl(conn, "/api/skills/ai/optimize/stream"))
-            .header("Accept", "text/event-stream")
-            .post(body)
-            .build()
-        val call = streamClient.newCall(request)
-        call.enqueue(object : okhttp3.Callback {
-            override fun onFailure(call: okhttp3.Call, e: IOException) {
-                close()
-            }
-
-            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
-                response.use { res ->
-                    if (!res.isSuccessful) {
-                        close()
-                        return
-                    }
-                    val reader = res.body?.charStream()?.buffered()
-                    if (reader == null) {
-                        close()
-                        return
-                    }
-                    val sse = io.qwenpaw.node.data.stream.SseReader(reader)
-                    try {
-                        while (!call.isCanceled()) {
-                            val frame = sse.nextFrame() ?: break
-                            trySend(frame)
-                        }
-                    } catch (_: Exception) {
-                        // 断开或取消都按流结束处理。
-                    }
-                }
-                close()
-            }
-        })
-        awaitClose { call.cancel() }
+        return sseFrames(
+            baseBuilder(conn, connUrl(conn, "/api/skills/ai/optimize/stream"))
+                .header("Accept", "text/event-stream")
+                .post(body)
+                .build(),
+        )
     }
 
     /** `GET /api/loops`，内置、自定义与插件提供的循环模式。 */
@@ -4794,52 +4767,20 @@ class QwenPawApi(
         conn: Connection,
         url: String,
         name: String? = null,
-    ): kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.callbackFlow {
-        val streamClient = client.newBuilder()
-            .readTimeout(0, TimeUnit.MILLISECONDS)
-            .build()
+    ): kotlinx.coroutines.flow.Flow<String> {
         val body = buildJsonObject {
             put("url", url)
             name?.takeIf { it.isNotBlank() }?.let { put("name", it) }
         }.toString().toRequestBody(JSON_MEDIA)
-        val request = baseBuilder(
-            conn,
-            connUrl(conn, "/api/workspace/project-directory/clone"),
+        return sseFrames(
+            baseBuilder(
+                conn,
+                connUrl(conn, "/api/workspace/project-directory/clone"),
+            )
+                .header("Accept", "text/event-stream")
+                .post(body)
+                .build(),
         )
-            .header("Accept", "text/event-stream")
-            .post(body)
-            .build()
-        val call = streamClient.newCall(request)
-        call.enqueue(object : okhttp3.Callback {
-            override fun onFailure(call: okhttp3.Call, e: IOException) {
-                close()
-            }
-
-            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
-                response.use { res ->
-                    if (!res.isSuccessful) {
-                        close()
-                        return
-                    }
-                    val reader = res.body?.charStream()?.buffered()
-                    if (reader == null) {
-                        close()
-                        return
-                    }
-                    val sse = io.qwenpaw.node.data.stream.SseReader(reader)
-                    try {
-                        while (!call.isCanceled()) {
-                            val frame = sse.nextFrame() ?: break
-                            trySend(frame)
-                        }
-                    } catch (_: Exception) {
-                        // 断开或取消都按流结束处理。
-                    }
-                }
-                close()
-            }
-        })
-        awaitClose { call.cancel() }
     }
 
     /** `GET /api/models/{provider}/model-info?model_id=`，添加模型前预览元数据。 */

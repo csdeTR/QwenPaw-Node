@@ -8,7 +8,7 @@
     <string name="connect_server_address">服务器地址</string>
     <string name="connect_optional">可选</string>
     <string name="connect_required">必填</string>
-    <string name="connect_name_placeholder">例如「家里的机器」，留空则使用地址</string>
+    <string name="connect_name_placeholder">例如「Notebook」，留空则使用地址</string>
     <string name="connect_fixed_punctuation">检测到中文标点，已自动更正</string>
     <string name="connect_address_https_hint">未写 http:// 或 https:// 时，内网地址按 http 尝试，公网域名按 https 尝试。若服务端只能通过 http 访问，请写明 http://。</string>
     <string name="connect_advanced">高级选项</string>
@@ -23,8 +23,7 @@
     <string name="connect_cred_proxy_user_required">填写反向代理密码时需同时填写账号。</string>
     <string name="connect_cred_proxy_password_required">填写反向代理账号时需同时填写密码。</string>
     <string name="connect_cred_auth_not_required">服务端未要求登录，已保留原有凭据。</string>
-    <string name="connect_cred_saving">正在验证凭据并保存</string>
-    <!-- 登录方式 -->
+        <!-- 登录方式 -->
     <string name="connect_auth_mode_password">账号密码</string>
     <string name="connect_auth_mode_token">访问令牌</string>
     <string name="connect_token">访问令牌</string>
@@ -59,9 +58,7 @@
     <string name="pair_qr_no_address">配对码里没有服务器地址</string>
     <string name="pair_qr_no_token">配对码里没有访问令牌</string>
     <string name="pair_qr_too_long">配对码过长，无法解析</string>
-    <string name="connect_agent_id">智能体 ID</string>
-    <string name="connect_agent_id_hint">备用方式</string>
-    <string name="connect_proxy_title">反向代理验证</string>
+            <string name="connect_proxy_title">反向代理验证</string>
     <string name="connect_proxy_configured">已配置</string>
     <string name="connect_proxy_unconfigured">未配置</string>
     <string name="connect_proxy_keep_hint">密码留空表示保留原值；账号和密码都留空表示不使用反向代理验证。</string>
@@ -118,7 +115,7 @@
     <string name="wizard_server_address">服务器地址</string>
     <string name="wizard_optional">可选</string>
     <string name="wizard_required">必填</string>
-    <string name="wizard_name_placeholder">例如「家里的机器」</string>
+    <string name="wizard_name_placeholder">例如「Notebook」</string>
     <string name="wizard_name_hint">将在实例列表显示，可随时修改，留空则显示地址</string>
     <string name="wizard_address_placeholder">例如 chat.example.com 或 192.168.1.10:8088</string>
     <string name="wizard_address_https_hint">未写 http:// 或 https:// 时，内网地址按 http 尝试，公网域名按 https 尝试。若服务端只能通过 http 访问，请写明 http://。</string>
@@ -143,8 +140,8 @@
     <string name="wizard_login_mode_scan">扫码登录</string>
     <string name="wizard_login_mode_password">账号密码</string>
     <string name="wizard_scan_bridge_title">扫码登录需要配套插件</string>
-    <string name="wizard_scan_bridge_body">二维码由 Web 控制台的「设备配对」生成，依赖 QwenPaw Node Bridge 0.4.3 及以上。QwenPaw 本身不提供这枚令牌；未安装插件时请先用账号密码登录，或先在 Web 控制台的插件页安装。</string>
-    <string name="wizard_scan_bridge_repo">查看 Bridge 仓库与安装说明</string>
+    <string name="wizard_scan_bridge_body">二维码与访问令牌由配套插件 QwenPaw Node Bridge 生成。QwenPaw 本身不直接提供访问令牌的获取方式；未安装插件时请先用账号密码登录，或先在 Web 控制台的插件页安装。</string>
+    <string name="wizard_scan_bridge_repo">查看插件仓库与安装说明</string>
     <string name="wizard_scan_placeholder">粘贴访问令牌，或点下方扫描</string>
     <string name="wizard_token_manual">也可以手动粘贴访问令牌；令牌由 Web 控制台的「设备配对」生成。</string>
     <string name="wizard_scan_button">扫描二维码</string>

@@ -487,6 +487,33 @@ object QwenIcons {
         )
     }
 
+    /** lucide `house`。 */
+    val home: ImageVector by lazy {
+        icon(
+            "home",
+            "M3 10.5 12 3l9 7.5",
+            "M5 9.5V21h14V9.5",
+            "M9.5 21v-6h5v6",
+        )
+    }
+
+    /** lucide `ban`。 */
+    val ban: ImageVector by lazy {
+        icon(
+            "ban",
+            "M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12Z",
+            "m4.93 4.93 14.14 14.14",
+        )
+    }
+
+    /** lucide `shield`，不带对勾的版本，用于审批档位。 */
+    val shield: ImageVector by lazy {
+        icon(
+            "shield",
+            "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
+        )
+    }
+
     /** lucide `panels-top-left`。 */
     val panelsTopLeft: ImageVector by lazy {
         icon(

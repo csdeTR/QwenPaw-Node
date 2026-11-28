@@ -13,7 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 /**
  * 把一帧 SSE JSON 归约成 UI 可以直接消费的事件。
  *
- * 实测形态（QwenPaw 2.2.1）：
+ * 实测形态（QwenPaw 2.3.0.post1）：
  * - `object=response`：一次运行的响应对象，`status` 走 created → in_progress → completed
  * - `object=message` + `type=message|reasoning`：思考/正文消息，delta 帧单独走 `object=content`
  * - `object=message` + `type=plugin_call`：`content[].data` 内是 {call_id, name, arguments}

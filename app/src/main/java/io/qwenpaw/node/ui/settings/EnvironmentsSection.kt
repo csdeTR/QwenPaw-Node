@@ -100,7 +100,7 @@ internal fun EnvironmentsSection(
                         .clickable(enabled = !loading) {
                             editing = EnvVarDto(key = authKey, value = authVar?.value.orEmpty())
                         }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -237,7 +237,7 @@ internal fun EnvironmentsSection(
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(14.dp))
     }
 
     editing?.let { target ->
@@ -362,7 +362,7 @@ private fun LiveEnvRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onEdit)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -401,7 +401,7 @@ private fun ReadonlyEnvRow(spec: EnvCatalogDto, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -687,7 +687,7 @@ private fun EnvRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = editable, onClick = onEdit)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {

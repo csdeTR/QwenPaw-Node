@@ -8,8 +8,7 @@
     <string name="home_auto_evening">晚上好</string>
     <string name="home_auto_night">晚安</string>
     <string name="home_default_group">常用</string>
-    <string name="home_group_fallback">分组</string>
-    <string name="home_date_year">年</string>
+        <string name="home_date_year">年</string>
     <string name="home_date_month">月</string>
     <string name="home_date_day">日</string>
     <string name="home_date_week_prefix">周</string>
@@ -30,6 +29,15 @@
     <string name="home_switch">切换</string>
     <string name="home_current">当前</string>
     <string name="home_connected">已连接</string>
+    <string name="home_connecting">正在连接</string>
+    <string name="home_connect_failed">连接失败</string>
+    <string name="home_continue_title">继续对话</string>
+    <string name="home_continue_global">全局最近活跃</string>
+    <string name="home_continue_local">QwenPaw Node 最近活跃</string>
+    <string name="home_continue_pick">指定对话</string>
+    <string name="home_continue_empty">没有可继续的对话，先新建一个。</string>
+    <string name="home_continue_action">进入</string>
+    <string name="home_continue_pick_title">选择对话</string>
     <string name="home_profile">个人资料</string>
     <string name="home_empty_chats">还没有对话</string>
     <string name="home_empty_quick">还没有快捷入口，点「管理」添加</string>
@@ -42,7 +50,7 @@
     <string name="home_pending_inbox">收件箱</string>
     <string name="home_pending_inbox_sub">%1$d 条未读消息</string>
     <string name="home_settings_title">首页显示</string>
-    <string name="home_settings_subtitle">修改后立即生效</string>
+    <string name="home_settings_subtitle">修改后立即生效；随机文案下次打开应用时刷新</string>
     <string name="home_settings_section_greeting">问候</string>
     <string name="home_settings_mode_fixed">固定</string>
     <string name="home_settings_mode_auto">按时段</string>
@@ -55,13 +63,15 @@
     <string name="home_settings_greeting_size">字号</string>
     <string name="home_settings_greeting_weight">字重</string>
     <string name="home_settings_section_subtitle">副标题</string>
-    <string name="home_settings_subtitle_fixed">固定文案</string>
-    <string name="home_settings_hitokoto">一言</string>
-    <string name="home_settings_hitokoto_preset">预置</string>
-    <string name="home_settings_hitokoto_remote">第三方地址</string>
-    <string name="home_settings_hitokoto_url">接口地址</string>
-    <!-- 设置页预览：远程一句话要等首页请求回来才有内容，不把预置文案冒充远程结果。 -->
-    <string name="home_settings_hitokoto_remote_preview">远程获取，首页显示取回的一句话</string>
+    <string name="home_settings_subtitle_fixed">固定</string>
+    <string name="home_settings_hitokoto">随机</string>
+    <string name="home_settings_hitokoto_preset">自定义</string>
+    <string name="home_settings_hitokoto_remote">使用一言地址</string>
+    <string name="home_settings_hitokoto_url">一言地址</string>
+    <string name="home_settings_hitokoto_presets_label">自定义副标题内容</string>
+    <string name="home_settings_hitokoto_presets_hint">一行一条，每次打开 QwenPaw Node 随机选择一条。</string>
+    <!-- 设置页预览：远程一句话要等首页请求回来才有内容，不冒充远程结果。 -->
+    <string name="home_settings_hitokoto_remote_preview">每次打开 QwenPaw Node 时从一言地址获取</string>
     <string name="home_settings_section_date">日期</string>
     <string name="home_settings_date_year">年</string>
     <string name="home_settings_date_month">月</string>
@@ -92,7 +102,7 @@
     <string name="tabbar_settings_inactive">更多入口</string>
     <string name="tabbar_settings_home_fixed">首页固定保留</string>
     <string name="tabbar_settings_min">至少保留 2 个入口</string>
-    <string name="home_hitokoto_preset_text">慢慢来，比较快。</string>
+    <string name="home_hitokoto_presets" translatable="false">遇到问题或者有优化建议，欢迎提交议题哦\n我能吞下玻璃而不伤身体。\nsudo -i &amp;&amp; rm -r /usr（仅供娱乐，请勿执行）\n本区域内容可在“控制台”&gt;“本机设置”&gt;“首页显示”自定义\n派蒙和可莉……究竟哪一边比较可爱呢？\n如果有一天我们抵达终点，也要约好一起去下一场冒险\n一起探索整个世界，是我们和风的约定\n摘一朵纯白色的花，Cecilia，Cecilia~\n种一棵纯白色的花，在心里呀，在心里呀~\n旅途有你，就是意义\n“城里放炮禁闭室报道”\n“炸弹伤人琴找上门”\n“放火烧山可莉完蛋”</string>
     <string name="home_settings_reset">恢复默认</string>
     <string name="home_default_agent_role">默认助手</string>
     <string name="home_agent_role_model">%1$s（%2$s）</string>

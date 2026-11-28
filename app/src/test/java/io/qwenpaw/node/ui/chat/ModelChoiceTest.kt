@@ -73,11 +73,11 @@ class ModelChoiceTest {
 
     @Test
     fun `approval label maps all five levels`() {
-        assertEquals("严格", approvalLabel("STRICT"))
-        assertEquals("智能", approvalLabel("SMART"))
+        assertEquals("严格模式", approvalLabel("STRICT"))
+        assertEquals("智能模式", approvalLabel("SMART"))
         assertEquals("决策模型模式", approvalLabel("JEV"))
-        assertEquals("自动", approvalLabel("AUTO"))
-        assertEquals("关闭防护", approvalLabel("OFF"))
+        assertEquals("自动模式", approvalLabel("AUTO"))
+        assertEquals("关闭模式", approvalLabel("OFF"))
     }
 
     @Test

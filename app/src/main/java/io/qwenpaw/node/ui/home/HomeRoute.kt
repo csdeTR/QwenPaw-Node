@@ -24,6 +24,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -37,6 +38,8 @@ fun HomeRoute(
     preferences: HomePreferences,
     presentationStore: AgentPresentationStore,
     darkTheme: Boolean,
+    avatarVersion: Long,
+    defaultAgentAvatarFile: File?,
     userAvatarFile: File?,
     viewModel: AppViewModel,
     chatVm: ChatViewModel,
@@ -55,14 +58,21 @@ fun HomeRoute(
         viewModel.inbox.refresh()
         chatVm.refreshChats()
     }
+    // 首页停留期间按真实探测更新服务器状态；离开首页后这个组合会被释放。
+    LaunchedEffect(activeInstance?.id) {
+        while (true) {
+            viewModel.refreshServerLink()
+            delay(30_000)
+        }
+    }
 
     val currentAgentId = activeInstance?.agentId ?: agentsState.currentAgentId
     val currentAgent = agentsState.rows.firstOrNull { it.agent.id == currentAgentId }?.agent
     val homeAgents = agentsState.rows
         .filter { it.agent.enabled }
         .map { ConsoleAgentOption(id = it.agent.id, name = it.agent.name.ifBlank { it.agent.id }) }
-    val agentAvatarFile = remember(currentAgentId) {
-        presentationStore.avatar(currentAgentId.orEmpty())
+    val agentAvatarFile = remember(currentAgentId, avatarVersion, defaultAgentAvatarFile) {
+        presentationStore.avatar(currentAgentId.orEmpty()) ?: defaultAgentAvatarFile
     }
     val agentBackgroundFile = remember(currentAgentId, darkTheme) {
         presentationStore.background(currentAgentId.orEmpty(), darkTheme)
@@ -90,17 +100,24 @@ fun HomeRoute(
                 .mapNotNull { entryId -> quickEntryUi(entryId) },
         )
     }
-    val presetHitokoto = stringResource(R.string.home_hitokoto_preset_text)
-    var remoteHitokoto by remember(preferences.hitokotoUrl, preferences.hitokotoSource) {
-        mutableStateOf<String?>(null)
+    val sessionToken = HomeTextSession.token
+    val presets = preferences.effectivePresets()
+    val presetHitokoto = HomeTextSession.pick(presets)
+    val remoteUrl = preferences.hitokotoUrl
+    var remoteHitokoto by remember(sessionToken, remoteUrl, preferences.hitokotoSource) {
+        mutableStateOf(HomeTextSession.cachedRemote(remoteUrl))
     }
-    // 来源与地址一起作为请求键：切到预置要清掉旧结果，切回远程要重新请求。
-    LaunchedEffect(preferences.hitokotoUrl, preferences.hitokotoSource) {
-        remoteHitokoto = if (preferences.hitokotoSource == HitokotoSource.REMOTE) {
-            withContext(Dispatchers.IO) { fetchHitokoto(preferences.hitokotoUrl) }
-        } else {
-            null
+    // 只在本轮应用会话里请求一次；切 tab 或回首页不会重复请求。
+    LaunchedEffect(sessionToken, remoteUrl, preferences.hitokotoSource) {
+        if (preferences.hitokotoSource != HitokotoSource.REMOTE) return@LaunchedEffect
+        val cached = HomeTextSession.cachedRemote(remoteUrl)
+        if (cached != null) {
+            remoteHitokoto = cached
+            return@LaunchedEffect
         }
+        val fetched = withContext(Dispatchers.IO) { fetchHitokoto(remoteUrl) }
+        HomeTextSession.putRemote(remoteUrl, fetched)
+        remoteHitokoto = fetched
     }
     val hitokoto = if (preferences.subtitleMode == HomeSubtitleMode.HITOKOTO) {
         if (preferences.hitokotoSource == HitokotoSource.PRESET) {
@@ -115,6 +132,19 @@ fun HomeRoute(
         .removePrefix("https://")
         .removePrefix("http://")
         .trimEnd('/')
+    val orderedChats = chatState.chats
+        .filterNot { it.archived }
+        .sortedByDescending { chatTimeKey(it) }
+    val defaultChatName = stringResource(R.string.main_default_chat_name)
+    fun homeChat(chat: io.qwenpaw.node.data.model.ChatSpecDto) = HomeChatUi(
+        id = chat.id,
+        title = chat.name.ifBlank { defaultChatName },
+        preview = chatState.previews[chat.id].orEmpty(),
+        time = timeLabel(chat),
+    )
+    val recentChats = orderedChats.take(3).map(::homeChat)
+    val localChat = lastChatId?.let { id -> orderedChats.firstOrNull { it.id == id } }
+    val continueChoices = orderedChats.map(::homeChat)
     HomeScreen(
         state = HomeUiState(
             preferences = preferences,
@@ -125,6 +155,7 @@ fun HomeRoute(
                 version = activeInstance?.serverVersion,
                 pluginVersion = pluginVersion,
                 connected = appState.connected,
+                link = appState.serverLink,
             ),
             agent = HomeAgentUi(
                 id = currentAgentId.orEmpty(),
@@ -169,14 +200,10 @@ fun HomeRoute(
                     )
                 }
             },
-            recentChats = chatState.chats.take(3).map { chat ->
-                HomeChatUi(
-                    id = chat.id,
-                    title = chat.name.ifBlank { stringResource(R.string.main_default_chat_name) },
-                    preview = chatState.previews[chat.id].orEmpty(),
-                    time = timeLabel(chat),
-                )
-            },
+            recentChats = recentChats,
+            continueGlobal = recentChats.firstOrNull(),
+            continueLocal = localChat?.let(::homeChat),
+            continueChoices = continueChoices,
             quickGroups = quickGroups,
             userAvatarFile = userAvatarFile,
             userName = appState.userName,
@@ -192,10 +219,6 @@ fun HomeRoute(
             onOpenChat = onOpenChat,
             onOpenChats = onOpenChats,
             onNewChat = onNewChat,
-            onContinueChat = {
-                val chatId = chatState.currentChatId ?: lastChatId
-                if (chatId != null) onOpenChat(chatId) else onNewChat()
-            },
             onOpenAgentConfig = onOpenAgentConfig,
             onSwitchAgent = viewModel.agents::useAsCurrent,
             onQuickEntry = onQuickEntry,
@@ -203,6 +226,10 @@ fun HomeRoute(
         ),
     )
 }
+
+/** 对话排序键：优先更新时间；缺失时退回最近完成与创建时间。 */
+private fun chatTimeKey(chat: io.qwenpaw.node.data.model.ChatSpecDto): String =
+    chat.updatedAt ?: chat.lastFinishedAt ?: chat.createdAt ?: ""
 
 private fun fetchHitokoto(urlText: String): String? {
     if (urlText.isBlank()) return null

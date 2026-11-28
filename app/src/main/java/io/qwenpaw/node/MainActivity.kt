@@ -91,8 +91,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStart() {
+        val enteringForeground = AppVisibility.visibleCount == 0
         super.onStart()
         AppVisibility.onStart()
+        if (enteringForeground) {
+            io.qwenpaw.node.ui.home.HomeTextSession.beginSession()
+        }
     }
 
     override fun onStop() {
@@ -248,6 +252,11 @@ private fun QwenPawNav(
         history = { tabHistory },
         onHistoryChange = { tabHistory = it },
     )
+    // 系统返回统一走导航器：二级页 pop、tab 根按历史回退，首页再交给系统。
+    // 之前 NavHost 自行 pop 会绕过 TabHistory，智能体子页返回时会落到历史里的对话 tab。
+    BackHandler {
+        if (!navigator.back()) (context as? android.app.Activity)?.finish()
+    }
     // 参数页在进程重建后从路由参数恢复；正常跳转时由调用点先写入 ViewModel。
     val channelConfigKey = routeArgs?.getString("key")?.takeIf { currentPage == AppPage.CHANNEL_CONFIG }
     val skillConfigKey = routeArgs?.getString("name")?.takeIf { currentPage == AppPage.SKILL_CONFIG }
@@ -432,6 +441,7 @@ private fun QwenPawNav(
         serverUserAvatar = serverAvatarFile,
         useServerAvatar = appState.useServerAvatar,
         actionStyle = appState.actionStyle,
+        agentAvatarFile = connection?.agentId?.let { agentPresentationStore.avatar(it) },
     )
 
     // 导出统一走系统分享：用户自己决定交给哪个应用处理，
@@ -764,7 +774,7 @@ private fun QwenPawNav(
             ConsoleEntryId.GIT -> navigator.open(AppRoutes.CONSOLE_WORKSPACE_GIT)
             ConsoleEntryId.CHECKPOINT -> navigator.open(AppRoutes.CONSOLE_CHECKPOINT)
             ConsoleEntryId.CRON -> navigator.open(AppRoutes.CONSOLE_CRON)
-            ConsoleEntryId.AGENTS -> navigator.openTab(AppTab.AGENTS)
+            ConsoleEntryId.AGENTS -> navigator.open(AppRoutes.AGENT_MANAGE)
             ConsoleEntryId.MODELS -> navigator.open(AppRoutes.CONSOLE_MODELS)
             ConsoleEntryId.LOCAL_MODELS -> navigator.open(AppRoutes.CONSOLE_LOCAL_MODELS)
             ConsoleEntryId.SKILL_POOL -> navigator.open(AppRoutes.CONSOLE_SKILL_POOL)
@@ -960,6 +970,10 @@ private fun QwenPawNav(
             preferences = homePreferences,
             presentationStore = agentPresentationStore,
             darkTheme = darkTheme,
+            avatarVersion = avatarVersion,
+            defaultAgentAvatarFile = remember(avatarVersion) {
+                app.avatarStore.fileFor(io.qwenpaw.node.avatar.AvatarStore.KIND_AGENT)
+            },
             userAvatarFile = remember(avatarVersion) {
                 app.avatarStore.fileFor(io.qwenpaw.node.avatar.AvatarStore.KIND_USER)
             },
@@ -1021,7 +1035,7 @@ private fun QwenPawNav(
                     imageLoader = imageLoader,
                     connection = connection,
                     // 聊天的返回是二级页 pop，回到进入它的首页/列表/智能体。
-                    onBack = { if (!navigator.back()) navigator.openTab(AppTab.CHATS) },
+                    onBack = { navigator.back() },
                     voiceHoldMode = appState.voiceTrigger == io.qwenpaw.node.ui.VoiceTrigger.HOLD,
                     assistantCollapse = appState.assistantCollapse,
                     onDraftChange = chatVm::updateDraft,
@@ -1793,16 +1807,24 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 )
             }
 
-            AppPage.AGENTS -> AgentsRoute(
+            AppPage.AGENTS, AppPage.AGENT_MANAGE -> AgentsRoute(
                 viewModel = viewModel,
                 state = agentsState,
                 appState = appState,
                 chatState = chatVmState,
+                defaultAgentAvatarFile = app.avatarStore.fileFor(
+                    io.qwenpaw.node.avatar.AvatarStore.KIND_AGENT,
+                ),
                 activeAgentId = instances.firstOrNull { it.id == activeId }?.agentId,
                 exportState = backupState.agentExport,
                 darkTheme = darkTheme,
                 presentationStore = agentPresentationStore,
-                onBack = { if (!navigator.back()) navigator.openTab(AppTab.HOME) },
+                onBack = if (current == AppPage.AGENT_MANAGE) {
+                    { navigator.back() }
+                } else {
+                    null
+                },
+                onOpenManage = { navigator.open(AppRoutes.AGENT_MANAGE) },
                 onOpenCreate = { navigator.open(AppRoutes.AGENT_CREATE) },
                 onOpenConfig = { id ->
                     viewModel.agents.useAsCurrent(id)
@@ -1824,6 +1846,10 @@ settingsStateHolder.SaveableStateProvider("settings") {
             AppPage.AGENT_PROFILE -> AgentProfileRoute(
                 agent = agentsState.rows
                     .firstOrNull { it.agent.id == routeArgs?.getString("agentId") }?.agent,
+                chats = chatVmState.chats,
+                defaultAgentAvatarFile = app.avatarStore.fileFor(
+                    io.qwenpaw.node.avatar.AvatarStore.KIND_AGENT,
+                ),
                 viewModel = viewModel,
                 presentationStore = agentPresentationStore,
                 onBack = { navigator.back() },
@@ -2084,7 +2110,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
             AppPage.INBOX -> {
                 io.qwenpaw.node.ui.inbox.InboxScreen(
                     state = inboxState,
-                    onBack = { navigator.back() },
+                    onBack = if (AppRoutes.isTabRoot(currentRoute)) null else ({ navigator.back() }),
                     onRefresh = viewModel.inbox::refresh,
                     onLoadMore = viewModel.inbox::loadMore,
                     onMarkAllRead = viewModel.inbox::markAllRead,
@@ -2128,6 +2154,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         viewModel.terminal.onLeave()
                         navigator.back()
                     },
+                    showBack = !AppRoutes.isTabRoot(currentRoute),
                 )
             }
 
@@ -2149,6 +2176,8 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         dismissDiff = viewModel.git::dismissDiff,
                         dismissError = viewModel.git::dismissError,
                         dismissNotice = viewModel.git::dismissNotice,
+                        openCommitSheet = viewModel.git::openCommitSheet,
+                        dismissCommitSheet = viewModel.git::dismissCommitSheet,
                         requestCheckout = viewModel.git::requestCheckout,
                         confirmCheckout = viewModel.git::confirmCheckout,
                         dismissCheckout = viewModel.git::dismissCheckout,
@@ -2160,6 +2189,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         dismissRevert = viewModel.git::dismissRevert,
                     ),
                     onBack = { navigator.back() },
+                    serverName = consoleServerName,
                     onOpenConsole = openConsole,
                 )
             }
@@ -3145,11 +3175,13 @@ private fun AgentsRoute(
     state: io.qwenpaw.node.ui.agents.AgentsUiState,
     appState: io.qwenpaw.node.ui.AppState,
     chatState: io.qwenpaw.node.ui.chat.ChatUiState,
+    defaultAgentAvatarFile: java.io.File?,
     activeAgentId: String?,
     exportState: io.qwenpaw.node.ui.backup.AgentExportUiState?,
     darkTheme: Boolean,
     presentationStore: io.qwenpaw.node.ui.agents.AgentPresentationStore,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
+    onOpenManage: () -> Unit,
     onOpenCreate: () -> Unit,
     onOpenConfig: (String) -> Unit,
     onOpenProfile: (String) -> Unit,
@@ -3173,7 +3205,9 @@ private fun AgentsRoute(
         state = state,
         exportState = exportState,
         portabilityReady = portabilityReady,
+        defaultAgentAvatarFile = defaultAgentAvatarFile,
         onBack = onBack,
+        onOpenManage = onOpenManage,
         onEnsureLoaded = {},
         onOpenCreate = onOpenCreate,
         onCopy = viewModel.agents::copy,
@@ -3203,6 +3237,8 @@ private fun AgentsRoute(
 @Composable
 private fun AgentProfileRoute(
     agent: io.qwenpaw.node.data.model.AgentDto?,
+    chats: List<io.qwenpaw.node.data.model.ChatSpecDto>,
+    defaultAgentAvatarFile: java.io.File?,
     viewModel: AppViewModel,
     presentationStore: io.qwenpaw.node.ui.agents.AgentPresentationStore,
     onBack: () -> Unit,
@@ -3213,6 +3249,8 @@ private fun AgentProfileRoute(
         io.qwenpaw.node.ui.agents.AgentProfileScreen(
             agent = agent,
             presentationStore = presentationStore,
+            defaultAgentAvatarFile = defaultAgentAvatarFile,
+            chats = chats,
             onRename = viewModel.agents::rename,
             onBack = onBack,
         )

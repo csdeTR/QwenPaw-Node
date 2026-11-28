@@ -101,6 +101,33 @@ class HomePreferencesTest {
     }
 
     @Test
+    fun `custom preset texts survive codec and empty list stays empty`() {
+        val custom = listOf("第一条", "第二条")
+        val decoded = HomePreferencesCodec.decode(
+            HomePreferencesCodec.encode(HomePreferences(hitokotoPresets = custom)),
+        )
+        assertEquals(custom, decoded.effectivePresets())
+
+        val cleared = HomePreferences(hitokotoPresets = emptyList())
+        assertEquals(emptyList<String>(), cleared.effectivePresets())
+    }
+
+    @Test
+    fun `random text session advances and caches within one session`() {
+        val before = HomeTextSession.token
+        HomeTextSession.beginSession()
+        assertEquals(before + 1, HomeTextSession.token)
+        val picked = HomeTextSession.pick(listOf("a", "b", "c"))
+        assertTrue(picked in setOf("a", "b", "c"))
+        assertEquals("", HomeTextSession.pick(emptyList()))
+
+        HomeTextSession.putRemote("https://example.test", "缓存")
+        assertEquals("缓存", HomeTextSession.cachedRemote("https://example.test"))
+        HomeTextSession.beginSession()
+        assertEquals(null, HomeTextSession.cachedRemote("https://example.test"))
+    }
+
+    @Test
     fun `codec round trip survives bad json`() {
         val prefs = HomePreferences(
             fixedGreeting = "早上好",

@@ -212,7 +212,7 @@ fun BackupScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(bottom = 32.dp),
+            contentPadding = PaddingValues(bottom = 18.dp),
         ) {
             item {
                 Text(
@@ -238,7 +238,7 @@ fun BackupScreen(
             item {
                 SectionHeader(stringResource(R.string.backup_create_section))
                 Card {
-                    Column(Modifier.padding(14.dp)) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                         OutlinedTextField(
                             value = state.createName,
                             onValueChange = actions.setCreateName,
@@ -384,7 +384,7 @@ fun BackupScreen(
                     stringResource(R.string.backup_import_section_trailing),
                 )
                 Card {
-                    Column(Modifier.padding(14.dp)) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                         Text(
                             text = stringResource(R.string.backup_import_section_desc),
                             style = MaterialTheme.typography.bodySmall,
@@ -473,7 +473,7 @@ private fun JobCard(state: BackupUiState, actions: BackupActions) {
     val job = state.job ?: return
     SectionHeader(stringResource(R.string.backup_job_section))
     Card {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             val statusText = when (job.status) {
                 "pending" -> stringResource(R.string.backup_job_pending)
                 "running" -> stringResource(R.string.backup_job_running)
@@ -554,7 +554,7 @@ private fun BackupRow(
 ) {
     val detail = state.detail?.takeIf { it.id == backup.id }
     Card {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text(
                 text = backup.name.ifBlank { backup.id },
                 style = MaterialTheme.typography.bodyMedium,

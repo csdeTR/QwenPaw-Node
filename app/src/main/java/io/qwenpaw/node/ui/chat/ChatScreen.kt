@@ -716,6 +716,7 @@ fun ChatScreen(
             title = stringResource(R.string.chatscreen_approval_title),
             items = APPROVAL_OPTIONS.map { option ->
                 val enabled = !option.requiresDecision || state.decisionModelConfigured
+                val visual = approvalVisual(option.code)
                 OptionItem(
                     key = option.code,
                     label = option.label,
@@ -726,6 +727,8 @@ fun ChatScreen(
                     },
                     selected = option.code == state.approvalLevel,
                     enabled = enabled,
+                    icon = visual.icon,
+                    iconTint = visual.tint,
                 )
             },
             onPick = { code ->

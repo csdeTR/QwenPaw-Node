@@ -58,7 +58,7 @@ fun ConsoleHomeScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            ConsoleTopBar(
+            io.qwenpaw.node.ui.design.QwenTopBar(
                 title = stringResource(R.string.console_title),
                 subtitle = stringResource(R.string.console_subtitle),
             )

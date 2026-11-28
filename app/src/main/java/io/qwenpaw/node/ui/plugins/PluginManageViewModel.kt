@@ -124,39 +124,27 @@ class PluginManageViewModel(
         _state.update { it.copy(loading = true, loadError = null) }
         scope.launch {
             val detail = runCatching { withContext(Dispatchers.IO) { api.pluginDetail(conn, pluginId) } }
-            val resolved = detail.getOrNull() ?: detail.exceptionOrNull()
-                ?.takeIf { it is ApiException && it.code == 404 }
-                ?.let { loadFromList(conn, pluginId) }
             _state.update { current ->
-                when {
-                    resolved != null -> current.copy(
-                        plugin = resolved,
-                        loading = false,
-                        loaded = true,
-                        loadError = null,
-                    )
-
-                    else -> current.copy(
-                        loading = false,
-                        loaded = true,
-                        loadError = ErrorText.of(detail.exceptionOrNull()!!),
-                    )
-                }
+                detail.fold(
+                    onSuccess = { plugin ->
+                        current.copy(
+                            plugin = plugin,
+                            loading = false,
+                            loaded = true,
+                            loadError = null,
+                        )
+                    },
+                    onFailure = { error ->
+                        current.copy(
+                            loading = false,
+                            loaded = true,
+                            loadError = ErrorText.of(error),
+                        )
+                    },
+                )
             }
         }
     }
-
-    /**
-     * 详情路由不存在时退回列表里那一条。
-     *
-     * `GET /api/plugins/{id}` 是 2.3.0.post1 才有的路由，旧版本回 404；列表端点一直都在，
-     * 用列表数据仍能看到名称与启停，只是少了详情独有的字段。
-     */
-    private suspend fun loadFromList(conn: Connection, pluginId: String): PluginListItemDto? =
-        runCatching {
-            withContext(Dispatchers.IO) { api.plugins(conn) }
-                .firstOrNull { it.id == pluginId }
-        }.getOrNull()
 
     // ---------- 启停与卸载 ----------
 

@@ -11,7 +11,8 @@ class ConsoleCatalogTest {
     fun `every entry appears exactly once`() {
         val ids = ConsoleCatalog.entryIds
         assertEquals(ids.size, ids.toSet().size)
-        assertEquals(ConsoleEntryId.entries.toSet(), ids.toSet())
+        // 本地模型已在模型与提供商页实现，不再单列控制台入口。
+        assertEquals(ConsoleEntryId.entries.toSet() - ConsoleEntryId.LOCAL_MODELS, ids.toSet())
     }
 
     @Test

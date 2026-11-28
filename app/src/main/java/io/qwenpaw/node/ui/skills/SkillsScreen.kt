@@ -154,52 +154,35 @@ fun SkillsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding(),
-            ) {
-                PageTopBar(
-                    title = if (page == SkillPage.LIST) {
-                        stringResource(R.string.skills_title)
+            io.qwenpaw.node.ui.design.QwenTopBar(
+                title = if (page == SkillPage.LIST) {
+                    stringResource(R.string.skills_title)
+                } else {
+                    stringResource(R.string.skills_title_detail)
+                },
+                onBack = {
+                    if (page == SkillPage.DETAIL) {
+                        page = SkillPage.LIST
+                        onCloseDetail()
                     } else {
-                        stringResource(R.string.skills_title_detail)
-                    },
-                    onBack = {
-                        if (page == SkillPage.DETAIL) {
-                            page = SkillPage.LIST
-                            onCloseDetail()
-                        } else {
-                            onBack()
-                        }
-                    },
-                    action = if (page == SkillPage.LIST) {
-                        stringResource(R.string.skills_action_new)
-                    } else {
-                        null
-                    },
-                    onAction = { creating = true },
-                )
-                if (page == SkillPage.LIST && state.skills.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        TextButton(onClick = { batchDialog = true }) {
-                            Text(stringResource(R.string.skills_batch_action))
-                        }
+                        onBack()
                     }
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
-                )
-            }
+                },
+                actions = {
+                    if (page == SkillPage.LIST) {
+                        if (state.skills.isNotEmpty()) {
+                            io.qwenpaw.node.ui.design.QwenTextAction(
+                                label = stringResource(R.string.skills_batch_action),
+                                onClick = { batchDialog = true },
+                            )
+                        }
+                        io.qwenpaw.node.ui.design.QwenTextAction(
+                            label = stringResource(R.string.skills_action_new),
+                            onClick = { creating = true },
+                        )
+                    }
+                },
+            )
         },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -474,7 +457,7 @@ private fun SkillList(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ConsoleHint(onOpenConsole = onOpenConsole)
+        ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onImport) {
                 Text(stringResource(R.string.skills_action_import_zip))
@@ -991,34 +974,6 @@ private fun ActionButton(text: String, primary: Boolean, modifier: Modifier = Mo
             },
         )
     }
-}
-
-@Composable
-private fun PageTopBar(
-    title: String,
-    onBack: () -> Unit,
-    action: String?,
-    onAction: () -> Unit,
-) {
-    QwenTopBar(
-        title = title,
-        onBack = onBack,
-        statusBarsPadding = false,
-        showDivider = false,
-        actions = {
-            if (action != null) {
-                Text(
-                    text = action,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onAction)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
-        },
-    )
 }
 
 @Composable
