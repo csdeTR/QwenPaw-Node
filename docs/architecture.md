@@ -50,13 +50,13 @@ MainActivity ──> AppViewModel ──> InstanceRepository ──> InstanceSto
 | `ui/mcp/` | MCP：`McpViewModel`（客户端、工具、策略三段各自独立报错）、`McpPolicyEdit`（整读整写的纯函数）、`McpScreen` | MCP 策略字段增删，或白名单语义变化时 |
 | `ui/market/` | 扩展市场：`MarketViewModel`（来源与分类、技能搜索、插件目录与在线市场）、`MarketScreen`，全部只读 | 市场来源增删，或改落地动作时 |
 | `data/market/` | `MarketLinkResolver`（QwenPaw 来源的详情页地址换算：服务端给的是安装用 URL，平台只认 UUID） | 平台地址规则变化，或服务端补上 `details_url` 后 |
-| `ui/theme/` | 配色、字号缩放、MiSans 字体接入 | 调整视觉 token 或字号体系时 |
+| `ui/theme/` | 配色、字号缩放、MiSans 字体接入与系统字体隔离 | 调整视觉 token 或字号体系时 |
 | `ui/log/` | 运行日志页 | 调整日志展示形态时 |
 | `ui/workspace/` | 工作区文件：目录浏览、文本与图片预览、下载计划与进度、SAF 落盘（`SafDownloads`） | 调整文件浏览交互或下载落盘方式时 |
 | `voice/` | 录音（`VoiceInput`，两种来源共用一条采集循环）、变体无关的接缝（`LocalAsr` / `LocalEngine` / `LocalModelState`）、WAV 封装（`WavWriter`）、重采样（`LinearResampler`）、服务端转写调用（`ServerTranscriber`） | 调整采集参数、换录音格式或改转写失败文案时 |
 | `voice/`（`full` 源码集） | `LocalAsrProvider` → `SherpaAsr`（模型下载、安装与删除）、`SherpaEngine`（`OnlineRecognizer` 的包装） | 调整端上识别参数、换模型或改解压方式时 |
 | `voice/`（`nosherpa` 源码集） | `LocalAsrProvider` → `LocalAsr.Disabled`，不引用任何 sherpa 类 | 一般不修改；它的存在只是为了让 `main` 不用条件编译 |
-| `font/` | MiSans 运行时下载与校验 | 调整字体下载策略时 |
+| `font/` | MiSans 运行时下载、系统字体文件加载与来源偏好 | 调整字体来源或下载策略时 |
 | `notify/` | 本地通知。项目没有推送通道，只在前台丢失时提醒 | 调整通知触发条件时 |
 
 **两个语音变体靠源码集隔离。** `app/src/main` 只依赖 `LocalAsr` 这层接口，

@@ -190,6 +190,8 @@ fun InstanceForm(
     var securityNotice by remember {
         mutableStateOf<io.qwenpaw.node.data.SecurityNotice?>(null)
     }
+    // 低版本只提示、不阻断；与引导式添加共用同一套判定。
+    var versionWarning by remember { mutableStateOf<String?>(null) }
     // 身份不一致时先让用户确认，确认前不算「已验证」。
     var identityWarning by remember { mutableStateOf(false) }
 
@@ -216,6 +218,7 @@ fun InstanceForm(
         verifyingAt = null
         // 风险结论描述的是上一个地址。
         securityNotice = null
+        versionWarning = null
     }
 
     /** 只验证地址可达，不拉智能体列表。多个地址时按顺序回退。 */
@@ -225,6 +228,7 @@ fun InstanceForm(
         verifyMessage = null
         verifyFailed = false
         verifyingAt = null
+        versionWarning = null
         scope.launch {
             runCatching {
                 onVerifyHosts(effectiveUrls, proxyAuth(), { attempt -> verifyingAt = attempt }, activeToken())
@@ -281,10 +285,14 @@ fun InstanceForm(
                         url = result.baseUrl,
                         loginRequired = result.needsLogin,
                     ).takeIf { it.any && !isTrustedHost(it.host) }
+                    versionWarning = version.takeIf {
+                        io.qwenpaw.node.data.ServerVersion.needsFullFeaturesWarning(it)
+                    }
                 }
                 .onFailure { e ->
                     hostVerified = false
                     verifyFailed = true
+                    versionWarning = null
                     verifyMessage = io.qwenpaw.node.data.remote.ErrorText.ofWithHint(
                         e,
                         io.qwenpaw.node.data.InstanceRepository.usesHttps(
@@ -370,11 +378,12 @@ fun InstanceForm(
         ) {
             if (showHeader) {
                 Image(
-                    painter = painterResource(R.drawable.qwenpaw_logo),
-                    contentDescription = "QwenPaw",
+                    painter = painterResource(R.mipmap.ic_launcher),
+                    contentDescription = "QwenPaw Node",
                     modifier = Modifier
                         .padding(top = 8.dp)
-                        .height(94.dp),
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(18.dp)),
                 )
                 Spacer(Modifier.height(16.dp))
                 Text(
@@ -923,6 +932,30 @@ fun InstanceForm(
             )
         }
 
+        if (securityNotice == null && !identityWarning) {
+            versionWarning?.let { raw ->
+                AlertDialog(
+                    onDismissRequest = { versionWarning = null },
+                    title = { Text(stringResource(R.string.wizard_version_low_title)) },
+                    text = {
+                        Text(
+                            stringResource(
+                                R.string.wizard_version_low_message,
+                                raw,
+                                io.qwenpaw.node.data.ServerVersion.FULL_FEATURES_MIN.label(),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { versionWarning = null }) {
+                            Text(stringResource(R.string.wizard_got_it))
+                        }
+                    },
+                )
+            }
+        }
+
         if (proxyAuthOpen) {
             ProxyAuthScreen(
                 initialUser = basicUser,
@@ -933,6 +966,7 @@ fun InstanceForm(
                     hostVerified = false
                     verifyMessage = null
                     verifyFailed = false
+                    versionWarning = null
                     onProxyAuthOpenChange(false)
                 },
             )
@@ -956,6 +990,7 @@ fun InstanceForm(
                         onClick = {
                             identityWarning = false
                             hostVerified = false
+                            versionWarning = null
                         },
                     ) { Text(stringResource(R.string.action_cancel)) }
                 },
@@ -1027,11 +1062,12 @@ fun ConnectScreen(
             .verticalScroll(rememberScrollState()),
     ) {
         Image(
-            painter = painterResource(R.drawable.qwenpaw_logo),
-            contentDescription = "QwenPaw",
+            painter = painterResource(R.mipmap.ic_launcher),
+            contentDescription = "QwenPaw Node",
             modifier = Modifier
                 .padding(top = 8.dp)
-                .height(78.dp)
+                .size(72.dp)
+                .clip(RoundedCornerShape(18.dp))
                 .align(Alignment.CenterHorizontally),
         )
         Spacer(Modifier.height(10.dp))

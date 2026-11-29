@@ -8,7 +8,15 @@
 
 > 官方客户端鸽了，根据[#8793](https://github.com/agentscope-ai/QwenPaw/pull/8793)，未来会以web的形式亮相，因此qwenpaw node也许不会eol；虽然不知道发生了什么，大概率是跨平台适配的问题，但是感谢agentscope团队和社区贡献者们的付出
 
-QwenPaw 的第三方 Android 客户端。应用安装在手机上，直接连接你自己机器上运行的 QwenPaw，数据不经过任何第三方服务。技术栈为 Kotlin 与 Jetpack Compose。
+QwenPaw 的第三方 Android 客户端，随时以更美观高效的方式访问实例，使 AI 助理达成“懂你所需，伴你左右。”
+
+<p align="center">
+  <a href="docs/media/chat-demo.mp4"><img src="docs/media/chat-demo-poster.jpg" width="620" alt="对话功能演示视频封面"></a>
+  <br>
+  <sub>点击封面观看对话功能演示，约 50 秒。左侧为 Web 控制台，右侧为 QwenPaw Node。</sub>
+</p>
+
+应用安装在手机上，直接连接你自己机器上运行的 QwenPaw，数据不经过任何第三方服务。技术栈为 Kotlin 与 Jetpack Compose。
 
 本项目为非官方项目，由第三方独立开发，与 QwenPaw 的开发团队没有隶属关系。QwenPaw 的名称与标识归其所有者，此处仅用于说明用途。
 
@@ -29,12 +37,13 @@ QwenPaw 官方曾在[issue #7519](https://github.com/agentscope-ai/QwenPaw/issue
 
 两个变体包名相同，可互相覆盖升级，但不能同时安装。架构选 `arm64-v8a` 即可覆盖 2019 年之后发布的绝大多数手机；`x86_64` 用于模拟器。系统要求 Android 8.0 及以上。变体的差别见[使用手册第 4 节](docs/guide.md)，装错架构的表现见第 7 节。
 
-**首次连接**：启动后进入三步引导：填写服务器地址并验证、选择登录方式（扫码登录优先，也可用账号密码；服务端未开登录时自动跳过）、选择一个智能体。三步都完成才能进入主界面。扫码登录需要 Web 控制台的「设备配对」生成的二维码，依赖配套插件 0.4.3 及以上。
+**首次连接**：启动后进入三步引导：填写服务器地址并验证、选择登录方式（扫码登录优先，也可用账号密码；服务端未开登录时自动跳过）、选择一个智能体。三步都完成才能进入主界面。扫码登录需要 Web 控制台的「设备配对」生成的二维码，依赖配套插件 0.4.3 及以上。服务端低于 2.3.0.post1 时会提示部分功能不可用，仍可继续连接。
 
 完整的连接流程、多地址与反向代理配置见[使用手册第 1 节](docs/guide.md)。
 
 ## 功能概览
 
+- **首页**：问候、服务器与当前智能体；随机副标题可点击灰字或刷新图标立即换一条。
 - **对话**：列表、新建、重命名、删除、置顶、归档与批量操作；按时间、来源或不分组三种排序，可按频道筛选、自建分组、为单个对话设置图标。
 - **消息与渲染**：SSE 流式输出、Markdown 渲染、代码块复制、LaTeX 公式与上下标；思考过程、工具调用与中间回复可三档折叠。每条消息可复制或查看 Markdown 原文。
 - **输入**：附件多选、`/` 斜杠命令、语音输入、模型切换、思考强度调节、全屏输入。
@@ -44,6 +53,16 @@ QwenPaw 官方曾在[issue #7519](https://github.com/agentscope-ai/QwenPaw/issue
 - **多实例**：可保存多个服务端，单个实例也能配多个地址并按网络自动切换。
 
 逐项的使用说明见[使用手册](docs/guide.md)，界面结构与交互细节也在其中。
+
+## 客户端常用功能预览
+
+以下截图展示 1.0.0 的常用界面。
+
+| 界面 | 界面 | 界面 |
+| --- | --- | --- |
+| <img src="docs/images/readme/home.png" width="200" alt="首页"><br><sub>首页</sub> | <img src="docs/images/readme/chats.png" width="200" alt="对话列表"><br><sub>对话列表</sub> | <img src="docs/images/readme/chat.png" width="200" alt="对话"><br><sub>对话</sub> |
+| <img src="docs/images/readme/agents.png" width="200" alt="智能体"><br><sub>智能体</sub> | <img src="docs/images/readme/console.png" width="200" alt="控制台"><br><sub>控制台</sub> | <img src="docs/images/readme/models.png" width="200" alt="模型与提供商"><br><sub>模型与提供商</sub> |
+| <img src="docs/images/readme/git.png" width="200" alt="Git"><br><sub>Git</sub> | <img src="docs/images/readme/terminal.png" width="200" alt="终端"><br><sub>终端</sub> | <img src="docs/images/readme/usage.png" width="200" alt="用量统计"><br><sub>用量统计</sub> |
 
 ## 版本路线
 
@@ -73,7 +92,7 @@ QwenPaw 官方曾在[issue #7519](https://github.com/agentscope-ai/QwenPaw/issue
 - **审批状态靠轮询**：每 2.5 秒一次，没有推送通道。
 - **不支持 Mermaid**：代码块中的图表以源码显示。
 - **Platform 与魔搭创空间的实例不可直连**：平台不对外提供端点，用内网穿透转发违反其使用规则，因此填地址时即拦截。官方客户端的 Platform 支持走的是平台自己的 OAuth 授权，与自建实例直连不是一回事。
-- **服务端要求 QwenPaw 2.3.0.post1 及以上。** 更早的 2.2.x 与 2.3.0 服务端不再验证，频道等新端点可能返回 404。
+- **QwenPaw 2.3.0.post1 为完整功能基线。** 更早的 2.2.x 与 2.3.0 服务端仍可连接，但会在验证时提示部分功能不可用，频道等新端点也可能返回 404。
 - **不做 HyperOS 超级岛、实况窗、原子岛、流体云等厂商实时活动适配。** 这类能力需要厂商开发者准入、应用上架与场景审核、签名指纹和设备白名单，与当前直接分发 APK 的方式不匹配。
 
 ## 国际化
@@ -118,4 +137,4 @@ QwenPaw 官方曾在[issue #7519](https://github.com/agentscope-ai/QwenPaw/issue
 
 本仓库代码按 [MIT 许可](LICENSE)发布，可自由使用、修改与分发，需保留版权声明与许可声明。
 
-第三方资源各自遵循其原有许可：**MiSans 字体**归小米科技所有，协议允许免费商用但禁止再分发本体，因此不随仓库提供，由用户在应用内主动触发下载；**sherpa-onnx** 为 Apache-2.0，只随标准包分发；**语音识别模型**由用户按需下载，不进安装包；**lucide** 为 ISC 许可，界面图标取自 0.400.0 版。
+第三方资源各自遵循其原有许可：**MiSans 字体**归小米科技所有，协议允许免费商用但禁止再分发本体，因此不随仓库提供，由用户在应用内主动触发下载，或直接使用 HyperOS 已预装的系统字体；**sherpa-onnx** 为 Apache-2.0，只随标准包分发；**语音识别模型**由用户按需下载，不进安装包；**lucide** 为 ISC 许可，界面图标取自 0.400.0 版。

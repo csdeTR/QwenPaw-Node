@@ -313,6 +313,7 @@ private fun quickEntryUi(entryId: String): HomeQuickUi? = when (entryId) {
 
 private fun quickEntryIcon(id: ConsoleEntryId): androidx.compose.ui.graphics.vector.ImageVector =
     when (id) {
+        ConsoleEntryId.AGENT_PROFILE -> QwenIcons.pencil
         ConsoleEntryId.RUNNING_CONFIG -> QwenIcons.settings
         ConsoleEntryId.TOOLS -> QwenIcons.wrench
         ConsoleEntryId.SKILLS -> QwenIcons.sparkles

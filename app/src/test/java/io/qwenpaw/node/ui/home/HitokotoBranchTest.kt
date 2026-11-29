@@ -15,6 +15,13 @@ class HitokotoBranchTest {
             HomePreferences(subtitleMode = mode, hitokotoSource = source),
         )
 
+    private fun showsReroll(
+        mode: HomeSubtitleMode,
+        source: HitokotoSource = HitokotoSource.PRESET,
+    ): Boolean = showSubtitleReroll(
+        HomePreferences(subtitleMode = mode, hitokotoSource = source),
+    )
+
     @Test
     fun fixedSubtitleShowsNoUrlRegardlessOfSource() {
         assertFalse(showsUrl(HomeSubtitleMode.FIXED, HitokotoSource.PRESET))
@@ -29,6 +36,13 @@ class HitokotoBranchTest {
     @Test
     fun remoteHitokotoShowsUrl() {
         assertTrue(showsUrl(HomeSubtitleMode.HITOKOTO, HitokotoSource.REMOTE))
+    }
+
+    @Test
+    fun onlyHitokotoShowsReroll() {
+        assertFalse(showsReroll(HomeSubtitleMode.FIXED))
+        assertTrue(showsReroll(HomeSubtitleMode.HITOKOTO, HitokotoSource.PRESET))
+        assertTrue(showsReroll(HomeSubtitleMode.HITOKOTO, HitokotoSource.REMOTE))
     }
 
     @Test

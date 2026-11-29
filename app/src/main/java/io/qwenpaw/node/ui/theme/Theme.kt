@@ -41,6 +41,9 @@ enum class ThemeMode {
 /** 当前生效的明暗，供不直接持有 mode 的组件读取（如智能体背景选择）。 */
 val LocalQwenDarkTheme = staticCompositionLocalOf { false }
 
+/** 未套自定义字体前的基础排版；MiSans 设置区用它保证开关始终可读。 */
+val LocalSystemTypography = staticCompositionLocalOf<Typography?> { null }
+
 /** QwenPaw 品牌色，取自 Console 的真实设计变量。 */
 val Accent = Color(0xFFFF7F16)
 val AccentHover = Color(0xFFFF9D4D)
@@ -182,8 +185,9 @@ fun QwenPawTheme(
     val sel = remember(dark) { selectionColors(dark) }
     // 字体族查表较贵，按字号和字体分别缓存，避免每次重组都重建整套排版。
     val ui = FontScaling.ui(uiScale)
-    val typography = remember(ui, misans) {
-        scaledTypography(ui).withFamily(misans)
+    val baseTypography = remember(ui) { scaledTypography(ui) }
+    val typography = remember(baseTypography, misans) {
+        baseTypography.withFamily(misans)
     }
 
     val view = LocalView.current
@@ -206,6 +210,7 @@ fun QwenPawTheme(
         // 注释色跟着明暗走：深色主题下用 60% 白，否则用 54% 黑。
         LocalCaptionColor provides if (dark) Color(0x99FFFFFF) else Color(0x8A141413),
         LocalTextSelectionColors provides sel,
+        LocalSystemTypography provides baseTypography,
     ) {
         MaterialTheme(
             colorScheme = base,
@@ -213,6 +218,27 @@ fun QwenPawTheme(
             content = content,
         )
     }
+}
+
+/**
+ * 固定使用系统默认字体的一小块区域。
+ *
+ * MiSans 设置区用它包住开关与说明：即使其他页面因缺字显示方框，
+ * 这里仍能读清并关闭字体。
+ */
+@Composable
+fun SystemFontScope(content: @Composable () -> Unit) {
+    val base = LocalSystemTypography.current
+    if (base == null) {
+        content()
+        return
+    }
+    MaterialTheme(
+        colorScheme = MaterialTheme.colorScheme,
+        shapes = MaterialTheme.shapes,
+        typography = base,
+        content = content,
+    )
 }
 
 /**
@@ -304,7 +330,7 @@ private fun scaledTypography(scale: Float): Typography {
 }
 
 /** 整体换字体。传 null 时保留系统默认字体。 */
-private fun Typography.withFamily(family: FontFamily?): Typography {
+internal fun Typography.withFamily(family: FontFamily?): Typography {
     if (family == null) return this
     fun TextStyle.f() = copy(fontFamily = family)
     return copy(

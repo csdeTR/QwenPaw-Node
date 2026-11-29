@@ -58,11 +58,14 @@ OUT="$ROOT/build/e2e"
 HOST="${QWENPAW_HOST:-10.10.0.211:8088}"
 # API 用于脚本自身直接调服务端接口（不经设备），与设备访问的 HOST 同一个服务端。
 API="${QWENPAW_API:-http://10.10.0.211:8088}"
+# 首次连接的界面登录与 API 登录共用同一组测试账号。
+UI_USER="${QWENPAW_UI_USER:-admin}"
+UI_PASS="${QWENPAW_UI_PASS:-admin123}"
 API_TOKEN="${QWENPAW_API_TOKEN:-}"
 if [ -z "$API_TOKEN" ]; then
   API_TOKEN="$(curl -s -m 5 -X POST "$API/api/auth/login" \
     -H 'Content-Type: application/json' \
-    -d '{"username":"admin","password":"admin123"}' \
+    -d "{\"username\":\"$UI_USER\",\"password\":\"$UI_PASS\"}" \
     | python3 -c 'import sys,json
 try:
  d=json.load(sys.stdin); print(d.get("token") or d.get("access_token") or "")
@@ -158,6 +161,35 @@ PY
 tap_text() {
   local xy
   xy="$(find_xy "$1")" || { echo "  未找到控件：$1"; return 1; }
+  "${ADB[@]}" shell input tap $xy
+}
+
+# 点某个标签下方最近的输入框。表单第一个 EditText 是实例名称，
+# 不能再按 class 盲点第一个输入框往地址里填。
+tap_input_after_text() {
+  local label="$1" xy
+  xy="$(dump_ui >/dev/null 2>&1; python3 - "$OUT/ui.xml" "$label" <<'PY'
+import re, sys
+data = open(sys.argv[1], encoding='utf-8', errors='ignore').read()
+anchor = None
+inputs = []
+for n in re.findall(r'<node[^>]*>', data):
+    m = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+    if not m:
+        continue
+    x1, y1, x2, y2 = map(int, m.groups())
+    t = re.search(r'text="([^"]*)"', n)
+    if t and t.group(1).strip() == sys.argv[2]:
+        anchor = y2
+    if 'class="android.widget.EditText"' in n:
+        inputs.append(((x1 + x2) // 2, (y1 + y2) // 2, y1))
+if anchor is None:
+    sys.exit(1)
+hits = [c for c in inputs if c[2] >= anchor]
+hits.sort(key=lambda c: c[2])
+print(hits[0][0], hits[0][1]) if hits else sys.exit(1)
+PY
+)" || { echo "  未找到「$label」下方的输入框"; return 1; }
   "${ADB[@]}" shell input tap $xy
 }
 
@@ -264,6 +296,21 @@ want() {
   [ -z "$ONLY" ] || [ "$ONLY" = "$1" ]
 }
 
+# 配套插件更新提示可能晚于连接与首页渲染出现；出现时它在顶层，
+# 底栏与页面内容都点不到，导航前先连续清掉。
+dismiss_plugin_update() {
+  local tries=0
+  while [ "$tries" -lt 3 ]; do
+    if screen_has 'text="稍后"'; then
+      tap_text 'text="稍后"' || true
+      sleep 2
+      tries=$((tries + 1))
+    else
+      return 0
+    fi
+  done
+}
+
 # 从任意页面回到会话列表。
 #
 # 三种状态要区分开，否则会误按返回键把 App 退到桌面：
@@ -271,6 +318,7 @@ want() {
 #   2. 在聊天页（有「会话列表」入口）→ 点入口
 #   3. 在附加页（设置/已归档/用量）→ 按一次返回键回到聊天页或列表页
 open_chat_list() {
+  dismiss_plugin_update
   # 1.0 的对话列表有搜索框（按时间）与顶栏更多按钮。
   if screen_has 'text="按时间"' && screen_has 'content-desc="更多操作"'; then
     return 0
@@ -348,9 +396,11 @@ if "${ADB[@]}" shell dumpsys activity activities 2>/dev/null | grep -q GrantPerm
   sleep 2
 fi
 # 配套插件有新版本时会弹一次提示，先关掉再继续导航。
-if screen_has 'text="稍后"'; then
-  tap_text 'text="稍后"' || true
-  sleep 1
+dismiss_plugin_update
+# 1.0 全新安装会先要求确认界面语言；默认已选中简体中文，点继续即可。
+if screen_has 'text="选择界面语言"'; then
+  tap_text 'text="继续"' || true
+  sleep 3
 fi
 shot 01-launch
 
@@ -379,8 +429,26 @@ if screen_has '连接到 QwenPaw'; then
   sleep 6
   tap_text 'text="下一步"' || true
   sleep 5
-  # 第 2 步是账号；服务端 auth 关闭时向导会自动跳过，这里再兜一次。
-  if screen_has 'text="账号"'; then
+  # 第 2 步：qp-test 开启了登录，默认是扫码登录；切到账号密码并填写测试账号。
+  if screen_has 'text="账号密码"'; then
+    tap_text 'text="账号密码"' || true
+    sleep 2
+    tap_input_after_text "用户名" || true
+    sleep 1
+    "${ADB[@]}" shell input text "$UI_USER"
+    sleep 1
+    "${ADB[@]}" shell input keyevent 4
+    sleep 1
+    tap_input_after_text "密码" || true
+    sleep 1
+    "${ADB[@]}" shell input text "$UI_PASS"
+    sleep 1
+    "${ADB[@]}" shell input keyevent 4
+    sleep 1
+    tap_text 'text="下一步"' || true
+    sleep 6
+  elif screen_has 'text="账号"'; then
+    # 服务端关闭鉴权时，个别版本会闪过旧的账号占位；直接下一步。
     tap_text 'text="下一步"' || true
     sleep 6
   fi
@@ -423,6 +491,10 @@ PY
 fi
 shot 02-chat-list
 
+# 更新检查可能在连接完成后才返回，再给一次渲染时间并清掉提示。
+sleep 3
+dismiss_plugin_update
+
 # 1.0 启动在首页；先切到对话 tab，再确认列表或聊天页可达。
 if ! screen_has 'content-desc="发送"' && ! screen_has 'text="开始新的对话"' && ! screen_has 'text="按时间"'; then
   tap_text 'content-desc="对话"' || true
@@ -453,16 +525,66 @@ print(rows[0][0], rows[0][1]) if rows else sys.exit(1)
   sleep 6
 }
 
-# 打开设置里的一个二级页面（工作区文件 / 备份 / 检查点）。
-#
-# 条目在「服务端配置」卡片靠下，先滚动到可见再点；
-# 前面的场景可能把 App 留在任意页面，所以先回前台再回列表。
-open_settings_item() {
-  local name="$1"
+# 从任意页面回到控制台首页。1.0 的底栏只在 tab 根显示，因此先逐层返回，
+# 再点底栏的「控制台」；服务端管理入口全部在这个 tab 下。
+open_console_home() {
   "${ADB[@]}" shell am start -n "$PKG/io.qwenpaw.node.MainActivity" >/dev/null 2>&1 || true
   sleep 4
-  open_chat_list >/dev/null 2>&1 || true
-  tap_text 'content-desc="设置"' || { echo "  未找到设置入口"; return 1; }
+  dismiss_plugin_update
+  local tries=0
+  while [ "$tries" -lt 4 ] && ! screen_has 'content-desc="控制台"'; do
+    "${ADB[@]}" shell input keyevent 4
+    sleep 1
+    tries=$((tries + 1))
+  done
+  if ! screen_has 'content-desc="控制台"'; then
+    "${ADB[@]}" shell am start -n "$PKG/io.qwenpaw.node.MainActivity" >/dev/null 2>&1 || true
+    sleep 4
+  fi
+  tap_text 'content-desc="控制台"' || { echo "  未找到控制台入口"; return 1; }
+  sleep 3
+  # 回到首页顶部，确保三张作用域卡在可视范围内。
+  for _ in 1 2 3; do
+    "${ADB[@]}" shell input swipe 360 600 360 1300 250 >/dev/null 2>&1 || true
+  done
+  sleep 1
+}
+
+open_console_scope() {
+  local scope="$1"
+  open_console_home || return 1
+  if ! tap_text "text=\"$scope\""; then
+    echo "  控制台没有「$scope」作用域"
+    return 1
+  fi
+  sleep 3
+  screen_has "text=\"$scope\""
+}
+
+open_console_entry() {
+  local scope="$1"
+  local name="$2"
+  open_console_scope "$scope" || return 1
+  local found=1
+  for _ in 1 2 3 4 5 6; do
+    if screen_has "text=\"$name\""; then found=0; break; fi
+    "${ADB[@]}" shell input swipe 360 1300 360 600 300 >/dev/null 2>&1 || true
+    sleep 1
+  done
+  [ "$found" = 0 ] || { echo "  「$scope」没有「$name」"; return 1; }
+  tap_row_text "$name" || { echo "  无法打开「$name」"; return 1; }
+  sleep 4
+  # 管理面子页若带「建议在 Web 控制台操作」提示，先留在手机继续。
+  if screen_has 'text="继续在手机操作"'; then
+    tap_text 'text="继续在手机操作"' || true
+    sleep 2
+  fi
+}
+
+open_local_settings_item() {
+  local name="$1"
+  open_console_home || return 1
+  tap_text 'text="本机设置"' || { echo "  未找到本机设置入口"; return 1; }
   sleep 3
   local found=1
   for _ in 1 2 3 4 5 6; do
@@ -470,30 +592,35 @@ open_settings_item() {
     "${ADB[@]}" shell input swipe 360 1300 360 600 300 >/dev/null 2>&1 || true
     sleep 1
   done
-  # 0.7.1 起服务端配置收进二级页；主页面找不到时回到顶部再进二级页找。
-  # 「语音」等本机设置仍在主页面，因此保留先找主页面这一步。
-  if [ "$found" != 0 ]; then
-    for _ in 1 2 3; do
-      "${ADB[@]}" shell input swipe 360 600 360 1300 300 >/dev/null 2>&1 || true
-      sleep 1
-    done
-    if tap_row_text '服务端配置'; then
-      sleep 3
-      # 首次点击偶尔会被设置页的进入动画吞掉，页面没变就再点一次。
-      if ! screen_has 'text="模型与智能体"'; then
-        tap_row_text '服务端配置' || true
-        sleep 3
-      fi
-      for _ in 1 2 3 4 5 6; do
-        if screen_has "text=\"$name\""; then found=0; break; fi
-        "${ADB[@]}" shell input swipe 360 1300 360 600 300 >/dev/null 2>&1 || true
-        sleep 1
-      done
-    fi
-  fi
-  [ "$found" = 0 ] || { echo "  设置页没有「$name」"; return 1; }
+  [ "$found" = 0 ] || { echo "  本机设置没有「$name」"; return 1; }
   tap_row_text "$name" || { echo "  无法打开「$name」"; return 1; }
   sleep 4
+}
+
+# 返回直到作用域页同时出现标题与一个只在该页出现的入口。
+# 控制台首页也会显示作用域卡片，单看标题会误判。
+back_until_scope() {
+  local title="$1"
+  local marker="$2"
+  for _ in 1 2 3 4; do
+    if screen_has "text=\"$title\"" && screen_has "text=\"$marker\""; then
+      return 0
+    fi
+    "${ADB[@]}" shell input keyevent 4
+    sleep 2
+  done
+  screen_has "text=\"$title\"" && screen_has "text=\"$marker\""
+}
+
+# 保留原调用形状，内部按 1.0 的控制台分组分流。
+open_settings_item() {
+  case "$1" in
+    语音) open_local_settings_item "$1" ;;
+    检查点|技能|MCP|工作区文件) open_console_entry "智能体配置" "$1" ;;
+    备份|用量统计|模型与提供商) open_console_entry "全局设置" "$1" ;;
+    扩展市场) open_console_entry "扩展" "$1" ;;
+    *) echo "  未知设置项：$1"; return 1 ;;
+  esac
 }
 
 echo "== 进入一条会话 =="
@@ -589,12 +716,11 @@ fi
 if want A5; then
   echo "== A5 多实例（需要第二个实例已在 8099 运行）=="
   if curl -s -m 3 "http://$SECOND_HOST/api/version" >/dev/null 2>&1; then
-    open_chat_list
-    tap_text 'content-desc="设置"' || true
-    sleep 3
-    if tap_text 'text="添加实例"'; then
+    if open_local_settings_item "服务器" && tap_text 'text="添加实例"'; then
       sleep 2
-      tap_text 'class="android.widget.EditText"' || true
+      tap_text 'text="填表添加"' || true
+      sleep 2
+      tap_input_after_text "服务器地址" || true
       sleep 1
       "${ADB[@]}" shell input text "$SECOND_HOST"
       sleep 1
@@ -682,58 +808,25 @@ fi
 
 if want A7; then
   echo "== A7 工作区文件 =="
-  # 前面的会话步骤可能把 App 留在任意页面，这里先回前台再回列表页。
-  "${ADB[@]}" shell am start -n "$PKG/io.qwenpaw.node.MainActivity" >/dev/null 2>&1 || true
-  sleep 5
-  open_chat_list >/dev/null 2>&1 || true
-  if tap_text 'content-desc="设置"'; then
-    sleep 3
-    # 「工作区文件」在服务端配置卡片靠下，先滚动到可见。
-    for _ in 1 2 3 4 5 6; do
-      screen_has 'text="工作区文件"' && break
-      "${ADB[@]}" shell input swipe 360 1300 360 600 300 >/dev/null 2>&1 || true
-      sleep 1
-    done
-    # 0.7.1 起该入口收进「服务端配置」二级页；主页面找不到就进去再找。
-    if ! screen_has 'text="工作区文件"'; then
-      for _ in 1 2 3; do
-        "${ADB[@]}" shell input swipe 360 600 360 1300 300 >/dev/null 2>&1 || true
-        sleep 1
-      done
-      tap_row_text '服务端配置' || true
-      sleep 3
-      if ! screen_has 'text="模型与智能体"'; then
-        tap_row_text '服务端配置' || true
-        sleep 3
-      fi
-      for _ in 1 2 3 4 5 6; do
-        screen_has 'text="工作区文件"' && break
-        "${ADB[@]}" shell input swipe 360 1300 360 600 300 >/dev/null 2>&1 || true
-        sleep 1
-      done
-    fi
-    if tap_row_text '工作区文件'; then
-      sleep 6
-      shot 13-a7-workspace-list
-      if screen_has 'text="记忆"' && screen_has 'text="项目目录"'; then
-        echo "  [通过] 三个根切换可见"
-      else
-        echo "  [警告] 未找到根切换控件"
-      fi
-      if tap_text 'text="记忆"'; then
-        sleep 5
-        shot 14-a7-memory
-        if screen_has '.md"'; then
-          echo "  [通过] 记忆根列出 Markdown"
-        else
-          echo "  [提示] 记忆根为空或没有 Markdown"
-        fi
-      fi
+  if open_console_entry "智能体配置" "工作区文件"; then
+    sleep 2
+    shot 13-a7-workspace-list
+    if screen_has 'text="记忆"' && screen_has 'text="项目目录"'; then
+      echo "  [通过] 三个根切换可见"
     else
-      echo "  [失败] 无法打开工作区文件"
+      echo "  [警告] 未找到根切换控件"
+    fi
+    if tap_text 'text="记忆"'; then
+      sleep 5
+      shot 14-a7-memory
+      if screen_has '.md"'; then
+        echo "  [通过] 记忆根列出 Markdown"
+      else
+        echo "  [提示] 记忆根为空或没有 Markdown"
+      fi
     fi
   else
-    echo "  [跳过] 未找到设置入口"
+    echo "  [失败] 无法打开工作区文件"
   fi
 fi
 
@@ -789,9 +882,12 @@ if want A8; then
       fi
     fi
     # 回到聊天页点麦克风。
-    # 麦克风只在聊天页。当前停在设置的二级页，要逐层退回列表（先回设置主页，
-    # 再回列表），然后点开一条会话。open_chat_list 每次只退一层。
-    open_chat_list >/dev/null 2>&1 || true
+    # 麦克风只在聊天页。1.0 的语音页在本机设置下，先逐层退回控制台首页，
+    # 再切到对话 tab；设置页没有底栏，只靠 open_chat_list 退不出去。
+    "${ADB[@]}" shell input keyevent 4
+    sleep 2
+    "${ADB[@]}" shell input keyevent 4
+    sleep 2
     open_chat_list >/dev/null 2>&1 || true
     # 脚本前面清过应用数据，录音权限会重新弹系统对话框把界面顶掉。
     # 预先授予，让判断落在应用自己的提示上而不是权限弹窗上。
@@ -1124,72 +1220,129 @@ if want C1; then
     else
       echo "  [警告] 未点中「近 7 天」"
     fi
-    # 从设置进入的用量页，返回应回到设置（有一级列表的「服务端配置」）。
-    "${ADB[@]}" shell input keyevent 4
-    sleep 3
-    if screen_has 'text="服务端配置"'; then
-      echo "  [通过] 从设置进入时返回回到设置页"
+    # 从全局设置进入的用量页，返回应回到全局设置作用域。
+    if back_until_scope "全局设置" "安全"; then
+      echo "  [通过] 从控制台进入时返回回到全局设置"
     else
-      echo "  [失败] 返回没有回到设置页"
+      echo "  [失败] 返回没有回到全局设置"
     fi
+    # 已在作用域页，没有底栏；退一层回控制台首页，再切对话 tab。
+    "${ADB[@]}" shell input keyevent 4
+    sleep 2
   else
     echo "  [失败] 无法打开用量统计页"
   fi
 
-  # 第二个入口：对话列表顶栏的柱状图。返回应回到列表。
+  # 第二个入口：对话列表右上角「更多操作」里的用量统计。返回应回到列表。
   if open_chat_list >/dev/null 2>&1; then
-    if tap_text 'content-desc="用量统计"'; then
-      sleep 4
-      shot 23-c1-usage-from-list
-      "${ADB[@]}" shell input keyevent 4
-      sleep 3
-      if screen_has 'content-desc="批量管理"'; then
-        echo "  [通过] 从列表进入时返回回到对话列表"
+    if tap_text 'content-desc="更多操作"'; then
+      sleep 2
+      if tap_text 'text="用量统计"'; then
+        sleep 4
+        shot 23-c1-usage-from-list
+        "${ADB[@]}" shell input keyevent 4
+        sleep 3
+        if screen_has 'text="按时间"'; then
+          echo "  [通过] 从列表进入时返回回到对话列表"
+        else
+          echo "  [失败] 从列表进入的返回落点不对"
+        fi
       else
-        echo "  [失败] 从列表进入的返回落点不对"
+        echo "  [警告] 更多操作里没有「用量统计」"
       fi
     else
-      echo "  [警告] 列表顶栏没有「用量统计」图标"
+      echo "  [警告] 未找到更多操作"
     fi
   fi
 fi
 
 # ---------------------------------------------------------------- C2 模型与提供商
 
-# 两行默认模型必须同时显示「全局默认」与「当前智能体默认」：
-# 服务端 `scope=global` 与 `scope=agent` 是两个不同的值，合并成一行会让用户
-# 以为改的是同一件事。连通性测试失败也是 HTTP 200，界面按 success 分支。
+# 1.0 把默认模型拆成独立页：「全局模型」与「当前智能体」是两个作用域，
+# 默认对话与默认决策又是两个槽位，四段标签必须同时出现。
+# 提供商连通性测试在提供商详情内，不再直接出现在列表页。
 if want C2; then
   echo "== C2 模型与提供商 =="
-  if open_settings_item "模型与提供商"; then
+  if open_console_entry "全局设置" "模型与提供商"; then
     sleep 4
     shot 24-c2-models
-    if screen_has 'text="全局默认"' && screen_has 'text="当前智能体默认"'; then
-      echo "  [通过] 两行默认模型可见"
-    else
-      echo "  [失败] 未同时找到两行默认模型"
-    fi
-    if screen_has 'text="测试连接"'; then
-      echo "  [通过] 供应商列表非空"
-      tap_text 'text="测试连接"' >/dev/null 2>&1 || true
-      sleep 6
-      shot 25-c2-model-test
-      if screen_has 'text="可用"'; then
-        echo "  [通过] 连通性测试返回可用"
-      elif screen_has 'text="测试连接"'; then
-        echo "  [提示] 未见「可用」，页面已恢复为可再次测试（失败时显示服务端原文）"
+    if screen_has 'text="默认模型"'; then
+      echo "  [通过] 默认模型入口可见"
+      if tap_text 'text="默认模型"'; then
+        sleep 3
+        shot 24-c2-defaults
+        if screen_has 'text="全局模型"' && screen_has 'text="当前智能体"' \
+          && screen_has 'text="默认对话模型"' && screen_has 'text="默认决策模型"'; then
+          echo "  [通过] 默认模型四段标签可见"
+        else
+          echo "  [失败] 默认模型页标签不全"
+        fi
+        "${ADB[@]}" shell input keyevent 4
+        sleep 2
       else
-        echo "  [警告] 测试后页面状态异常"
+        echo "  [警告] 无法进入默认模型页"
       fi
     else
-      echo "  [警告] 供应商列表为空，或「测试连接」不在可视范围内"
+      echo "  [失败] 未找到默认模型入口"
     fi
-    "${ADB[@]}" shell input keyevent 4
-    sleep 3
-    if screen_has 'text="服务端配置"'; then
-      echo "  [通过] 返回回到设置页"
+
+    provider_name="$(api_get /api/models | python3 -c '
+import json,sys
+try:
+    items=json.load(sys.stdin)
+    fallback=""
+    for p in items:
+        name=(p.get("name") or "").strip()
+        models=(p.get("models") or [])+(p.get("extra_models") or [])+(p.get("discovered_models") or [])
+        if not name or p.get("enabled") is False or p.get("is_local") or not models:
+            continue
+        # 分组内的提供商在列表里显示分组卡，名称不一定可点；优先单卡提供商。
+        if not p.get("provider_group"):
+            print(name)
+            break
+        fallback = fallback or name
+    else:
+        if fallback:
+            print(fallback)
+except Exception:
+    pass')"
+    echo "  目标提供商：${provider_name:-（无）}"
+    if [ -n "$provider_name" ]; then
+      for _ in 1 2 3 4; do
+        screen_has "text=\"$provider_name\"" && break
+        "${ADB[@]}" shell input swipe 360 1300 360 600 300 >/dev/null 2>&1 || true
+        sleep 1
+      done
+    fi
+    if [ -n "$provider_name" ] && tap_text "text=\"$provider_name\""; then
+      sleep 4
+      shot 25-c2-provider
+      for _ in 1 2 3 4; do
+        screen_has 'text="测试连接"' && break
+        "${ADB[@]}" shell input swipe 360 1300 360 600 300 >/dev/null 2>&1 || true
+        sleep 1
+      done
+      if tap_text 'text="测试连接"'; then
+        sleep 6
+        shot 25-c2-model-test
+        if screen_has 'text="连接成功' || screen_has 'text="连接失败'; then
+          echo "  [通过] 提供商测试返回明确结果"
+        else
+          echo "  [警告] 测试后未见连接结果"
+        fi
+      else
+        echo "  [警告] 提供商详情没有测试连接按钮"
+      fi
+      "${ADB[@]}" shell input keyevent 4
+      sleep 2
     else
-      echo "  [失败] 返回没有回到设置页"
+      echo "  [提示] 没有可点开的云端提供商，跳过连通性测试"
+    fi
+
+    if back_until_scope "全局设置" "安全"; then
+      echo "  [通过] 返回回到全局设置"
+    else
+      echo "  [失败] 返回没有回到全局设置"
     fi
   else
     echo "  [失败] 无法打开模型与提供商页"
@@ -1226,12 +1379,10 @@ if want D1; then
     else
       echo "  [警告] 未见「只读」标注"
     fi
-    "${ADB[@]}" shell input keyevent 4
-    sleep 3
-    if screen_has 'text="服务端配置"'; then
-      echo "  [通过] 返回回到设置页"
+    if back_until_scope "智能体配置" "MCP"; then
+      echo "  [通过] 返回回到智能体配置"
     else
-      echo "  [失败] 返回没有回到设置页"
+      echo "  [失败] 返回没有回到智能体配置"
     fi
   else
     echo "  [失败] 无法打开技能页"
@@ -1355,12 +1506,10 @@ except Exception:
       "${ADB[@]}" shell input keyevent 4
       sleep 2
     fi
-    "${ADB[@]}" shell input keyevent 4
-    sleep 3
-    if screen_has 'text="服务端配置"'; then
-      echo "  [通过] 返回回到设置页"
+    if back_until_scope "智能体配置" "MCP"; then
+      echo "  [通过] 返回回到智能体配置"
     else
-      echo "  [失败] 返回没有回到设置页"
+      echo "  [失败] 返回没有回到智能体配置"
     fi
   else
     echo "  [失败] 无法打开 MCP 页"

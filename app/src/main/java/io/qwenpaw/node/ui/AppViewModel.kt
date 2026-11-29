@@ -90,6 +90,9 @@ data class AppState(
      * 这里只记录用户意愿，实际可用的字体族由 AppViewModel 的 miSansFamily 决定。
      */
     val useMiSans: Boolean = false,
+    /** MiSans 来源：已下载字体包或系统自带。 */
+    val miSansSource: io.qwenpaw.node.font.MiSansSource =
+        io.qwenpaw.node.font.MiSansSource.DOWNLOADED,
     /** 会话列表是否用紧凑排版。 */
     val compactList: Boolean = false,
     /** 生成回复时保持屏幕常亮。 */
@@ -363,6 +366,9 @@ class AppViewModel(
             chatScale = prefs.getFloat(KEY_CHAT_SCALE, io.qwenpaw.node.ui.theme.FontScaling.DEFAULT),
             // 默认关闭：老用户升级后也不会突然多占 15MB，需要自己开启。
             useMiSans = prefs.getBoolean(KEY_MISANS, false),
+            miSansSource = io.qwenpaw.node.font.MiSansSource.fromStored(
+                prefs.getString(KEY_MISANS_SOURCE, null),
+            ),
             compactList = prefs.getBoolean(KEY_COMPACT, false),
             keepScreenOn = prefs.getBoolean(KEY_KEEP_ON, false),
             lockPortrait = prefs.getBoolean(KEY_LOCK_PORTRAIT, false),
@@ -455,6 +461,31 @@ class AppViewModel(
                 if (state is io.qwenpaw.node.font.FontState.Ready) fontManager.family() else null
             }
             .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, fontManager.family())
+
+    /** 系统 MiSans 的字体族；没有文件或解析失败时为 null。 */
+    private val _systemMiSansFamily =
+        MutableStateFlow<androidx.compose.ui.text.font.FontFamily?>(null)
+    val systemMiSansFamily: StateFlow<androidx.compose.ui.text.font.FontFamily?> =
+        _systemMiSansFamily
+
+    private var systemMiSansLoadStarted = false
+
+    private fun ensureSystemMiSansLoaded() {
+        if (systemMiSansLoadStarted) return
+        systemMiSansLoadStarted = true
+        scope.launch {
+            val family = withContext(Dispatchers.IO) {
+                io.qwenpaw.node.font.SystemMiSans.family()
+            }
+            _systemMiSansFamily.value = family
+        }
+    }
+
+    init {
+        if (_state.value.miSansSource == io.qwenpaw.node.font.MiSansSource.SYSTEM) {
+            ensureSystemMiSansLoaded()
+        }
+    }
 
     fun downloadFont() {
         scope.launch { fontManager.download() }
@@ -1301,6 +1332,17 @@ class AppViewModel(
     fun setUseMiSans(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_MISANS, enabled).apply()
         _state.update { it.copy(useMiSans = enabled) }
+        if (enabled && _state.value.miSansSource == io.qwenpaw.node.font.MiSansSource.SYSTEM) {
+            ensureSystemMiSansLoaded()
+        }
+    }
+
+    fun setMiSansSource(source: io.qwenpaw.node.font.MiSansSource) {
+        prefs.edit().putString(KEY_MISANS_SOURCE, source.name).apply()
+        _state.update { it.copy(miSansSource = source) }
+        if (source == io.qwenpaw.node.font.MiSansSource.SYSTEM) {
+            ensureSystemMiSansLoaded()
+        }
     }
 
     fun setCompactList(enabled: Boolean) {
@@ -2448,6 +2490,7 @@ class AppViewModel(
         private const val KEY_UI_SCALE = "ui_scale"
         private const val KEY_CHAT_SCALE = "chat_scale"
         private const val KEY_MISANS = "use_misans"
+        private const val KEY_MISANS_SOURCE = "mi_sans_source"
         private const val KEY_COMPACT = "compact_list"
         private const val KEY_KEEP_ON = "keep_screen_on"
         private const val KEY_LOCK_PORTRAIT = "lock_portrait"

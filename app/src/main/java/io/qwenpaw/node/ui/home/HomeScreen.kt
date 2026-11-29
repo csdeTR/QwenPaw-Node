@@ -110,6 +110,10 @@ fun HomeScreen(
                 greetingSizeSp = preferences.greetingSizeSp,
                 greetingWeight = preferences.greetingWeight,
                 subtitle = subtitle,
+                subtitleRandom = showSubtitleReroll(preferences),
+                onRerollSubtitle = {
+                    HomeTextSession.reroll(preferences.effectivePresets(), subtitle)
+                },
                 avatarFile = state.userAvatarFile,
                 userName = state.userName,
                 onProfile = actions.onProfile,
@@ -415,6 +419,8 @@ private fun HomeHeader(
     greetingSizeSp: Int,
     greetingWeight: Int,
     subtitle: String,
+    subtitleRandom: Boolean,
+    onRerollSubtitle: () -> Unit,
     avatarFile: File?,
     userName: String,
     onProfile: () -> Unit,
@@ -442,11 +448,35 @@ private fun HomeHeader(
                 lineHeight = (greetingSizeSp * 1.2f).sp,
             )
             Spacer(Modifier.height(4.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (subtitleRandom) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onRerollSubtitle)
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = QwenIcons.refresh,
+                        contentDescription = stringResource(R.string.home_subtitle_reroll),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            } else {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Spacer(Modifier.width(12.dp))
         UserAvatar(

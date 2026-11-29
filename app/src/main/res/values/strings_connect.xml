@@ -103,12 +103,17 @@
 
     <!-- 引导式添加 -->
     <string name="wizard_title_server">服务器</string>
+    <string name="wizard_subtitle_server">先确认手机能访问这台机器，再进入登录。</string>
     <string name="wizard_title_login">登录</string>
+    <string name="wizard_subtitle_login">扫码登录优先，也可以使用账号密码。</string>
     <string name="wizard_title_agent">智能体</string>
+    <string name="wizard_subtitle_agent">选择一个默认智能体，进入后仍可切换。</string>
     <string name="wizard_connecting">正在连接</string>
     <string name="wizard_skip_login_toast">该服务端未开启 Web 登录认证，已跳过</string>
     <string name="wizard_login_failed">无法登录</string>
     <string name="wizard_got_it">知道了</string>
+    <string name="wizard_version_low_title">服务端版本较低</string>
+    <string name="wizard_version_low_message">当前服务端为 %1$s，低于完整功能基线 %2$s。模型、技能与频道等部分功能可能不可用，仍可继续使用。升级服务端后可获得完整功能。</string>
     <string name="wizard_doc">文档</string>
     <string name="wizard_selected">已选择</string>
     <string name="wizard_server_name">服务器名称</string>

@@ -67,7 +67,11 @@ import io.qwenpaw.node.data.NetworkMonitor
 import io.qwenpaw.node.data.local.AddressEntry
 import io.qwenpaw.node.data.local.InstanceConfig
 import io.qwenpaw.node.font.FontState
+import io.qwenpaw.node.font.MiSansSource
 import io.qwenpaw.node.ui.VoiceTrigger
+import io.qwenpaw.node.ui.design.QwenSegment
+import io.qwenpaw.node.ui.design.QwenSegmented
+import io.qwenpaw.node.ui.theme.SystemFontScope
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.common.pageImePadding
 import io.qwenpaw.node.ui.i18n.AppLanguage
@@ -80,6 +84,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Surface
+
+/** 当前 MiSans 来源与写入入口；设置页不直接依赖 AppViewModel。 */
+val LocalMiSansSource = androidx.compose.runtime.compositionLocalOf<MiSansSource?> { null }
+val LocalSetMiSansSource =
+    androidx.compose.runtime.staticCompositionLocalOf<(MiSansSource) -> Unit> { {} }
 
 /** 设置页：实例、外观、消息显示、通知与行为、语音输入、运行日志、关于。 */
 @Composable
@@ -1034,22 +1043,14 @@ fun SettingsScreen(
                     )
                     Divider()
                     // MiSans 与字号同属「字怎么显示」，放在外观组而不是通知组。
-                    SwitchRow(
-                        title = stringResource(R.string.settings_use_misans_title),
-                        subtitle = if (fontState is FontState.Ready) {
-                            stringResource(R.string.settings_use_misans_ready)
-                        } else {
-                            stringResource(R.string.settings_use_misans_not_ready)
-                        },
-                        checked = useMiSans,
-                        enabled = fontState is FontState.Ready,
-                        onCheckedChange = onUseMiSans,
-                    )
-                    Divider()
-                    FontRow(
-                        state = fontState,
-                        onDownload = onDownloadFont,
-                        onRemove = {
+                    MiSansSection(
+                        useMiSans = useMiSans,
+                        source = LocalMiSansSource.current ?: MiSansSource.DOWNLOADED,
+                        fontState = fontState,
+                        onUseMiSans = onUseMiSans,
+                        onSource = LocalSetMiSansSource.current,
+                        onDownloadFont = onDownloadFont,
+                        onRemoveFont = {
                             onRemoveFont()
                             onUseMiSans(false)
                         },
@@ -3203,6 +3204,96 @@ private fun NicknameRow(value: String, onCommit: (String) -> Unit) {
             placeholder = { Text(io.qwenpaw.node.ui.DEFAULT_USER_NAME) },
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+/** MiSans 设置区：整段固定用系统字体，缺字时仍能读清并关闭。 */
+@Composable
+private fun MiSansSection(
+    useMiSans: Boolean,
+    source: MiSansSource,
+    fontState: FontState,
+    onUseMiSans: (Boolean) -> Unit,
+    onSource: (MiSansSource) -> Unit,
+    onDownloadFont: () -> Unit,
+    onRemoveFont: () -> Unit,
+) {
+    val systemFontAvailable = remember {
+        io.qwenpaw.node.font.SystemMiSans.fontFile() != null
+    }
+    SystemFontScope {
+        Column {
+            SwitchRow(
+                title = stringResource(R.string.settings_use_misans_title),
+                subtitle = when {
+                    !useMiSans -> stringResource(R.string.settings_use_misans_off)
+                    source == MiSansSource.SYSTEM ->
+                        stringResource(R.string.settings_use_misans_system_ready)
+                    fontState is FontState.Ready ->
+                        stringResource(R.string.settings_use_misans_ready)
+                    fontState is FontState.Downloading ->
+                        stringResource(R.string.settings_use_misans_downloading)
+                    else -> stringResource(R.string.settings_use_misans_not_ready)
+                },
+                checked = useMiSans,
+                onCheckedChange = onUseMiSans,
+            )
+            Text(
+                text = stringResource(R.string.settings_misans_explain),
+                style = MaterialTheme.typography.labelSmall,
+                color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
+                modifier = Modifier.padding(horizontal = 14.dp).padding(bottom = 12.dp),
+            )
+            if (useMiSans) {
+                Divider()
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_misans_source_title),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    QwenSegmented(
+                        segments = listOf(
+                            QwenSegment(
+                                key = MiSansSource.DOWNLOADED.name,
+                                label = stringResource(R.string.settings_misans_source_downloaded),
+                            ),
+                            QwenSegment(
+                                key = MiSansSource.SYSTEM.name,
+                                label = stringResource(R.string.settings_misans_source_system),
+                            ),
+                        ),
+                        selected = source.name,
+                        onSelect = { key -> onSource(MiSansSource.fromStored(key)) },
+                    )
+                }
+                Divider()
+                if (source == MiSansSource.SYSTEM) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_misans_system_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (!systemFontAvailable) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = stringResource(R.string.settings_misans_system_missing),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                } else {
+                    FontRow(
+                        state = fontState,
+                        onDownload = onDownloadFont,
+                        onRemove = onRemoveFont,
+                    )
+                }
+            }
+        }
     }
 }
 

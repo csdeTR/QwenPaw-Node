@@ -634,25 +634,28 @@ QwenPaw 没有推送通道，客户端只实现**本地**通知。
 
 ---
 
-## 16、MiSans 字体改为可选下载
+## 16、MiSans 字体：下载包与系统来源
 
-字体本体 15.8MB，且只有部分用户需要，因此不再随 APK 打包。
+字体本体 15.8MB，且只有部分用户需要，因此不随 APK 打包。
 
 ### 行为
 
-- 默认使用系统字体。设置页「强制使用 MiSans 字体」开关**默认关闭**，且字体未下载时该开关置灰不可点。
-- 点击「下载」（约 16MB）后落到 `files/fonts/`。两个字重分别对应`MiSans-Static.ttf`（`usWeightClass = 400`）与 `MiSans.ttf`（`usWeightClass = 500`）。
-- 下载策略：两个字重先都下载到 `.tmp`，**全部成功后再原子改名**。这样做是为了避免只完成一半的文件被后续逻辑误判为「已安装」；任一失败则清空全部临时文件并回到未安装状态。
+- 默认使用系统字体。设置页「强制使用 MiSans 字体」开关默认关闭，开启后选择来源：
+  - **字体包**：点击下载约 16MB 后落到 `files/fonts/`。两个字重分别对应 `MiSans-Static.ttf`（`usWeightClass = 400`）与 `MiSans.ttf`（`usWeightClass = 500`）。
+  - **系统自带**：直接读取设备已有字体文件，优先 `/system/fonts/MiSansVF.ttf` 及其 `/product/fonts/` 实际路径。HyperOS 没有名为 `MiSans` 的 font family，因此按文件加载，不按 family 名探测。
+- 系统来源不依赖下载，也不因探测失败禁用；文件不存在或无法解析时保持系统默认字体并给出提示。
+- 下载策略：两个字重先都下载到 `.tmp`，**全部成功后再原子改名**。任一失败则清空临时文件并回到未安装状态。
+- MiSans 设置区始终使用系统默认字体，避免系统缺字时开关与说明也变成方框。
 
 ### 字体如何接入 Compose
 
-Theme 侧不再引用 `R.font.*`，而是把运行时的 `File` 包成 Compose 字体：`Font(file, weight)`，对应 `AndroidFontKt.Font-Ej4NQ78` 重载。
+Theme 侧不再引用 `R.font.*`，而是把运行时的 `File` 包成 Compose 字体：`Font(file, weight)`，对应 `AndroidFontKt.Font-Ej4NQ78` 重载。系统来源同样走 `Font(file, weight)`；设置区通过 `SystemFontScope` 使用未套 MiSans 的基础排版。
 
 ### 来源与许可
 
-字体来自 GitHub 镜像仓库 `adivenxnataly/MiSans`，版权归小米科技有限责任公司所有。
+下载字体来自 GitHub 镜像仓库 `adivenxnataly/MiSans`，版权归小米科技有限责任公司所有。
 
-MiSans 许可协议允许免费商用，但**明确禁止再分发字体本体**。因此本仓库不提交字体文件，应用也不随包分发，只在用户主动点击时从其 GitHub 原址下载，并在设置页与关于页标注出处。仓库的 `.gitignore` 已排除 `res/font/*.ttf`，避免误提交。
+MiSans 许可协议允许免费商用，但**明确禁止再分发字体本体**。因此本仓库不提交字体文件，应用也不随包分发，只在用户主动点击时从其 GitHub 原址下载；系统来源直接读取设备已有文件，不复制、不分发。仓库的 `.gitignore` 已排除 `res/font/*.ttf`，避免误提交。
 
 ---
 
@@ -2424,7 +2427,7 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
   `type` 取 `switch/text/password/number/select/json`；字段名含 secret/token/password 的字符串自动标 `password`。
   **JSON 字段必须按 `json_type` 提交**：`allow_from` 在 2.3.0.post1 上是 `json_type=array`，默认 `[]`；
   提交 `{}` 或空串会得到 422 `list_type`。可选 JSON 字段留空时应沿用原值。
-- 1.0.0 只支持服务端 `2.3.0.post1` 及以上；旧服务端不再做版本门禁，频道等新端点可能返回 404。`console` 频道由服务端强制启用，
+- `2.3.0.post1` 是 1.0.0 的完整功能基线；旧服务端仍可连接，但验证时提示部分功能不可用，频道等新端点可能返回 404。`console` 频道由服务端强制启用，
   客户端隐藏启用开关并在保存时强制 `enabled=true`。
 - 未安装插件时 `GET /config/channels/{channel}` 会 404，但 schema 的 `availability` 为
   `missing_code/missing_runtime`、`repair.action=install`；客户端应显示安装面板，不能把它当作「对话不存在」。

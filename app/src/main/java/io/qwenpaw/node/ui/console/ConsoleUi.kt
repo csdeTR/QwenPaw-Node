@@ -48,6 +48,7 @@ internal fun consoleScopeIcon(scope: ConsoleScopeId): ImageVector = when (scope)
 
 @Composable
 internal fun consoleEntryIcon(id: ConsoleEntryId): ImageVector = when (id) {
+    ConsoleEntryId.AGENT_PROFILE -> QwenIcons.pencil
     ConsoleEntryId.RUNNING_CONFIG -> QwenIcons.settings
     ConsoleEntryId.TOOLS -> QwenIcons.wrench
     ConsoleEntryId.SKILLS -> QwenIcons.sparkles

@@ -16,6 +16,7 @@
     <string name="console_switch_hint">控制台配置与之后的对话都会切换到所选智能体。</string>
     <string name="console_entry_count">%1$d 项</string>
 
+    <string name="console_entry_profile_sub">名称、头像与对话背景</string>
     <string name="console_entry_running">运行配置</string>
     <string name="console_entry_running_sub">模型、循环与上下文</string>
     <string name="console_entry_tools">工具</string>

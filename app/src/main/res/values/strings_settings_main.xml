@@ -93,12 +93,21 @@
     <string name="settings_chat_scale_title">聊天字号</string>
     <string name="settings_chat_scale_subtitle">只影响对话正文；当前 %1$s</string>
     <string name="settings_use_misans_title">强制使用 MiSans 字体</string>
-    <string name="settings_use_misans_ready">替换系统默认字体</string>
-    <string name="settings_use_misans_not_ready">需先在下方下载字体</string>
+    <string name="settings_use_misans_off">关闭时使用系统默认字体</string>
+    <string name="settings_use_misans_system_ready">使用系统自带的 MiSans</string>
+    <string name="settings_use_misans_ready">使用已下载的 MiSans 字体包</string>
+    <string name="settings_use_misans_not_ready">字体包未下载，当前显示系统默认字体</string>
+    <string name="settings_use_misans_downloading">正在下载字体包</string>
+    <string name="settings_misans_explain">自定义系统字体后，聊天中的富文本、公式与界面文字可能出现缺字或字形不一致，影响阅读。开启后统一使用 MiSans；系统已预装 MiSans 时可以直接使用，无需重复下载字体包。</string>
+    <string name="settings_misans_source_title">字体来源</string>
+    <string name="settings_misans_source_downloaded">字体包</string>
+    <string name="settings_misans_source_system">系统自带</string>
+    <string name="settings_misans_system_hint">使用系统预装的 MiSans，不占用应用存储。</string>
+    <string name="settings_misans_system_missing">未能使用系统自带的 MiSans，界面会保持系统默认字体。</string>
     <string name="settings_theme_system">跟随系统</string>
     <string name="settings_theme_light">浅色</string>
     <string name="settings_theme_dark">深色</string>
-    <string name="settings_language_bilingual" translatable="false">界面语言/Display Language</string>
+    <string name="settings_language_bilingual" translatable="false">界面语言 / Display Language</string>
     <string name="settings_language_subtitle" translatable="false">设置 QwenPaw Node 的语言，不影响 QwenPaw / Sets QwenPaw Node\'s language only; QwenPaw is unaffected.</string>
     <string name="settings_instance_badge">实例</string>
 

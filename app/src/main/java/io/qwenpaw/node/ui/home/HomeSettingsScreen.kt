@@ -695,6 +695,10 @@ internal fun showHitokotoUrl(preferences: HomePreferences): Boolean =
     preferences.subtitleMode == HomeSubtitleMode.HITOKOTO &&
         preferences.hitokotoSource == HitokotoSource.REMOTE
 
+/** 随机文案可以手动换一条；固定副标题没有刷新入口。 */
+internal fun showSubtitleReroll(preferences: HomePreferences): Boolean =
+    preferences.subtitleMode == HomeSubtitleMode.HITOKOTO
+
 /**
  * 预览用副标题。远程一句话要等首页真正请求回来才有内容，设置页只显示
  * 来源与请求地址，不伪装成已经取到；预置来源直接显示预置文案。

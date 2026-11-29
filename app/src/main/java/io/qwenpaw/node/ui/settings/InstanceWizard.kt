@@ -20,9 +20,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +52,7 @@ import io.qwenpaw.node.data.local.InstanceDraft
 import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.ui.common.SecretVisibilityTrailingIcon
 import io.qwenpaw.node.ui.common.rememberSecretVisibility
+import io.qwenpaw.node.ui.design.QwenCard
 import kotlinx.coroutines.launch
 import io.qwenpaw.node.ui.theme.QwenIcons
 
@@ -131,6 +134,8 @@ fun InstanceWizard(
     var verifyFailed by remember { mutableStateOf(false) }
     // 验证通过后检测到的安全风险。非空时弹窗，用户点「知道了」才清空。
     var securityNotice by remember { mutableStateOf<io.qwenpaw.node.data.SecurityNotice?>(null) }
+    // 低版本只提示、不阻断；两段弹窗按安全提示优先显示。
+    var versionWarning by remember { mutableStateOf<String?>(null) }
     // 反向代理的 HTTP Basic 凭据。验证时被发现需要（proxyAuthRequired）就自动展开。
     var basicUser by remember { mutableStateOf("") }
     var basicPassword by remember { mutableStateOf("") }
@@ -185,6 +190,7 @@ fun InstanceWizard(
         verifying = true
         verifyMessage = null
         verifyFailed = false
+        versionWarning = null
         scope.launch {
             runCatching { onVerifyHosts(listOf(url.trim()), proxyAuth()) {} }
                 .onSuccess { result ->
@@ -230,10 +236,18 @@ fun InstanceWizard(
                             loginRequired = result.needsLogin,
                         ).takeIf { it.any && !isTrustedHost(it.host) }
                     }
+                    versionWarning = if (result.proxyAuthRequired) {
+                        null
+                    } else {
+                        result.version.takeIf {
+                            io.qwenpaw.node.data.ServerVersion.needsFullFeaturesWarning(it)
+                        }
+                    }
                 }
                 .onFailure { e ->
                     verified = false
                     verifyFailed = true
+                    versionWarning = null
                     verifyMessage = io.qwenpaw.node.data.remote.ErrorText.ofWithHint(
                         e,
                         io.qwenpaw.node.data.InstanceRepository.usesHttps(url),
@@ -317,19 +331,31 @@ fun InstanceWizard(
     ) {
         StepIndicator(step = step, total = 3)
         Spacer(Modifier.height(18.dp))
-        Text(
-            text = when (step) {
-                1 -> stringResource(R.string.wizard_title_server)
-                2 -> stringResource(R.string.wizard_title_login)
-                else -> stringResource(R.string.wizard_title_agent)
-            },
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.height(14.dp))
+        QwenCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = when (step) {
+                        1 -> stringResource(R.string.wizard_title_server)
+                        2 -> stringResource(R.string.wizard_title_login)
+                        else -> stringResource(R.string.wizard_title_agent)
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = when (step) {
+                        1 -> stringResource(R.string.wizard_subtitle_server)
+                        2 -> stringResource(R.string.wizard_subtitle_login)
+                        else -> stringResource(R.string.wizard_subtitle_agent)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(14.dp))
 
-        when (step) {
+                when (step) {
             1 -> StepServer(
                 url = url,
                 onUrl = {
@@ -342,6 +368,7 @@ fun InstanceWizard(
                     needsLogin = null
                     // 风险结论同样作废：它描述的是上一个地址。
                     securityNotice = null
+                    versionWarning = null
                 },
                 instanceName = instanceName,
                 onInstanceName = { instanceName = it },
@@ -356,6 +383,7 @@ fun InstanceWizard(
                     verifyMessage = null
                     verifyFailed = false
                     needsLogin = null
+                    versionWarning = null
                 },
                 basicPassword = basicPassword,
                 onBasicPassword = {
@@ -364,6 +392,7 @@ fun InstanceWizard(
                     verifyMessage = null
                     verifyFailed = false
                     needsLogin = null
+                    versionWarning = null
                 },
                 proxyExpanded = proxyExpanded,
                 onToggleProxy = { proxyExpanded = !proxyExpanded },
@@ -410,13 +439,15 @@ fun InstanceWizard(
             )
         }
 
-        if (error != null) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = error,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
+                if (error != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(20.dp))
@@ -510,6 +541,32 @@ fun InstanceWizard(
             notice = notice,
             onDismiss = { securityNotice = null },
         )
+    }
+
+    if (securityNotice == null) {
+        versionWarning?.let { raw ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { versionWarning = null },
+                title = { Text(stringResource(R.string.wizard_version_low_title)) },
+                text = {
+                    Text(
+                        stringResource(
+                            R.string.wizard_version_low_message,
+                            raw,
+                            io.qwenpaw.node.data.ServerVersion.FULL_FEATURES_MIN.label(),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = { versionWarning = null },
+                    ) {
+                        Text(stringResource(R.string.wizard_got_it))
+                    }
+                },
+            )
+        }
     }
 
     // 账号密码被服务端拒绝时就地弹出来，用户改完再点一次「下一步」。
@@ -815,35 +872,36 @@ private fun StepServer(
     }
 
     Spacer(Modifier.height(16.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        val canVerify = url.isNotBlank() && !verifying
+    val canVerify = url.isNotBlank() && !verifying
+    OutlinedButton(
+        onClick = onVerify,
+        enabled = canVerify,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = if (verified) {
+                MaterialTheme.colorScheme.secondary
+            } else {
+                MaterialTheme.colorScheme.primary
+            },
+        ),
+    ) {
+        if (verifying) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(14.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(8.dp))
+        }
         Text(
             text = when {
                 verifying -> stringResource(R.string.wizard_verifying)
                 verified -> stringResource(R.string.wizard_verified)
                 else -> stringResource(R.string.wizard_verify)
             },
-            style = MaterialTheme.typography.labelMedium,
-            color = when {
-                verified -> MaterialTheme.colorScheme.secondary
-                canVerify -> MaterialTheme.colorScheme.primary
-                else -> io.qwenpaw.node.ui.theme.LocalCaptionColor.current
-            },
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .border(
-                    1.dp,
-                    if (verified) MaterialTheme.colorScheme.secondary
-                    else MaterialTheme.colorScheme.outlineVariant,
-                    RoundedCornerShape(8.dp),
-                )
-                .clickable(enabled = canVerify, onClick = onVerify)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelLarge,
         )
-        if (verifying) {
-            Spacer(Modifier.width(8.dp))
-            CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp)
-        }
         if (verified) {
             Spacer(Modifier.width(6.dp))
             Icon(
@@ -855,15 +913,27 @@ private fun StepServer(
         }
     }
     if (verifyMessage != null) {
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
+        val success = verified && !verifyFailed
+        val background = when {
+            success -> MaterialTheme.colorScheme.secondaryContainer
+            verifyFailed -> MaterialTheme.colorScheme.errorContainer
+            else -> MaterialTheme.colorScheme.surfaceVariant
+        }
+        val content = when {
+            success -> MaterialTheme.colorScheme.onSecondaryContainer
+            verifyFailed -> MaterialTheme.colorScheme.onErrorContainer
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
         Text(
             text = verifyMessage,
             style = MaterialTheme.typography.labelSmall,
-            color = if (verifyFailed) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            color = content,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(background)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
         )
     }
 }

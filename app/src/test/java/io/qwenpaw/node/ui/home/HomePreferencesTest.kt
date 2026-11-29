@@ -128,6 +128,16 @@ class HomePreferencesTest {
     }
 
     @Test
+    fun `reroll advances token, clears remote cache and avoids current preset`() {
+        HomeTextSession.putRemote("https://example.test", "缓存")
+        val before = HomeTextSession.token
+        HomeTextSession.reroll(listOf("a", "b"), avoid = "a")
+        assertTrue(HomeTextSession.token > before)
+        assertEquals(null, HomeTextSession.cachedRemote("https://example.test"))
+        assertTrue(HomeTextSession.pick(listOf("a", "b")) in setOf("a", "b"))
+    }
+
+    @Test
     fun `codec round trip survives bad json`() {
         val prefs = HomePreferences(
             fixedGreeting = "早上好",

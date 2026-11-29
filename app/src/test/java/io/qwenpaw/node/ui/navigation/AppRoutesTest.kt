@@ -123,6 +123,6 @@ class AppRoutesTest {
         assertTrue(destinations.contains(AppRoutes.CONSOLE_APP_CENTER))
         assertTrue(destinations.contains(AppRoutes.CONSOLE_RUNTIME))
         // 目录里的每个入口在路由表里都能找到对应目标。
-        assertEquals(25, ConsoleEntryId.entries.size)
+        assertEquals(26, ConsoleEntryId.entries.size)
     }
 }

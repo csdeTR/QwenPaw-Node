@@ -5,6 +5,7 @@ import io.qwenpaw.node.R
 
 /** 控制台入口。只描述入口本身，目标 Screen 由导航层穷举映射。 */
 enum class ConsoleEntryId {
+    AGENT_PROFILE,
     RUNNING_CONFIG,
     TOOLS,
     SKILLS,
@@ -56,6 +57,11 @@ data class ConsoleScope(
  */
 object ConsoleCatalog {
 
+    private val agentProfile = ConsoleEntry(
+        ConsoleEntryId.AGENT_PROFILE,
+        R.string.agent_profile_open,
+        R.string.console_entry_profile_sub,
+    )
     private val runningConfig = ConsoleEntry(
         ConsoleEntryId.RUNNING_CONFIG,
         R.string.console_entry_running,
@@ -183,6 +189,7 @@ object ConsoleCatalog {
             titleRes = R.string.console_scope_agent,
             descriptionRes = R.string.console_scope_agent_desc,
             entries = listOf(
+                agentProfile,
                 runningConfig,
                 tools,
                 skills,

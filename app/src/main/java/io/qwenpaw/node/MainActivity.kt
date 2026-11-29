@@ -125,8 +125,14 @@ class MainActivity : ComponentActivity() {
             val activeId by viewModel.activeId.collectAsState()
             val chatVm = viewModel.chat()
             val chatState by chatVm.state.collectAsState()
-            // MiSans 是运行时下载的；只有「已下载 + 用户开启」才拿到字体族。
+            // MiSans 是运行时下载的；系统来源则按文件加载，两者都只在用户开启时生效。
             val misans by viewModel.miSansFamily.collectAsState()
+            val systemMiSans by viewModel.systemMiSansFamily.collectAsState()
+            val activeMiSans = when {
+                !appState.useMiSans -> null
+                appState.miSansSource == io.qwenpaw.node.font.MiSansSource.SYSTEM -> systemMiSans
+                else -> misans
+            }
 
             // 生成回复时按设置保持屏幕常亮。
             val view = androidx.compose.ui.platform.LocalView.current
@@ -138,7 +144,7 @@ class MainActivity : ComponentActivity() {
                 mode = appState.themeMode,
                 uiScale = appState.uiScale,
                 chatScale = appState.chatScale,
-                misans = misans.takeIf { appState.useMiSans },
+                misans = activeMiSans,
             ) {
                 if (appState.appLanguage == null) {
                     // 全新安装的首屏：先选语言，再进入连接或聊天流程。
@@ -154,15 +160,20 @@ class MainActivity : ComponentActivity() {
                         modifier = androidx.compose.ui.Modifier.fillMaxSize(),
                         color = androidx.compose.material3.MaterialTheme.colorScheme.background,
                     ) {
-                        QwenPawNav(
-                            appState = appState,
-                            chatState = chatState,
-                            instances = instances,
-                            activeId = activeId,
-                            viewModel = viewModel,
-                            chatVm = chatVm,
-                            app = app,
-                        )
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            io.qwenpaw.node.ui.settings.LocalMiSansSource provides appState.miSansSource,
+                            io.qwenpaw.node.ui.settings.LocalSetMiSansSource provides viewModel::setMiSansSource,
+                        ) {
+                            QwenPawNav(
+                                appState = appState,
+                                chatState = chatState,
+                                instances = instances,
+                                activeId = activeId,
+                                viewModel = viewModel,
+                                chatVm = chatVm,
+                                app = app,
+                            )
+                        }
                     }
                 }
             }
@@ -763,6 +774,7 @@ private fun QwenPawNav(
 
     fun openConsoleEntry(entry: ConsoleEntryId) {
         when (entry) {
+            ConsoleEntryId.AGENT_PROFILE -> navigator.open(AppRoutes.agentProfile(consoleAgentId))
             ConsoleEntryId.RUNNING_CONFIG -> navigator.open(AppRoutes.CONSOLE_RUNNING)
             ConsoleEntryId.TOOLS -> navigator.open(AppRoutes.CONSOLE_TOOLS)
             ConsoleEntryId.SKILLS -> navigator.open(AppRoutes.CONSOLE_SKILLS)
@@ -1319,43 +1331,15 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onRenderUserMarkdown = viewModel::setRenderUserMarkdown,
                     renderAssistantMarkdown = appState.renderAssistantMarkdown,
                     onRenderAssistantMarkdown = viewModel::setRenderAssistantMarkdown,
-                    config = io.qwenpaw.node.ui.settings.SettingsConfig(
+                    config = settingsConfigFor(
+                        viewModel = viewModel,
                         tools = toolsState,
                         envs = envsState,
                         offload = offloadState,
-                        onLoadTools = { viewModel.settingsConfig.loadTools() },
-                        onToggleTool = viewModel.settingsConfig::toggleTool,
-                        onToolAsync = viewModel.settingsConfig::setToolAsync,
-                        onSaveToolConfig = viewModel.settingsConfig::saveToolConfig,
-                        onLoadEnvs = { viewModel.settingsConfig.loadEnvs() },
-                        onSaveEnvs = viewModel.settingsConfig::saveEnvs,
-                        onSaveAuthEnabled = viewModel.settingsConfig::saveAuthEnabled,
-                        onDeleteEnv = viewModel.settingsConfig::deleteEnv,
-                        onResetEnv = viewModel.settingsConfig::resetEnv,
-                        onLoadOffload = { viewModel.settingsConfig.loadOffload() },
-                        onSetOffload = viewModel.settingsConfig::setOffload,
+                        cron = cronState,
                         runningConfig = runningConfigState,
                         security = securityState,
                         serverSettings = serverSettingsState,
-                        onLoadRunningConfig = { viewModel.settingsConfig.loadRunningConfig() },
-                        onLoadSecurity = { viewModel.settingsConfig.loadSecurity() },
-                        onLoadServerSettings = { viewModel.settingsConfig.loadServerSettings() },
-                        onSetServerLanguage = viewModel.settingsConfig::setServerLanguage,
-                        cron = cronState,
-                        onLoadCron = viewModel.cron::refresh,
-                        onToggleCron = viewModel.cron::setEnabled,
-                        onRunCron = viewModel.cron::runNow,
-                        onPromoteCron = viewModel.cron::promote,
-                        onDeleteCron = viewModel.cron::delete,
-                        onLoadCronHistory = viewModel.cron::loadHistory,
-                        dismissCronRowError = viewModel.cron::dismissRowError,
-                        dismissCronError = viewModel.cron::dismissError,
-                        onSetCronTimezone = viewModel.cron::setServerTimezone,
-                        onHeartbeatEnabled = viewModel.cron::setHeartbeatEnabled,
-                        onRunHeartbeat = viewModel.cron::runHeartbeatNow,
-                        onLoadCronTargets = { viewModel.cron.loadTargets() },
-                        onEditCron = viewModel.cron::edit,
-                        onSaveCron = viewModel.cron::save,
                     ),
                 )
             }
@@ -3156,6 +3140,55 @@ private fun ModelDefaultsPage(
 }
 
 /** 控制台作用域与入口对应的壳页面。 */
+private fun settingsConfigFor(
+    viewModel: AppViewModel,
+    tools: io.qwenpaw.node.ui.settings.ToolsUiState,
+    envs: io.qwenpaw.node.ui.settings.EnvsUiState,
+    offload: io.qwenpaw.node.ui.settings.OffloadUiState,
+    cron: io.qwenpaw.node.ui.settings.CronUiState,
+    runningConfig: io.qwenpaw.node.ui.settings.RunningConfigUiState,
+    security: io.qwenpaw.node.ui.settings.SecurityUiState,
+    serverSettings: io.qwenpaw.node.ui.settings.ServerSettingsUiState,
+): io.qwenpaw.node.ui.settings.SettingsConfig =
+    io.qwenpaw.node.ui.settings.SettingsConfig(
+        tools = tools,
+        envs = envs,
+        offload = offload,
+        onLoadTools = { viewModel.settingsConfig.loadTools() },
+        onToggleTool = viewModel.settingsConfig::toggleTool,
+        onToolAsync = viewModel.settingsConfig::setToolAsync,
+        onSaveToolConfig = viewModel.settingsConfig::saveToolConfig,
+        onLoadEnvs = { viewModel.settingsConfig.loadEnvs() },
+        onSaveEnvs = viewModel.settingsConfig::saveEnvs,
+        onSaveAuthEnabled = viewModel.settingsConfig::saveAuthEnabled,
+        onDeleteEnv = viewModel.settingsConfig::deleteEnv,
+        onResetEnv = viewModel.settingsConfig::resetEnv,
+        onLoadOffload = { viewModel.settingsConfig.loadOffload() },
+        onSetOffload = viewModel.settingsConfig::setOffload,
+        runningConfig = runningConfig,
+        security = security,
+        serverSettings = serverSettings,
+        onLoadRunningConfig = { viewModel.settingsConfig.loadRunningConfig() },
+        onLoadSecurity = { viewModel.settingsConfig.loadSecurity() },
+        onLoadServerSettings = { viewModel.settingsConfig.loadServerSettings() },
+        onSetServerLanguage = viewModel.settingsConfig::setServerLanguage,
+        cron = cron,
+        onLoadCron = viewModel.cron::refresh,
+        onToggleCron = viewModel.cron::setEnabled,
+        onRunCron = viewModel.cron::runNow,
+        onPromoteCron = viewModel.cron::promote,
+        onDeleteCron = viewModel.cron::delete,
+        onLoadCronHistory = viewModel.cron::loadHistory,
+        dismissCronRowError = viewModel.cron::dismissRowError,
+        dismissCronError = viewModel.cron::dismissError,
+        onSetCronTimezone = viewModel.cron::setServerTimezone,
+        onHeartbeatEnabled = viewModel.cron::setHeartbeatEnabled,
+        onRunHeartbeat = viewModel.cron::runHeartbeatNow,
+        onLoadCronTargets = { viewModel.cron.loadTargets() },
+        onEditCron = viewModel.cron::edit,
+        onSaveCron = viewModel.cron::save,
+    )
+
 private fun consolePageOf(screen: AppPage): ConsolePage? = when (screen) {
     AppPage.CONSOLE -> ConsolePage.HOME
     AppPage.CONSOLE_AGENT -> ConsolePage.AGENT
