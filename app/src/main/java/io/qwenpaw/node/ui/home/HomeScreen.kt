@@ -378,6 +378,7 @@ private fun homeDateLabels(): HomeDateLabels = HomeDateLabels(
         stringResource(R.string.home_week_saturday),
         stringResource(R.string.home_week_sunday),
     ),
+    locale = io.qwenpaw.node.ui.i18n.Texts.locale,
 )
 
 @Composable

@@ -57,7 +57,11 @@ fun LanguageGateScreen(onConfirm: (String) -> Unit) {
     var selectedTag by rememberSaveable {
         mutableStateOf(
             LanguageCatalog.preselectTag(
-                systemLanguage = Locale.getDefault().language,
+                // 系统资源不经过本应用的 Context 包装，才代表真实的系统语言；
+                // Locale.getDefault() 会随应用配置变化，不能用。
+                systemLanguage = runCatching {
+                    android.content.res.Resources.getSystem().configuration.locales[0].language
+                }.getOrNull(),
                 availableTags = languages.map { it.tag }.toSet(),
             ),
         )

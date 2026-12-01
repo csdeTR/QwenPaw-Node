@@ -165,9 +165,18 @@ class LanguagePackStore private constructor(private val appContext: Context) {
         @Volatile
         private var instance: LanguagePackStore? = null
 
+        /**
+         * 进程内单例。
+         *
+         * `attachBaseContext` 阶段 Application 尚未创建，`applicationContext` 为 null；
+         * 直接取会在「语言包激活后冷启动」时抛 NPE。这里取不到就退回传入的 base context，
+         * 它的 filesDir 与 assets 与 Application 一致。
+         */
         fun of(context: Context): LanguagePackStore =
             instance ?: synchronized(this) {
-                instance ?: LanguagePackStore(context.applicationContext).also { instance = it }
+                instance ?: LanguagePackStore(
+                    runCatching { context.applicationContext }.getOrNull() ?: context,
+                ).also { instance = it }
             }
 
         /** 读取一个外部文件内容，超过 [maxBytes] 返回 null（防超大文件）。 */

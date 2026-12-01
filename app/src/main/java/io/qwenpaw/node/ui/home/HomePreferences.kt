@@ -43,6 +43,11 @@ data class HomeDateLabels(
     val weekdayPrefix: String,
     /** 周一至周日。 */
     val weekdayNames: List<String>,
+    /**
+     * 展开日期时使用的 Locale。简体中文沿用「2026 年 12 月 1 日 …」的拼写法；
+     * 其它语言走 `DateTimeFormatter` 的本地化格式（例如 `Tue, Dec 1, 2026`）。
+     */
+    val locale: java.util.Locale = java.util.Locale.SIMPLIFIED_CHINESE,
 )
 
 @Serializable
@@ -103,6 +108,7 @@ data class HomePreferences(
 
     /** 与 demo 一致：日期，时间 星期；星期在最后。 */
     fun dateText(now: LocalDateTime, labels: HomeDateLabels): String {
+        if (labels.locale.language != "zh") return localizedDateText(now, labels)
         val dateParts = buildList {
             if (date.year) add("${now.year} ${labels.yearSuffix}")
             if (date.month) add("${now.monthValue} ${labels.monthSuffix}")
@@ -123,6 +129,30 @@ data class HomePreferences(
         if (timeText.isNotEmpty()) text += if (text.isEmpty()) timeText else "，$timeText"
         if (week.isNotEmpty()) text += if (text.isEmpty()) week else " $week"
         return text
+    }
+
+    /**
+     * 非中文语言的日期行：按启用的开关拼出 pattern，再交给 DateTimeFormatter
+     * 本地化星期与月份名，避免「2026 Year 12 Month」这种逐段直译。
+     */
+    private fun localizedDateText(now: LocalDateTime, labels: HomeDateLabels): String {
+        val dateParts = buildList {
+            if (date.weekday) add("EEE,")
+            if (date.month) add("MMM")
+            if (date.day) add("d,")
+            if (date.year) add("yyyy")
+        }
+        val datePattern = dateParts.joinToString(" ").trimEnd(',')
+        val timePattern = buildList {
+            if (date.hour) add("HH")
+            if (date.minute) add("mm")
+            if (date.second) add("ss")
+        }.joinToString(":")
+        val pattern = listOf(datePattern, timePattern).filter { it.isNotEmpty() }.joinToString(" ")
+        if (pattern.isBlank()) return ""
+        return runCatching {
+            now.format(java.time.format.DateTimeFormatter.ofPattern(pattern, labels.locale))
+        }.getOrDefault("")
     }
 
     /** 用户编辑过就用用户的，否则用应用内置的 13 条。 */
