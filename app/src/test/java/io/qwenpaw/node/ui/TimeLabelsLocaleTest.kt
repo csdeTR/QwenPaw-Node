@@ -14,16 +14,20 @@ import org.junit.Assert.assertEquals
 /**
  * relativeDay 的月日部分必须跟随生效语言，而不是运行环境的默认 Locale：
  * 中文设备装英文界面时曾输出「12月 1」这种混排。
+ *
+ * 目标时刻按运行环境自己的时区构造，与 [TimeLabels] 的解析时区一致；
+ * 不写死 Asia/Shanghai，否则 UTC 的 CI runner 会把「6 月 15 日零点」
+ * 解析成 6 月 14 日。
  */
 class TimeLabelsLocaleTest {
 
-    private val zone = ZoneId.of("Asia/Shanghai")
-
-    /** 今年内的另一月，避开「今天/昨天」与跨年分支。 */
-    private fun sameYearTarget(): LocalDate {
+    /** 今年内另一月的 15 日，避开「今天/昨天」与跨年分支。 */
+    private fun sameYearTarget(): Pair<LocalDate, String> {
+        val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val month = if (today.monthValue == 6) 1 else 6
-        return today.withMonth(month).withDayOfMonth(15)
+        val date = today.withMonth(month).withDayOfMonth(15)
+        return date to date.atStartOfDay(zone).toInstant().toString()
     }
 
     @Before
@@ -48,8 +52,7 @@ class TimeLabelsLocaleTest {
             }
         }
         Texts.installLocale(Locale.ENGLISH)
-        val target = sameYearTarget()
-        val raw = target.atStartOfDay(zone).toInstant().toString()
+        val (target, raw) = sameYearTarget()
         val expected = target.format(
             java.time.format.DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH),
         )
@@ -67,8 +70,7 @@ class TimeLabelsLocaleTest {
             }
         }
         Texts.installLocale(Locale.SIMPLIFIED_CHINESE)
-        val target = sameYearTarget()
-        val raw = target.atStartOfDay(zone).toInstant().toString()
+        val (target, raw) = sameYearTarget()
         assertEquals("${target.monthValue}月${target.dayOfMonth}日", TimeLabels.relativeDay(raw))
     }
 }
