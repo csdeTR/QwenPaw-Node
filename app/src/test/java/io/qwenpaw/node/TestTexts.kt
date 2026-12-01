@@ -17,6 +17,12 @@ object TestTexts {
 
     private var installed = false
 
+    /** 用例临时覆盖 Texts 的 resolver 后，用它恢复标准解析器。 */
+    fun reinstall() {
+        installed = false
+        install()
+    }
+
     fun install() {
         if (installed) return
         val valuesDir = File("src/main/res/values").takeIf { it.isDirectory }

@@ -34,7 +34,7 @@ class TimeLabelsLocaleTest {
     @After
     fun tearDown() {
         Texts.installLocale(Locale.SIMPLIFIED_CHINESE)
-        TestTexts.install()
+        TestTexts.reinstall()
     }
 
     @Test
