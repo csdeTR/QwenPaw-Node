@@ -2049,7 +2049,7 @@ stdio_buffer_limit_bytes: int   # 默认 50 MB
 
 **免鉴权地址是安全敏感项。** 加入名单的地址可以跳过登录鉴权；保存前必须逐条列出名单并二次确认。服务端未开启登录时该名单不生效，界面要说明这一点。客户端只做 trim、去重与空值过滤，IPv4/IPv6 规范化交给服务端。
 
-运行配置里客户端实际暴露的字段：`max_iters`、`max_input_length`、`history_max_length`、`shell_command_timeout`、`llm_retry_enabled`、`llm_max_retries`、`approval_level`（STRICT / SMART / JEV / AUTO / OFF）、`light_context_config.context_compact_config.compact_threshold_ratio`。
+运行配置页按上游控制台分成五个页签。客户端可编辑的字段：`max_iters`、`max_input_length`、`history_max_length`、`shell_command_timeout`、`shell_command_executable`、`auto_title_config.enabled`、`memory_manager_backend`、`llm_retry_enabled`、`llm_max_retries`、`llm_backoff_base`、`llm_backoff_cap`、`llm_max_concurrent`、`llm_max_qpm`、`llm_rate_limit_pause`、`llm_rate_limit_jitter`、`llm_acquire_timeout`、`approval_level`（STRICT / SMART / JEV / AUTO / OFF）、`light_context_config.context_compact_config.compact_threshold_ratio`。Loop 明细在运行时页的 Loop 管理中编辑；工具执行级别属于治理策略（`execution_level`：off / auto / smart / jev / strict），本页只做说明。
 
 **沙箱的 `enabled` 与 `effective` 是两件事**：前者是配置值，后者是当前机器上真正生效的结果；宿主机缺少所需能力时 `reason` 会给出原因，界面必须分开显示。
 

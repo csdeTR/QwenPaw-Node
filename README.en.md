@@ -75,7 +75,7 @@ The goal is for the phone app to replace the web console wherever possible, so Q
 | 0.7.5 | Security hardening | Cross-origin image credentials, storage fallback, QR validation, two-sided trusted addresses and tighter Bridge endpoints; companion plugin 0.5.1 adds i18n groundwork and release checksums |
 | 0.7.6 | Feature completion and feedback fixes | Remaining upstream capabilities: voice and workspace settings, account and avatars, memory writing and indexing, session/agent project directories, skill batch operations and AI optimization, runtime and LLM routing, read-only community; plus the decision-model approval level, a simplified decision-model form, pinned Web auth and a reorganized server page |
 | 1.0.0 | UI rewrite | Single new interface; navigation, home, chat, settings and console aligned with the demo and the official Console |
-| 1.0.1 | English language support | Full English UI; Simplified Chinese or English selectable on first launch and in Settings; no layout changes |
+| 1.0.1 | Language packs and English UI | English ships as a bundled language pack; other languages import from or download via language packs; runtime config gains five tabs; avatar refresh, edit-profile back stack, home cards and empty-chat fixes |
 
 The 1.0.0 UI rewrite keeps a single new interface. The planned Classic and OpenClaw Node styles were dropped because maintaining multiple UIs in parallel has no practical use case and only adds layout and copy maintenance.
 
@@ -100,9 +100,11 @@ The following limitations apply to the current release; later versions will move
 
 The client supports a UI language picker, and all UI text lives in resource files. The earlier statement that the app would not support internationalization no longer applies.
 
-Only Simplified Chinese is available in the current release. English is planned for 1.0.1 (see "Version roadmap"). Simplified Chinese is maintained by the author; other languages, once added, are translated and maintained by an LLM, with no guarantee that terminology and wording are fully consistent.
+The APK includes Simplified Chinese and English: Chinese is compiled into resources, while English ships as a bundled language pack. Other languages come as language packs downloaded from the repository's `language-packs/` directory or imported from a file under Settings → Interface language; packs match by resource name and fall back to Chinese for missing keys. Format and validation rules are in [docs/language-packs.md](docs/language-packs.md).
 
-The picker is under Settings → Profile & Appearance → Appearance → App Language. A fresh install also asks for the language on first launch.
+Simplified Chinese is maintained by the author; English is adapted from the upstream web console's official English copy, and community packs for other languages carry no guarantee of consistent terminology.
+
+The picker is under Settings → Interface language. A fresh install also asks for the language on first launch, preselected from the system language.
 
 ## FAQ
 
