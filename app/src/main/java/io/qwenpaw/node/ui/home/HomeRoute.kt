@@ -168,7 +168,7 @@ fun HomeRoute(
                 } else {
                     plainSummary(currentAgent.description, 40)
                 },
-                model = chatState.currentModelLabel ?: currentAgent?.activeModel?.model.orEmpty(),
+                model = homeAgentModelLabel(chatState.currentModelLabel, currentAgent?.activeModel?.model),
                 approvalLabel = approvalLabel,
                 thinkingLabel = "",
                 avatarFile = agentAvatarFile,
@@ -230,6 +230,15 @@ fun HomeRoute(
 /** 对话排序键：优先更新时间；缺失时退回最近完成与创建时间。 */
 private fun chatTimeKey(chat: io.qwenpaw.node.data.model.ChatSpecDto): String =
     chat.updatedAt ?: chat.lastFinishedAt ?: chat.createdAt ?: ""
+
+/**
+ * 卡片上的主模型胶囊文案。
+ *
+ * [modelLabel] 是服务端返回的「有效模型」显示名：智能体跟随全局模型时，
+ * 它本身就是全局默认模型的名称，因此这里不需要再区分来源。
+ */
+internal fun homeAgentModelLabel(modelLabel: String?, fallbackModelId: String?): String =
+    modelLabel?.takeIf { it.isNotBlank() } ?: fallbackModelId.orEmpty()
 
 private fun fetchHitokoto(urlText: String): String? {
     if (urlText.isBlank()) return null

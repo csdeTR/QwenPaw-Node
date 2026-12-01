@@ -74,7 +74,7 @@ import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.theme.SystemFontScope
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.common.pageImePadding
-import io.qwenpaw.node.ui.i18n.AppLanguage
+import io.qwenpaw.node.ui.i18n.LanguageCatalog
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.navigation.AppTransitions
 import io.qwenpaw.node.ui.theme.ThemeMode
@@ -192,9 +192,9 @@ fun SettingsScreen(
     /** 是否把界面固定在竖屏。 */
     lockPortrait: Boolean = false,
     onLockPortrait: (Boolean) -> Unit = {},
-    /** 应用界面语言。1.0.0 之前只有简体中文。 */
-    appLanguage: AppLanguage = AppLanguage.ZH_CN,
-    onAppLanguage: (AppLanguage) -> Unit = {},
+    /** 应用界面语言标签：`zh-CN` 或语言包 tag。 */
+    appLanguage: String = "zh-CN",
+    onAppLanguage: (String) -> Unit = {},
     /** 是否在公网地址未设防时提醒。 */
     securityHintsEnabled: Boolean = true,
     onSecurityHintsEnabled: (Boolean) -> Unit = {},
@@ -310,7 +310,6 @@ fun SettingsScreen(
     var addMode by remember { mutableStateOf<AddMode?>(null) }
     var editing by remember { mutableStateOf<InstanceConfig?>(null) }
     var languagePicker by remember { mutableStateOf(false) }
-    var appLanguagePicker by remember { mutableStateOf(false) }
     var askInstallBridge by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val confirmBrowser = io.qwenpaw.node.ui.common.rememberBrowserConfirm()
@@ -406,17 +405,6 @@ fun SettingsScreen(
                 config.onSetServerLanguage(code)
             },
             onDismiss = { languagePicker = false },
-        )
-    }
-
-    if (appLanguagePicker) {
-        AppLanguagePickerDialog(
-            current = appLanguage,
-            onPick = { language ->
-                appLanguagePicker = false
-                onAppLanguage(language)
-            },
-            onDismiss = { appLanguagePicker = false },
         )
     }
 
@@ -855,10 +843,10 @@ fun SettingsScreen(
                     Card {
                         NavRow(
                             icon = QwenIcons.languages,
-                            title = stringResource(R.string.settings_language_bilingual),
+                            title = languageRowTitle(LanguageCatalog.displayName(context, appLanguage)),
                             subtitle = stringResource(R.string.settings_language_subtitle),
                             subtitleMaxLines = 3,
-                            onClick = { appLanguagePicker = true },
+                            onClick = { section = SettingsPage.LANGUAGE },
                         )
                         Divider()
                         NavRow(
@@ -1065,6 +1053,13 @@ fun SettingsScreen(
                 }
                 }
 
+                SettingsPage.LANGUAGE -> {
+                    LanguageSection(
+                        currentTag = appLanguage,
+                        onPick = onAppLanguage,
+                    )
+                }
+
                 SettingsPage.APPEARANCE_PREVIEW -> {
                     ChatFontPreview(
                         chatScale = chatScale,
@@ -1074,6 +1069,8 @@ fun SettingsScreen(
                 }
 
                 SettingsPage.PROFILE -> {
+                // 每次打开资料页都核对一次服务端头像：开关决定「用不用」，不是刷新的前提。
+                androidx.compose.runtime.LaunchedEffect(Unit) { onRefreshServerAvatar() }
                 val hasLocalUserAvatar = remember(avatarVersion) {
                     runCatching {
                         avatarStore?.fileFor(io.qwenpaw.node.avatar.AvatarStore.KIND_USER)
@@ -1625,7 +1622,8 @@ internal fun settingsParent(page: SettingsPage): SettingsPage? = when (page) {
     SettingsPage.VOICE,
     SettingsPage.BEHAVIOR,
     SettingsPage.LOGS,
-    SettingsPage.ABOUT -> SettingsPage.MAIN
+    SettingsPage.ABOUT,
+    SettingsPage.LANGUAGE -> SettingsPage.MAIN
     SettingsPage.TRUSTED -> SettingsPage.SERVER
     SettingsPage.APPEARANCE_PREVIEW -> SettingsPage.APPEARANCE
     SettingsPage.ADD_MODE -> SettingsPage.MAIN
@@ -1652,6 +1650,8 @@ internal enum class SettingsPage {
     ADD_FORM,
     ADD_WIZARD,
     EDIT,
+    /** 界面语言：内置语言与语言包管理。 */
+    LANGUAGE,
 }
 
 /**
@@ -3375,8 +3375,17 @@ private fun sectionTitle(section: SettingsPage): String = when (section) {
     SettingsPage.BEHAVIOR -> Texts.get(R.string.settings_nav_behavior)
     SettingsPage.LOGS -> Texts.get(R.string.settings_nav_logs)
     SettingsPage.ABOUT -> Texts.get(R.string.settings_nav_about)
+    SettingsPage.LANGUAGE -> Texts.get(R.string.settings_nav_language)
     else -> Texts.get(R.string.settings_title_local)
 }
+
+/** 入口标题：`<当前语言自称> / English`；当前就是 English 时只显示 English。 */
+private fun languageRowTitle(displayName: String): String =
+    if (displayName.equals("English", ignoreCase = true)) {
+        displayName
+    } else {
+        Texts.get(R.string.settings_language_row_title, displayName)
+    }
 
 /**
  * 本机设置仍需要的服务端语言配置。

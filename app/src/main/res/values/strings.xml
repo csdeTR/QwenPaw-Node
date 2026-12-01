@@ -11,7 +11,7 @@
         <string name="action_cancel">取消</string>
     <string name="app_language_zh_cn" translatable="false">简体中文</string>
     <string name="language_gate_title">选择界面语言</string>
-    <string name="language_gate_subtitle">当前仅提供简体中文，选定后可在设置中更改。</string>
+    <string name="language_gate_subtitle">内置简体中文与 English，更多语言可在设置中通过语言包添加。</string>
     <string name="language_gate_continue">继续</string>
     <string name="settings_app_language_title">应用界面语言</string>
     <string name="settings_app_language_hint">只影响本应用的界面，不改变服务端 Web 控制台的语言。</string>
@@ -19,4 +19,8 @@
     <string name="agents_action_more">更多操作</string>
     <string name="agents_list_hint">点击卡片切换当前智能体，再点进入对话。</string>
     <string name="agents_manage_hint">在此页调整置顶、顺序与启停；卡片更多菜单可导入数据、切换后端、复制或删除。</string>
+    <string name="chat_empty_exit_title">删除空对话</string>
+    <string name="chat_empty_exit_message">这个对话还没有任何内容。删除后不再出现在列表中，也可以保留。</string>
+    <string name="chat_empty_exit_delete">删除</string>
+    <string name="chat_empty_exit_keep">保留</string>
     </resources>

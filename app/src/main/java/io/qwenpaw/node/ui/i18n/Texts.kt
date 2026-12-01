@@ -1,10 +1,9 @@
 package io.qwenpaw.node.ui.i18n
 
 import android.content.Context
-import android.content.res.Configuration
-import android.content.res.Resources
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import android.content.res.Resources
 import java.util.Locale
 
 /**
@@ -13,6 +12,9 @@ import java.util.Locale
  * ViewModel 与 data 层没有可直接使用的 Context，统一从这里取资源。
  * Application 启动时安装；切换语言后 Activity 重建，重建入口会再安装一次，
  * 保证存活的 ViewModel 后续取到的是新语言。
+ *
+ * 安装的是 [AppLocale.wrap] 包装后的 Resources：语言包激活时，
+ * getString/getQuantityString 会先查包，未命中回退简体中文。
  */
 object Texts {
 
@@ -27,18 +29,14 @@ object Texts {
     private var overrideQuantity: ((Int, Int, Array<out Any>) -> String)? = null
 
     fun install(context: Context) {
-        val app = context.applicationContext
-        val language = AppLocale.read(app)
-        installed = if (language == null) {
-            app.resources
-        } else {
-            val config = Configuration(app.resources.configuration)
-            val locale = Locale.forLanguageTag(language.tag)
-            config.setLocale(locale)
-            config.setLocales(android.os.LocaleList(locale))
-            app.createConfigurationContext(config).resources
-        }
+        installed = AppLocale.wrap(context.applicationContext).resources
     }
+
+    /** 当前生效语言的 Locale；用于日期等需要 locale 的格式化。 */
+    val locale: Locale
+        get() = runCatching {
+            installed?.configuration?.locales?.get(0)
+        }.getOrNull() ?: Locale.SIMPLIFIED_CHINESE
 
     internal fun installResolver(resolver: (Int, Array<out Any>) -> String) {
         override = resolver

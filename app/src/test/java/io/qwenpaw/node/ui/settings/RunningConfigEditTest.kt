@@ -106,4 +106,55 @@ class RunningConfigEditTest {
         assertEquals("0", out["llm_max_retries"]?.jsonPrimitive?.content)
         assertTrue(out.containsKey("llm_retry_enabled"))
     }
+
+    @Test
+    fun `reads and writes runtime tab fields`() {
+        val raw = obj(
+            """{"shell_command_executable":"/bin/sh","memory_manager_backend":"remelight",
+               "auto_title_config":{"enabled":false,"x":1},
+               "llm_backoff_base":1.5,"llm_backoff_cap":20,"llm_max_concurrent":8,
+               "llm_max_qpm":30,"llm_rate_limit_pause":15,"llm_rate_limit_jitter":2,
+               "llm_acquire_timeout":60}""",
+        )
+        val form = RunningConfigEdit.fromJson(raw)
+        assertEquals("/bin/sh", form.shellCommandExecutable)
+        assertEquals("remelight", form.memoryManagerBackend)
+        assertEquals(false, form.autoTitleEnabled)
+        assertEquals("1.5", form.llmBackoffBase)
+        assertEquals("8", form.llmMaxConcurrent)
+        assertEquals("30", form.llmMaxQpm)
+
+        val out = RunningConfigEdit.apply(
+            raw,
+            form.copy(
+                shellCommandExecutable = "/bin/zsh",
+                memoryManagerBackend = "custom",
+                autoTitleEnabled = true,
+                llmBackoffCap = "5",
+                llmMaxConcurrent = "4",
+            ),
+        )
+        assertEquals("/bin/zsh", out["shell_command_executable"]?.jsonPrimitive?.content)
+        assertEquals("custom", out["memory_manager_backend"]?.jsonPrimitive?.content)
+        assertEquals(
+            "true",
+            out["auto_title_config"]?.jsonObject?.get("enabled")?.jsonPrimitive?.content,
+        )
+        // 嵌套对象里的其它键不能丢
+        assertEquals("1", out["auto_title_config"]?.jsonObject?.get("x")?.jsonPrimitive?.content)
+        // 退避参数是浮点字段，整数值也会写成 5.0；服务端按 float 接收。
+        assertEquals("5.0", out["llm_backoff_cap"]?.jsonPrimitive?.content)
+        assertEquals("4", out["llm_max_concurrent"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `validate enforces retry and rate bounds`() {
+        val base = RunningConfigForm()
+        assertNotNull(RunningConfigEdit.validate(base.copy(llmBackoffBase = "2", llmBackoffCap = "1")))
+        assertNotNull(RunningConfigEdit.validate(base.copy(llmBackoffBase = "0.05")))
+        assertNotNull(RunningConfigEdit.validate(base.copy(llmMaxConcurrent = "0")))
+        assertNotNull(RunningConfigEdit.validate(base.copy(llmAcquireTimeout = "5")))
+        assertNull(RunningConfigEdit.validate(base.copy(llmMaxQpm = "0", llmRateLimitJitter = "0")))
+        assertNull(RunningConfigEdit.validate(base.copy(llmBackoffBase = "1", llmBackoffCap = "10")))
+    }
 }

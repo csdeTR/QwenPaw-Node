@@ -79,8 +79,8 @@ data class AppState(
     val connected: Boolean = false,
     val serverLink: ServerLinkState = ServerLinkState.UNKNOWN,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    /** 应用界面语言；null 表示用户尚未选择（仅全新安装会处于此状态）。 */
-    val appLanguage: io.qwenpaw.node.ui.i18n.AppLanguage? = null,
+    /** 应用界面语言标签（`zh-CN` 或语言包 tag）；null 表示用户尚未选择（仅全新安装）。 */
+    val appLanguage: String? = null,
     /** 整体界面缩放。 */
     val uiScale: Float = io.qwenpaw.node.ui.theme.FontScaling.DEFAULT,
     /** 聊天正文的额外缩放。 */
@@ -352,15 +352,32 @@ class AppViewModel(
         AppState(
             connected = repository.active() != null,
             // 已有实例的老用户静默迁移为简体中文；全新安装保持 null，由首屏要求选择。
-            appLanguage = io.qwenpaw.node.ui.i18n.AppLocale.read(prefs)
-                ?: io.qwenpaw.node.ui.i18n.AppLanguage.ZH_CN.takeIf {
-                    io.qwenpaw.node.ui.i18n.AppLocale.shouldMigrateToChinese(
-                        languageTag = null,
-                        hasSavedInstances = repository.instances.value.isNotEmpty(),
-                    )
-                }?.also {
-                    io.qwenpaw.node.ui.i18n.AppLocale.write(prefs, it)
-                },
+            // 偏好指向的语言包已不存在（被删除或文件损坏）时同样回退简体中文并回写修复。
+            appLanguage = run {
+                val stored = io.qwenpaw.node.ui.i18n.AppLocale.readTag(prefs)
+                val zh = io.qwenpaw.node.ui.i18n.AppLocale.DEFAULT_TAG
+                when {
+                    stored == null -> if (
+                        io.qwenpaw.node.ui.i18n.AppLocale.shouldMigrateToChinese(
+                            languageTag = null,
+                            hasSavedInstances = repository.instances.value.isNotEmpty(),
+                        )
+                    ) {
+                        io.qwenpaw.node.ui.i18n.AppLocale.write(prefs, zh)
+                        zh
+                    } else {
+                        null
+                    }
+                    io.qwenpaw.node.ui.i18n.LanguageCatalog.isBuiltInTag(stored) -> stored
+                    appContext?.let {
+                        io.qwenpaw.node.data.languagepack.LanguagePackStore.of(it).has(stored)
+                    } == true -> stored
+                    else -> {
+                        io.qwenpaw.node.ui.i18n.AppLocale.write(prefs, zh)
+                        zh
+                    }
+                }
+            },
             themeMode = ThemeMode.valueOf(prefs.getString(KEY_THEME, ThemeMode.SYSTEM.name)!!),
             uiScale = prefs.getFloat(KEY_UI_SCALE, io.qwenpaw.node.ui.theme.FontScaling.DEFAULT),
             chatScale = prefs.getFloat(KEY_CHAT_SCALE, io.qwenpaw.node.ui.theme.FontScaling.DEFAULT),
@@ -531,15 +548,14 @@ class AppViewModel(
     /**
      * 联网核对服务端头像。
      *
-     * 开关关着时直接返回：下载一张永远不会显示的图没有意义。
-     * 打开开关时再补一次，见 [setUseServerAvatar]。
+     * 资料页会无条件展示服务端头像（预览行与历史列表），因此不能以
+     * [AppState.useServerAvatar] 开关为前提——开关只决定聊天气泡用哪一张。
      *
      * 失败时保留现有文件而不清空：网络抖动不该让头像忽然消失。
      * 只有服务端明确返回「没有头像」时才清空。
      */
     fun refreshServerAvatar() {
         val client = serverAvatarClient ?: return
-        if (!_state.value.useServerAvatar) return
         val instance = repository.active() ?: return
         val conn = io.qwenpaw.node.data.remote.Connection(
             repository.resolvedBaseUrl(instance),
@@ -1312,9 +1328,9 @@ class AppViewModel(
         _state.update { it.copy(themeMode = mode) }
     }
 
-    fun setAppLanguage(language: io.qwenpaw.node.ui.i18n.AppLanguage) {
-        io.qwenpaw.node.ui.i18n.AppLocale.write(prefs, language)
-        _state.update { it.copy(appLanguage = language) }
+    fun setAppLanguage(tag: String) {
+        io.qwenpaw.node.ui.i18n.AppLocale.write(prefs, tag)
+        _state.update { it.copy(appLanguage = tag) }
     }
 
     fun setUiScale(scale: Float) {

@@ -107,8 +107,9 @@
     <string name="settings_theme_system">跟随系统</string>
     <string name="settings_theme_light">浅色</string>
     <string name="settings_theme_dark">深色</string>
-    <string name="settings_language_bilingual" translatable="false">界面语言 / Display Language</string>
-    <string name="settings_language_subtitle" translatable="false">设置 QwenPaw Node 的语言，不影响 QwenPaw / Sets QwenPaw Node\'s language only; QwenPaw is unaffected.</string>
+    <string name="settings_nav_language">界面语言</string>
+    <string name="settings_language_row_title">%1$s / English</string>
+    <string name="settings_language_subtitle">只影响本应用的界面；语言包可随时切换、删除或恢复简体中文。服务端 Web 控制台的语言请在服务端设置中调整。</string>
     <string name="settings_instance_badge">实例</string>
 
     <!-- 我的资料页 -->

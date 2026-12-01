@@ -58,9 +58,9 @@ class AppNavigator(
         }
     }
 
-    fun popTo(route: String, inclusive: Boolean = false) {
+    /** @return true 表示在返回栈中找到了目标路由并弹回。 */
+    fun popTo(route: String, inclusive: Boolean = false): Boolean =
         navController.popBackStack(route, inclusive)
-    }
 
     /**
      * 系统返回或页面顶栏返回。

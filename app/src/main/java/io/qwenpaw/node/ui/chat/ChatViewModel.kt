@@ -52,6 +52,8 @@ data class ChatUiState(
     val running: Boolean = false,
     val error: String? = null,
     val draft: String = "",
+    /** 本次会话中刚创建、还没有任何内容的对话 id；退出时据此提示删除。 */
+    val pendingEmptyChatId: String? = null,
     val attachments: List<String> = emptyList(),
     val contextUsage: Double = 0.0,
     /** 本轮上下文的已用 token 估算值，来自 `turn_usage`。 */
@@ -1822,7 +1824,9 @@ class ChatViewModel(
                     // 不要在这里先把 currentChatId 改成新 id：openChat 靠它判断
                     // 「上一份视图属于哪个对话」。提前改掉会让上一个对话的内容
                     // 被当成新对话的本地视图，界面停在原对话上，缓存也被写脏。
-                    _state.update { it.copy(chats = listOf(chat) + it.chats) }
+                    _state.update {
+                        it.copy(chats = listOf(chat) + it.chats, pendingEmptyChatId = chat.id)
+                    }
                     openChat(chat.id)
                 }
                 .onFailure { e -> _state.update { it.copy(error = friendly(e)) } }
@@ -1852,7 +1856,10 @@ class ChatViewModel(
                 .onSuccess {
                     _state.update { s ->
                         val remaining = s.chats.filterNot { it.id == chatId }
-                        s.copy(chats = remaining)
+                        s.copy(
+                            chats = remaining,
+                            pendingEmptyChatId = s.pendingEmptyChatId?.takeUnless { it == chatId },
+                        )
                     }
                     withContext(Dispatchers.IO) { db.chatDao().clearMessages(chatId) }
                     runCatching { chatIconStore?.clear(chatId) }
@@ -1867,7 +1874,28 @@ class ChatViewModel(
         }
     }
 
-    // ---------------- 草稿 ----------------
+    /**
+     * 退出时删除一个本次创建、没有任何内容的对话。
+     *
+     * 与 [deleteChat] 不同：不自动切换到下一个对话——调用方紧接着会离开聊天页。
+     */
+    fun deleteChatOnExit(chatId: String) {
+        val conn = currentConnection ?: return
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { api.deleteChat(conn, chatId) } }
+                .onSuccess {
+                    _state.update { s ->
+                        s.copy(
+                            chats = s.chats.filterNot { it.id == chatId },
+                            pendingEmptyChatId = null,
+                        )
+                    }
+                    withContext(Dispatchers.IO) { db.chatDao().clearMessages(chatId) }
+                    runCatching { chatIconStore?.clear(chatId) }
+                }
+                .onFailure { e -> _state.update { it.copy(error = friendly(e)) } }
+        }
+    }
 
     fun updateDraft(text: String) {
         _state.update { it.copy(draft = text) }
@@ -2018,6 +2046,8 @@ class ChatViewModel(
             it.copy(
                 messages = mergedMessages(),
                 draft = "",
+                // 一旦有内容发出，「空对话」就不再成立。
+                pendingEmptyChatId = null,
                 attachments = emptyList(),
                 // 立即置 running：等待行与「停止」按钮都靠它出现。
                 // 首个 token 到达前界面上要一直有「正在生成」，不能等到请求回来才变。

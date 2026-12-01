@@ -674,32 +674,24 @@ private fun HomeCurrentCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(Modifier.width(7.dp))
-                        StatusPill(
-                            label = stringResource(R.string.home_current),
-                            active = true,
-                        )
                     }
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = if (agent.role.isNotBlank() && agent.model.isNotBlank()) {
-                            stringResource(R.string.home_agent_role_model, agent.role, agent.model)
-                        } else {
-                            agent.role.ifBlank { agent.model }
-                        },
+                        text = agent.role,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (agent.approvalLabel.isNotBlank() || agent.thinkingLabel.isNotBlank()) {
+                    val pills = buildList {
+                        if (agent.approvalLabel.isNotBlank()) add(agent.approvalLabel)
+                        if (agent.model.isNotBlank()) add(agent.model)
+                        if (agent.thinkingLabel.isNotBlank()) add(agent.thinkingLabel)
+                    }
+                    if (pills.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (agent.approvalLabel.isNotBlank()) {
-                                AgentTag(agent.approvalLabel)
-                            }
-                            if (agent.thinkingLabel.isNotBlank()) {
-                                AgentTag(agent.thinkingLabel)
-                            }
+                            pills.forEach { AgentTag(it) }
                         }
                     }
                 }

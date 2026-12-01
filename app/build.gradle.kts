@@ -33,8 +33,8 @@ android {
         applicationId = "io.qwenpaw.node"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "1.0.0"
+        versionCode = 30
+        versionName = "1.0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // 「关于」页里展示的仓库地址，单独抽成 BuildConfig 字段，
@@ -48,6 +48,12 @@ android {
             "String",
             "BRIDGE_REPO_URL",
             "\"https://github.com/csdeTR/QwenPaw-Node-Bridge\"",
+        )
+        // 语言包下载目录。debug 包可临时改指本机 HTTP 服务做下载链路联调。
+        buildConfigField(
+            "String",
+            "LANGUAGE_PACK_INDEX_URL",
+            "\"https://raw.githubusercontent.com/csdeTR/QwenPaw-Node/master/language-packs/index.json\"",
         )
 
         // 按 ABI 拆分：四个架构各出一个包，每台设备只下载自己架构的那份。

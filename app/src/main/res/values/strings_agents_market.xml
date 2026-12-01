@@ -346,6 +346,8 @@
     <string name="agent_profile_save">保存</string>
     <string name="agent_profile_invalid_name">名称不能为空</string>
     <string name="agent_profile_read_failed">读取图片失败</string>
+    <string name="agent_profile_missing">智能体不存在或尚未加载完成。</string>
+    <string name="agent_profile_go_back">返回</string>
     <string name="agent_profile_save_failed">保存失败</string>
     <string name="agent_profile_open">编辑资料与背景</string>
     <string name="agent_profile_enter_mode_title">进入对话时</string>

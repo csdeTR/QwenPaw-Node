@@ -3,39 +3,69 @@ package io.qwenpaw.node.ui.i18n
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.os.LocaleList
+import io.qwenpaw.node.data.languagepack.LanguagePackStore
 import java.util.Locale
 
 /**
  * 语言偏好的读写与 Context 包装。
  *
- * 偏好与其余界面设置同用一个偏好文件。键不存在表示用户从未选择过语言：
- * 全新安装由首屏要求选择，老用户由启动流程静默写入简体中文。
+ * 偏好里存 BCP-47 标签：`zh-CN` 是编译进 APK 的默认语言，其余标签对应
+ * 语言包（内置 assets 或已安装文件）。偏好指向不存在的包时强制回退
+ * 简体中文——不能落回系统语言，否则英文系统会静默得到英文界面。
  */
 object AppLocale {
 
     const val PREFS_NAME = "qwenpaw_ui"
     const val KEY_LANGUAGE = "app_language"
+    const val DEFAULT_TAG = "zh-CN"
 
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun read(prefs: SharedPreferences): AppLanguage? =
-        AppLanguage.fromTag(prefs.getString(KEY_LANGUAGE, null))
+    fun readTag(prefs: SharedPreferences): String? =
+        prefs.getString(KEY_LANGUAGE, null)?.trim()?.takeIf { it.isNotEmpty() }
 
-    fun read(context: Context): AppLanguage? = read(prefs(context))
+    fun readTag(context: Context): String? = readTag(prefs(context))
 
-    fun write(prefs: SharedPreferences, language: AppLanguage) {
-        prefs.edit().putString(KEY_LANGUAGE, language.tag).apply()
+    /** 下一次启动实际生效的语言标签。 */
+    fun currentTag(context: Context): String = readTag(context) ?: DEFAULT_TAG
+
+    fun write(prefs: SharedPreferences, tag: String) {
+        prefs.edit().putString(KEY_LANGUAGE, tag).apply()
     }
 
+    /** 用已选语言包装 Context；偏好缺失时使用简体中文。 */
+    fun wrap(base: Context): Context = wrapFor(base, readTag(base) ?: DEFAULT_TAG)
+
     /**
-     * 用已选语言包装 Context。没有偏好时原样返回：
-     * 默认资源就是简体中文，不需要额外覆盖。
+     * 按指定标签包装 Context。
+     *
+     * - `zh-CN`：只覆盖语言的 Context；
+     * - 语言包可用：[PackContextWrapper]，`getResources()` 叠加包内文案；
+     * - 包缺失/损坏：同样只覆盖语言并落到简体中文。
      */
-    fun wrap(base: Context): Context {
-        val language = read(base) ?: return base
-        val locale = Locale.forLanguageTag(language.tag)
-        return base.createConfigurationContext(localeConfig(Configuration(base.resources.configuration), locale))
+    fun wrapFor(base: Context, tag: String): Context {
+        val pack = if (LanguageCatalog.isBuiltInTag(tag)) {
+            null
+        } else {
+            LanguagePackStore.of(base).load(tag)
+        }
+        val targetTag = if (pack != null) tag else DEFAULT_TAG
+        val locale = Locale.forLanguageTag(targetTag)
+        val inner = base.createConfigurationContext(
+            localeConfig(Configuration(base.resources.configuration), locale),
+        )
+        if (pack == null) return inner
+        val wrapped = runCatching {
+            PackResources(
+                inner.resources.assets,
+                inner.resources.displayMetrics,
+                inner.resources.configuration,
+                pack,
+            )
+        }.getOrNull() ?: return inner
+        return PackContextWrapper(inner, wrapped)
     }
 
     /**
@@ -47,7 +77,7 @@ object AppLocale {
     fun localeConfig(base: Configuration, locale: Locale): Configuration =
         Configuration(base).apply {
             setLocale(locale)
-            setLocales(android.os.LocaleList(locale))
+            setLocales(LocaleList(locale))
         }
 
     /**

@@ -91,6 +91,8 @@ fun ChatScreen(
     onRetry: (ChatMessage) -> Unit = {},
     onRename: (String) -> Unit = {},
     onDelete: () -> Unit = {},
+    /** 退出时确认删除本次创建的空对话。 */
+    onDeleteEmptyChat: (String) -> Unit = {},
     onTogglePin: () -> Unit = {},
     onArchive: () -> Unit = {},
     onExport: () -> Unit = {},
@@ -411,6 +413,19 @@ fun ChatScreen(
         return
     }
 
+    var emptyExitPrompt by remember { mutableStateOf(false) }
+
+    fun requestExit() {
+        val pending = state.pendingEmptyChatId
+        val isEmptyNew = pending != null &&
+            state.currentChatId == pending &&
+            state.messages.isEmpty() &&
+            state.draft.isBlank() &&
+            !state.running
+        if (isEmptyNew) emptyExitPrompt = true else onBack()
+    }
+    androidx.activity.compose.BackHandler { requestExit() }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -424,7 +439,7 @@ fun ChatScreen(
                 boundUrl = state.boundUrl,
                 boundLabel = state.boundLabel,
                 serverName = state.boundServerName,
-                onBack = onBack,
+                onBack = { requestExit() },
                 onRename = {
                     renameText = state.currentChatName
                     renaming = true
@@ -625,6 +640,37 @@ fun ChatScreen(
                 onDelete()
             },
             onDismiss = { deleting = false },
+        )
+    }
+
+    if (emptyExitPrompt) {
+        AlertDialog(
+            onDismissRequest = {
+                emptyExitPrompt = false
+                onBack()
+            },
+            title = { Text(stringResource(R.string.chat_empty_exit_title)) },
+            text = { Text(stringResource(R.string.chat_empty_exit_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    emptyExitPrompt = false
+                    state.pendingEmptyChatId?.let(onDeleteEmptyChat)
+                    onBack()
+                }) {
+                    Text(
+                        text = stringResource(R.string.chat_empty_exit_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    emptyExitPrompt = false
+                    onBack()
+                }) {
+                    Text(stringResource(R.string.chat_empty_exit_keep))
+                }
+            },
         )
     }
 

@@ -66,7 +66,27 @@ data class RunningConfigUiState(
     val error: String? = null,
     val notice: String? = null,
     val loaded: Boolean = false,
+    /** 可选的长期记忆后端；取不到时界面退化为只读展示当前值。 */
+    val memoryBackends: List<MemoryBackendOption> = emptyList(),
 )
+
+data class MemoryBackendOption(val id: String, val label: String)
+
+private fun memoryBackendOption(
+    element: kotlinx.serialization.json.JsonElement,
+): MemoryBackendOption? {
+    return when (element) {
+        is kotlinx.serialization.json.JsonPrimitive ->
+            element.content.takeIf { it.isNotBlank() }?.let { MemoryBackendOption(it, it) }
+        is kotlinx.serialization.json.JsonObject -> {
+            fun text(key: String) =
+                (element[key] as? kotlinx.serialization.json.JsonPrimitive)?.content
+            val id = text("id") ?: text("name") ?: return null
+            MemoryBackendOption(id = id, label = text("label") ?: id)
+        }
+        else -> null
+    }
+}
 
 /** 安全页状态。四组配置各自保留原始形状，只改开关或模式。 */
 data class SecurityUiState(
@@ -341,10 +361,14 @@ class SettingsConfigViewModel(
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { api.runningConfig(conn) } }
                 .onSuccess { raw ->
+                    val backends = runCatching {
+                        withContext(Dispatchers.IO) { api.memoryBackends(conn) }
+                    }.getOrNull()?.mapNotNull(::memoryBackendOption).orEmpty()
                     _runningConfig.value = RunningConfigUiState(
                         raw = raw,
                         form = RunningConfigEdit.fromJson(raw),
                         loaded = true,
+                        memoryBackends = backends,
                     )
                 }
                 .onFailure { e ->

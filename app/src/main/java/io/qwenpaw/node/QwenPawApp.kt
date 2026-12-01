@@ -66,7 +66,7 @@ class QwenPawApp : Application() {
         io.qwenpaw.node.ui.i18n.Texts.install(this)
         api = QwenPawApi(
             languageTag = {
-                io.qwenpaw.node.ui.i18n.AppLocale.read(this)?.tag ?: "zh-CN"
+                io.qwenpaw.node.ui.i18n.AppLocale.currentTag(this)
             },
         )
         // 由变体源码决定：full 是 sherpa，_no-sherpa 是不可用桩。

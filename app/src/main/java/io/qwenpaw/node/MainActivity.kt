@@ -60,7 +60,7 @@ import io.qwenpaw.node.ui.home.HomePreferencesStore
 import io.qwenpaw.node.ui.home.HomeRoute
 import io.qwenpaw.node.ui.home.HomeSettingsScreen
 import io.qwenpaw.node.ui.home.QuickEntryIds
-import io.qwenpaw.node.ui.i18n.AppLanguage
+
 import io.qwenpaw.node.ui.i18n.AppLocale
 import io.qwenpaw.node.ui.i18n.LanguageGateScreen
 import io.qwenpaw.node.ui.i18n.Texts
@@ -149,9 +149,11 @@ class MainActivity : ComponentActivity() {
                 if (appState.appLanguage == null) {
                     // 全新安装的首屏：先选语言，再进入连接或聊天流程。
                     LanguageGateScreen(
-                        onConfirm = { language ->
-                            viewModel.setAppLanguage(language)
+                        onConfirm = { tag ->
+                            viewModel.setAppLanguage(tag)
                             Texts.install(this@MainActivity)
+                            // 首屏选择后立刻按新偏好重建，attachBaseContext 会重新包装语言。
+                            recreate()
                         },
                     )
                 } else {
@@ -257,6 +259,8 @@ private fun QwenPawNav(
     val currentPage = AppPageRoutes.pageOfPattern(currentRoute)
     val selectedTab = AppRoutes.tabOfRoute(currentRoute)?.takeIf { it in appTabs }
     val routeArgs = currentEntry?.arguments
+    // 编辑资料页的父级：从控制台「智能体配置」进入时返回那里，而不是无脑 pop。
+    val agentProfileParent = remember { mutableStateOf<String?>(null) }
     val navigator = AppNavigator(
         navController = navController,
         tabs = { appTabs },
@@ -774,7 +778,10 @@ private fun QwenPawNav(
 
     fun openConsoleEntry(entry: ConsoleEntryId) {
         when (entry) {
-            ConsoleEntryId.AGENT_PROFILE -> navigator.open(AppRoutes.agentProfile(consoleAgentId))
+            ConsoleEntryId.AGENT_PROFILE -> {
+                agentProfileParent.value = AppRoutes.CONSOLE_AGENT
+                navigator.open(AppRoutes.agentProfile(consoleAgentId))
+            }
             ConsoleEntryId.RUNNING_CONFIG -> navigator.open(AppRoutes.CONSOLE_RUNNING)
             ConsoleEntryId.TOOLS -> navigator.open(AppRoutes.CONSOLE_TOOLS)
             ConsoleEntryId.SKILLS -> navigator.open(AppRoutes.CONSOLE_SKILLS)
@@ -1069,6 +1076,7 @@ private fun QwenPawNav(
                         chatVmState.currentChatId?.let { chatVm.deleteChat(it) }
                         // 删除后停在聊天页，ViewModel 会自动接上一个对话。
                     },
+                    onDeleteEmptyChat = { id -> chatVm.deleteChatOnExit(id) },
                     onTogglePin = {
                         chatVmState.currentChatId?.let { chatVm.togglePin(it) }
                     },
@@ -1223,10 +1231,11 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onKeepScreenOn = viewModel::setKeepScreenOn,
                     lockPortrait = appState.lockPortrait,
                     onLockPortrait = viewModel::setLockPortrait,
-                    appLanguage = appState.appLanguage ?: AppLanguage.ZH_CN,
-                    onAppLanguage = { language ->
-                        val changed = appState.appLanguage != language
-                        viewModel.setAppLanguage(language)
+                    appLanguage = appState.appLanguage ?: io.qwenpaw.node.ui.i18n.AppLocale.DEFAULT_TAG,
+                    onAppLanguage = { tag ->
+                        val changed = (appState.appLanguage
+                            ?: io.qwenpaw.node.ui.i18n.AppLocale.DEFAULT_TAG) != tag
+                        viewModel.setAppLanguage(tag)
                         if (changed) {
                             Texts.install(context)
                             (context as? android.app.Activity)?.recreate()
@@ -1748,48 +1757,14 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 onOpenConsole = openConsole,
             )
 
-            AppPage.RUNTIME -> {
-                LaunchedEffect(Unit) {
-                    viewModel.runtime.loadAcp()
-                    viewModel.runtime.loadHarness()
-                }
-                io.qwenpaw.node.ui.settings.RuntimeScreen(
-                    acp = acpState,
-                    harness = harnessState,
-                    onBack = { navigator.back() },
-                    onEnsureLoaded = {},
-                    onSaveNodePath = viewModel.runtime::saveNodePath,
-                    onSaveAcpAgent = viewModel.runtime::saveAcpAgent,
-                    onProbeHarness = viewModel.runtime::probe,
-                    onLoginHarness = viewModel.runtime::login,
-                    onLogoutHarness = viewModel.runtime::logout,
-                    onOpenHarnessDetail = viewModel.runtime::openDetail,
-                    onInstallHarness = { url ->
-                        viewModel.market.openInstallUrlDialog(url)
-                        navigator.open(AppRoutes.CONSOLE_MARKET)
-                    },
-                    onDismissHarnessLogin = viewModel.runtime::dismissLogin,
-                    onDismissHarnessDetail = viewModel.runtime::dismissDetail,
-                    onDismissAcpNotice = viewModel.runtime::dismissAcpNotice,
-                    onDismissHarnessNotice = viewModel.runtime::dismissHarnessNotice,
-                    agentExtras = agentExtrasState,
-                    onLoadAgentExtras = { viewModel.runtime.loadAgentExtras() },
-                    onPromptFile = viewModel.runtime::setPromptFile,
-                    onAgentLanguage = viewModel.runtime::setAgentLanguage,
-                    onCodingEnabled = viewModel.runtime::setCodingEnabled,
-                    onAdvisorEnabled = viewModel.runtime::setAdvisorEnabled,
-                    onAdvisorFlag = viewModel.runtime::setAdvisorFlag,
-                    onAdvisorNumbers = viewModel.runtime::setAdvisorNumbers,
-                    onLoopCreate = viewModel.runtime::openCreateCustomLoop,
-                    onLoopEdit = viewModel.runtime::openEditCustomLoop,
-                    onLoopDelete = viewModel.runtime::deleteCustomLoop,
-                    onLoopDuplicate = viewModel.runtime::duplicateCustomLoop,
-                    onLoopDraft = viewModel.runtime::setCustomLoopDraft,
-                    onLoopSave = viewModel.runtime::saveCustomLoop,
-                    onLoopClose = viewModel.runtime::closeCustomLoopEditor,
-                    onDismissAgentExtrasNotice = viewModel.runtime::dismissAgentExtrasNotice,
-                )
-            }
+            AppPage.RUNTIME -> RuntimeRoute(
+                viewModel = viewModel,
+                onBack = { navigator.back() },
+                onOpenMarket = { url ->
+                    viewModel.market.openInstallUrlDialog(url)
+                    navigator.open(AppRoutes.CONSOLE_MARKET)
+                },
+            )
 
             AppPage.AGENTS, AppPage.AGENT_MANAGE -> AgentsRoute(
                 viewModel = viewModel,
@@ -1814,7 +1789,10 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     viewModel.agents.useAsCurrent(id)
                     navigator.open(AppRoutes.CONSOLE_AGENT)
                 },
-                onOpenProfile = { id -> navigator.open(AppRoutes.agentProfile(id)) },
+                onOpenProfile = { id ->
+                    agentProfileParent.value = null
+                    navigator.open(AppRoutes.agentProfile(id))
+                },
                 onOpenChat = { chatId ->
                     chatVm.openChat(chatId)
                     navigator.open(AppRoutes.CHAT)
@@ -1836,7 +1814,11 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 ),
                 viewModel = viewModel,
                 presentationStore = agentPresentationStore,
-                onBack = { navigator.back() },
+                onBack = {
+                    val parent = agentProfileParent.value
+                    agentProfileParent.value = null
+                    if (parent == null || !navigator.popTo(parent)) navigator.back()
+                },
             )
             AppPage.RUNNING_CONFIG -> {
                 io.qwenpaw.node.ui.settings.RunningConfigScreen(
@@ -1844,6 +1826,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onBack = { navigator.back() },
                     onEnsureLoaded = { viewModel.settingsConfig.loadRunningConfig() },
                     onSave = viewModel.settingsConfig::saveRunningConfig,
+                    onOpenLoops = { navigator.open(AppRoutes.CONSOLE_RUNTIME) },
                     onDismissNotice = viewModel.settingsConfig::dismissRunningNotice,
                 )
             }
@@ -3202,6 +3185,55 @@ private fun consolePageOf(screen: AppPage): ConsolePage? = when (screen) {
     else -> null
 }
 
+/** 运行时页签：ACP、Harness 与智能体扩展。单独成函数，避免导航 lambda 超过 JVM 方法大小上限。 */
+@Composable
+private fun RuntimeRoute(
+    viewModel: AppViewModel,
+    onBack: () -> Unit,
+    onOpenMarket: (String) -> Unit,
+) {
+    val acp by viewModel.runtime.acp.collectAsState()
+    val harness by viewModel.runtime.harness.collectAsState()
+    val agentExtras by viewModel.runtime.agentExtras.collectAsState()
+    LaunchedEffect(Unit) {
+        viewModel.runtime.loadAcp()
+        viewModel.runtime.loadHarness()
+    }
+    io.qwenpaw.node.ui.settings.RuntimeScreen(
+        acp = acp,
+        harness = harness,
+        onBack = onBack,
+        onEnsureLoaded = {},
+        onSaveNodePath = viewModel.runtime::saveNodePath,
+        onSaveAcpAgent = viewModel.runtime::saveAcpAgent,
+        onProbeHarness = viewModel.runtime::probe,
+        onLoginHarness = viewModel.runtime::login,
+        onLogoutHarness = viewModel.runtime::logout,
+        onOpenHarnessDetail = viewModel.runtime::openDetail,
+        onInstallHarness = onOpenMarket,
+        onDismissHarnessLogin = viewModel.runtime::dismissLogin,
+        onDismissHarnessDetail = viewModel.runtime::dismissDetail,
+        onDismissAcpNotice = viewModel.runtime::dismissAcpNotice,
+        onDismissHarnessNotice = viewModel.runtime::dismissHarnessNotice,
+        agentExtras = agentExtras,
+        onLoadAgentExtras = { viewModel.runtime.loadAgentExtras() },
+        onPromptFile = viewModel.runtime::setPromptFile,
+        onAgentLanguage = viewModel.runtime::setAgentLanguage,
+        onCodingEnabled = viewModel.runtime::setCodingEnabled,
+        onAdvisorEnabled = viewModel.runtime::setAdvisorEnabled,
+        onAdvisorFlag = viewModel.runtime::setAdvisorFlag,
+        onAdvisorNumbers = viewModel.runtime::setAdvisorNumbers,
+        onLoopCreate = viewModel.runtime::openCreateCustomLoop,
+        onLoopEdit = viewModel.runtime::openEditCustomLoop,
+        onLoopDelete = viewModel.runtime::deleteCustomLoop,
+        onLoopDuplicate = viewModel.runtime::duplicateCustomLoop,
+        onLoopDraft = viewModel.runtime::setCustomLoopDraft,
+        onLoopSave = viewModel.runtime::saveCustomLoop,
+        onLoopClose = viewModel.runtime::closeCustomLoopEditor,
+        onDismissAgentExtrasNotice = viewModel.runtime::dismissAgentExtrasNotice,
+    )
+}
+
 @Composable
 private fun AgentsRoute(
     viewModel: AppViewModel,
@@ -3277,7 +3309,26 @@ private fun AgentProfileRoute(
     onBack: () -> Unit,
 ) {
     if (agent == null) {
-        LaunchedEffect(Unit) { onBack() }
+        // 不能在这里自动返回：Activity 重建（切换语言或主题）时智能体列表尚未加载，
+        // 自动 pop 会静默吃掉一层，用户再按返回就落到了更上一级。
+        androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
+            io.qwenpaw.node.ui.design.QwenTopBar(
+                title = stringResource(R.string.agent_profile_title),
+                onBack = onBack,
+            )
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(text = stringResource(R.string.agent_profile_missing))
+                TextButton(onClick = onBack) {
+                    Text(text = stringResource(R.string.agent_profile_go_back))
+                }
+            }
+        }
     } else {
         io.qwenpaw.node.ui.agents.AgentProfileScreen(
             agent = agent,

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 界面语言页 -->
+    <string name="language_kind_builtin">随应用内置</string>
+    <string name="language_kind_bundled">随应用内置的语言包</string>
+    <string name="language_kind_installed">已安装的语言包</string>
+    <string name="language_installed_summary">覆盖 %1$d%% 词条，版本 %2$s</string>
+    <string name="language_delete">删除</string>
+    <string name="language_delete_title">删除语言包</string>
+    <string name="language_delete_message">删除「%1$s」后无法恢复，需要时可以重新导入或下载。</string>
+    <string name="language_import_title">导入语言包</string>
+    <string name="language_import_subtitle">从文件加载第三方语言包，支持 JSON 格式</string>
+    <string name="language_import_done">语言包已导入，可在列表中切换。</string>
+    <string name="language_error_too_large">文件超过 4 MB，无法作为语言包导入。</string>
+    <string name="language_error_format">文件不是有效的语言包，请检查格式。</string>
+    <string name="language_error_tag">语言标签不合法：%1$s</string>
+    <string name="language_error_tag_conflict">标签 %1$s 已被内置语言占用。</string>
+    <string name="language_error_not_ltr">暂不支持从右到左书写的语言。</string>
+    <string name="language_error_native_name">语言包缺少语言名称，或名称过长。</string>
+    <string name="language_error_empty">语言包没有任何词条。</string>
+    <string name="language_error_plural_other">复数缺少 other 形式：%1$s</string>
+    <string name="language_error_placeholder">占位符与简体中文不一致：%1$s</string>
+    <string name="language_download_title">下载语言包</string>
+    <string name="language_download_loading">正在获取可用语言包</string>
+    <string name="language_download_empty">暂无可用语言包</string>
+    <string name="language_download_failed">无法获取语言包目录：%1$s</string>
+    <string name="language_download_retry">重试</string>
+    <string name="language_download_action">下载</string>
+    <string name="language_download_cancel">取消</string>
+    <string name="language_download_progress">正在下载 %1$d%%</string>
+    <string name="language_download_size">版本 %1$s，约 %2$s MB</string>
+    <string name="language_download_size_no_version">约 %1$s MB</string>
+    <string name="language_download_need_update">需要更新应用后下载</string>
+    <string name="language_download_done">「%1$s」语言包已下载，可在列表中切换。</string>
+</resources>

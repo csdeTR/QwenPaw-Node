@@ -82,6 +82,7 @@ fun AgentProfileScreen(
     ) -> Unit,
     onBack: () -> Unit,
 ) {
+    androidx.activity.compose.BackHandler(onBack = onBack)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var presentation by remember(agent.id) { mutableStateOf(presentationStore.get(agent.id)) }

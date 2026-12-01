@@ -28,7 +28,6 @@
     <string name="home_continue">继续对话</string>
     <string name="home_new_chat">新对话</string>
     <string name="home_switch">切换</string>
-    <string name="home_current">当前</string>
     <string name="home_connected">已连接</string>
     <string name="home_connecting">正在连接</string>
     <string name="home_connect_failed">连接失败</string>
@@ -106,5 +105,4 @@
     <string name="home_hitokoto_presets" translatable="false">遇到问题或者有优化建议，欢迎提交议题哦\n我能吞下玻璃而不伤身体。\nsudo -i &amp;&amp; rm -r /usr（仅供娱乐，请勿执行）\n本区域内容可在“控制台”&gt;“本机设置”&gt;“首页显示”自定义\n“懂你所需，伴你左右”  ———AgentScope（本条摘录自官方文档）\n派蒙和可莉……究竟哪一边比较可爱呢？\n如果有一天我们抵达终点，也要约好一起去下一场冒险\n一起探索整个世界，是我们和风的约定\n摘一朵纯白色的花，Cecilia，Cecilia~\n种一棵纯白色的花，在心里呀，在心里呀~\n旅途有你，就是意义\n“城里放炮禁闭室报道”\n“炸弹伤人琴找上门”\n“放火烧山可莉完蛋”</string>
     <string name="home_settings_reset">恢复默认</string>
     <string name="home_default_agent_role">默认助手</string>
-    <string name="home_agent_role_model">%1$s（%2$s）</string>
 </resources>
