@@ -28,15 +28,23 @@ object Texts {
     @Volatile
     private var overrideQuantity: ((Int, Int, Array<out Any>) -> String)? = null
 
+    /** 单测注入的语言，避免断言依赖运行环境默认 Locale。 */
+    @Volatile
+    private var overrideLocale: Locale? = null
+
     fun install(context: Context) {
         installed = AppLocale.wrap(context.applicationContext).resources
     }
 
     /** 当前生效语言的 Locale；用于日期等需要 locale 的格式化。 */
     val locale: Locale
-        get() = runCatching {
+        get() = overrideLocale ?: runCatching {
             installed?.configuration?.locales?.get(0)
         }.getOrNull() ?: Locale.SIMPLIFIED_CHINESE
+
+    internal fun installLocale(locale: Locale) {
+        overrideLocale = locale
+    }
 
     internal fun installResolver(resolver: (Int, Array<out Any>) -> String) {
         override = resolver

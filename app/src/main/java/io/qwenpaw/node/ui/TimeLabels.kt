@@ -20,8 +20,14 @@ object TimeLabels {
 
     private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
     private val shortDateFormatter = DateTimeFormatter.ofPattern("MM-dd")
+
+    /**
+     * 「今年内」的月日格式。pattern 来自资源（随语言包翻译），
+     * 同时把生效语言传给 formatter：中文设备装了英文界面时，
+     * `MMM d` 必须按英文输出，不能落回设备默认语言的月名。
+     */
     private val monthDayFormatter: DateTimeFormatter
-        get() = DateTimeFormatter.ofPattern(Texts.get(R.string.time_pattern_month_day))
+        get() = DateTimeFormatter.ofPattern(Texts.get(R.string.time_pattern_month_day), Texts.locale)
     private val fullStampFormatter = DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm:ss")
 
     /**
