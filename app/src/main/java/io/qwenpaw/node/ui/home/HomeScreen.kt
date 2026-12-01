@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -115,6 +116,8 @@ fun HomeScreen(
                     HomeTextSession.reroll(preferences.effectivePresets(), subtitle)
                 },
                 avatarFile = state.userAvatarFile,
+                serverAvatarFile = state.serverUserAvatar,
+                useServerAvatar = state.useServerAvatar,
                 userName = state.userName,
                 onProfile = actions.onProfile,
             )
@@ -189,6 +192,8 @@ fun HomeScreen(
         ) {
             HomeCompactBar(
                 avatarFile = state.userAvatarFile,
+                serverAvatarFile = state.serverUserAvatar,
+                useServerAvatar = state.useServerAvatar,
                 userName = state.userName,
                 onProfile = actions.onProfile,
             )
@@ -423,6 +428,8 @@ private fun HomeHeader(
     subtitleRandom: Boolean,
     onRerollSubtitle: () -> Unit,
     avatarFile: File?,
+    serverAvatarFile: File?,
+    useServerAvatar: Boolean,
     userName: String,
     onProfile: () -> Unit,
 ) {
@@ -482,6 +489,8 @@ private fun HomeHeader(
         Spacer(Modifier.width(12.dp))
         UserAvatar(
             file = avatarFile,
+            serverFile = serverAvatarFile,
+            useServerAvatar = useServerAvatar,
             name = userName,
             size = 46.dp,
             onClick = onProfile,
@@ -492,6 +501,8 @@ private fun HomeHeader(
 @Composable
 private fun HomeCompactBar(
     avatarFile: File?,
+    serverAvatarFile: File?,
+    useServerAvatar: Boolean,
     userName: String,
     onProfile: () -> Unit,
 ) {
@@ -513,6 +524,8 @@ private fun HomeCompactBar(
                 )
                 UserAvatar(
                     file = avatarFile,
+                    serverFile = serverAvatarFile,
+                    useServerAvatar = useServerAvatar,
                     name = userName,
                     size = 34.dp,
                     onClick = onProfile,
@@ -946,10 +959,25 @@ private fun QuickEntry(
 @Composable
 private fun UserAvatar(
     file: File?,
+    serverFile: File?,
+    useServerAvatar: Boolean,
     name: String,
     size: Dp,
     onClick: () -> Unit,
 ) {
+    val source = io.qwenpaw.node.ui.chat.resolveUserAvatar(
+        hasLocal = file != null,
+        serverEnabled = useServerAvatar,
+        hasServerImage = serverFile != null,
+    )
+    var serverFailed by remember(serverFile) { mutableStateOf(false) }
+    val renderFile = io.qwenpaw.node.ui.chat.chooseAvatarFile(
+        source = source,
+        local = file,
+        server = serverFile,
+        serverFailed = serverFailed,
+    )
+    var failed by remember(renderFile) { mutableStateOf(false) }
     Box(
         modifier = Modifier
             .size(size)
@@ -958,12 +986,19 @@ private fun UserAvatar(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (file != null) {
+        if (renderFile != null && !failed) {
             AsyncImage(
-                model = file,
+                model = renderFile,
                 contentDescription = stringResource(R.string.home_profile),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
+                onSuccess = { failed = false },
+                onError = {
+                    failed = true
+                    if (source == io.qwenpaw.node.ui.chat.UserAvatarSource.SERVER) {
+                        serverFailed = true
+                    }
+                },
             )
         } else {
             Text(
@@ -1060,6 +1095,8 @@ private fun AgentTag(label: String) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 160.dp),
         )
     }
 }

@@ -20,7 +20,7 @@
     <string name="agents_list_hint">点击卡片切换当前智能体，再点进入对话。</string>
     <string name="agents_manage_hint">在此页调整置顶、顺序与启停；卡片更多菜单可导入数据、切换后端、复制或删除。</string>
     <string name="chat_empty_exit_title">删除空对话</string>
-    <string name="chat_empty_exit_message">这个对话还没有任何内容。删除后不再出现在列表中，也可以保留。</string>
+    <string name="chat_empty_exit_message">当前对话无任何内容，是否删除该对话？</string>
     <string name="chat_empty_exit_delete">删除</string>
     <string name="chat_empty_exit_keep">保留</string>
     </resources>

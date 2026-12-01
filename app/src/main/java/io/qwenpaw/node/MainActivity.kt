@@ -996,6 +996,7 @@ private fun QwenPawNav(
             userAvatarFile = remember(avatarVersion) {
                 app.avatarStore.fileFor(io.qwenpaw.node.avatar.AvatarStore.KIND_USER)
             },
+            serverUserAvatar = serverAvatarFile,
             viewModel = viewModel,
             chatVm = chatVm,
             onOpenSettings = { navigator.open(AppRoutes.settings(SettingsOpen.SERVER)) },

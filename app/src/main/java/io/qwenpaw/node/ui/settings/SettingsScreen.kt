@@ -843,9 +843,16 @@ fun SettingsScreen(
                     Card {
                         NavRow(
                             icon = QwenIcons.languages,
-                            title = languageRowTitle(LanguageCatalog.displayName(context, appLanguage)),
+                            title = languageRowTitle(
+                                currentTag = appLanguage,
+                                bilingual = stringResource(R.string.settings_language_bilingual),
+                                packTitle = stringResource(
+                                    R.string.settings_language_pack_title,
+                                    stringResource(R.string.settings_nav_language),
+                                ),
+                            ),
                             subtitle = stringResource(R.string.settings_language_subtitle),
-                            subtitleMaxLines = 3,
+                            subtitleMaxLines = 2,
                             onClick = { section = SettingsPage.LANGUAGE },
                         )
                         Divider()
@@ -1083,6 +1090,8 @@ fun SettingsScreen(
                         kind = io.qwenpaw.node.avatar.AvatarStore.KIND_USER,
                         store = avatarStore,
                         version = avatarVersion,
+                        serverImage = serverAvatarFile,
+                        useServerAvatar = useServerAvatar,
                         onPick = onPickAvatar,
                         onRemove = onRemoveAvatar,
                     )
@@ -3011,6 +3020,9 @@ private fun AvatarRow(
     onPick: (String) -> Unit,
     onRemove: (String) -> Unit,
     removeLabel: String? = null,
+    /** 服务端头像缓存；只有「我的头像」行会传，预览与实际使用保持一致。 */
+    serverImage: java.io.File? = null,
+    useServerAvatar: Boolean = false,
 ) {
     val hasAvatar = store?.kindFor(kind)?.let { it != io.qwenpaw.node.avatar.AvatarKind.NONE } == true
     val fallbackName = if (kind == io.qwenpaw.node.avatar.AvatarStore.KIND_USER) {
@@ -3030,6 +3042,8 @@ private fun AvatarRow(
             name = fallbackName,
             size = 40.dp,
             version = version,
+            serverImage = serverImage,
+            useServerAvatar = useServerAvatar,
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -3379,12 +3393,15 @@ private fun sectionTitle(section: SettingsPage): String = when (section) {
     else -> Texts.get(R.string.settings_title_local)
 }
 
-/** 入口标题：`<当前语言自称> / English`；当前就是 English 时只显示 English。 */
-private fun languageRowTitle(displayName: String): String =
-    if (displayName.equals("English", ignoreCase = true)) {
-        displayName
+/**
+ * 入口标题：内置语言（简体中文/English）固定显示双语「界面语言 / Display Language」；
+ * 语言包语言显示包内自己的「界面语言」译文 + Display Language。
+ */
+private fun languageRowTitle(currentTag: String, bilingual: String, packTitle: String): String =
+    if (currentTag.equals("zh-CN", ignoreCase = true) || currentTag.equals("en", ignoreCase = true)) {
+        bilingual
     } else {
-        Texts.get(R.string.settings_language_row_title, displayName)
+        packTitle
     }
 
 /**

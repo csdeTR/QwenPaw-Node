@@ -68,6 +68,9 @@ data class HomeUiState(
     val continueChoices: List<HomeChatUi> = emptyList(),
     val quickGroups: List<HomeQuickGroupUi> = emptyList(),
     val userAvatarFile: File? = null,
+    /** 服务端头像缓存；本机没设头像或开关打开时优先显示。 */
+    val serverUserAvatar: File? = null,
+    val useServerAvatar: Boolean = false,
     val userName: String = "",
     val hitokoto: String? = null,
 )

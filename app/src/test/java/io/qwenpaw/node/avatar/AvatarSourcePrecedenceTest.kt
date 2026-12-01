@@ -53,11 +53,14 @@ class AvatarSourcePrecedenceTest {
         )
     }
 
-    /** 开关关掉时服务端有图也不用：关掉它的含义是「不显示」，不是「删掉」。 */
+    /**
+     * 本机没图时开关不渲染，服务端图直接生效——即使偏好里仍是默认的 false。
+     * 这正是 1.0.1 设备验收里「设置服务端头像后仍显示首字」的根因。
+     */
     @Test
-    fun `disabled switch falls back to initial even if server has image`() {
+    fun `server image is used without local avatar even when switch is off`() {
         assertEquals(
-            io.qwenpaw.node.ui.chat.UserAvatarSource.INITIAL,
+            io.qwenpaw.node.ui.chat.UserAvatarSource.SERVER,
             resolve(hasLocal = false, serverEnabled = false, hasServerImage = true),
         )
     }

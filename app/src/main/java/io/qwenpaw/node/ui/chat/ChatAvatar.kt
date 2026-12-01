@@ -66,10 +66,16 @@ fun ChatAvatar(
             hasServerImage = serverImage != null,
         )
     }
-    val file = when (source) {
-        UserAvatarSource.LOCAL -> local
-        UserAvatarSource.SERVER -> serverImage
-        UserAvatarSource.INITIAL -> null
+    // 服务端缓存图损坏时不再直接掉到首字：先回退本机图。
+    // 状态按 serverImage 记忆，换了一张服务端图会重新尝试。
+    var serverFailed by remember(serverImage) { mutableStateOf(false) }
+    val file = remember(source, local, serverImage, serverFailed) {
+        chooseAvatarFile(
+            source = source,
+            local = local,
+            server = serverImage,
+            serverFailed = serverFailed,
+        )
     }
     // 智能体侧没有本机图片时，用内置的 QwenPaw 标志当默认头像，与官方网页一致。
     // 用户侧不做这件事：自己的头像缺省时用首字，比一个通用标志更容易分辨「哪个是我」。
@@ -122,6 +128,7 @@ fun ChatAvatar(
                         is AsyncImagePainter.State.Error -> {
                             loaded = false
                             failed = true
+                            if (source == UserAvatarSource.SERVER) serverFailed = true
                         }
                         else -> Unit
                     }
