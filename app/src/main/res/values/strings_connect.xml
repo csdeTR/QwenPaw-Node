@@ -10,7 +10,7 @@
     <string name="connect_scan_waiting">正在等待扫码，关闭取景框后回到这里</string>
     <string name="connect_recommended">推荐</string>
     <string name="connect_entry_scan_title">扫码配对</string>
-    <string name="connect_entry_scan_sub">完整配对码需要 QwenPaw Node Bridge 1.0.0 及以上；旧版仅支持令牌二维码</string>
+    <string name="connect_entry_scan_sub">支持扫码后快速填入地址与令牌，需要先在QwenPaw安装配套插件QwenPaw Node Bridge</string>
     <string name="connect_entry_wizard_title">交互式配置</string>
     <string name="connect_entry_wizard_sub">按步骤填写服务器地址与登录方式</string>
     <string name="connect_entry_back">返回选择</string>
@@ -158,7 +158,8 @@
     <string name="wizard_verify_ok_bridge">连接正常，%1$s</string>
     <string name="wizard_proxy_protected">该地址由反向代理保护，请填写反向代理账号与密码后重新验证</string>
     <string name="wizard_checking_login">正在检查该服务器是否需要登录</string>
-    <string name="wizard_no_login">该服务器未开启 Web 登录认证，正在进入下一步。</string>
+    <string name="wizard_no_login">无需填写凭据，可直接点下一步</string>
+    <string name="wizard_auth_disabled_hint">该服务端未开启登录认证，凭据可留空</string>
     <string name="wizard_login_mode_scan">扫码登录</string>
     <string name="wizard_login_mode_password">账号密码</string>
     <string name="wizard_scan_bridge_title">扫码登录需要配套插件</string>

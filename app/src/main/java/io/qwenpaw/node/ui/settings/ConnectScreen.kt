@@ -646,7 +646,13 @@ fun InstanceForm(
             }
 
             Spacer(Modifier.height(12.dp))
-            SectionHeader(stringResource(R.string.connect_section_credentials))
+            Text(
+                text = stringResource(R.string.connect_section_credentials),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 8.dp),
+            )
             Column {
                     // 登录方式：两种身份证明，服务端只认其中之一。
                     Row(
@@ -1207,9 +1213,10 @@ fun ConnectScreen(
                             imageVector = QwenIcons.scanSearch,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
                         )
                         Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 4.dp)) {
                             Text(
                                 text = stringResource(R.string.connect_entry_scan_title),
                                 style = MaterialTheme.typography.titleMedium,
@@ -1253,9 +1260,10 @@ fun ConnectScreen(
                             imageVector = QwenIcons.sparkles,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(22.dp),
                         )
                         Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 4.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = stringResource(R.string.connect_entry_wizard_title),
@@ -1295,6 +1303,7 @@ fun ConnectScreen(
                 onLoadAgents = onLoadAgents,
                 onVerifyHosts = onVerifyHosts,
                 scrollable = false,
+                horizontalPadding = 8.dp,
                 isTrustedHost = isTrustedHost,
                 scannedPair = scannedPair,
                 onConsumeScannedPair = onConsumeScannedPair,

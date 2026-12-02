@@ -44,6 +44,7 @@ class InstanceRepositoryTokenTest {
     private lateinit var server: MockWebServer
     private lateinit var repository: InstanceRepository
     private var authEnabled = true
+    private var hasUsers = true
     private var verifyOk = true
 
     @Before
@@ -57,9 +58,9 @@ class InstanceRepositoryTokenTest {
                 return when (path) {
                     "/api/auth/status" -> MockResponse().setBody(
                         if (authEnabled) {
-                            """{"enabled":true,"has_users":true}"""
+                            """{"enabled":true,"has_users":$hasUsers}"""
                         } else {
-                            """{"enabled":false,"has_users":false}"""
+                            """{"enabled":false,"has_users":$hasUsers}"""
                         },
                     )
 
@@ -96,6 +97,22 @@ class InstanceRepositoryTokenTest {
     }
 
     private fun url() = "http://${server.hostName}:${server.port}"
+
+    @Test
+    fun `verify reports no login when auth is disabled`() {
+        authEnabled = false
+        hasUsers = false
+        val result = runBlockingSuspend { repository.verify(listOf(url())) }
+        assertFalse(result.needsLogin)
+    }
+
+    @Test
+    fun `verify reports no login when auth is enabled without users`() {
+        authEnabled = true
+        hasUsers = false
+        val result = runBlockingSuspend { repository.verify(listOf(url())) }
+        assertFalse(result.needsLogin)
+    }
 
     @Test
     fun `checkToken reports auth disabled without probing the token`() {

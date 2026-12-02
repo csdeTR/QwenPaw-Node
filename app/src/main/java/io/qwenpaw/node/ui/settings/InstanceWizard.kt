@@ -116,6 +116,8 @@ fun InstanceWizard(
      * 这里再套一层会两层抢手势；设置页的子页面则只有这一层，必须自己滚。
      */
     scrollable: Boolean = true,
+    /** 首启外层已有 16dp 时传 8dp，使卡片距屏边与设置入口一致为 24dp。 */
+    horizontalPadding: androidx.compose.ui.unit.Dp = 24.dp,
     /** 该主机已在「受信任的连接」里时返回 true，此时不弹安全提示。 */
     isTrustedHost: (String) -> Boolean = { false },
     /** 扫码得到的配对码；非空时填入令牌并切到扫码登录。 */
@@ -133,14 +135,11 @@ fun InstanceWizard(
     /** 首启时第 1 步的返回：回到扫码/交互式选择页。设置页内为 null。 */
     onExit: (() -> Unit)? = null,
 ) {
-    // 向导里会填 token/密码/反代凭据，禁止截屏与最近任务缩略图。
-    io.qwenpaw.node.ui.common.SecureScreen()
     var step by remember { mutableStateOf(1) }
 
     // 第 1 步
-    var url by remember { mutableStateOf("") }
+    var addresses by remember { mutableStateOf(listOf(io.qwenpaw.node.data.local.AddressEntry(url = ""))) }
     var instanceName by remember { mutableStateOf("") }
-    var alias by remember { mutableStateOf("") }
     var verifying by remember { mutableStateOf(false) }
     var verified by remember { mutableStateOf(false) }
     var verifyMessage by remember { mutableStateOf<String?>(null) }
@@ -181,8 +180,13 @@ fun InstanceWizard(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
+    fun hosts(): List<String> = addresses.map { it.url.trim() }.filter { it.isNotBlank() }
+    fun primaryHost(): String = hosts().firstOrNull().orEmpty()
+
     fun draft(): InstanceDraft = InstanceDraft(
-        addresses = listOf(AddressEntry(url = url.trim(), alias = alias.trim())),
+        addresses = addresses.map {
+            it.copy(url = it.url.trim(), alias = it.alias?.trim()?.takeIf(String::isNotBlank))
+        }.filter { it.url.isNotBlank() },
         instanceName = instanceName.trim(),
         username = username.trim(),
         password = password,
@@ -199,13 +203,14 @@ fun InstanceWizard(
             .takeIf { basicUser.isNotBlank() && basicPassword.isNotBlank() }
 
     fun verify() {
-        if (url.isBlank() || verifying) return
+        val targets = hosts()
+        if (targets.isEmpty() || verifying) return
         verifying = true
         verifyMessage = null
         verifyFailed = false
         versionWarning = null
         scope.launch {
-            runCatching { onVerifyHosts(listOf(url.trim()), proxyAuth()) {} }
+            runCatching { onVerifyHosts(targets, proxyAuth()) {} }
                 .onSuccess { result ->
                     verified = !result.proxyAuthRequired
                     verifyFailed = false
@@ -263,7 +268,7 @@ fun InstanceWizard(
                     versionWarning = null
                     verifyMessage = io.qwenpaw.node.data.remote.ErrorText.ofWithHint(
                         e,
-                        io.qwenpaw.node.data.InstanceRepository.usesHttps(url),
+                        io.qwenpaw.node.data.InstanceRepository.usesHttps(primaryHost()),
                     )
                 }
             verifying = false
@@ -277,9 +282,9 @@ fun InstanceWizard(
         scope.launch {
             runCatching {
                 if (loginMode == io.qwenpaw.node.data.CredentialMode.TOKEN) {
-                    onLoadAgentsWithToken(listOf(url.trim()), accessToken, proxyAuth())
+                    onLoadAgentsWithToken(hosts(), accessToken, proxyAuth())
                 } else {
-                    onLoadAgents(listOf(url.trim()), username, password, proxyAuth())
+                    onLoadAgents(hosts(), username, password, proxyAuth())
                 }
             }
                 .onSuccess { list ->
@@ -309,9 +314,13 @@ fun InstanceWizard(
             basicUser = pair.basicUser
             basicPassword = pair.basicPassword
         }
-        if (url.isBlank() && pair.addresses.isNotEmpty()) {
-            url = pair.addresses.first()
-            alias = pair.aliases.firstOrNull().orEmpty()
+        if (addresses.all { it.url.isBlank() } && pair.addresses.isNotEmpty()) {
+            addresses = pair.addresses.mapIndexed { index, address ->
+                io.qwenpaw.node.data.local.AddressEntry(
+                    url = address,
+                    alias = pair.aliases.getOrNull(index)?.takeIf { it.isNotBlank() },
+                )
+            }
             verified = false
             needsLogin = null
         }
@@ -324,15 +333,15 @@ fun InstanceWizard(
     // 此前写成 `if (needsLogin != null) return`，于是从第 3 步点「上一步」回到第 2 步时
     // 既不再自动跳到第 3 步，又因为 `needsLogin == false` 不渲染输入框，
     // 「下一步」的前提（账号密码非空）永远无法满足——第 2 步成了死页面。
-    LaunchedEffect(step) {
+    LaunchedEffect(step, loginMode, needsLogin) {
         if (step != 2) return@LaunchedEffect
         val fresh = needsLogin == null
         if (fresh) {
             checkingAuth = true
-            needsLogin = runCatching { onCheckAuth(url.trim()) }.getOrDefault(false)
+            needsLogin = runCatching { onCheckAuth(primaryHost()) }.getOrDefault(false)
             checkingAuth = false
         }
-        if (needsLogin == false && loginMode == io.qwenpaw.node.data.CredentialMode.PASSWORD) {
+        if (wizardAutoSkip(needsLogin, loginMode)) {
             // 只在首次判定时提示；从第 3 步返回时不再重复弹，避免每次返回都被打断。
             if (fresh) {
                 Toast.makeText(
@@ -354,7 +363,7 @@ fun InstanceWizard(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(horizontal = horizontalPadding, vertical = 16.dp),
     ) {
         StepIndicator(step = step, total = 3)
         Spacer(Modifier.height(18.dp))
@@ -384,9 +393,9 @@ fun InstanceWizard(
 
                 when (step) {
             1 -> StepServer(
-                url = url,
-                onUrl = {
-                    url = it
+                addresses = addresses,
+                onAddresses = {
+                    addresses = it
                     // 地址一改动，之前的验证结论就作废，否则用户改了地址但按钮仍是亮的。
                     verified = false
                     verifyMessage = null
@@ -399,8 +408,6 @@ fun InstanceWizard(
                 },
                 instanceName = instanceName,
                 onInstanceName = { instanceName = it },
-                alias = alias,
-                onAlias = { alias = it },
                 basicUser = basicUser,
                 onBasicUser = {
                     basicUser = it
@@ -434,6 +441,7 @@ fun InstanceWizard(
             2 -> StepLogin(
                 checking = checkingAuth || checkingLogin,
                 needsLogin = needsLogin == true,
+                authDisabled = needsLogin == false,
                 mode = loginMode,
                 onMode = {
                     loginMode = it
@@ -484,16 +492,14 @@ fun InstanceWizard(
             // 与「填表添加」的名称字段口径一致。硬条件只有地址验证通过。
             // 检测到安全风险时先要求读完提示（对话框未确认前这一步不可点），
             // 否则「下一步」会被用户直接点掉，提示等于没出现过。
-            1 -> verified && !verifying && securityNotice == null
-            2 -> when (loginMode) {
-                io.qwenpaw.node.data.CredentialMode.TOKEN ->
-                    accessToken.isNotBlank() && !checkingAuth && !checkingLogin
-
-                io.qwenpaw.node.data.CredentialMode.PASSWORD ->
-                    needsLogin == true &&
-                        username.isNotBlank() && password.isNotBlank() &&
-                        !checkingAuth && !checkingLogin
-            }
+            1 -> verified && hosts().isNotEmpty() && !verifying && securityNotice == null
+            2 -> wizardSecondStepCanAdvance(
+                loginMode,
+                needsLogin,
+                accessToken,
+                username,
+                password,
+            ) && !checkingAuth && !checkingLogin
 
             else -> agentId.isNotBlank() && !connecting
         }
@@ -516,12 +522,15 @@ fun InstanceWizard(
                     // 留到第 3 步只会报一句误导的「登录已失效」。
                     2 -> if (checkingLogin) {
                         return@WizardButton
+                    } else if (needsLogin == false) {
+                        // 鉴权关闭时两种模式都没有可校验的凭据，直接进入下一步。
+                        step = 3
                     } else if (loginMode == io.qwenpaw.node.data.CredentialMode.TOKEN) {
                         checkingLogin = true
                         loginIssue = null
                         scope.launch {
                             val check = runCatching {
-                                onCheckToken(listOf(url.trim()), accessToken, proxyAuth())
+                                onCheckToken(hosts(), accessToken, proxyAuth())
                             }.getOrElse { e ->
                                 io.qwenpaw.node.data.TokenCheck.Invalid(
                                     io.qwenpaw.node.data.remote.ErrorText.of(e),
@@ -556,7 +565,7 @@ fun InstanceWizard(
                         scope.launch {
                             val failure = runCatching {
                                 onCheckLogin(
-                                    url.trim(),
+                                    primaryHost(),
                                     username.trim(),
                                     password,
                                     proxyAuth(),
@@ -581,14 +590,7 @@ fun InstanceWizard(
                 modifier = Modifier
                     .clip(RoundedCornerShape(11.dp))
                     .clickable(enabled = !connecting && !checkingLogin) {
-                        step = wizardBackStep(
-                            step,
-                            if (loginMode == io.qwenpaw.node.data.CredentialMode.TOKEN) {
-                                null
-                            } else {
-                                needsLogin
-                            },
-                        )
+                        step = wizardBackStep(step, needsLogin)
                     }
                     .padding(horizontal = 18.dp, vertical = 10.dp),
             )
@@ -779,15 +781,35 @@ internal fun wizardBackStep(step: Int, needsLogin: Boolean?): Int = when {
     else -> step - 1
 }
 
-/** 第 1 步：地址、实例名、该地址的别名。三者在表单里分开标注，不再互相推导。 */
+/** 服务端没开鉴权时，第 2 步无论令牌还是密码模式都不应停留。 */
+internal fun wizardAutoSkip(
+    needsLogin: Boolean?,
+    mode: io.qwenpaw.node.data.CredentialMode,
+): Boolean = needsLogin == false
+
+/** 第 2 步「下一步」是否可点；鉴权关闭时允许空凭据。 */
+internal fun wizardSecondStepCanAdvance(
+    mode: io.qwenpaw.node.data.CredentialMode,
+    needsLogin: Boolean?,
+    token: String,
+    username: String,
+    password: String,
+): Boolean {
+    if (needsLogin == false) return true
+    return when (mode) {
+        io.qwenpaw.node.data.CredentialMode.TOKEN -> token.isNotBlank()
+        io.qwenpaw.node.data.CredentialMode.PASSWORD ->
+            needsLogin == true && username.isNotBlank() && password.isNotBlank()
+    }
+}
+
+/** 第 1 步：实例名与一组地址。地址与别名用同一套卡片，不再分成两层。 */
 @Composable
 private fun StepServer(
-    url: String,
-    onUrl: (String) -> Unit,
+    addresses: List<io.qwenpaw.node.data.local.AddressEntry>,
+    onAddresses: (List<io.qwenpaw.node.data.local.AddressEntry>) -> Unit,
     instanceName: String,
     onInstanceName: (String) -> Unit,
-    alias: String,
-    onAlias: (String) -> Unit,
     basicUser: String,
     onBasicUser: (String) -> Unit,
     basicPassword: String,
@@ -825,52 +847,20 @@ private fun StepServer(
     )
     Spacer(Modifier.height(14.dp))
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-            .padding(12.dp),
-    ) {
-        FieldLabel(
-            title = stringResource(R.string.wizard_server_address),
-            hint = stringResource(R.string.wizard_required),
-        )
-        OutlinedTextField(
-            value = url,
-            onValueChange = { onUrl(foldFullWidth(it)) },
-            placeholder = { Text(stringResource(R.string.wizard_address_placeholder)) },
-            singleLine = true,
-            shape = RoundedCornerShape(11.dp),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = stringResource(R.string.wizard_address_https_hint),
-            style = MaterialTheme.typography.labelSmall,
-            color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
-        )
-        Spacer(Modifier.height(12.dp))
-
-        FieldLabel(
-            title = stringResource(R.string.wizard_alias),
-            hint = stringResource(R.string.wizard_optional),
-        )
-        OutlinedTextField(
-            value = alias,
-            onValueChange = onAlias,
-            placeholder = { Text(stringResource(R.string.wizard_alias_placeholder)) },
-            singleLine = true,
-            shape = RoundedCornerShape(11.dp),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = stringResource(R.string.wizard_alias_hint),
-            style = MaterialTheme.typography.labelSmall,
-            color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
-        )
-    }
+    FieldLabel(
+        title = stringResource(R.string.wizard_server_address),
+        hint = stringResource(R.string.wizard_required),
+    )
+    AddressListEditor(
+        entries = addresses,
+        onChange = { next, _ -> onAddresses(next) },
+    )
+    Spacer(Modifier.height(4.dp))
+    Text(
+        text = stringResource(R.string.wizard_address_https_hint),
+        style = MaterialTheme.typography.labelSmall,
+        color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
+    )
 
     Spacer(Modifier.height(10.dp))
     // 反向代理验证收在折叠项里：多数人没有反代，把它铺开会让第 1 步多出两个
@@ -942,7 +932,7 @@ private fun StepServer(
     }
 
     Spacer(Modifier.height(16.dp))
-    val canVerify = url.isNotBlank() && !verifying
+    val canVerify = addresses.any { it.url.isNotBlank() } && !verifying
     OutlinedButton(
         onClick = onVerify,
         enabled = canVerify,
@@ -1018,6 +1008,7 @@ private fun StepServer(
 private fun StepLogin(
     checking: Boolean,
     needsLogin: Boolean,
+    authDisabled: Boolean = false,
     mode: io.qwenpaw.node.data.CredentialMode,
     onMode: (io.qwenpaw.node.data.CredentialMode) -> Unit,
     username: String,
@@ -1045,6 +1036,14 @@ private fun StepLogin(
         )
     }
     Spacer(Modifier.height(14.dp))
+    if (authDisabled) {
+        Text(
+            text = stringResource(R.string.wizard_auth_disabled_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary,
+        )
+        Spacer(Modifier.height(10.dp))
+    }
 
     if (mode == io.qwenpaw.node.data.CredentialMode.TOKEN) {
         // 首次使用的人容易以为 QwenPaw 本身就能发这枚令牌；把依赖放在最前面、
