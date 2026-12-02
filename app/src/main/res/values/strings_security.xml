@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  安全页（SecurityScreen.kt）本轮新增的文案。开关、分组标题等既有词条仍在
+  strings_runtime.xml；这里只放规则浏览、防护范围、文件路径与扫描器控制的文案。
+-->
+<resources>
+    <string name="security_rules_summary">检测规则</string>
+    <string name="security_rules_total">共 %1$d 条</string>
+    <string name="security_rules_open">全部规则</string>
+    <string name="security_rules_search_hint">搜索规则名称、类别或说明</string>
+    <string name="security_rules_empty">没有匹配的规则</string>
+    <string name="security_rules_more">显示更多（还剩 %1$d 条）</string>
+    <string name="security_rule_group_count">%1$s %2$d</string>
+    <string name="security_rule_severity_critical">严重</string>
+    <string name="security_rule_severity_high">高危</string>
+    <string name="security_rule_severity_medium">中危</string>
+    <string name="security_rule_severity_low">低危</string>
+    <string name="security_rule_severity_other">其他</string>
+    <string name="security_rule_disabled">已停用</string>
+    <string name="security_rule_auto_deny">自动拒绝</string>
+
+    <string name="security_tools_title">防护范围</string>
+    <string name="security_tools_tab_guarded">受保护</string>
+    <string name="security_tools_tab_denied">禁止</string>
+    <string name="security_guarded_tools_hint">调用选中的能力时执行防护检查；未选择时使用内置默认集合</string>
+    <string name="security_denied_tools_hint">调用选中的工具会被直接拒绝</string>
+
+    <string name="security_shell_evasion_title">Shell 逃逸检测</string>
+    <string name="security_shell_evasion_hint">检查命令中绕过静态匹配的写法</string>
+    <string name="security_shell_command_substitution">命令替换</string>
+    <string name="security_shell_obfuscated_flags">混淆参数</string>
+    <string name="security_shell_backslash_whitespace">反斜杠转义空白</string>
+    <string name="security_shell_backslash_operators">反斜杠转义运算符</string>
+    <string name="security_shell_newlines">换行符</string>
+    <string name="security_shell_comment_quote_desync">注释与引号错位</string>
+    <string name="security_shell_quoted_newline">引号内换行</string>
+
+    <string name="security_advanced_title">高级</string>
+
+    <string name="security_file_guard_preview_title">允许预览工作区外文件</string>
+    <string name="security_file_guard_preview_hint">开启后可在控制台预览工作区外的文件；写入仍受路径检查限制</string>
+    <string name="security_file_guard_path_add_hint">填写需要额外保护的绝对路径，规范化由服务端完成</string>
+    <string name="security_file_guard_path_placeholder">例如 /srv/data</string>
+    <string name="security_file_guard_path_added">已添加受保护路径</string>
+    <string name="security_file_guard_path_removed">已移除受保护路径</string>
+    <string name="security_file_guard_path_duplicate">该路径已在列表中</string>
+    <string name="security_file_guard_path_remove">移除</string>
+
+    <string name="security_scanner_timeout_title">扫描超时（秒）</string>
+    <string name="security_scanner_timeout_hint">每次扫描的等待上限，可取 5 至 300</string>
+    <string name="security_scanner_timeout_save">保存</string>
+    <string name="security_scanner_timeout_saved">扫描超时已保存</string>
+    <string name="security_scanner_timeout_invalid">扫描超时需在 5 至 300 秒之间</string>
+    <string name="security_scanner_search_hint">搜索技能名</string>
+    <string name="security_scanner_empty_match">没有匹配的记录</string>
+    <string name="security_scanner_more">显示更多（还剩 %1$d 条）</string>
+    <string name="security_scanner_action_blocked">已拦截</string>
+    <string name="security_scanner_action_warned">已告警</string>
+    <string name="security_scanner_findings">问题 %1$d 项</string>
+    <string name="security_scanner_whitelist_empty">白名单为空</string>
+    <string name="security_scanner_whitelist_placeholder">输入技能名</string>
+
+    <string name="security_allow_hosts_note">未开启 Web 登录认证时，免认证名单不生效</string>
+</resources>

@@ -245,6 +245,21 @@
     <string name="tools_sync">同步</string>
     <string name="tools_async">异步</string>
     <string name="tools_config_empty">该工具没有可填的配置项</string>
+    <string name="tools_filter_search">搜索工具</string>
+    <string name="tools_filter_all">全部工具</string>
+    <string name="tools_filter_enabled">已启用</string>
+    <string name="tools_filter_disabled">未启用</string>
+    <string name="tools_filter_count">已启用 %1$d / 共 %2$d</string>
+    <string name="tools_filter_no_match">没有匹配的工具</string>
+    <string name="tools_bulk_enable_all">全部启用</string>
+    <string name="tools_bulk_disable_all">全部禁用</string>
+    <string name="tools_bulk_disable_title">禁用全部工具</string>
+    <string name="tools_bulk_disable_message">将禁用当前已启用的 %1$d 个工具。禁用后这些工具不再执行，可随时逐个重新启用。</string>
+    <string name="tools_bulk_disable_confirm">确认禁用</string>
+    <string name="tools_bulk_progress">正在处理第 %1$d 项，共 %2$d 项</string>
+    <string name="tools_bulk_result">成功 %1$d 项，失败 %2$d 项</string>
+    <string name="tools_bulk_nothing_enable">所有工具均已启用</string>
+    <string name="tools_bulk_nothing_disable">所有工具均已禁用</string>
 
     <!-- 后台策略（OffloadPolicySection.kt） -->
     <string name="offload_header_timeout">工具超时后</string>
@@ -255,12 +270,72 @@
 
     <!-- 用户时区（0.7.6） -->
     <string name="cron_timezone_edit">修改</string>
+    <string name="cron_action_template">从模板创建</string>
+    <string name="cron_template_title">选择任务模板</string>
+    <string name="cron_template_hint">选择后进入编辑器，可继续修改名称、时间与内容</string>
+    <string name="cron_template_tech_news">科技早报</string>
+    <string name="cron_template_tech_news_desc">工作日早上整理值得关注的科技新闻</string>
+    <string name="cron_template_weekend">周末放松推荐</string>
+    <string name="cron_template_weekend_desc">周末推荐口碑较好的电影</string>
+    <string name="cron_template_pomodoro">番茄钟休息提醒</string>
+    <string name="cron_template_pomodoro_desc">工作时段每 25 分钟提醒休息</string>
+    <string name="cron_template_trip">出差准备</string>
+    <string name="cron_template_trip_desc">出发前一天查询天气并给出准备建议</string>
+    <string name="cron_template_medicine">用药提醒</string>
+    <string name="cron_template_medicine_desc">连续 14 天每天提醒按时用药</string>
+    <string name="cron_template_tech_news_prompt">整理今天最值得关注的科技新闻，输出 5-8 条。每条包含：新闻标题、核心进展、为什么值得关注。最后补充一句今日科技趋势判断。</string>
+    <string name="cron_template_weekend_prompt">推荐最近热度高、口碑好的电影，给出 5 部。每部包含：类型、一句话看点、适合人群；如果有公开信息，请补充上映或平台情况。</string>
+    <string name="cron_template_pomodoro_text">工作 25 分钟了，起来活动一下，喝水并看看远处放松眼睛。</string>
+    <string name="cron_template_trip_prompt">我明天要出差，请查询目的地天气，并给出穿衣、携带物品和行程准备建议。</string>
+    <string name="cron_template_medicine_text">记得按时吃药。</string>
     <string name="cron_timezone_dialog_title">设置用户时区</string>
     <string name="cron_timezone_dialog_hint">填写 IANA 时区名称，例如 Asia/Shanghai。</string>
     <string name="cron_timezone_cancel">取消</string>
 
     <!-- 心跳（0.7.6） -->
+    <string name="cron_search_hint">搜索任务名称</string>
+    <string name="debug_refresh">刷新</string>
+    <string name="debug_copy">复制</string>
+    <string name="debug_search">搜索后端日志...</string>
+    <string name="debug_level_all">全部</string>
+    <string name="debug_latest_first">最新在前</string>
+    <string name="debug_auto_refresh">自动刷新</string>
+    <string name="env_search_hint">搜索变量</string>
+    <string name="env_empty_search">没有匹配的变量</string>
+    <string name="cron_filter_all">全部调度类型</string>
+    <string name="cron_filter_recurring">循环任务</string>
+    <string name="cron_filter_once">日程任务</string>
+    <string name="cron_empty_filter">没有匹配的任务</string>
     <string name="cron_heartbeat_title">心跳</string>
     <string name="cron_heartbeat_hint">按服务端配置的周期检查一次；也可以在这里临时触发。</string>
     <string name="cron_heartbeat_run">立即运行</string>
+    <string name="heartbeat_enabled_title">开启心跳</string>
+    <string name="heartbeat_enabled_hint">按固定间隔执行 HEARTBEAT.md 自检</string>
+    <string name="heartbeat_interval">执行间隔</string>
+    <string name="heartbeat_interval_value">%1$d 小时</string>
+    <string name="heartbeat_instruction_title">心跳指令</string>
+    <string name="heartbeat_instruction_body">按固定间隔用 HEARTBEAT.md 的内容执行自检。默认静默运行，不影响当前对话；也可选择把回复发送到上次对话或收件箱。</string>
+    <string name="heartbeat_target">回复目标</string>
+    <string name="heartbeat_target_main">静默运行</string>
+    <string name="heartbeat_target_last">上次对话</string>
+    <string name="heartbeat_target_inbox">收件箱</string>
+    <string name="heartbeat_active_hours">活跃时段</string>
+    <string name="heartbeat_active_hours_hint">只在设定的时间范围内执行；关闭表示全天运行</string>
+    <string name="heartbeat_active_start">开始时间</string>
+    <string name="heartbeat_active_end">结束时间</string>
+    <string name="heartbeat_time_format">时间格式应为 HH:MM</string>
+    <string name="heartbeat_timeout">执行超时（秒）</string>
+    <string name="heartbeat_timeout_range">1 到 3600 秒</string>
+    <string name="heartbeat_run">立即执行</string>
+    <string name="heartbeat_unavailable">未能读取心跳配置，请重试</string>
+    <string name="heartbeat_edit_action">编辑</string>
+    <string name="heartbeat_edit_title">编辑 HEARTBEAT.md</string>
+    <string name="heartbeat_edit_back">返回心跳页</string>
+    <string name="heartbeat_edit_hint">该文件位于智能体工作区根目录，与 SOUL.md、AGENTS.md 同组；修改后下一次心跳按新内容执行。</string>
+    <string name="heartbeat_edit_offline">尚未连接服务器，无法读取或保存 HEARTBEAT.md</string>
+    <string name="heartbeat_edit_load_failed">读取 HEARTBEAT.md 失败：%1$s</string>
+    <string name="heartbeat_edit_save_failed">保存失败：%1$s</string>
+    <string name="heartbeat_edit_conflict">HEARTBEAT.md 已在其他位置被修改，本次保存未写入。请退出后重新打开编辑。</string>
+    <string name="heartbeat_edit_too_large">HEARTBEAT.md 超过手机端的编辑上限，请在电脑端修改后再试</string>
+    <string name="heartbeat_edit_saved">已保存 HEARTBEAT.md</string>
 </resources>

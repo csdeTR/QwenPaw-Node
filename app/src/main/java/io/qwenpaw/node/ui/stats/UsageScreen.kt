@@ -24,6 +24,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.data.model.TokenUsageBucketDto
 import io.qwenpaw.node.ui.chat.formatTokens
 import io.qwenpaw.node.ui.theme.QwenIcons
 
@@ -49,7 +55,9 @@ fun UsageScreen(
     onBack: () -> Unit,
     onRange: (UsageRange) -> Unit,
     onRetry: () -> Unit,
+    onCustomRange: (java.time.LocalDate, java.time.LocalDate) -> Unit = { _, _ -> },
 ) {
+    var trendView by rememberSaveable { mutableStateOf("trend") }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -137,6 +145,7 @@ fun UsageScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     RangeRow(current = state.range, onRange = onRange)
+                    CustomRangeRow(onApply = onCustomRange)
 
                     SectionCard(
                         title = stringResource(R.string.stats_range_summary_title),
@@ -208,7 +217,24 @@ fun UsageScreen(
                         title = stringResource(R.string.stats_trend_title),
                         subtitle = stringResource(R.string.stats_scope_server),
                     ) {
-                        if (state.trendError != null && state.trend.isEmpty()) {
+                        io.qwenpaw.node.ui.design.QwenSegmented(
+                            segments = listOf(
+                                io.qwenpaw.node.ui.design.QwenSegment(
+                                    "trend",
+                                    stringResource(R.string.stats_view_trend),
+                                ),
+                                io.qwenpaw.node.ui.design.QwenSegment(
+                                    "activity",
+                                    stringResource(R.string.stats_view_activity),
+                                ),
+                            ),
+                            selected = trendView,
+                            onSelect = { trendView = it },
+                            modifier = Modifier.padding(bottom = 10.dp),
+                        )
+                        if (trendView == "activity") {
+                            ActivityDays(state.summary?.byDate.orEmpty())
+                        } else if (state.trendError != null && state.trend.isEmpty()) {
                             BlockError(state.trendError, onRetry)
                         } else if (state.trend.isEmpty()) {
                             EmptyHint(stringResource(R.string.stats_trend_empty))
@@ -251,6 +277,48 @@ fun UsageScreen(
     }
 }
 
+/** 自定义起止日期（YYYY-MM-DD）；格式不合法或起止颠倒时不可提交。 */
+@Composable
+private fun CustomRangeRow(onApply: (java.time.LocalDate, java.time.LocalDate) -> Unit) {
+    var start by remember { androidx.compose.runtime.mutableStateOf("") }
+    var end by remember { androidx.compose.runtime.mutableStateOf("") }
+    val startDate = runCatching { java.time.LocalDate.parse(start.trim()) }.getOrNull()
+    val endDate = runCatching { java.time.LocalDate.parse(end.trim()) }.getOrNull()
+    val valid = startDate != null && endDate != null && !endDate.isBefore(startDate)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        androidx.compose.material3.OutlinedTextField(
+            value = start,
+            onValueChange = { start = it },
+            label = { Text(stringResource(R.string.stats_custom_start)) },
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+        )
+        androidx.compose.material3.OutlinedTextField(
+            value = end,
+            onValueChange = { end = it },
+            label = { Text(stringResource(R.string.stats_custom_end)) },
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = stringResource(R.string.stats_custom_apply),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (valid) MaterialTheme.colorScheme.secondary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(enabled = valid) { onApply(startDate!!, endDate!!) }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        )
+    }
+}
+
 /** 时间范围三档。切换即重新拉取四块数据。 */
 @Composable
 private fun RangeRow(current: UsageRange, onRange: (UsageRange) -> Unit) {
@@ -279,6 +347,48 @@ private fun RangeRow(current: UsageRange, onRange: (UsageRange) -> Unit) {
 }
 
 /** 两条线的图例。Vico 的图例组件要单独组合，这里用一行色点更直观也更省事。 */
+/** 活跃度：按日列出调用次数与 token 用量，最近 31 天。 */
+@Composable
+private fun ActivityDays(byDate: Map<String, TokenUsageBucketDto>) {
+    val days = remember(byDate) {
+        byDate.entries.sortedBy { it.key }.takeLast(31).reversed()
+    }
+    if (days.isEmpty()) {
+        EmptyHint(stringResource(R.string.stats_activity_empty))
+        return
+    }
+    Text(
+        text = stringResource(R.string.stats_activity_hint),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(6.dp))
+    days.forEach { (date, bucket) ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = DateLabels.short(date),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = stringResource(
+                    R.string.stats_activity_calls,
+                    bucket.callCount,
+                    formatTokens(bucket.promptTokens + bucket.completionTokens),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
 @Composable
 private fun Legend(llmLabel: String, toolLabel: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {

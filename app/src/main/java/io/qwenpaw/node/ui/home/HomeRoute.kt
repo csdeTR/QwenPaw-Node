@@ -325,7 +325,6 @@ private fun quickEntryUi(entryId: String): HomeQuickUi? = when (entryId) {
 
 private fun quickEntryIcon(id: ConsoleEntryId): androidx.compose.ui.graphics.vector.ImageVector =
     when (id) {
-        ConsoleEntryId.AGENT_PROFILE -> QwenIcons.pencil
         ConsoleEntryId.RUNNING_CONFIG -> QwenIcons.settings
         ConsoleEntryId.TOOLS -> QwenIcons.wrench
         ConsoleEntryId.SKILLS -> QwenIcons.sparkles
@@ -337,6 +336,7 @@ private fun quickEntryIcon(id: ConsoleEntryId): androidx.compose.ui.graphics.vec
         ConsoleEntryId.GIT -> QwenIcons.code
         ConsoleEntryId.CHECKPOINT -> QwenIcons.clock
         ConsoleEntryId.CRON -> QwenIcons.calendarClock
+        ConsoleEntryId.HEARTBEAT -> QwenIcons.clock
         ConsoleEntryId.AGENTS -> QwenIcons.users
         ConsoleEntryId.MODELS -> QwenIcons.zap
         ConsoleEntryId.LOCAL_MODELS -> QwenIcons.server
@@ -347,8 +347,11 @@ private fun quickEntryIcon(id: ConsoleEntryId): androidx.compose.ui.graphics.vec
         ConsoleEntryId.OFFLOAD -> QwenIcons.archive
         ConsoleEntryId.TOKEN_USAGE -> QwenIcons.barChart
         ConsoleEntryId.BACKUP -> QwenIcons.archive
+        ConsoleEntryId.DEBUG -> QwenIcons.receiptText
+        ConsoleEntryId.VOICE -> QwenIcons.mic
         ConsoleEntryId.TERMINAL -> QwenIcons.terminal
         ConsoleEntryId.BROWSER -> QwenIcons.globe
         ConsoleEntryId.MARKET -> QwenIcons.packageIcon
         ConsoleEntryId.APP_CENTER -> QwenIcons.blocks
+        ConsoleEntryId.EXTERNAL_RUNTIME -> QwenIcons.workflow
     }

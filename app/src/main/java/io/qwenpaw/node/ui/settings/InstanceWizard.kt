@@ -87,6 +87,17 @@ fun InstanceWizard(
         password: String,
         basicAuth: io.qwenpaw.node.data.remote.BasicAuth?,
     ) -> String?,
+    /**
+     * 试探一枚尚未保存的令牌。
+     *
+     * 令牌模式下第 2 步点「下一步」先调它：令牌从未生效与「登录状态过期」
+     * 是两件事，提前校验才能给出正确提示，而不是让第 3 步报「登录已失效」。
+     */
+    onCheckToken: suspend (
+        hosts: List<String>,
+        token: String,
+        basicAuth: io.qwenpaw.node.data.remote.BasicAuth?,
+    ) -> io.qwenpaw.node.data.TokenCheck,
     onLoadAgents: suspend (
         hosts: List<String>,
         username: String,
@@ -119,6 +130,8 @@ fun InstanceWizard(
         token: String,
         basicAuth: io.qwenpaw.node.data.remote.BasicAuth?,
     ) -> List<AgentDto> = { _, _, _ -> emptyList() },
+    /** 首启时第 1 步的返回：回到扫码/交互式选择页。设置页内为 null。 */
+    onExit: (() -> Unit)? = null,
 ) {
     // 向导里会填 token/密码/反代凭据，禁止截屏与最近任务缩略图。
     io.qwenpaw.node.ui.common.SecureScreen()
@@ -273,7 +286,13 @@ fun InstanceWizard(
                     agents = list
                     if (list.size == 1) agentId = list.first().id
                 }
-                .onFailure { e -> agentError = io.qwenpaw.node.data.remote.ErrorText.of(e) }
+                .onFailure { e ->
+                    agentError = if (loginMode == io.qwenpaw.node.data.CredentialMode.TOKEN) {
+                        io.qwenpaw.node.data.remote.ErrorText.ofTokenAttempt(e)
+                    } else {
+                        io.qwenpaw.node.data.remote.ErrorText.of(e)
+                    }
+                }
             loadingAgents = false
         }
     }
@@ -283,8 +302,16 @@ fun InstanceWizard(
         val pair = scannedPair ?: return@LaunchedEffect
         loginMode = io.qwenpaw.node.data.CredentialMode.TOKEN
         accessToken = pair.token
+        if (instanceName.isBlank()) pair.name?.let { instanceName = it }
+        if (basicUser.isBlank() && basicPassword.isBlank() &&
+            pair.basicUser != null && pair.basicPassword != null
+        ) {
+            basicUser = pair.basicUser
+            basicPassword = pair.basicPassword
+        }
         if (url.isBlank() && pair.addresses.isNotEmpty()) {
             url = pair.addresses.first()
+            alias = pair.aliases.firstOrNull().orEmpty()
             verified = false
             needsLogin = null
         }
@@ -485,11 +512,44 @@ fun InstanceWizard(
             onClick = {
                 when (step) {
                     1 -> step = 2
-                    // 扫码登录没有账号可核对：令牌的有效性留到第 3 步读列表时暴露。
+                    // 令牌也在本步校验：令牌从未生效与「登录状态过期」是两件事，
+                    // 留到第 3 步只会报一句误导的「登录已失效」。
                     2 -> if (checkingLogin) {
                         return@WizardButton
                     } else if (loginMode == io.qwenpaw.node.data.CredentialMode.TOKEN) {
-                        step = 3
+                        checkingLogin = true
+                        loginIssue = null
+                        scope.launch {
+                            val check = runCatching {
+                                onCheckToken(listOf(url.trim()), accessToken, proxyAuth())
+                            }.getOrElse { e ->
+                                io.qwenpaw.node.data.TokenCheck.Invalid(
+                                    io.qwenpaw.node.data.remote.ErrorText.of(e),
+                                )
+                            }
+                            checkingLogin = false
+                            when (check) {
+                                is io.qwenpaw.node.data.TokenCheck.Valid -> step = 3
+
+                                is io.qwenpaw.node.data.TokenCheck.AuthDisabled -> {
+                                    // 服务端没开登录时令牌不参与校验，说明一句再放行。
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.wizard_token_unverified),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                    step = 3
+                                }
+
+                                is io.qwenpaw.node.data.TokenCheck.Invalid ->
+                                    loginIssue = check.reason
+
+                                is io.qwenpaw.node.data.TokenCheck.ProxyAuthRequired -> {
+                                    proxyExpanded = true
+                                    loginIssue = context.getString(R.string.connect_proxy_protected)
+                                }
+                            }
+                        }
                     } else {
                         checkingLogin = true
                         loginIssue = null
@@ -530,6 +590,16 @@ fun InstanceWizard(
                             },
                         )
                     }
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+            )
+        } else if (onExit != null) {
+            Text(
+                text = stringResource(R.string.connect_entry_back),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(11.dp))
+                    .clickable(enabled = !connecting) { onExit() }
                     .padding(horizontal = 18.dp, vertical = 10.dp),
             )
         }

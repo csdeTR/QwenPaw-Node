@@ -83,7 +83,23 @@ class UsageViewModel(
 
     fun refresh() = load(_state.value.range, force = true)
 
+    /** 自定义起止日期（含首尾）。起止颠倒时不发请求。 */
+    fun setCustomRange(start: LocalDate, end: LocalDate) {
+        if (end.isBefore(start)) return
+        loadDates(start, end, _state.value.range, force = true)
+    }
+
     fun load(range: UsageRange = _state.value.range, force: Boolean = false) {
+        val (start, end) = usageRange(range, today())
+        loadDates(start, end, range, force)
+    }
+
+    private fun loadDates(
+        start: LocalDate,
+        end: LocalDate,
+        range: UsageRange,
+        force: Boolean,
+    ) {
         val conn = connection()
         if (conn == null) {
             if (!force && _state.value.loaded) return
@@ -97,7 +113,6 @@ class UsageViewModel(
             return
         }
         val mine = ++generation
-        val (start, end) = usageRange(range, today())
         val startText = start.toString()
         val endText = end.toString()
         _state.update { it.copy(range = range, loading = true) }

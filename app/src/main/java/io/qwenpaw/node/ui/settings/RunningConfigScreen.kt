@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -47,6 +48,7 @@ import io.qwenpaw.node.ui.chat.APPROVAL_OPTIONS
 import io.qwenpaw.node.ui.chat.approvalVisual
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.theme.QwenIcons
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * 运行配置。
@@ -63,12 +65,27 @@ fun RunningConfigScreen(
     onSave: (RunningConfigForm) -> Unit,
     onOpenLoops: () -> Unit,
     onDismissNotice: () -> Unit,
+    memoryStatus: kotlinx.serialization.json.JsonObject? = null,
+    memoryRuntime: kotlinx.serialization.json.JsonObject? = null,
+    memoryBusy: Boolean = false,
+    memoryError: String? = null,
+    memoryNotice: String? = null,
+    embeddingTestResult: String? = null,
+    onLoadMemory: () -> Unit = {},
+    onTestEmbedding: () -> Unit = {},
+    onReindexMemory: (String) -> Unit = {},
+    onUndoMemoryReindex: () -> Unit = {},
+    onDismissMemory: () -> Unit = {},
+    onOpenAgentModels: (() -> Unit)? = null,
 ) {
     var form by remember(state.raw) { mutableStateOf(state.form) }
     var approvalMenu by remember { mutableStateOf(false) }
-    var tab by rememberSaveable { mutableStateOf(RunningTab.REACT.key) }
+    var tab by rememberSaveable { mutableStateOf(RunningTab.WORKSPACE.key) }
 
     LaunchedEffect(Unit) { onEnsureLoaded() }
+    LaunchedEffect(tab) {
+        if (tab == RunningTab.MEMORY.key) onLoadMemory()
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -127,119 +144,43 @@ fun RunningConfigScreen(
                 )
             }
 
-            when (RunningTab.entries.firstOrNull { it.key == tab } ?: RunningTab.REACT) {
-                RunningTab.REACT -> ReactTab(
+            when (RunningTab.entries.firstOrNull { it.key == tab } ?: RunningTab.WORKSPACE) {
+                RunningTab.WORKSPACE -> ReactTab(
                     form = form,
                     onForm = { form = it },
                     backends = state.memoryBackends,
                     approvalMenu = approvalMenu,
                     onApprovalMenu = { approvalMenu = it },
+                    onOpenAgentModels = onOpenAgentModels,
                 )
 
-                RunningTab.RETRY -> {
-                    SectionHeader(stringResource(R.string.runconfig_section_model))
-                    Card {
-                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                            SwitchRow(
-                                title = stringResource(R.string.runconfig_retry_title),
-                                subtitle = stringResource(R.string.runconfig_retry_hint),
-                                checked = form.llmRetryEnabled,
-                                onCheckedChange = { form = form.copy(llmRetryEnabled = it) },
-                            )
-                            Divider()
-                            NumberField(
-                                label = stringResource(R.string.runconfig_max_retries),
-                                hint = stringResource(R.string.runconfig_max_retries_hint),
-                                value = form.llmMaxRetries,
-                                onValueChange = { form = form.copy(llmMaxRetries = it) },
-                            )
-                            NumberField(
-                                label = stringResource(R.string.runconfig_backoff_base),
-                                hint = stringResource(R.string.runconfig_backoff_base_hint),
-                                value = form.llmBackoffBase,
-                                decimal = true,
-                                onValueChange = { form = form.copy(llmBackoffBase = it) },
-                            )
-                            NumberField(
-                                label = stringResource(R.string.runconfig_backoff_cap),
-                                hint = stringResource(R.string.runconfig_backoff_cap_hint),
-                                value = form.llmBackoffCap,
-                                decimal = true,
-                                onValueChange = { form = form.copy(llmBackoffCap = it) },
-                            )
-                        }
-                    }
-                }
+                RunningTab.EXECUTION -> ExecutionTab(
+                    form = form,
+                    onForm = { form = it },
+                    approvalMenu = approvalMenu,
+                    onApprovalMenu = { approvalMenu = it },
+                    onOpenLoops = onOpenLoops,
+                )
 
-                RunningTab.RATE -> {
-                    SectionHeader(stringResource(R.string.runconfig_section_rate))
-                    Card {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            NumberField(
-                                label = stringResource(R.string.runconfig_rate_concurrent),
-                                hint = stringResource(R.string.runconfig_rate_concurrent_hint),
-                                value = form.llmMaxConcurrent,
-                                onValueChange = { form = form.copy(llmMaxConcurrent = it) },
-                            )
-                            NumberField(
-                                label = stringResource(R.string.runconfig_rate_qpm),
-                                hint = stringResource(R.string.runconfig_rate_qpm_hint),
-                                value = form.llmMaxQpm,
-                                onValueChange = { form = form.copy(llmMaxQpm = it) },
-                            )
-                            NumberField(
-                                label = stringResource(R.string.runconfig_rate_pause),
-                                hint = stringResource(R.string.runconfig_rate_pause_hint),
-                                value = form.llmRateLimitPause,
-                                decimal = true,
-                                onValueChange = { form = form.copy(llmRateLimitPause = it) },
-                            )
-                            NumberField(
-                                label = stringResource(R.string.runconfig_rate_jitter),
-                                hint = stringResource(R.string.runconfig_rate_jitter_hint),
-                                value = form.llmRateLimitJitter,
-                                decimal = true,
-                                onValueChange = { form = form.copy(llmRateLimitJitter = it) },
-                            )
-                            NumberField(
-                                label = stringResource(R.string.runconfig_rate_acquire),
-                                hint = stringResource(R.string.runconfig_rate_acquire_hint),
-                                value = form.llmAcquireTimeout,
-                                decimal = true,
-                                onValueChange = { form = form.copy(llmAcquireTimeout = it) },
-                            )
-                        }
-                    }
-                }
+                RunningTab.FAILURE -> FailureTab(form = form, onForm = { form = it })
 
-                RunningTab.LOOP -> {
-                    SectionHeader(stringResource(R.string.runconfig_section_loop_tab))
-                    Card {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = stringResource(R.string.runconfig_loop_note),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            TextButton(onClick = onOpenLoops) {
-                                Text(stringResource(R.string.runconfig_loop_open))
-                            }
-                        }
-                    }
-                }
+                RunningTab.CONTEXT -> ContextTab(form = form, onForm = { form = it })
 
-                RunningTab.TOOL -> {
-                    SectionHeader(stringResource(R.string.runconfig_section_tool))
-                    Card {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = stringResource(R.string.runconfig_tool_note),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+                RunningTab.MEMORY -> MemoryTab(
+                    form = form,
+                    onForm = { form = it },
+                    status = memoryStatus,
+                    runtime = memoryRuntime,
+                    busy = memoryBusy,
+                    error = memoryError,
+                    notice = memoryNotice,
+                    embeddingTestResult = embeddingTestResult,
+                    onRefresh = onLoadMemory,
+                    onTestEmbedding = onTestEmbedding,
+                    onReindex = onReindexMemory,
+                    onUndo = onUndoMemoryReindex,
+                    onDismiss = onDismissMemory,
+                )
             }
 
             if (state.notice != null || state.error != null) {
@@ -263,6 +204,7 @@ private fun ReactTab(
     backends: List<MemoryBackendOption>,
     approvalMenu: Boolean,
     onApprovalMenu: (Boolean) -> Unit,
+    onOpenAgentModels: (() -> Unit)? = null,
 ) {
     SectionHeader(stringResource(R.string.runconfig_section_react))
     Card {
@@ -305,6 +247,12 @@ private fun ReactTab(
                 checked = form.autoTitleEnabled,
                 onCheckedChange = { onForm(form.copy(autoTitleEnabled = it)) },
             )
+            onOpenAgentModels?.let { open ->
+                Divider()
+                TextButton(onClick = open) {
+                    Text(stringResource(R.string.runconfig_agent_models_open))
+                }
+            }
         }
     }
 
@@ -369,6 +317,16 @@ private fun ReactTab(
         }
     }
 
+}
+
+@Composable
+private fun ExecutionTab(
+    form: RunningConfigForm,
+    onForm: (RunningConfigForm) -> Unit,
+    approvalMenu: Boolean,
+    onApprovalMenu: (Boolean) -> Unit,
+    onOpenLoops: () -> Unit,
+) {
     SectionHeader(stringResource(R.string.runconfig_section_approval))
     Card {
         Box {
@@ -466,6 +424,97 @@ private fun ReactTab(
         }
     }
 
+    SectionHeader(stringResource(R.string.runconfig_section_loop_tab))
+    Card {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = stringResource(R.string.runconfig_loop_note),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = onOpenLoops) {
+                Text(stringResource(R.string.runconfig_loop_open))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FailureTab(form: RunningConfigForm, onForm: (RunningConfigForm) -> Unit) {
+    SectionHeader(stringResource(R.string.runconfig_section_model))
+    Card {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+            SwitchRow(
+                title = stringResource(R.string.runconfig_retry_title),
+                subtitle = stringResource(R.string.runconfig_retry_hint),
+                checked = form.llmRetryEnabled,
+                onCheckedChange = { onForm(form.copy(llmRetryEnabled = it)) },
+            )
+            Divider()
+            NumberField(
+                label = stringResource(R.string.runconfig_max_retries),
+                hint = stringResource(R.string.runconfig_max_retries_hint),
+                value = form.llmMaxRetries,
+                onValueChange = { onForm(form.copy(llmMaxRetries = it)) },
+            )
+            NumberField(
+                label = stringResource(R.string.runconfig_backoff_base),
+                hint = stringResource(R.string.runconfig_backoff_base_hint),
+                value = form.llmBackoffBase,
+                decimal = true,
+                onValueChange = { onForm(form.copy(llmBackoffBase = it)) },
+            )
+            NumberField(
+                label = stringResource(R.string.runconfig_backoff_cap),
+                hint = stringResource(R.string.runconfig_backoff_cap_hint),
+                value = form.llmBackoffCap,
+                decimal = true,
+                onValueChange = { onForm(form.copy(llmBackoffCap = it)) },
+            )
+        }
+    }
+    SectionHeader(stringResource(R.string.runconfig_section_rate))
+    Card {
+        Column(modifier = Modifier.padding(14.dp)) {
+            NumberField(
+                label = stringResource(R.string.runconfig_rate_concurrent),
+                hint = stringResource(R.string.runconfig_rate_concurrent_hint),
+                value = form.llmMaxConcurrent,
+                onValueChange = { onForm(form.copy(llmMaxConcurrent = it)) },
+            )
+            NumberField(
+                label = stringResource(R.string.runconfig_rate_qpm),
+                hint = stringResource(R.string.runconfig_rate_qpm_hint),
+                value = form.llmMaxQpm,
+                onValueChange = { onForm(form.copy(llmMaxQpm = it)) },
+            )
+            NumberField(
+                label = stringResource(R.string.runconfig_rate_pause),
+                hint = stringResource(R.string.runconfig_rate_pause_hint),
+                value = form.llmRateLimitPause,
+                decimal = true,
+                onValueChange = { onForm(form.copy(llmRateLimitPause = it)) },
+            )
+            NumberField(
+                label = stringResource(R.string.runconfig_rate_jitter),
+                hint = stringResource(R.string.runconfig_rate_jitter_hint),
+                value = form.llmRateLimitJitter,
+                decimal = true,
+                onValueChange = { onForm(form.copy(llmRateLimitJitter = it)) },
+            )
+            NumberField(
+                label = stringResource(R.string.runconfig_rate_acquire),
+                hint = stringResource(R.string.runconfig_rate_acquire_hint),
+                value = form.llmAcquireTimeout,
+                decimal = true,
+                onValueChange = { onForm(form.copy(llmAcquireTimeout = it)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ContextTab(form: RunningConfigForm, onForm: (RunningConfigForm) -> Unit) {
     SectionHeader(stringResource(R.string.runconfig_section_compact))
     Card {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -480,12 +529,426 @@ private fun ReactTab(
     }
 }
 
+@Composable
+private fun MemoryTab(
+    form: RunningConfigForm,
+    onForm: (RunningConfigForm) -> Unit,
+    status: kotlinx.serialization.json.JsonObject?,
+    runtime: kotlinx.serialization.json.JsonObject?,
+    busy: Boolean,
+    error: String?,
+    notice: String?,
+    embeddingTestResult: String?,
+    onRefresh: () -> Unit,
+    onTestEmbedding: () -> Unit,
+    onReindex: (String) -> Unit,
+    onUndo: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    SectionHeader(stringResource(R.string.runconfig_section_memory))
+    Card {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = stringResource(R.string.runconfig_memory_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            fun pairs(obj: kotlinx.serialization.json.JsonObject?): List<Pair<String, String>> =
+                obj?.entries.orEmpty()
+                    .mapNotNull { (key, value) ->
+                        (value as? kotlinx.serialization.json.JsonPrimitive)
+                            ?.contentOrNull
+                            ?.let { key to it }
+                    }
+                    .take(12)
+            pairs(status).forEach { (key, value) ->
+                Text(
+                    text = "$key: $value",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            if (runtime != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.runconfig_memory_runtime),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                pairs(runtime).forEach { (key, value) ->
+                    Text(
+                        text = "$key: $value",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(enabled = !busy, onClick = onRefresh) {
+                    Text(stringResource(R.string.debug_refresh))
+                }
+                TextButton(enabled = !busy, onClick = { onReindex("bm25") }) {
+                    Text(stringResource(R.string.runconfig_memory_reindex_bm25))
+                }
+                TextButton(enabled = !busy, onClick = onUndo) {
+                    Text(stringResource(R.string.runconfig_memory_reindex_undo))
+                }
+                TextButton(enabled = !busy, onClick = onTestEmbedding) {
+                    Text(stringResource(R.string.runconfig_memory_test_embedding))
+                }
+            }
+            error?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            }
+            notice?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+            }
+            embeddingTestResult?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall)
+            }
+            if (status != null || error != null || notice != null) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.runconfig_action_clear_notice))
+                }
+            }
+            TextButton(enabled = !busy, onClick = { onReindex("embedding") }) {
+                Text(stringResource(R.string.runconfig_memory_reindex_embedding))
+            }
+        }
+    }
+
+    val mem = form.memory
+    fun update(block: (MemoryConfigForm) -> MemoryConfigForm) {
+        onForm(form.copy(memory = block(mem)))
+    }
+
+    SectionHeader(stringResource(R.string.runconfig_memory_auto_title))
+    Card {
+        Column(modifier = Modifier.padding(14.dp)) {
+            NumberField(
+                label = stringResource(R.string.runconfig_memory_auto_interval),
+                hint = stringResource(R.string.runconfig_memory_auto_interval_hint),
+                value = mem.autoMemoryInterval,
+                onValueChange = { value -> update { it.copy(autoMemoryInterval = value) } },
+            )
+            SwitchRow(
+                title = stringResource(R.string.runconfig_memory_auto_images),
+                subtitle = stringResource(R.string.runconfig_memory_auto_images_hint),
+                checked = mem.autoMemoryIncludeImages == true,
+                onCheckedChange = { value -> update { it.copy(autoMemoryIncludeImages = value) } },
+            )
+            SwitchRow(
+                title = stringResource(R.string.runconfig_memory_auto_tags),
+                subtitle = stringResource(R.string.runconfig_memory_auto_tags_hint),
+                checked = mem.autoMemoryTags == true,
+                onCheckedChange = { value -> update { it.copy(autoMemoryTags = value) } },
+            )
+            SwitchRow(
+                title = stringResource(R.string.runconfig_memory_inbox_push),
+                subtitle = stringResource(R.string.runconfig_memory_auto_inbox_hint),
+                checked = mem.autoMemoryInboxPush == true,
+                onCheckedChange = { value -> update { it.copy(autoMemoryInboxPush = value) } },
+            )
+        }
+    }
+
+    SectionHeader(stringResource(R.string.runconfig_memory_search_title))
+    Card {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = stringResource(R.string.runconfig_memory_search_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SwitchRow(
+                title = stringResource(R.string.runconfig_memory_search_tool),
+                subtitle = stringResource(R.string.runconfig_memory_search_tool_hint),
+                checked = mem.memorySearchEnabled == true,
+                onCheckedChange = { value -> update { it.copy(memorySearchEnabled = value) } },
+            )
+            SwitchRow(
+                title = stringResource(R.string.runconfig_memory_recall),
+                subtitle = stringResource(R.string.runconfig_memory_recall_hint),
+                checked = mem.autoRecallEnabled == true,
+                onCheckedChange = { value -> update { it.copy(autoRecallEnabled = value) } },
+            )
+            NumberField(
+                label = stringResource(R.string.runconfig_memory_recall_max),
+                hint = stringResource(R.string.runconfig_memory_recall_max_hint),
+                value = mem.autoRecallMaxResults,
+                onValueChange = { value -> update { it.copy(autoRecallMaxResults = value) } },
+            )
+        }
+    }
+
+    SectionHeader(stringResource(R.string.runconfig_memory_reranker_title))
+    Card {
+        Column(modifier = Modifier.padding(14.dp)) {
+            SwitchRow(
+                title = stringResource(R.string.runconfig_memory_reranker_enabled),
+                subtitle = stringResource(R.string.runconfig_memory_reranker_hint),
+                checked = mem.rerankerEnabled == true,
+                onCheckedChange = { value -> update { it.copy(rerankerEnabled = value) } },
+            )
+            if (mem.rerankerEnabled == true) {
+                OutlinedTextField(
+                    value = mem.rerankerBaseUrl,
+                    onValueChange = { value -> update { it.copy(rerankerBaseUrl = value) } },
+                    label = { Text(stringResource(R.string.runconfig_memory_reranker_url)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                )
+                OutlinedTextField(
+                    value = mem.rerankerModel,
+                    onValueChange = { value -> update { it.copy(rerankerModel = value) } },
+                    label = { Text(stringResource(R.string.runconfig_memory_reranker_model)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                )
+                OutlinedTextField(
+                    value = mem.rerankerApiKey,
+                    onValueChange = { value -> update { it.copy(rerankerApiKey = value) } },
+                    label = { Text(stringResource(R.string.runconfig_memory_reranker_key)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                )
+                NumberField(
+                    label = stringResource(R.string.runconfig_memory_reranker_multiplier),
+                    hint = stringResource(R.string.runconfig_memory_reranker_multiplier_hint),
+                    value = mem.rerankerMultiplier,
+                    onValueChange = { value -> update { it.copy(rerankerMultiplier = value) } },
+                )
+                NumberField(
+                    label = stringResource(R.string.runconfig_memory_reranker_timeout),
+                    hint = stringResource(R.string.runconfig_memory_reranker_timeout_hint),
+                    value = mem.rerankerTimeout,
+                    decimal = true,
+                    onValueChange = { value -> update { it.copy(rerankerTimeout = value) } },
+                )
+            }
+        }
+    }
+
+    SectionHeader(stringResource(R.string.runconfig_memory_embedding_title))
+    Card {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = stringResource(R.string.runconfig_memory_embedding_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = mem.embeddingBackend,
+                onValueChange = { value -> update { it.copy(embeddingBackend = value) } },
+                label = { Text(stringResource(R.string.runconfig_memory_embedding_backend)) },
+                supportingText = {
+                    Text(stringResource(R.string.runconfig_memory_embedding_backend_hint))
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+            )
+            OutlinedTextField(
+                value = mem.embeddingModel,
+                onValueChange = { value -> update { it.copy(embeddingModel = value) } },
+                label = { Text(stringResource(R.string.runconfig_memory_embedding_model)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+            )
+            OutlinedTextField(
+                value = mem.embeddingApiKey,
+                onValueChange = { value -> update { it.copy(embeddingApiKey = value) } },
+                label = { Text(stringResource(R.string.runconfig_memory_embedding_key)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+            )
+            OutlinedTextField(
+                value = mem.embeddingBaseUrl,
+                onValueChange = { value -> update { it.copy(embeddingBaseUrl = value) } },
+                label = { Text(stringResource(R.string.runconfig_memory_embedding_base)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+            )
+            NumberField(
+                label = stringResource(R.string.runconfig_memory_embedding_dimensions),
+                hint = stringResource(R.string.runconfig_memory_embedding_dimensions_hint),
+                value = mem.embeddingDimensions,
+                onValueChange = { value -> update { it.copy(embeddingDimensions = value) } },
+            )
+            SwitchRow(
+                title = stringResource(R.string.runconfig_memory_embedding_use_dimensions),
+                subtitle = stringResource(R.string.runconfig_memory_embedding_use_dimensions_hint),
+                checked = mem.embeddingUseDimensions == true,
+                onCheckedChange = { value -> update { it.copy(embeddingUseDimensions = value) } },
+            )
+            NumberField(
+                label = stringResource(R.string.runconfig_memory_embedding_health),
+                hint = stringResource(R.string.runconfig_memory_embedding_health_hint),
+                value = mem.embeddingHealthTimeout,
+                decimal = true,
+                onValueChange = { value -> update { it.copy(embeddingHealthTimeout = value) } },
+            )
+            SwitchRow(
+                title = stringResource(R.string.runconfig_memory_embedding_cache),
+                subtitle = stringResource(R.string.runconfig_memory_embedding_cache_hint),
+                checked = mem.embeddingCache == true,
+                onCheckedChange = { value -> update { it.copy(embeddingCache = value) } },
+            )
+            NumberField(
+                label = stringResource(R.string.runconfig_memory_embedding_batch),
+                hint = stringResource(R.string.runconfig_memory_embedding_batch_hint),
+                value = mem.embeddingMaxBatch,
+                onValueChange = { value -> update { it.copy(embeddingMaxBatch = value) } },
+            )
+            NumberField(
+                label = stringResource(R.string.runconfig_memory_embedding_cache_size),
+                hint = stringResource(R.string.runconfig_memory_embedding_cache_size_hint),
+                value = mem.embeddingMaxCache,
+                onValueChange = { value -> update { it.copy(embeddingMaxCache = value) } },
+            )
+            NumberField(
+                label = stringResource(R.string.runconfig_memory_embedding_input),
+                hint = stringResource(R.string.runconfig_memory_embedding_input_hint),
+                value = mem.embeddingMaxInput,
+                onValueChange = { value -> update { it.copy(embeddingMaxInput = value) } },
+            )
+        }
+    }
+
+    SectionHeader(stringResource(R.string.runconfig_memory_external_title))
+    Card {
+        Column(modifier = Modifier.padding(14.dp)) {
+            SwitchRow(
+                title = stringResource(R.string.runconfig_memory_daily_paper),
+                subtitle = stringResource(R.string.runconfig_memory_daily_paper_hint),
+                checked = mem.dailyPaperEnabled == true,
+                onCheckedChange = { value -> update { it.copy(dailyPaperEnabled = value) } },
+            )
+            OutlinedTextField(
+                value = mem.dailyPaperCron,
+                onValueChange = { value -> update { it.copy(dailyPaperCron = value) } },
+                label = { Text(stringResource(R.string.runconfig_memory_cron)) },
+                supportingText = { Text(stringResource(R.string.runconfig_memory_cron_hint)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+            )
+            OutlinedTextField(
+                value = mem.dailyPaperTopics,
+                onValueChange = { value -> update { it.copy(dailyPaperTopics = value) } },
+                label = { Text(stringResource(R.string.runconfig_memory_topics)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+            )
+            SwitchRow(
+                title = stringResource(R.string.runconfig_memory_hf_mirror),
+                subtitle = stringResource(R.string.runconfig_memory_hf_mirror_hint),
+                checked = mem.dailyPaperHfMirror == true,
+                onCheckedChange = { value -> update { it.copy(dailyPaperHfMirror = value) } },
+            )
+            SwitchRow(
+                title = stringResource(R.string.runconfig_memory_inbox_push),
+                subtitle = stringResource(R.string.runconfig_memory_daily_paper_inbox_hint),
+                checked = mem.dailyPaperInboxPush == true,
+                onCheckedChange = { value -> update { it.copy(dailyPaperInboxPush = value) } },
+            )
+            Divider()
+            SwitchRow(
+                title = stringResource(R.string.runconfig_memory_auto_fin),
+                subtitle = stringResource(R.string.runconfig_memory_auto_fin_hint),
+                checked = mem.autoFinEnabled == true,
+                onCheckedChange = { value -> update { it.copy(autoFinEnabled = value) } },
+            )
+            OutlinedTextField(
+                value = mem.autoFinCron,
+                onValueChange = { value -> update { it.copy(autoFinCron = value) } },
+                label = { Text(stringResource(R.string.runconfig_memory_cron)) },
+                supportingText = { Text(stringResource(R.string.runconfig_memory_cron_hint)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+            )
+            OutlinedTextField(
+                value = mem.autoFinTopics,
+                onValueChange = { value -> update { it.copy(autoFinTopics = value) } },
+                label = { Text(stringResource(R.string.runconfig_memory_topics)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+            )
+            NumberField(
+                label = stringResource(R.string.runconfig_memory_fin_window),
+                hint = stringResource(R.string.runconfig_memory_fin_window_hint),
+                value = mem.autoFinWindowHours,
+                decimal = true,
+                onValueChange = { value -> update { it.copy(autoFinWindowHours = value) } },
+            )
+            SwitchRow(
+                title = stringResource(R.string.runconfig_memory_inbox_push),
+                subtitle = stringResource(R.string.runconfig_memory_fin_inbox_hint),
+                checked = mem.autoFinInboxPush == true,
+                onCheckedChange = { value -> update { it.copy(autoFinInboxPush = value) } },
+            )
+        }
+    }
+
+    SectionHeader(stringResource(R.string.runconfig_memory_dream_title))
+    Card {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = stringResource(R.string.runconfig_memory_dream_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SwitchRow(
+                title = stringResource(R.string.runconfig_memory_dream_enabled),
+                subtitle = stringResource(R.string.runconfig_memory_dream_enabled_hint),
+                checked = mem.dreamEnabled == true,
+                onCheckedChange = { value -> update { it.copy(dreamEnabled = value) } },
+            )
+            OutlinedTextField(
+                value = mem.dreamCron,
+                onValueChange = { value -> update { it.copy(dreamCron = value) } },
+                label = { Text(stringResource(R.string.runconfig_memory_cron)) },
+                supportingText = { Text(stringResource(R.string.runconfig_memory_cron_hint)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+            )
+            SwitchRow(
+                title = stringResource(R.string.runconfig_memory_inbox_push),
+                subtitle = stringResource(R.string.runconfig_memory_dream_inbox_hint),
+                checked = mem.dreamInboxPush == true,
+                onCheckedChange = { value -> update { it.copy(dreamInboxPush = value) } },
+            )
+        }
+    }
+}
+
 private enum class RunningTab(val key: String, @StringRes val labelRes: Int) {
-    REACT("react", R.string.runconfig_tab_react),
-    RETRY("retry", R.string.runconfig_tab_retry),
-    RATE("rate", R.string.runconfig_tab_rate),
-    LOOP("loop", R.string.runconfig_tab_loop),
-    TOOL("tool", R.string.runconfig_tab_tool),
+    WORKSPACE("workspace", R.string.runconfig_tab_workspace),
+    EXECUTION("execution", R.string.runconfig_tab_execution),
+    FAILURE("failure", R.string.runconfig_tab_failure),
+    CONTEXT("context", R.string.runconfig_tab_context),
+    MEMORY("memory", R.string.runconfig_tab_memory),
 }
 
 @Composable

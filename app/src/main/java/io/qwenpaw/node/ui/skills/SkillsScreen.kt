@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,17 +19,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +59,11 @@ import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.PlainTextEditor
 import io.qwenpaw.node.ui.common.WebEntryDialog
+import io.qwenpaw.node.ui.common.bottomBarInsets
+import io.qwenpaw.node.ui.design.QwenChip
+import io.qwenpaw.node.ui.design.QwenSearchField
+import io.qwenpaw.node.ui.design.QwenSegment
+import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
@@ -63,10 +73,10 @@ import kotlinx.coroutines.launch
 private enum class SkillPage { LIST, DETAIL }
 
 /**
- * 技能：当前智能体的技能与技能池。
+ * 技能：当前智能体的技能。
  *
- * 两段信息都来自「一屏能扫完」的量级（实测各 16 条），因此不做搜索与筛选。
- * 技能池只读：池内技能没有 `enabled`，启停的对象是工作区里的那一份。
+ * 技能池归全局设置，本页只列当前智能体的技能；池的浏览与管理在技能池页。
+ * 列表按名称搜索、按标签与启用状态筛选，批量操作是页内常驻状态而不是一次性对话框。
  */
 @Composable
 fun SkillsScreen(
@@ -98,15 +108,30 @@ fun SkillsScreen(
     onBatchEnable: (List<String>) -> Unit = {},
     onBatchDisable: (List<String>) -> Unit = {},
     onBatchDelete: (List<String>) -> Unit = {},
+    onQueryChange: (String) -> Unit = {},
+    onTagFilter: (String?) -> Unit = {},
+    onEnabledFilter: (SkillEnabledFilter) -> Unit = {},
+    onToggleBatch: () -> Unit = {},
+    onToggleBatchSelected: (String) -> Unit = {},
+    onSelectAllBatch: () -> Unit = {},
+    onInvertBatch: () -> Unit = {},
+    onClearBatch: () -> Unit = {},
+    onBatchSyncToPool: () -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf(SkillPage.LIST) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<String?>(null) }
-    var batchDialog by remember { mutableStateOf(false) }
+    var batchDeleting by remember { mutableStateOf(false) }
     var importDialog by remember { mutableStateOf(false) }
     var importToPool by remember { mutableStateOf(false) }
+    val exitBatchToast = stringResource(R.string.skills_batch_exit_toast)
+    // 退出批量有两种入口（顶栏按钮与批量条），提示只写一处，避免两条路径文案分叉。
+    val exitBatch: () -> Unit = {
+        onToggleBatch()
+        android.widget.Toast.makeText(context, exitBatchToast, android.widget.Toast.LENGTH_SHORT).show()
+    }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
     ) { uri ->
@@ -122,17 +147,6 @@ fun SkillsScreen(
 
     WebEntryDialog(pageKey = "skills", onOpenConsole = onOpenConsole)
 
-    if (batchDialog) {
-        BatchSkillsDialog(
-            names = state.skills.map { it.name },
-            busy = state.batchBusy,
-            onEnable = onBatchEnable,
-            onDisable = onBatchDisable,
-            onDelete = onBatchDelete,
-            onDismiss = { batchDialog = false },
-        )
-    }
-
     // 详情被清空（例如删除后）要退回列表，否则会停在一个空白的详情页。
     // 用派生判定而不是在组合期写状态：组合期写 `page` 会额外触发一轮重组，
     // 且一旦条件持续为真就会不断重组。
@@ -147,6 +161,8 @@ fun SkillsScreen(
                 page = SkillPage.LIST
                 onCloseDetail()
             }
+            // 批量模式先退回普通列表：此时按返回多半是想退出选中，而不是离开整页。
+            page == SkillPage.LIST && state.batchSelecting -> exitBatch()
             else -> onBack()
         }
     }
@@ -161,28 +177,59 @@ fun SkillsScreen(
                     stringResource(R.string.skills_title_detail)
                 },
                 onBack = {
-                    if (page == SkillPage.DETAIL) {
-                        page = SkillPage.LIST
-                        onCloseDetail()
-                    } else {
-                        onBack()
+                    when {
+                        page == SkillPage.DETAIL -> {
+                            page = SkillPage.LIST
+                            onCloseDetail()
+                        }
+                        // 与系统返回一致：批量态下先退出批量，再按一次才离开整页。
+                        state.batchSelecting -> exitBatch()
+                        else -> onBack()
                     }
                 },
                 actions = {
                     if (page == SkillPage.LIST) {
                         if (state.skills.isNotEmpty()) {
+                            if (state.batchSelecting) {
+                                BatchToggleAction(
+                                    label = stringResource(R.string.skills_batch_exit),
+                                    active = true,
+                                    onClick = exitBatch,
+                                )
+                            } else {
+                                BatchToggleAction(
+                                    label = stringResource(R.string.skills_batch_action),
+                                    active = false,
+                                    onClick = onToggleBatch,
+                                )
+                            }
+                        }
+                        // 批量模式下「新建」这类单条入口不参与批量，先收起来。
+                        if (!state.batchSelecting) {
                             io.qwenpaw.node.ui.design.QwenTextAction(
-                                label = stringResource(R.string.skills_batch_action),
-                                onClick = { batchDialog = true },
+                                label = stringResource(R.string.skills_action_new),
+                                onClick = { creating = true },
                             )
                         }
-                        io.qwenpaw.node.ui.design.QwenTextAction(
-                            label = stringResource(R.string.skills_action_new),
-                            onClick = { creating = true },
-                        )
                     }
                 },
             )
+        },
+        bottomBar = {
+            if (page == SkillPage.LIST && state.batchSelecting) {
+                BatchBar(
+                    selectedCount = state.batchSelected.size,
+                    busy = state.batchBusy,
+                    onSelectAll = onSelectAllBatch,
+                    onInvert = onInvertBatch,
+                    onClear = onClearBatch,
+                    onSyncToPool = onBatchSyncToPool,
+                    onEnable = { onBatchEnable(state.batchSelected.toList()) },
+                    onDisable = { onBatchDisable(state.batchSelected.toList()) },
+                    onDelete = { batchDeleting = true },
+                    onExit = exitBatch,
+                )
+            }
         },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -215,18 +262,17 @@ fun SkillsScreen(
                 else -> SkillList(
                     state = state,
                     onImport = { importDialog = true },
-                    onBroadcast = onOpenBroadcast,
                     onPoolAdmin = onOpenPoolAdmin,
                     onRefresh = onRefresh,
                     onOpenSkill = { name ->
                         onOpenSkill(name)
                         page = SkillPage.DETAIL
                     },
-                    onOpenPoolSkill = { name ->
-                        onOpenPoolSkill(name)
-                        page = SkillPage.DETAIL
-                    },
                     onSetEnabled = onSetEnabled,
+                    onQueryChange = onQueryChange,
+                    onTagFilter = onTagFilter,
+                    onEnabledFilter = onEnabledFilter,
+                    onToggleBatchSelected = onToggleBatchSelected,
                     onOpenConsole = onOpenConsole,
                 )
             }
@@ -278,6 +324,21 @@ fun SkillsScreen(
                 onDelete(name)
             },
             onDismiss = { deleting = null },
+        )
+    }
+
+    if (batchDeleting) {
+        val count = state.batchSelected.size
+        DestructiveActionDialog(
+            title = stringResource(R.string.skills_batch_delete_title),
+            message = stringResource(R.string.skills_batch_delete_message, count),
+            confirmLabel = stringResource(R.string.action_delete),
+            undoable = false,
+            onConfirm = {
+                batchDeleting = false
+                onBatchDelete(state.batchSelected.toList())
+            },
+            onDismiss = { batchDeleting = false },
         )
     }
 
@@ -442,14 +503,18 @@ fun SkillsScreen(
 private fun SkillList(
     state: SkillsUiState,
     onImport: () -> Unit,
-    onBroadcast: (String) -> Unit,
     onPoolAdmin: () -> Unit,
     onRefresh: () -> Unit,
     onOpenSkill: (String) -> Unit,
-    onOpenPoolSkill: (String) -> Unit,
     onSetEnabled: (String, Boolean) -> Unit,
+    onQueryChange: (String) -> Unit,
+    onTagFilter: (String?) -> Unit,
+    onEnabledFilter: (SkillEnabledFilter) -> Unit,
+    onToggleBatchSelected: (String) -> Unit,
     onOpenConsole: (() -> Unit)? = null,
 ) {
+    val visible = state.visibleSkills()
+    val tags = state.tagOptions()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -458,104 +523,113 @@ private fun SkillList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onImport) {
-                Text(stringResource(R.string.skills_action_import_zip))
+        // 批量模式下只剩勾选与底部动作，导入与管理技能池都属于单条流程，先收起来。
+        if (!state.batchSelecting) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onImport) {
+                    Text(stringResource(R.string.skills_action_import_zip))
+                }
+                TextButton(onClick = onPoolAdmin) {
+                    Text(stringResource(R.string.skills_action_pool_admin))
+                }
             }
-            TextButton(onClick = onPoolAdmin) {
-                Text(stringResource(R.string.skills_action_pool_admin))
+        }
+        QwenSegmented(
+            segments = listOf(
+                QwenSegment(
+                    SkillEnabledFilter.ALL.name,
+                    stringResource(R.string.skills_filter_all),
+                ),
+                QwenSegment(
+                    SkillEnabledFilter.ENABLED.name,
+                    stringResource(R.string.skills_filter_enabled),
+                ),
+                QwenSegment(
+                    SkillEnabledFilter.DISABLED.name,
+                    stringResource(R.string.skills_filter_disabled),
+                ),
+            ),
+            selected = state.enabledFilter.name,
+            onSelect = { key ->
+                SkillEnabledFilter.entries.firstOrNull { it.name == key }?.let(onEnabledFilter)
+            },
+        )
+        QwenSearchField(
+            value = state.query,
+            onValueChange = onQueryChange,
+            placeholder = stringResource(R.string.skills_filter_search),
+        )
+        if (tags.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                QwenChip(
+                    label = stringResource(R.string.skills_filter_all_tags),
+                    selected = state.tagFilter == null,
+                    onClick = { onTagFilter(null) },
+                )
+                tags.forEach { tag ->
+                    QwenChip(
+                        label = tag,
+                        selected = state.tagFilter == tag,
+                        onClick = { onTagFilter(if (state.tagFilter == tag) null else tag) },
+                    )
+                }
             }
         }
         SectionTitle(
             title = stringResource(R.string.skills_section_current),
             trailing = pluralStringResource(
                 R.plurals.skills_count,
-                state.skills.size,
-                state.skills.size,
+                visible.size,
+                visible.size,
             ),
         )
         CardBox {
-            if (state.skills.isEmpty()) {
+            if (visible.isEmpty()) {
                 EmptyLine(
                     text = when {
-                        state.loading -> stringResource(R.string.skills_state_loading)
-                        state.error != null ->
-                            stringResource(R.string.skills_state_load_failed, state.error)
-                        else -> stringResource(R.string.skills_state_empty_current)
+                        state.loading && !state.loaded -> stringResource(R.string.skills_state_loading)
+                        state.error != null -> stringResource(R.string.skills_state_load_failed, state.error)
+                        state.skills.isEmpty() -> stringResource(R.string.skills_state_empty_current)
+                        else -> stringResource(R.string.skills_filter_empty)
                     },
-                    error = state.error != null,
+                    error = state.error != null && state.skills.isEmpty(),
                     onClick = onRefresh,
                 )
             } else {
-                state.skills.forEachIndexed { index, skill ->
+                visible.forEachIndexed { index, skill ->
                     SkillRow(
                         emoji = skill.emoji,
                         name = skill.name,
                         subtitle = buildString {
                             append(SkillCopy.sourceLabel(skill.source))
-                            skill.versionText.takeIf { it.isNotBlank() }?.let { append(" · $it") }
-                            skill.description.takeIf { it.isNotBlank() }?.let { append(" · $it") }
+                            skill.versionText.takeIf { it.isNotBlank() }?.let { append("、$it") }
+                            skill.description.takeIf { it.isNotBlank() }?.let { append("、$it") }
                         },
                         enabled = skill.enabled,
-                        onClick = { onOpenSkill(skill.name) },
-                        onToggle = { onSetEnabled(skill.name, !skill.enabled) },
+                        selecting = state.batchSelecting,
+                        selected = skill.name in state.batchSelected,
+                        onClick = {
+                            if (state.batchSelecting) {
+                                onToggleBatchSelected(skill.name)
+                            } else {
+                                onOpenSkill(skill.name)
+                            }
+                        },
+                        // 批量模式下整行进勾选，启停开关不参与，免得一次误触既选中又改了状态。
+                        onToggle = if (state.batchSelecting) {
+                            null
+                        } else {
+                            { onSetEnabled(skill.name, !skill.enabled) }
+                        },
                         error = state.rowErrors[skill.name],
                     )
-                    if (index != state.skills.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 14.dp))
+                    if (index != visible.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 14.dp))
                 }
-            }
-        }
-
-        SectionTitle(
-            title = stringResource(R.string.skills_section_pool),
-            trailing = stringResource(R.string.skills_badge_readonly),
-        )
-        CardBox {
-            if (state.pool.isEmpty()) {
-                EmptyLine(
-                    text = when {
-                        state.loading -> stringResource(R.string.skills_state_loading)
-                        state.poolError != null ->
-                            stringResource(R.string.skills_state_load_failed, state.poolError)
-                        else -> stringResource(R.string.skills_state_empty_pool)
-                    },
-                    error = state.poolError != null,
-                    onClick = onRefresh,
-                )
-            } else {
-                state.pool.forEachIndexed { index, skill ->
-                    SkillRow(
-                        emoji = skill.emoji,
-                        name = skill.name,
-                        subtitle = buildString {
-                            append(SkillCopy.sourceLabel(skill.source))
-                            SkillCopy.syncStatusLabel(skill.syncStatus).takeIf { it.isNotBlank() }
-                                ?.let { append(" · $it") }
-                            skill.description.takeIf { it.isNotBlank() }?.let { append(" · $it") }
-                        },
-                        enabled = null,
-                        // 池内技能没有启停，点一行就是看详情。
-                        onClick = { onOpenPoolSkill(skill.name) },
-                        onToggle = null,
-                        error = null,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        TextButton(onClick = { onBroadcast(skill.name) }) {
-                            Text(stringResource(R.string.skills_action_broadcast))
-                        }
-                    }
-                    if (index != state.pool.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 14.dp))
-                }
-                HorizontalDivider(Modifier.padding(horizontal = 14.dp))
-                Text(
-                    text = stringResource(R.string.skills_pool_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                )
             }
         }
     }
@@ -847,6 +921,8 @@ private fun SkillRow(
     onClick: () -> Unit,
     onToggle: (() -> Unit)?,
     error: String?,
+    selecting: Boolean = false,
+    selected: Boolean = false,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -856,6 +932,9 @@ private fun SkillRow(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (selecting) {
+                Checkbox(checked = selected, onCheckedChange = null)
+            }
             Box(
                 modifier = Modifier.size(28.dp),
                 contentAlignment = Alignment.Center,
@@ -1036,96 +1115,94 @@ private fun CenterBox(content: @Composable () -> Unit) {
     ) { content() }
 }
 
+/**
+ * 顶栏的批量开关。
+ *
+ * 进入批量后文案换成「退出批量」并加底色，用户不必回到列表底部确认自己是否在批量态。
+ */
 @Composable
-private fun BatchSkillsDialog(
-    names: List<String>,
-    busy: Boolean,
-    onEnable: (List<String>) -> Unit,
-    onDisable: (List<String>) -> Unit,
-    onDelete: (List<String>) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var selected by remember { mutableStateOf(emptySet<String>()) }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(stringResource(R.string.skills_batch_title)) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    text = stringResource(R.string.skills_batch_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (names.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.skills_batch_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                names.forEach { name ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                selected = if (name in selected) {
-                                    selected - name
-                                } else {
-                                    selected + name
-                                }
-                            }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        androidx.compose.material3.Checkbox(
-                            checked = name in selected,
-                            onCheckedChange = { checked ->
-                                selected = if (checked) selected + name else selected - name
-                            },
-                        )
-                        Text(text = name, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
+private fun BatchToggleAction(label: String, active: Boolean, onClick: () -> Unit) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Medium,
+        color = if (active) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.secondary
         },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(
-                    enabled = selected.isNotEmpty() && !busy,
-                    onClick = {
-                        onEnable(selected.toList())
-                        onDismiss()
-                    },
-                ) {
-                    Text(stringResource(R.string.skills_batch_enable))
-                }
-                TextButton(
-                    enabled = selected.isNotEmpty() && !busy,
-                    onClick = {
-                        onDisable(selected.toList())
-                        onDismiss()
-                    },
-                ) {
-                    Text(stringResource(R.string.skills_batch_disable))
-                }
-                TextButton(
-                    enabled = selected.isNotEmpty() && !busy,
-                    onClick = {
-                        onDelete(selected.toList())
-                        onDismiss()
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.skills_batch_delete),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_close))
-            }
-        },
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
     )
+}
+
+/**
+ * 批量条：列表滚动时仍可操作。
+ *
+ * 顺序对齐 Web 控制台的批量条，另加「反选」。条目多于屏宽，整行横向滚动，
+ * 不折行也不压缩按钮的点击区域。
+ */
+@Composable
+private fun BatchBar(
+    selectedCount: Int,
+    busy: Boolean,
+    onSelectAll: () -> Unit,
+    onInvert: () -> Unit,
+    onClear: () -> Unit,
+    onSyncToPool: () -> Unit,
+    onEnable: () -> Unit,
+    onDisable: () -> Unit,
+    onDelete: () -> Unit,
+    onExit: () -> Unit,
+) {
+    val hasSelection = selectedCount > 0 && !busy
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(bottomBarInsets())
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.skills_batch_selected, selectedCount),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            TextButton(onClick = onSelectAll, enabled = !busy) {
+                Text(stringResource(R.string.skills_batch_select_all))
+            }
+            TextButton(onClick = onInvert, enabled = !busy) {
+                Text(stringResource(R.string.skills_batch_invert))
+            }
+            TextButton(onClick = onClear, enabled = hasSelection) {
+                Text(stringResource(R.string.skills_batch_clear))
+            }
+            TextButton(onClick = onSyncToPool, enabled = hasSelection) {
+                Text(stringResource(R.string.skills_batch_sync))
+            }
+            TextButton(onClick = onEnable, enabled = hasSelection) {
+                Text(stringResource(R.string.skills_batch_enable))
+            }
+            TextButton(onClick = onDisable, enabled = hasSelection) {
+                Text(stringResource(R.string.skills_batch_disable))
+            }
+            TextButton(onClick = onDelete, enabled = hasSelection) {
+                Text(
+                    text = stringResource(R.string.skills_batch_delete_count, selectedCount),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            TextButton(onClick = onExit) {
+                Text(stringResource(R.string.skills_batch_exit))
+            }
+        }
+    }
 }

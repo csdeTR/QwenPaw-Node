@@ -21,6 +21,9 @@ import io.qwenpaw.node.ui.settings.CronSection
 import io.qwenpaw.node.ui.settings.CronUiState
 import io.qwenpaw.node.ui.settings.EnvironmentsSection
 import io.qwenpaw.node.ui.settings.EnvsUiState
+import io.qwenpaw.node.ui.settings.HeartbeatActiveHours
+import io.qwenpaw.node.ui.settings.HeartbeatSection
+import io.qwenpaw.node.ui.settings.HeartbeatUiState
 import io.qwenpaw.node.ui.settings.OffloadPolicySection
 import io.qwenpaw.node.ui.settings.OffloadUiState
 import io.qwenpaw.node.ui.settings.ToolsSection
@@ -56,6 +59,7 @@ fun ToolsScreen(
     onToggleTool: (String) -> Unit,
     onToolAsync: (String, Boolean) -> Unit,
     onSaveToolConfig: (String, Map<String, String>) -> Unit,
+    onBulkToggle: ((Boolean) -> Unit)? = null,
 ) {
     LaunchedEffect(Unit) { onEnsureLoaded() }
     ConsoleSubPage(
@@ -69,6 +73,8 @@ fun ToolsScreen(
             onToggle = onToggleTool,
             onAsync = onToolAsync,
             onSaveConfig = onSaveToolConfig,
+            bulk = state.bulk,
+            onBulkToggle = onBulkToggle,
         )
     }
 }
@@ -123,6 +129,36 @@ fun OffloadScreen(
 }
 
 @Composable
+fun HeartbeatScreen(
+    state: HeartbeatUiState,
+    onBack: () -> Unit,
+    onEnsureLoaded: () -> Unit,
+    onEnabled: (Boolean) -> Unit,
+    onEvery: (String) -> Unit,
+    onTarget: (String) -> Unit,
+    onActiveHours: (HeartbeatActiveHours?) -> Unit,
+    onTimeout: (Int) -> Unit,
+    onRun: () -> Unit,
+) {
+    LaunchedEffect(Unit) { onEnsureLoaded() }
+    ConsoleSubPage(
+        title = stringResource(R.string.console_entry_heartbeat),
+        onBack = onBack,
+    ) {
+        HeartbeatSection(
+            state = state,
+            onEnabled = onEnabled,
+            onEvery = onEvery,
+            onTarget = onTarget,
+            onActiveHours = onActiveHours,
+            onTimeout = onTimeout,
+            onRun = onRun,
+            onRetry = onEnsureLoaded,
+        )
+    }
+}
+
+@Composable
 fun CronScreen(
     state: CronUiState,
     onBack: () -> Unit,
@@ -135,10 +171,9 @@ fun CronScreen(
     dismissRowError: (String) -> Unit,
     dismissError: () -> Unit,
     onSetTimezone: (String) -> Unit,
-    onHeartbeatEnabled: (Boolean) -> Unit,
-    onRunHeartbeat: () -> Unit,
     onNew: () -> Unit,
     onEdit: (CronJobSpecDto) -> Unit,
+    onCreateFromTemplate: (CronJobSpecDto) -> Unit = {},
 ) {
     LaunchedEffect(Unit) { onEnsureLoaded() }
     ConsoleSubPage(
@@ -156,9 +191,8 @@ fun CronScreen(
             dismissError = dismissError,
             onNew = onNew,
             onEdit = onEdit,
+            onCreateFromTemplate = onCreateFromTemplate,
             onSetTimezone = onSetTimezone,
-            onHeartbeat = onHeartbeatEnabled,
-            onRunHeartbeat = onRunHeartbeat,
         )
     }
 }

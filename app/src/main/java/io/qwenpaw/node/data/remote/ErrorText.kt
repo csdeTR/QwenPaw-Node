@@ -2,6 +2,7 @@ package io.qwenpaw.node.data.remote
 
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.MultiAddressFailure
+import io.qwenpaw.node.data.TokenCheck
 import io.qwenpaw.node.data.channel.pydanticDetailText
 import io.qwenpaw.node.ui.i18n.Texts
 import kotlinx.serialization.json.Json
@@ -77,6 +78,32 @@ object ErrorText {
             e is java.io.IOException -> Texts.get(R.string.error_network_lost)
             else -> e.message ?: Texts.get(R.string.error_unknown)
         }
+    }
+
+    /**
+     * 令牌尝试失败的文案。
+     *
+     * 令牌模式下 401 只说明「这枚令牌不能用」，不是「登录状态过期」：
+     * 用户可能从未登录过，让他去「重新登录」会指到一个不存在的入口。
+     * 反代 Basic 的 401 与受信任地址限制仍走原有分类。
+     */
+    fun ofTokenAttempt(e: Throwable): String {
+        if (e is ApiException && e.code == 401) {
+            val detail = e.detail ?: e.message
+            if (!detail.contains("trusted_address_required") &&
+                classify401(detail, e.wwwAuthenticate, e.tokenSent) != AuthFailure.PROXY_BASIC
+            ) {
+                return Texts.get(R.string.drest_bad_token)
+            }
+        }
+        return of(e)
+    }
+
+    /** [TokenCheck] 对应的界面文案；null 表示可以继续。 */
+    fun tokenCheckMessage(check: TokenCheck): String? = when (check) {
+        is TokenCheck.Valid, TokenCheck.AuthDisabled -> null
+        is TokenCheck.Invalid -> check.reason
+        TokenCheck.ProxyAuthRequired -> Texts.get(R.string.connect_proxy_protected)
     }
 
     /**

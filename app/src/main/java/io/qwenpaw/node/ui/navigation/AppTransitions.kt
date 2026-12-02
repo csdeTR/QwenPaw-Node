@@ -61,3 +61,31 @@ fun tabDirection(order: List<AppTab>, from: AppTab?, to: AppTab?): Int {
     if (fromIndex < 0 || toIndex < 0) return 1
     return if (toIndex > fromIndex) 1 else -1
 }
+
+/**
+ * 一次底栏点击的起止快照。
+ *
+ * 从二级页点底栏时，参与转场的两端都不是 tab 根，但方向仍应按被盖住的 tab
+ * 与目标 tab 的底栏顺序决定。快照记录点击瞬间的路由，只在两端与快照完全
+ * 对上时生效，避免后续其它跳转误用。
+ */
+data class TabSwitch(
+    val fromRoute: String?,
+    val from: AppTab?,
+    val to: AppTab,
+    val targetRoute: String,
+)
+
+/** 本次转场是否就是这段底栏点击；是则返回方向，否则返回 null。 */
+internal fun tabSwitchDirection(
+    snapshot: TabSwitch?,
+    initialRoute: String?,
+    targetRoute: String?,
+    tabs: List<AppTab>,
+): Int? {
+    if (snapshot == null || initialRoute == null || targetRoute == null) return null
+    if (initialRoute != snapshot.fromRoute || targetRoute != snapshot.targetRoute) return null
+    val from = snapshot.from ?: return null
+    if (from !in tabs || snapshot.to !in tabs) return null
+    return tabDirection(tabs, from, snapshot.to)
+}

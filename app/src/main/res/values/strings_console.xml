@@ -25,8 +25,8 @@
     <string name="console_entry_skills_sub">浏览、启停与编辑</string>
     <string name="console_entry_mcp">MCP</string>
     <string name="console_entry_mcp_sub">服务与工具白名单</string>
-    <string name="console_entry_acp">ACP 与 Harness</string>
-    <string name="console_entry_acp_sub">外部运行时与登录</string>
+    <string name="console_entry_acp">ACP</string>
+    <string name="console_entry_acp_sub">通过 ACP 协议接入工具</string>
     <string name="console_entry_channels">频道</string>
     <string name="console_entry_channels_sub">微信、飞书等授权</string>
     <string name="console_entry_import">导入</string>
@@ -39,6 +39,12 @@
     <string name="console_entry_checkpoint_sub">时间线与回滚</string>
     <string name="console_entry_cron">定时任务</string>
     <string name="console_entry_cron_sub">按计划自动执行</string>
+    <string name="console_entry_debug">调试</string>
+    <string name="console_entry_voice">语音转写</string>
+    <string name="console_entry_voice_sub">入站音频模式与转写提供商</string>
+    <string name="console_entry_debug_sub">查看服务端后端日志</string>
+    <string name="console_entry_heartbeat">心跳</string>
+    <string name="console_entry_heartbeat_sub">按固定间隔执行自检</string>
     <string name="console_entry_agents">智能体管理</string>
     <string name="console_entry_agents_sub">新建、启停与排序</string>
     <string name="console_entry_models">模型与提供商</string>
@@ -63,6 +69,8 @@
     <string name="console_entry_browser_sub">控制链路状态</string>
     <string name="console_entry_market">扩展市场</string>
     <string name="console_entry_market_sub">技能、插件与主题</string>
+    <string name="console_entry_external_runtime">外部运行时</string>
+    <string name="console_entry_external_runtime_sub">Harness 登录与智能体附加设置</string>
     <string name="console_entry_app_center">App 中心</string>
     <string name="console_entry_app_center_sub">已安装的 PawApp</string>
 </resources>

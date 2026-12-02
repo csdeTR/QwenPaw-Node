@@ -417,6 +417,7 @@ private fun QwenPawNav(
     val appCenterState by viewModel.appCenter.state.collectAsState()
     val communityState by viewModel.community.state.collectAsState()
     val cronState by viewModel.cron.state.collectAsState()
+    val heartbeatState by viewModel.heartbeat.state.collectAsState()
     val activeInstance = instances.firstOrNull { it.id == activeId } ?: instances.firstOrNull()
     val consoleAgentId = activeInstance?.agentId ?: agentsState.currentAgentId ?: "default"
     val consoleAgents = remember(agentsState.rows) {
@@ -457,6 +458,11 @@ private fun QwenPawNav(
         useServerAvatar = appState.useServerAvatar,
         actionStyle = appState.actionStyle,
         agentAvatarFile = connection?.agentId?.let { agentPresentationStore.avatar(it) },
+        maxWidth = if (appState.messageWidth == io.qwenpaw.node.ui.chat.MessageWidth.WIDE) {
+            androidx.compose.ui.unit.Dp.Infinity
+        } else {
+            io.qwenpaw.node.ui.theme.MessageMaxWidth
+        },
     )
 
     // 导出统一走系统分享：用户自己决定交给哪个应用处理，
@@ -778,10 +784,6 @@ private fun QwenPawNav(
 
     fun openConsoleEntry(entry: ConsoleEntryId) {
         when (entry) {
-            ConsoleEntryId.AGENT_PROFILE -> {
-                agentProfileParent.value = AppRoutes.CONSOLE_AGENT
-                navigator.open(AppRoutes.agentProfile(consoleAgentId))
-            }
             ConsoleEntryId.RUNNING_CONFIG -> navigator.open(AppRoutes.CONSOLE_RUNNING)
             ConsoleEntryId.TOOLS -> navigator.open(AppRoutes.CONSOLE_TOOLS)
             ConsoleEntryId.SKILLS -> navigator.open(AppRoutes.CONSOLE_SKILLS)
@@ -793,6 +795,7 @@ private fun QwenPawNav(
             ConsoleEntryId.GIT -> navigator.open(AppRoutes.CONSOLE_WORKSPACE_GIT)
             ConsoleEntryId.CHECKPOINT -> navigator.open(AppRoutes.CONSOLE_CHECKPOINT)
             ConsoleEntryId.CRON -> navigator.open(AppRoutes.CONSOLE_CRON)
+            ConsoleEntryId.HEARTBEAT -> navigator.open(AppRoutes.CONSOLE_HEARTBEAT)
             ConsoleEntryId.AGENTS -> navigator.open(AppRoutes.AGENT_MANAGE)
             ConsoleEntryId.MODELS -> navigator.open(AppRoutes.CONSOLE_MODELS)
             ConsoleEntryId.LOCAL_MODELS -> navigator.open(AppRoutes.CONSOLE_LOCAL_MODELS)
@@ -806,6 +809,8 @@ private fun QwenPawNav(
                 navigator.open(AppRoutes.TOKEN_USAGE)
             }
             ConsoleEntryId.BACKUP -> navigator.open(AppRoutes.CONSOLE_BACKUP)
+            ConsoleEntryId.DEBUG -> navigator.open(AppRoutes.CONSOLE_DEBUG)
+            ConsoleEntryId.VOICE -> navigator.open(AppRoutes.CONSOLE_VOICE)
             ConsoleEntryId.TERMINAL -> {
                 viewModel.terminal.open()
                 navigator.open(AppRoutes.TERMINAL)
@@ -813,6 +818,7 @@ private fun QwenPawNav(
             ConsoleEntryId.BROWSER -> navigator.open(AppRoutes.CONSOLE_BROWSER)
             ConsoleEntryId.MARKET -> navigator.open(AppRoutes.CONSOLE_MARKET)
             ConsoleEntryId.APP_CENTER -> navigator.open(AppRoutes.CONSOLE_APP_CENTER)
+            ConsoleEntryId.EXTERNAL_RUNTIME -> navigator.open(AppRoutes.CONSOLE_RUNTIME_ADVANCED)
         }
     }
 
@@ -880,6 +886,9 @@ private fun QwenPawNav(
             onCheckLogin = { address, user, pass, basic ->
                 viewModel.checkLogin(address, user, pass, basic)
             },
+            onCheckToken = { hosts, token, basic ->
+                viewModel.checkToken(hosts, token, basic)
+            },
             saved = instances,
             onUseSaved = { viewModel.useSaved(it) },
             // 受信任的主机不再弹地址安全提示。
@@ -890,6 +899,7 @@ private fun QwenPawNav(
             onLoadAgentsWithToken = { hosts, token, basic ->
                 viewModel.loadAgentsWithToken(hosts, token, basic)
             },
+            scanning = scanningPair,
         )
         return
     }
@@ -1058,6 +1068,8 @@ private fun QwenPawNav(
                     onBack = { navigator.back() },
                     voiceHoldMode = appState.voiceTrigger == io.qwenpaw.node.ui.VoiceTrigger.HOLD,
                     assistantCollapse = appState.assistantCollapse,
+                    showReasoning = appState.showReasoning,
+                    showTools = appState.showTools,
                     onDraftChange = chatVm::updateDraft,
                     onSend = { chatVm.send() },
                     commands = chatVmState.slashCommands,
@@ -1156,6 +1168,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onConsumePendingDisableUpdateCheck = { pendingDisableUpdateCheck = false },
                     onOpenHomeSettings = { navigator.open(AppRoutes.HOME_SETTINGS) },
                     onOpenTabBarSettings = { navigator.open(AppRoutes.SETTINGS_TABBAR) },
+                    onOpenBrowserDiagnostics = { navigator.open(AppRoutes.CONSOLE_BROWSER) },
                     onSwitch = { id -> viewModel.switchTo(id) },
                     onRemove = viewModel::remove,
                     onEditWithCredentials = viewModel::editInstanceWithCredentials,
@@ -1184,6 +1197,9 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onCheckAuth = { address -> viewModel.authRequired(address) },
                     onCheckLogin = { address, user, pass, basic ->
                         viewModel.checkLogin(address, user, pass, basic)
+                    },
+                    onCheckToken = { hosts, token, basic ->
+                        viewModel.checkToken(hosts, token, basic)
                     },
                     onChooseAddress = { id, url -> viewModel.chooseAddress(id, url) },
                     onChooseSessionAddress = { id, url ->
@@ -1310,6 +1326,18 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     },
                     showMessageStats = appState.showMessageStats,
                     onShowMessageStats = viewModel::setShowMessageStats,
+                    messageWidth = appState.messageWidth,
+                    onMessageWidth = viewModel::setMessageWidth,
+                    showReasoning = appState.showReasoning,
+                    onShowReasoning = viewModel::setShowReasoning,
+                    showTools = appState.showTools,
+                    onShowTools = viewModel::setShowTools,
+                    notifyApproval = appState.notifyApproval,
+                    onNotifyApproval = viewModel::setNotifyApproval,
+                    notifyReplyDone = appState.notifyReplyDone,
+                    onNotifyReplyDone = viewModel::setNotifyReplyDone,
+                    notifyInbox = appState.notifyInbox,
+                    onNotifyInbox = viewModel::setNotifyInbox,
                     userName = appState.userName,
                     onUserName = viewModel::setUserName,
                     avatarStore = app.avatarStore,
@@ -1343,12 +1371,6 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onRenderAssistantMarkdown = viewModel::setRenderAssistantMarkdown,
                     config = settingsConfigFor(
                         viewModel = viewModel,
-                        tools = toolsState,
-                        envs = envsState,
-                        offload = offloadState,
-                        cron = cronState,
-                        runningConfig = runningConfigState,
-                        security = securityState,
                         serverSettings = serverSettingsState,
                     ),
                 )
@@ -1363,6 +1385,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
         AppNavHost(
             navController = navController,
             appTabs = appTabs,
+            tabSwitch = { navigator.tabSwitchSnapshot() },
         ) { current ->
         when (current) {
             AppPage.HOME -> homeContent()
@@ -1481,6 +1504,29 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     state = workspaceState,
                     onBack = { navigator.back() },
                     onOpenGit = { navigator.open(AppRoutes.CONSOLE_WORKSPACE_GIT) },
+                    onOpenCheckpoint = { navigator.open(AppRoutes.CONSOLE_CHECKPOINT) },
+                )
+            }
+
+            AppPage.VOICE -> {
+                val voiceServer by viewModel.settingsConfig.voice.collectAsState()
+                io.qwenpaw.node.ui.settings.VoiceTranscriptionScreen(
+                    state = voiceServer,
+                    onBack = { navigator.back() },
+                    onLoad = { viewModel.settingsConfig.loadVoiceSettings(force = true) },
+                    onAudioMode = viewModel.settingsConfig::setAudioMode,
+                    onProviderType = viewModel.settingsConfig::setTranscriptionProviderType,
+                    onProvider = viewModel.settingsConfig::setTranscriptionProvider,
+                    onModel = viewModel.settingsConfig::setTranscriptionModel,
+                )
+            }
+
+            AppPage.DEBUG -> {
+                val debugState by viewModel.debug.state.collectAsState()
+                io.qwenpaw.node.ui.console.DebugScreen(
+                    state = debugState,
+                    onBack = { navigator.back() },
+                    onRefresh = { viewModel.debug.refresh() },
                 )
             }
 
@@ -1579,6 +1625,8 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         assistantCollapse = appState.assistantCollapse,
                         renderUserMarkdown = appState.renderUserMarkdown,
                         renderAssistantMarkdown = appState.renderAssistantMarkdown,
+                        showReasoning = appState.showReasoning,
+                        showTools = appState.showTools,
                         onBack = {
                             viewModel.checkpoint.closeSnapshot()
                             navigator.popTo(AppRoutes.CONSOLE_CHECKPOINT)
@@ -1618,6 +1666,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onBack = { navigator.back() },
                     onRange = viewModel.usage::setRange,
                     onRetry = viewModel.usage::refresh,
+                    onCustomRange = viewModel.usage::setCustomRange,
                 )
             }
 
@@ -1765,6 +1814,17 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     viewModel.market.openInstallUrlDialog(url)
                     navigator.open(AppRoutes.CONSOLE_MARKET)
                 },
+                onOpenAdvanced = { navigator.open(AppRoutes.CONSOLE_RUNTIME_ADVANCED) },
+            )
+
+            AppPage.RUNTIME_ADVANCED -> RuntimeRoute(
+                viewModel = viewModel,
+                onBack = { navigator.back() },
+                onOpenMarket = { url ->
+                    viewModel.market.openInstallUrlDialog(url)
+                    navigator.open(AppRoutes.CONSOLE_MARKET)
+                },
+                advanced = true,
             )
 
             AppPage.AGENTS, AppPage.AGENT_MANAGE -> AgentsRoute(
@@ -1829,6 +1889,21 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onSave = viewModel.settingsConfig::saveRunningConfig,
                     onOpenLoops = { navigator.open(AppRoutes.CONSOLE_RUNTIME) },
                     onDismissNotice = viewModel.settingsConfig::dismissRunningNotice,
+                    memoryStatus = workspaceState.memoryStatus,
+                    memoryRuntime = workspaceState.memoryRuntime,
+                    memoryBusy = workspaceState.memoryStatusBusy,
+                    memoryError = workspaceState.memoryStatusError,
+                    memoryNotice = workspaceState.memoryNotice,
+                    embeddingTestResult = workspaceState.embeddingTestResult,
+                    onLoadMemory = viewModel.workspace::loadMemoryStatus,
+                    onTestEmbedding = viewModel.workspace::testMemoryEmbedding,
+                    onReindexMemory = { kind -> viewModel.workspace.reindexMemory(kind) },
+                    onUndoMemoryReindex = viewModel.workspace::undoMemoryReindex,
+                    onDismissMemory = viewModel.workspace::dismissMemoryStatusMessage,
+                    onOpenAgentModels = {
+                        viewModel.modelDefaults.openAsAgent()
+                        navigator.open(AppRoutes.CONSOLE_MODEL_DEFAULTS)
+                    },
                 )
             }
 
@@ -1876,6 +1951,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         navigator.open(AppRoutes.CONSOLE_PROVIDER_ADD)
                     },
                     onOpenModelDefaults = {
+                        viewModel.modelDefaults.openAsGlobal()
                         viewModel.modelDefaults.ensureLoaded()
                         navigator.open(AppRoutes.CONSOLE_MODEL_DEFAULTS)
                     },
@@ -1912,46 +1988,17 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 onOpenUrl = { url -> confirmBrowser(url) },
             )
 
-            AppPage.SKILLS -> {
-                // 每次进入重拉：技能可能在 Web 控制台改过，缓存的列表会停在旧状态。
-                LaunchedEffect(Unit) { viewModel.skills.refresh() }
-                io.qwenpaw.node.ui.skills.SkillsScreen(
-                    state = skillsState,
-                    onBack = { navigator.back() },
-                    onRefresh = viewModel.skills::refresh,
-                    onOpenSkill = viewModel.skills::openSkill,
-                    onOpenPoolSkill = viewModel.skills::openPoolSkill,
-                    onCloseDetail = viewModel.skills::closeDetail,
-                    onSetEnabled = viewModel.skills::setEnabled,
-                    onBeginEdit = viewModel.skills::beginEdit,
-                    onOptimize = {
-                        viewModel.skills.beginEdit()
-                        viewModel.skills.optimizeEdit()
-                    },
-                    onUpdateDraft = viewModel.skills::updateDraft,
-                    onSaveEdit = viewModel.skills::saveEdit,
-                    onCancelEdit = viewModel.skills::cancelEdit,
-                    onCreate = viewModel.skills::create,
-                    onDelete = { name -> viewModel.skills.delete(name) {} },
-                    onDismissNotice = viewModel.skills::dismissNotice,
-                    onImportZip = viewModel.skills::importZip,
-                    onRetryImport = viewModel.skills::retryImport,
-                    onDismissImportConflicts = viewModel.skills::dismissImportConflicts,
-                    onOpenBroadcast = viewModel.skills::openBroadcast,
-                    onToggleBroadcastTarget = viewModel.skills::toggleBroadcastTarget,
-                    onRunBroadcast = viewModel.skills::runBroadcast,
-                    onDismissBroadcast = viewModel.skills::dismissBroadcast,
-                    onBatchEnable = viewModel.skills::batchEnable,
-                    onBatchDisable = viewModel.skills::batchDisable,
-                    onBatchDelete = viewModel.skills::batchDelete,
-                    onOpenConfig = { name ->
-                        viewModel.skillConfig.open(name)
-                        navigator.open(AppRoutes.skillConfig(name))
-                    },
-                    onOpenPoolAdmin = { navigator.open(AppRoutes.CONSOLE_SKILL_POOL) },
-                    onOpenConsole = openConsole,
-                )
-            }
+            AppPage.SKILLS -> SkillsRoute(
+                viewModel = viewModel,
+                state = skillsState,
+                onBack = { navigator.back() },
+                onOpenConfig = { name ->
+                    viewModel.skillConfig.open(name)
+                    navigator.open(AppRoutes.skillConfig(name))
+                },
+                onOpenPoolAdmin = { navigator.open(AppRoutes.CONSOLE_SKILL_POOL) },
+                onOpenConsole = openConsole,
+            )
 
             AppPage.SKILL_CONFIG -> SkillConfigPage(
                 viewModel = viewModel,
@@ -2164,7 +2211,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
 
             AppPage.CONSOLE, AppPage.CONSOLE_AGENT, AppPage.CONSOLE_GLOBAL,
             AppPage.CONSOLE_EXTENSIONS, AppPage.TOOLS, AppPage.ENVIRONMENTS,
-            AppPage.OFFLOAD, AppPage.CRON, AppPage.CRON_EDIT -> ConsoleRoute(
+            AppPage.OFFLOAD, AppPage.CRON, AppPage.CRON_EDIT, AppPage.CONSOLE_HEARTBEAT -> ConsoleRoute(
                 page = consolePageOf(current) ?: ConsolePage.HOME,
                 serverName = consoleServerName,
                 serverAddress = consoleServerAddress,
@@ -2175,6 +2222,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 envsState = envsState,
                 offloadState = offloadState,
                 cronState = cronState,
+                heartbeatState = heartbeatState,
                 callbacks = ConsoleRouteCallbacks(
                     onSwitchAgent = { viewModel.agents.useAsCurrent(it) },
                     onOpenScope = { scope ->
@@ -2203,6 +2251,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onToggleTool = viewModel.settingsConfig::toggleTool,
                     onToolAsync = viewModel.settingsConfig::setToolAsync,
                     onSaveToolConfig = viewModel.settingsConfig::saveToolConfig,
+                    onBulkTools = viewModel.settingsConfig::setAllTools,
                     onLoadEnvs = { viewModel.settingsConfig.loadEnvs() },
                     onSaveEnvs = viewModel.settingsConfig::saveEnvs,
                     onSaveAuthEnabled = viewModel.settingsConfig::saveAuthEnabled,
@@ -2219,10 +2268,19 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     dismissCronRowError = viewModel.cron::dismissRowError,
                     dismissCronError = viewModel.cron::dismissError,
                     onSetCronTimezone = viewModel.cron::setServerTimezone,
-                    onHeartbeatEnabled = viewModel.cron::setHeartbeatEnabled,
-                    onRunHeartbeat = viewModel.cron::runHeartbeatNow,
+                    onLoadHeartbeat = viewModel.heartbeat::refresh,
+                    onHeartbeatEnabled = viewModel.heartbeat::setEnabled,
+                    onHeartbeatEvery = viewModel.heartbeat::setEvery,
+                    onHeartbeatTarget = viewModel.heartbeat::setTarget,
+                    onHeartbeatActiveHours = viewModel.heartbeat::setActiveHours,
+                    onHeartbeatTimeout = viewModel.heartbeat::setTimeout,
+                    onRunHeartbeat = viewModel.heartbeat::runNow,
                     onNewCron = {
                         viewModel.cron.edit(null)
+                        navigator.open(AppRoutes.CONSOLE_CRON_EDIT)
+                    },
+                    onNewCronTemplate = { spec ->
+                        viewModel.cron.edit(spec)
                         navigator.open(AppRoutes.CONSOLE_CRON_EDIT)
                     },
                     onEditCron = {
@@ -2604,6 +2662,8 @@ private fun CheckpointChatPane(
     assistantCollapse: io.qwenpaw.node.ui.chat.AssistantCollapse,
     renderUserMarkdown: Boolean,
     renderAssistantMarkdown: Boolean,
+    showReasoning: Boolean,
+    showTools: Boolean,
     onBack: () -> Unit,
     snapshotName: (String) -> Unit,
     submitSnapshot: () -> Unit,
@@ -2630,6 +2690,8 @@ private fun CheckpointChatPane(
         assistantCollapse = assistantCollapse,
         renderUserMarkdown = renderUserMarkdown,
         renderAssistantMarkdown = renderAssistantMarkdown,
+        showReasoning = showReasoning,
+        showTools = showTools,
         onBack = onBack,
         onSnapshot = { snapshotDialogOpen = true },
         onRefresh = { chatVm.openChat(resolvedId) },
@@ -2794,6 +2856,10 @@ private fun McpAdminPage(
             onDismissNotice = viewModel.mcp::dismissNotice,
             onStartCreate = viewModel.mcp::startCreate,
             onStartEdit = viewModel.mcp::startEdit,
+            onStartImport = viewModel.mcp::startImport,
+            onUpdateImportText = viewModel.mcp::updateImportText,
+            onRunImport = viewModel.mcp::runImport,
+            onCloseImport = viewModel.mcp::closeImport,
             onUpdateDraft = viewModel.mcp::updateDraft,
             onSaveDraft = viewModel.mcp::saveDraft,
             onCancelEdit = viewModel.mcp::cancelEdit,
@@ -2899,6 +2965,8 @@ private fun SkillPoolPage(
         onSetDistributeAll = viewModel.skillPool::setDistributeAll,
         onSetDistributeOverwrite = viewModel.skillPool::setDistributeOverwrite,
         onStartDistribute = viewModel.skillPool::startDistribute,
+        onBroadcast = viewModel.skillPool::broadcastPoolSkills,
+        onDismissBroadcastConflicts = viewModel.skillPool::dismissBroadcastConflicts,
         onCancelDownload = viewModel.skillPool::cancelDownload,
         onDismissMessage = viewModel.skillPool::dismissMessage,
         onUploadOpen = {
@@ -3126,51 +3194,12 @@ private fun ModelDefaultsPage(
 /** 控制台作用域与入口对应的壳页面。 */
 private fun settingsConfigFor(
     viewModel: AppViewModel,
-    tools: io.qwenpaw.node.ui.settings.ToolsUiState,
-    envs: io.qwenpaw.node.ui.settings.EnvsUiState,
-    offload: io.qwenpaw.node.ui.settings.OffloadUiState,
-    cron: io.qwenpaw.node.ui.settings.CronUiState,
-    runningConfig: io.qwenpaw.node.ui.settings.RunningConfigUiState,
-    security: io.qwenpaw.node.ui.settings.SecurityUiState,
     serverSettings: io.qwenpaw.node.ui.settings.ServerSettingsUiState,
 ): io.qwenpaw.node.ui.settings.SettingsConfig =
     io.qwenpaw.node.ui.settings.SettingsConfig(
-        tools = tools,
-        envs = envs,
-        offload = offload,
-        onLoadTools = { viewModel.settingsConfig.loadTools() },
-        onToggleTool = viewModel.settingsConfig::toggleTool,
-        onToolAsync = viewModel.settingsConfig::setToolAsync,
-        onSaveToolConfig = viewModel.settingsConfig::saveToolConfig,
-        onLoadEnvs = { viewModel.settingsConfig.loadEnvs() },
-        onSaveEnvs = viewModel.settingsConfig::saveEnvs,
-        onSaveAuthEnabled = viewModel.settingsConfig::saveAuthEnabled,
-        onDeleteEnv = viewModel.settingsConfig::deleteEnv,
-        onResetEnv = viewModel.settingsConfig::resetEnv,
-        onLoadOffload = { viewModel.settingsConfig.loadOffload() },
-        onSetOffload = viewModel.settingsConfig::setOffload,
-        runningConfig = runningConfig,
-        security = security,
         serverSettings = serverSettings,
-        onLoadRunningConfig = { viewModel.settingsConfig.loadRunningConfig() },
-        onLoadSecurity = { viewModel.settingsConfig.loadSecurity() },
         onLoadServerSettings = { viewModel.settingsConfig.loadServerSettings() },
         onSetServerLanguage = viewModel.settingsConfig::setServerLanguage,
-        cron = cron,
-        onLoadCron = viewModel.cron::refresh,
-        onToggleCron = viewModel.cron::setEnabled,
-        onRunCron = viewModel.cron::runNow,
-        onPromoteCron = viewModel.cron::promote,
-        onDeleteCron = viewModel.cron::delete,
-        onLoadCronHistory = viewModel.cron::loadHistory,
-        dismissCronRowError = viewModel.cron::dismissRowError,
-        dismissCronError = viewModel.cron::dismissError,
-        onSetCronTimezone = viewModel.cron::setServerTimezone,
-        onHeartbeatEnabled = viewModel.cron::setHeartbeatEnabled,
-        onRunHeartbeat = viewModel.cron::runHeartbeatNow,
-        onLoadCronTargets = { viewModel.cron.loadTargets() },
-        onEditCron = viewModel.cron::edit,
-        onSaveCron = viewModel.cron::save,
     )
 
 private fun consolePageOf(screen: AppPage): ConsolePage? = when (screen) {
@@ -3183,6 +3212,7 @@ private fun consolePageOf(screen: AppPage): ConsolePage? = when (screen) {
     AppPage.OFFLOAD -> ConsolePage.OFFLOAD
     AppPage.CRON -> ConsolePage.CRON
     AppPage.CRON_EDIT -> ConsolePage.CRON_EDIT
+    AppPage.CONSOLE_HEARTBEAT -> ConsolePage.HEARTBEAT
     else -> null
 }
 
@@ -3192,6 +3222,8 @@ private fun RuntimeRoute(
     viewModel: AppViewModel,
     onBack: () -> Unit,
     onOpenMarket: (String) -> Unit,
+    advanced: Boolean = false,
+    onOpenAdvanced: (() -> Unit)? = null,
 ) {
     val acp by viewModel.runtime.acp.collectAsState()
     val harness by viewModel.runtime.harness.collectAsState()
@@ -3232,6 +3264,8 @@ private fun RuntimeRoute(
         onLoopSave = viewModel.runtime::saveCustomLoop,
         onLoopClose = viewModel.runtime::closeCustomLoopEditor,
         onDismissAgentExtrasNotice = viewModel.runtime::dismissAgentExtrasNotice,
+        advancedMode = advanced,
+        onOpenAdvanced = onOpenAdvanced,
     )
 }
 
@@ -3342,6 +3376,62 @@ private fun AgentProfileRoute(
     }
 }
 
+/** 技能页路由。单独成函数，避免导航 lambda 超过 JVM 方法大小上限。 */
+@Composable
+private fun SkillsRoute(
+    viewModel: AppViewModel,
+    state: io.qwenpaw.node.ui.skills.SkillsUiState,
+    onBack: () -> Unit,
+    onOpenConfig: (String) -> Unit,
+    onOpenPoolAdmin: () -> Unit,
+    onOpenConsole: (() -> Unit)?,
+) {
+    // 每次进入重拉：技能可能在 Web 控制台改过，缓存的列表会停在旧状态。
+    LaunchedEffect(Unit) { viewModel.skills.refresh() }
+    io.qwenpaw.node.ui.skills.SkillsScreen(
+        state = state,
+        onBack = onBack,
+        onRefresh = viewModel.skills::refresh,
+        onOpenSkill = viewModel.skills::openSkill,
+        onOpenPoolSkill = viewModel.skills::openPoolSkill,
+        onCloseDetail = viewModel.skills::closeDetail,
+        onSetEnabled = viewModel.skills::setEnabled,
+        onBeginEdit = viewModel.skills::beginEdit,
+        onOptimize = {
+            viewModel.skills.beginEdit()
+            viewModel.skills.optimizeEdit()
+        },
+        onUpdateDraft = viewModel.skills::updateDraft,
+        onSaveEdit = viewModel.skills::saveEdit,
+        onCancelEdit = viewModel.skills::cancelEdit,
+        onCreate = viewModel.skills::create,
+        onDelete = { name -> viewModel.skills.delete(name) {} },
+        onDismissNotice = viewModel.skills::dismissNotice,
+        onImportZip = viewModel.skills::importZip,
+        onRetryImport = viewModel.skills::retryImport,
+        onDismissImportConflicts = viewModel.skills::dismissImportConflicts,
+        onOpenBroadcast = viewModel.skills::openBroadcast,
+        onToggleBroadcastTarget = viewModel.skills::toggleBroadcastTarget,
+        onRunBroadcast = viewModel.skills::runBroadcast,
+        onDismissBroadcast = viewModel.skills::dismissBroadcast,
+        onBatchEnable = viewModel.skills::batchEnable,
+        onBatchDisable = viewModel.skills::batchDisable,
+        onBatchDelete = viewModel.skills::batchDelete,
+        onQueryChange = viewModel.skills::setQuery,
+        onTagFilter = viewModel.skills::setTagFilter,
+        onEnabledFilter = viewModel.skills::setEnabledFilter,
+        onToggleBatch = viewModel.skills::toggleBatchMode,
+        onToggleBatchSelected = viewModel.skills::toggleBatchSelected,
+        onSelectAllBatch = viewModel.skills::selectAllBatch,
+        onInvertBatch = viewModel.skills::invertBatch,
+        onClearBatch = viewModel.skills::clearBatchSelection,
+        onBatchSyncToPool = viewModel.skills::batchSyncToPool,
+        onOpenConfig = onOpenConfig,
+        onOpenPoolAdmin = onOpenPoolAdmin,
+        onOpenConsole = onOpenConsole,
+    )
+}
+
 /** 工作区路由。单独成函数，避免导航 lambda 超过 JVM 方法大小上限。 */
 @Composable
 private fun WorkspaceRoute(
@@ -3349,6 +3439,7 @@ private fun WorkspaceRoute(
     state: io.qwenpaw.node.ui.workspace.WorkspaceUiState,
     onBack: () -> Unit,
     onOpenGit: () -> Unit,
+    onOpenCheckpoint: () -> Unit,
 ) {
     androidx.compose.runtime.DisposableEffect(state.root) {
         viewModel.workspace.startWatching()
@@ -3361,6 +3452,7 @@ private fun WorkspaceRoute(
         onLoadMore = viewModel.workspace::loadMore,
         onOpenRoot = viewModel.workspace::openRoot,
         onOpenGit = onOpenGit,
+        onOpenCheckpoint = onOpenCheckpoint,
         onLoadProjects = viewModel.workspace::loadProjectAdmin,
         onSetDefaultProject = viewModel.workspace::setDefaultProject,
         onResetProjectDirs = viewModel.workspace::resetProjectDirs,

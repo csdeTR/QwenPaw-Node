@@ -80,7 +80,7 @@ data class HomePreferences(
     val autoGreeting: AutoGreeting = AutoGreeting(),
     val greetingSizeSp: Int = 30,
     val greetingWeight: Int = 700,
-    val subtitleMode: HomeSubtitleMode = HomeSubtitleMode.FIXED,
+    val subtitleMode: HomeSubtitleMode = HomeSubtitleMode.HITOKOTO,
     val fixedSubtitle: String = "",
     val hitokotoSource: HitokotoSource = HitokotoSource.PRESET,
     /** null 表示使用内置预置；空列表表示用户清空了预置。 */
@@ -225,9 +225,16 @@ object HomePreferencesCodec {
 
     fun decode(raw: String?): HomePreferences {
         if (raw.isNullOrBlank()) return HomePreferences()
-        return runCatching {
+        val decoded = runCatching {
             json.decodeFromString(HomePreferences.serializer(), raw)
         }.getOrDefault(HomePreferences()).normalized()
+        // 旧版本的默认是「固定副标题」且内容为空；迁移到新的默认「随机预置」。
+        // 显式填过固定副标题的用户保持原样。
+        return if (decoded.subtitleMode == HomeSubtitleMode.FIXED && decoded.fixedSubtitle.isBlank()) {
+            decoded.copy(subtitleMode = HomeSubtitleMode.HITOKOTO)
+        } else {
+            decoded
+        }
     }
 }
 

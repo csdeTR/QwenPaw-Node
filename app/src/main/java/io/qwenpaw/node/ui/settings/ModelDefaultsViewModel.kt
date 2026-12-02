@@ -147,6 +147,8 @@ fun thinkingBudgetStops(control: ThinkingControlDto?): List<Long> {
 
 data class ModelDefaultsUiState(
     val tab: DefaultsTab = DefaultsTab.GLOBAL,
+    /** 智能体页签是否可见。模型页只展示全局；运行配置的入口才开放智能体设置。 */
+    val agentTabVisible: Boolean = false,
     val choices: List<ModelChoice> = emptyList(),
     val slots: Map<String, ModelSlotDto> = emptyMap(),
     val agentId: String? = null,
@@ -157,12 +159,7 @@ data class ModelDefaultsUiState(
     val notice: String? = null,
     /** 全局对话模型，读自 `scope=global`。 */
     val globalChat: ActiveModelDto? = null,
-    /**
-     * 全局决策模型。
-     *
-     * `GET /api/models/active` 的客户端方法不带 `model_type`，读不到服务端的决策模型，
-     * 因此这里只保存本次页面内写入的值；未写入过就按「未设置」显示。
-     */
+    /** 全局决策模型，读自 `scope=global&model_type=decision`。 */
     val globalDecision: ActiveModelDto? = null,
     /** 智能体的主模型；保存成功后才会由服务端值覆盖。 */
     val agentChat: ActiveModelDto? = null,
@@ -212,7 +209,19 @@ class ModelDefaultsViewModel(
         refresh()
     }
 
-    fun selectTab(tab: DefaultsTab) = _state.update { it.copy(tab = tab) }
+    fun selectTab(tab: DefaultsTab) = _state.update {
+        it.copy(tab = if (tab == DefaultsTab.AGENT && !it.agentTabVisible) DefaultsTab.GLOBAL else tab)
+    }
+
+    /** 从「模型与提供商」进入：只看全局默认，不提供智能体页签。 */
+    fun openAsGlobal() = _state.update {
+        it.copy(agentTabVisible = false, tab = DefaultsTab.GLOBAL)
+    }
+
+    /** 从运行配置的「智能体模型设置」进入。 */
+    fun openAsAgent() = _state.update {
+        it.copy(agentTabVisible = true, tab = DefaultsTab.AGENT)
+    }
 
     fun dismissNotice() = _state.update { it.copy(notice = null, error = null) }
 
@@ -250,6 +259,8 @@ class ModelDefaultsViewModel(
                     loading = false,
                     loaded = true,
                     globalChat = fetched.global.getOrNull()?.activeLlm ?: current.globalChat,
+                    globalDecision = fetched.globalDecision.getOrNull()?.activeLlm
+                        ?: current.globalDecision,
                     agentChat = fetched.agentActive.getOrNull()?.activeLlm ?: current.agentChat,
                     primaryDirty = false,
                     agentDecision = settings?.decision ?: current.agentDecision,
@@ -447,6 +458,7 @@ class ModelDefaultsViewModel(
     private data class Fetched(
         val providers: Result<List<ProviderDto>>,
         val global: Result<ModelsActiveDto>,
+        val globalDecision: Result<ModelsActiveDto>,
         val agentActive: Result<ModelsActiveDto>,
         val agentSettings: AgentModelSettings?,
         val llm: JsonObject?,
@@ -460,6 +472,9 @@ class ModelDefaultsViewModel(
     private fun fetch(conn: Connection): Fetched {
         val providers = runCatching { api.providers(conn) }
         val global = runCatching { api.activeModels(conn, ModelScope.GLOBAL.wire) }
+        val globalDecision = runCatching {
+            api.activeModels(conn, ModelScope.GLOBAL.wire, modelType = "decision")
+        }
         // 连接一定带智能体（缺省为 default），两条请求都不能省：
         // 主模型与决策模型的读取通道不同，少一条就会把另一条的值当成默认值。
         val agentActive = runCatching {
@@ -471,6 +486,7 @@ class ModelDefaultsViewModel(
         return Fetched(
             providers = providers,
             global = global,
+            globalDecision = globalDecision,
             agentActive = agentActive,
             agentSettings = agentSettings,
             llm = runCatching { api.llmRouting(conn) }.getOrNull(),

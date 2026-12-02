@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -210,10 +211,18 @@ fun ChatListScreen(
         }
     }
 
+    val listState = rememberLazyListState()
+    val headerCollapsed by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 72
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            ListHeader(
+            // 多选时固定选择条；普通状态折叠为一行，搜索与筛选随列表滚走。
+            if (selecting) ListHeader(
                 count = chats.size,
                 query = query,
                 onQueryChange = { query = it },
@@ -248,6 +257,29 @@ fun ChatListScreen(
                     } else {
                         filtered.map { it.id }.toSet()
                     }
+                },
+            ) else io.qwenpaw.node.ui.design.CollapsibleHeader(
+                collapsed = headerCollapsed,
+                title = stringResource(R.string.chatlist_title),
+                subtitle = pluralStringResource(
+                    R.plurals.chatlist_total_count,
+                    chats.size,
+                    chats.size,
+                ),
+                onBack = onBack,
+                actions = {
+                    ChatListMoreMenu(
+                        inboxUnread = inboxUnread,
+                        archivedCount = archivedCount,
+                        count = chats.size,
+                        onOpenInbox = onOpenInbox,
+                        onOpenArchived = onOpenArchived,
+                        onOpenTokenUsage = onOpenTokenUsage,
+                        onToggleSelecting = { selecting = true },
+                        onOpenGlobalSearch = onOpenGlobalSearch,
+                        onOpenTerminal = onOpenTerminal,
+                        onOpenSettings = onOpenSettings,
+                    )
                 },
             )
         },
@@ -332,13 +364,31 @@ fun ChatListScreen(
                 }
 
                 else -> LazyColumn(
-                    state = rememberLazyListState(),
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     // 右下角新建对话 FAB 会盖住最后一条；给列表留出它和底栏的高度。
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
                         bottom = 88.dp,
                     ),
                 ) {
+                    if (!selecting) {
+                        item(key = "chat-list-controls") {
+                            ChatListControls(
+                                query = query,
+                                onQueryChange = { query = it },
+                                groupMode = groupMode,
+                                onGroupMode = { onGroupMode(groupMode.next()) },
+                                channels = channels,
+                                showChannelFilter = showChannelFilter,
+                                channel = channel,
+                                onChannel = { channel = it },
+                                onCreateGroup = {
+                                    groupNameText = ""
+                                    creatingGroup = true
+                                },
+                            )
+                        }
+                    }
                     // 不分组时只有一个无标题分区，表头不渲染。
                     sections.forEach { section ->
                         if (section.title.isNotBlank()) {
@@ -869,6 +919,241 @@ private fun BatchButton(
     }
 }
 
+/** 列表首项的搜索、分组与频道筛选；随内容滚走，不占用固定顶栏。 */
+@Composable
+private fun ChatListControls(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    groupMode: GroupMode,
+    onGroupMode: () -> Unit,
+    channels: List<String>,
+    showChannelFilter: Boolean,
+    channel: String?,
+    onChannel: (String?) -> Unit,
+    onCreateGroup: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = QwenIcons.search,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(modifier = Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.chatlist_search_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (query.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .clickable { onQueryChange("") },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = QwenIcons.close,
+                            contentDescription = stringResource(R.string.chatlist_search_clear),
+                            modifier = Modifier.size(13.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable(onClick = onGroupMode)
+                    .padding(horizontal = 11.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = groupMode.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (groupMode == GroupMode.SOURCE) {
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant,
+                            RoundedCornerShape(10.dp),
+                        )
+                        .clickable(onClick = onCreateGroup)
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.chatlist_group_create_title),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+            }
+        }
+        if (showChannelFilter) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ChannelChip(
+                    label = stringResource(R.string.chatlist_channel_all),
+                    selected = channel == null,
+                ) { onChannel(null) }
+                channels.forEach { name ->
+                    ChannelChip(label = name, selected = channel == name) { onChannel(name) }
+                }
+            }
+        }
+    }
+}
+
+/** 折叠头与多选头共用的「更多」菜单。 */
+@Composable
+private fun ChatListMoreMenu(
+    inboxUnread: Int,
+    archivedCount: Int,
+    count: Int,
+    onOpenInbox: () -> Unit,
+    onOpenArchived: () -> Unit,
+    onOpenTokenUsage: () -> Unit,
+    onToggleSelecting: () -> Unit,
+    onOpenGlobalSearch: (() -> Unit)?,
+    onOpenTerminal: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    var moreOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButtonCell(
+            icon = QwenIcons.moreVertical,
+            description = stringResource(R.string.chatlist_more),
+            onClick = { moreOpen = true },
+        )
+        if (moreOpen) {
+            io.qwenpaw.node.ui.design.QwenActionSheet(
+                title = stringResource(R.string.chatlist_more),
+                actions = buildList {
+                    add(
+                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                            label = stringResource(R.string.chatlist_inbox),
+                            icon = QwenIcons.bell,
+                            subtitle = if (inboxUnread > 0) {
+                                if (inboxUnread > 99) "99+" else "$inboxUnread"
+                            } else {
+                                null
+                            },
+                            onClick = onOpenInbox,
+                        ),
+                    )
+                    if (archivedCount > 0) {
+                        add(
+                            io.qwenpaw.node.ui.design.QwenSheetAction(
+                                label = pluralStringResource(
+                                    R.plurals.chatlist_archived_count,
+                                    archivedCount,
+                                    archivedCount,
+                                ),
+                                icon = QwenIcons.packageIcon,
+                                onClick = onOpenArchived,
+                            ),
+                        )
+                    }
+                    add(
+                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                            label = stringResource(R.string.chatlist_token_usage),
+                            icon = QwenIcons.barChart,
+                            onClick = onOpenTokenUsage,
+                        ),
+                    )
+                    if (count > 0) {
+                        add(
+                            io.qwenpaw.node.ui.design.QwenSheetAction(
+                                label = stringResource(R.string.chatlist_batch_manage),
+                                icon = QwenIcons.clipboardList,
+                                onClick = onToggleSelecting,
+                            ),
+                        )
+                    }
+                    add(
+                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                            label = if (onOpenGlobalSearch != null) {
+                                stringResource(R.string.chatlist_full_search)
+                            } else {
+                                stringResource(R.string.chatlist_full_search) +
+                                    "（" + stringResource(R.string.chatlist_need_plugin) + "）"
+                            },
+                            icon = QwenIcons.search,
+                            enabled = onOpenGlobalSearch != null,
+                            onClick = { onOpenGlobalSearch?.invoke() },
+                        ),
+                    )
+                    add(
+                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                            label = stringResource(R.string.chatlist_terminal),
+                            icon = QwenIcons.terminal,
+                            onClick = onOpenTerminal,
+                        ),
+                    )
+                    add(
+                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                            label = stringResource(R.string.chatlist_settings),
+                            icon = QwenIcons.settings,
+                            onClick = onOpenSettings,
+                        ),
+                    )
+                },
+                onDismiss = { moreOpen = false },
+            )
+        }
+    }
+}
+
 @Composable
 private fun ListHeader(
     count: Int,
@@ -952,11 +1237,6 @@ private fun ListHeader(
             } else {
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.chatlist_eyebrow),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             text = stringResource(R.string.chatlist_title),

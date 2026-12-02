@@ -129,10 +129,18 @@
     <string name="stats_metric_tool_calls">工具调用</string>
     <string name="stats_agent_empty">所选时间范围内没有活动</string>
     <string name="stats_trend_empty">所选时间范围内没有调用</string>
+    <string name="stats_view_trend">调用趋势</string>
+    <string name="stats_view_activity">活跃度</string>
+    <string name="stats_activity_hint">按日统计，最近 31 天</string>
+    <string name="stats_activity_empty">所选时间范围内没有用量记录</string>
+    <string name="stats_activity_calls">%1$d 次调用，%2$s tokens</string>
     <plurals name="stats_model_call_count">
         <item quantity="other">%1$s · %2$d 次调用</item>
     </plurals>
     <string name="stats_range_d7">近 7 天</string>
+    <string name="stats_custom_start">开始日期</string>
+    <string name="stats_custom_end">结束日期</string>
+    <string name="stats_custom_apply">应用</string>
     <string name="stats_range_d30">近 30 天</string>
     <string name="stats_range_d90">近 90 天</string>
     <string name="stats_chart_marker_llm">LLM 调用 %1$d</string>

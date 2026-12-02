@@ -5,6 +5,8 @@ import androidx.compose.runtime.LaunchedEffect
 import io.qwenpaw.node.data.model.CronJobSpecDto
 import io.qwenpaw.node.ui.settings.CronUiState
 import io.qwenpaw.node.ui.settings.EnvsUiState
+import io.qwenpaw.node.ui.settings.HeartbeatActiveHours
+import io.qwenpaw.node.ui.settings.HeartbeatUiState
 import io.qwenpaw.node.ui.settings.OffloadUiState
 import io.qwenpaw.node.ui.settings.ToolsUiState
 
@@ -18,6 +20,7 @@ enum class ConsolePage {
     OFFLOAD,
     CRON,
     CRON_EDIT,
+    HEARTBEAT,
 }
 
 data class ConsoleRouteCallbacks(
@@ -36,6 +39,7 @@ data class ConsoleRouteCallbacks(
     val onToggleTool: (String) -> Unit = {},
     val onToolAsync: (String, Boolean) -> Unit = { _, _ -> },
     val onSaveToolConfig: (String, Map<String, String>) -> Unit = { _, _ -> },
+    val onBulkTools: ((Boolean) -> Unit)? = null,
     val onLoadEnvs: () -> Unit = {},
     val onSaveEnvs: (Map<String, String>) -> Unit = {},
     val onSaveAuthEnabled: (String) -> Unit = {},
@@ -52,9 +56,15 @@ data class ConsoleRouteCallbacks(
     val dismissCronRowError: (String) -> Unit = {},
     val dismissCronError: () -> Unit = {},
     val onSetCronTimezone: (String) -> Unit = {},
+    val onLoadHeartbeat: () -> Unit = {},
     val onHeartbeatEnabled: (Boolean) -> Unit = {},
+    val onHeartbeatEvery: (String) -> Unit = {},
+    val onHeartbeatTarget: (String) -> Unit = {},
+    val onHeartbeatActiveHours: (HeartbeatActiveHours?) -> Unit = {},
+    val onHeartbeatTimeout: (Int) -> Unit = {},
     val onRunHeartbeat: () -> Unit = {},
     val onNewCron: () -> Unit = {},
+    val onNewCronTemplate: (CronJobSpecDto) -> Unit = {},
     val onEditCron: (CronJobSpecDto) -> Unit = {},
     val onLoadCronTargets: () -> Unit = {},
     val onSaveCron: (CronJobSpecDto, String?) -> Unit = { _, _ -> },
@@ -78,6 +88,7 @@ fun ConsoleRoute(
     envsState: EnvsUiState,
     offloadState: OffloadUiState,
     cronState: CronUiState,
+    heartbeatState: HeartbeatUiState,
     callbacks: ConsoleRouteCallbacks,
 ) {
     when (page) {
@@ -132,6 +143,7 @@ fun ConsoleRoute(
             onToggleTool = callbacks.onToggleTool,
             onToolAsync = callbacks.onToolAsync,
             onSaveToolConfig = callbacks.onSaveToolConfig,
+            onBulkToggle = callbacks.onBulkTools,
         )
 
         ConsolePage.ENVIRONMENTS -> EnvironmentsScreen(
@@ -163,10 +175,21 @@ fun ConsoleRoute(
             dismissRowError = callbacks.dismissCronRowError,
             dismissError = callbacks.dismissCronError,
             onSetTimezone = callbacks.onSetCronTimezone,
-            onHeartbeatEnabled = callbacks.onHeartbeatEnabled,
-            onRunHeartbeat = callbacks.onRunHeartbeat,
             onNew = callbacks.onNewCron,
             onEdit = callbacks.onEditCron,
+            onCreateFromTemplate = callbacks.onNewCronTemplate,
+        )
+
+        ConsolePage.HEARTBEAT -> HeartbeatScreen(
+            state = heartbeatState,
+            onBack = callbacks.onBackAgentScope,
+            onEnsureLoaded = callbacks.onLoadHeartbeat,
+            onEnabled = callbacks.onHeartbeatEnabled,
+            onEvery = callbacks.onHeartbeatEvery,
+            onTarget = callbacks.onHeartbeatTarget,
+            onActiveHours = callbacks.onHeartbeatActiveHours,
+            onTimeout = callbacks.onHeartbeatTimeout,
+            onRun = callbacks.onRunHeartbeat,
         )
 
         ConsolePage.CRON_EDIT -> CronEditScreen(

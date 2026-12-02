@@ -28,14 +28,21 @@ class PairPayloadTest {
 
     @Test
     fun `documented sample parses`() {
-        // 协议文档里的那条样例串，字面量写死——不是由 encode 生成的。
+        // 协议文档第 37 节与插件 test_pairing.py 共用的那条样例串，字面量写死。
         val sample = "qwenpaw-node://pair?v=1" +
+            "&name=%E5%AE%B6%E5%BA%AD%E6%9C%8D%E5%8A%A1%E5%99%A8" +
             "&addr=http%3A%2F%2F10.10.0.211%3A8088" +
             "&addr=https%3A%2F%2Fa.example.com%3A8443" +
+            "&alias=%E5%B1%80%E5%9F%9F%E7%BD%91&alias=" +
+            "&buser=proxy&bpass=s3cret" +
             "&token=eyJzdWIiOiJkZW1vIn0.c2ln"
         val parsed = PairQr.parse(sample)
         parsed as PairParse.Ok
         assertEquals(2, parsed.pair.addresses.size)
+        assertEquals("家庭服务器", parsed.pair.name)
+        assertEquals(listOf<String?>("局域网", null), parsed.pair.aliases)
+        assertEquals("proxy", parsed.pair.basicUser)
+        assertEquals("s3cret", parsed.pair.basicPassword)
         assertEquals("eyJzdWIiOiJkZW1vIn0.c2ln", parsed.pair.token)
     }
 
@@ -89,10 +96,11 @@ class PairPayloadTest {
     }
 
     @Test
-    fun `missing address is broken`() {
-        val parsed = PairQr.parse("qwenpaw-node://pair?v=1&token=t")
-        parsed as PairParse.Broken
-        assertEquals(R.string.pair_qr_no_address, parsed.reasonRes)
+    fun `token only payload parses without address`() {
+        // Bridge 1.0.0 的「仅令牌」模式只带 v 与 token；地址由用户在表单里补充。
+        val pair = (PairQr.parse("qwenpaw-node://pair?v=1&token=t") as PairParse.Ok).pair
+        assertTrue(pair.addresses.isEmpty())
+        assertEquals("t", pair.token)
     }
 
     @Test
@@ -158,5 +166,75 @@ class PairPayloadTest {
         val parsed = PairQr.parse("qwenpaw-node://pair?v=1&$addresses&token=t")
         parsed as PairParse.Broken
         assertEquals(R.string.pair_qr_bad_address, parsed.reasonRes)
+    }
+
+    @Test
+    fun `grouped aliases parse in address order`() {
+        // 插件侧固定顺序：先全部 addr，再全部 alias（空别名也占位）。
+        val sample = "qwenpaw-node://pair?v=1&name=%E5%AE%B6" +
+            "&addr=http%3A%2F%2Fh1%3A1" +
+            "&addr=http%3A%2F%2Fh2%3A2" +
+            "&alias=LAN&alias=&buser=u&bpass=p&token=t"
+        val pair = (PairQr.parse(sample) as PairParse.Ok).pair
+        assertEquals("家", pair.name)
+        assertEquals(listOf("LAN", null), pair.aliases)
+        assertEquals("u", pair.basicUser)
+        assertEquals("p", pair.basicPassword)
+    }
+
+    @Test
+    fun `new fields round trip`() {
+        val raw = PairQr.encode(
+            addresses = listOf("http://h1:1", "http://h2:2"),
+            token = "t",
+            name = "家里",
+            aliases = listOf("LAN", null),
+            basicUser = "proxy",
+            basicPassword = "s3cret",
+        )
+        val pair = (PairQr.parse(raw) as PairParse.Ok).pair
+        assertEquals("家里", pair.name)
+        assertEquals(listOf("LAN", null), pair.aliases)
+        assertEquals("proxy", pair.basicUser)
+        assertEquals("s3cret", pair.basicPassword)
+    }
+
+    @Test
+    fun `old payload has no new fields`() {
+        val sample = "qwenpaw-node://pair?v=1&addr=http%3A%2F%2Fh%3A1&token=t"
+        val pair = (PairQr.parse(sample) as PairParse.Ok).pair
+        assertEquals(null, pair.name)
+        assertEquals(listOf<String?>(null), pair.aliases)
+        assertEquals(null, pair.basicUser)
+        assertEquals(null, pair.basicPassword)
+    }
+
+    @Test
+    fun `extra aliases are truncated and missing ones padded`() {
+        val extra = "qwenpaw-node://pair?v=1&addr=http%3A%2F%2Fh%3A1&alias=a&alias=b&token=t"
+        assertEquals(listOf<String?>("a"), (PairQr.parse(extra) as PairParse.Ok).pair.aliases)
+        val missing = "qwenpaw-node://pair?v=1&addr=http%3A%2F%2Fh%3A1" +
+            "&addr=http%3A%2F%2Fh%3A2&alias=a&token=t"
+        assertEquals(
+            listOf<String?>("a", null),
+            (PairQr.parse(missing) as PairParse.Ok).pair.aliases,
+        )
+    }
+
+    @Test
+    fun `overlong name is rejected`() {
+        val tooLong = "x".repeat(PairQr.MAX_NAME + 1)
+        val sample = "qwenpaw-node://pair?v=1&name=$tooLong&addr=http%3A%2F%2Fh%3A1&token=t"
+        val parsed = PairQr.parse(sample)
+        parsed as PairParse.Broken
+        assertEquals(R.string.pair_qr_field_too_long, parsed.reasonRes)
+    }
+
+    @Test
+    fun `half basic credentials are ignored`() {
+        val sample = "qwenpaw-node://pair?v=1&addr=http%3A%2F%2Fh%3A1&buser=u&token=t"
+        val pair = (PairQr.parse(sample) as PairParse.Ok).pair
+        assertEquals(null, pair.basicUser)
+        assertEquals(null, pair.basicPassword)
     }
 }

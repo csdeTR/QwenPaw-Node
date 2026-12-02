@@ -33,6 +33,42 @@ class AppTransitionsTest {
     }
 
     @Test
+    fun tabSwitchFromSecondaryPageUsesBottomBarOrder() {
+        val snapshot = TabSwitch(
+            fromRoute = "settings?open={open}",
+            from = AppTab.CONSOLE,
+            to = AppTab.HOME,
+            targetRoute = "tab/home",
+        )
+        assertEquals(
+            -1,
+            tabSwitchDirection(snapshot, "settings?open={open}", "tab/home", defaultTabs),
+        )
+        val forward = TabSwitch(
+            fromRoute = "tab/home",
+            from = AppTab.HOME,
+            to = AppTab.CONSOLE,
+            targetRoute = "tab/console",
+        )
+        assertEquals(
+            1,
+            tabSwitchDirection(forward, "tab/home", "tab/console", defaultTabs),
+        )
+    }
+
+    @Test
+    fun tabSwitchOnlyAppliesToMatchingRoutes() {
+        val snapshot = TabSwitch("settings", AppTab.CONSOLE, AppTab.HOME, "tab/home")
+        // 路由或目标对不上时不能套用，否则其它跳转会被误画成底栏滑动。
+        assertEquals(null, tabSwitchDirection(snapshot, "chat/1", "tab/home", defaultTabs))
+        assertEquals(null, tabSwitchDirection(snapshot, "settings", "tab/console", defaultTabs))
+        assertEquals(null, tabSwitchDirection(null, "settings", "tab/home", defaultTabs))
+        // 起点未知或 tab 已被移除时退回默认 push。
+        assertEquals(null, tabSwitchDirection(snapshot.copy(from = null), "settings", "tab/home", defaultTabs))
+        assertEquals(null, tabSwitchDirection(snapshot, "settings", "tab/home", emptyList()))
+    }
+
+    @Test
     fun tabBarHeightIsFixedIndependentOfDestination() {
         // 底栏是 NavHost 的兄弟节点，高度不随页面变化；这个常量被各 tab 根用来留白。
         assertEquals(62, AppTransitions.TAB_BAR_HEIGHT_DP)

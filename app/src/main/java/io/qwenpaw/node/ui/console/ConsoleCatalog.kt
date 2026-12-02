@@ -5,7 +5,6 @@ import io.qwenpaw.node.R
 
 /** 控制台入口。只描述入口本身，目标 Screen 由导航层穷举映射。 */
 enum class ConsoleEntryId {
-    AGENT_PROFILE,
     RUNNING_CONFIG,
     TOOLS,
     SKILLS,
@@ -17,6 +16,7 @@ enum class ConsoleEntryId {
     GIT,
     CHECKPOINT,
     CRON,
+    HEARTBEAT,
     AGENTS,
     MODELS,
     LOCAL_MODELS,
@@ -27,10 +27,13 @@ enum class ConsoleEntryId {
     OFFLOAD,
     TOKEN_USAGE,
     BACKUP,
+    DEBUG,
+    VOICE,
     TERMINAL,
     BROWSER,
     MARKET,
     APP_CENTER,
+    EXTERNAL_RUNTIME,
 }
 
 enum class ConsoleScopeId { AGENT, GLOBAL, EXTENSIONS }
@@ -57,11 +60,6 @@ data class ConsoleScope(
  */
 object ConsoleCatalog {
 
-    private val agentProfile = ConsoleEntry(
-        ConsoleEntryId.AGENT_PROFILE,
-        R.string.agent_profile_open,
-        R.string.console_entry_profile_sub,
-    )
     private val runningConfig = ConsoleEntry(
         ConsoleEntryId.RUNNING_CONFIG,
         R.string.console_entry_running,
@@ -117,6 +115,11 @@ object ConsoleCatalog {
         R.string.console_entry_cron,
         R.string.console_entry_cron_sub,
     )
+    private val heartbeat = ConsoleEntry(
+        ConsoleEntryId.HEARTBEAT,
+        R.string.console_entry_heartbeat,
+        R.string.console_entry_heartbeat_sub,
+    )
     private val agents = ConsoleEntry(
         ConsoleEntryId.AGENTS,
         R.string.console_entry_agents,
@@ -162,6 +165,16 @@ object ConsoleCatalog {
         R.string.console_entry_backup,
         R.string.console_entry_backup_sub,
     )
+    private val voice = ConsoleEntry(
+        ConsoleEntryId.VOICE,
+        R.string.console_entry_voice,
+        R.string.console_entry_voice_sub,
+    )
+    private val debug = ConsoleEntry(
+        ConsoleEntryId.DEBUG,
+        R.string.console_entry_debug,
+        R.string.console_entry_debug_sub,
+    )
     private val terminal = ConsoleEntry(
         ConsoleEntryId.TERMINAL,
         R.string.console_entry_terminal,
@@ -182,50 +195,55 @@ object ConsoleCatalog {
         R.string.console_entry_app_center,
         R.string.console_entry_app_center_sub,
     )
+    private val externalRuntime = ConsoleEntry(
+        ConsoleEntryId.EXTERNAL_RUNTIME,
+        R.string.console_entry_external_runtime,
+        R.string.console_entry_external_runtime_sub,
+    )
 
     val scopes: List<ConsoleScope> = listOf(
         ConsoleScope(
             id = ConsoleScopeId.AGENT,
             titleRes = R.string.console_scope_agent,
             descriptionRes = R.string.console_scope_agent_desc,
+            // 顺序与上游控制台「智能体配置」一致；App 独有项放在末尾。
             entries = listOf(
-                agentProfile,
-                runningConfig,
-                tools,
+                cron,
+                channels,
+                heartbeat,
                 skills,
+                tools,
                 mcp,
                 acp,
-                channels,
                 import,
+                runningConfig,
                 workspace,
-                git,
-                checkpoint,
-                cron,
             ),
         ),
         ConsoleScope(
             id = ConsoleScopeId.GLOBAL,
             titleRes = R.string.console_scope_global,
             descriptionRes = R.string.console_scope_global_desc,
+            // 顺序与上游控制台「全局设置」一致；访问控制、终端等 App 独有项靠后。
             entries = listOf(
                 agents,
                 models,
                 skillPool,
+                environments,
                 security,
                 acl,
-                environments,
                 offload,
                 usage,
                 backup,
-                terminal,
-                browser,
+                debug,
+                voice,
             ),
         ),
         ConsoleScope(
             id = ConsoleScopeId.EXTENSIONS,
             titleRes = R.string.console_scope_extensions,
             descriptionRes = R.string.console_scope_extensions_desc,
-            entries = listOf(market, appCenter),
+            entries = listOf(market, appCenter, externalRuntime),
         ),
     )
 

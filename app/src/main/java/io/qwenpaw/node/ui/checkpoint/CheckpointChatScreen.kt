@@ -60,13 +60,15 @@ fun CheckpointChatScreen(
     assistantCollapse: AssistantCollapse = AssistantCollapse.RESULT_COLLAPSED,
     renderUserMarkdown: Boolean = true,
     renderAssistantMarkdown: Boolean = true,
+    showReasoning: Boolean = true,
+    showTools: Boolean = true,
     onBack: () -> Unit,
     onSnapshot: () -> Unit,
     onRefresh: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
-    val items = remember(state.messages, assistantCollapse) {
-        buildItems(state.messages, assistantCollapse)
+    val items = remember(state.messages, assistantCollapse, showReasoning, showTools) {
+        buildItems(state.messages, assistantCollapse, showReasoning, showTools)
     }
     val timeline = remember(items) { buildTimeline(items, 0) }
 

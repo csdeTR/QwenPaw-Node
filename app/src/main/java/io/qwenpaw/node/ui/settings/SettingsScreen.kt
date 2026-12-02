@@ -120,6 +120,7 @@ fun SettingsScreen(
     onConsumePendingDisableUpdateCheck: () -> Unit = {},
     onOpenHomeSettings: () -> Unit = {},
     onOpenTabBarSettings: () -> Unit = {},
+    onOpenBrowserDiagnostics: () -> Unit = {},
     onSwitch: (String) -> Unit,
     onRemove: (String) -> Unit,
     /** 编辑实例并验证凭据；返回 null 表示已保存，否则是给界面显示的原因。 */
@@ -160,6 +161,14 @@ fun SettingsScreen(
         password: String,
         basicAuth: io.qwenpaw.node.data.remote.BasicAuth?,
     ) -> String? = { _, _, _, _ -> null },
+    /** 引导式添加时即时校验访问令牌。 */
+    onCheckToken: suspend (
+        hosts: List<String>,
+        token: String,
+        basicAuth: io.qwenpaw.node.data.remote.BasicAuth?,
+    ) -> io.qwenpaw.node.data.TokenCheck = { _, _, _ ->
+        io.qwenpaw.node.data.TokenCheck.Valid(null)
+    },
     onLoadAgentsFor: suspend (InstanceConfig) -> List<io.qwenpaw.node.data.model.AgentDto> = { emptyList() },
     /** 扫码页得到的配对码；非空时表单自动填入。 */
     scannedPair: io.qwenpaw.node.data.qr.TokenPair? = null,
@@ -254,6 +263,19 @@ fun SettingsScreen(
     onExportLogs: () -> Unit = {},
     showMessageStats: Boolean = false,
     onShowMessageStats: (Boolean) -> Unit = {},
+    messageWidth: io.qwenpaw.node.ui.chat.MessageWidth =
+        io.qwenpaw.node.ui.chat.MessageWidth.STANDARD,
+    onMessageWidth: (io.qwenpaw.node.ui.chat.MessageWidth) -> Unit = {},
+    showReasoning: Boolean = true,
+    onShowReasoning: (Boolean) -> Unit = {},
+    showTools: Boolean = true,
+    onShowTools: (Boolean) -> Unit = {},
+    notifyApproval: Boolean = true,
+    onNotifyApproval: (Boolean) -> Unit = {},
+    notifyReplyDone: Boolean = true,
+    onNotifyReplyDone: (Boolean) -> Unit = {},
+    notifyInbox: Boolean = false,
+    onNotifyInbox: (Boolean) -> Unit = {},
     /** 用户昵称，显示在自己发出的消息头部。 */
     userName: String = io.qwenpaw.node.ui.DEFAULT_USER_NAME,
     onUserName: (String) -> Unit = {},
@@ -377,25 +399,25 @@ fun SettingsScreen(
         editing = editing,
     )
 
-    // 系统返回键按层级后退：表单 → 方式选择 → 关闭添加；子页 → 一级列表。
-    androidx.activity.compose.BackHandler(
-        enabled = nav.page != SettingsPage.MAIN || (nav.page == SettingsPage.MAIN && profileIsEntryRoot),
-    ) {
-        when (nav.page) {
-            SettingsPage.ADD_FORM, SettingsPage.ADD_WIZARD -> addMode = null
-            SettingsPage.ADD_MODE -> adding = false
-            SettingsPage.EDIT -> editing = null
-            else -> when (settingsBackAction(nav.page, profileIsEntryRoot)) {
-                SettingsBack.EXIT -> onBack()
-                SettingsBack.MAIN -> {
-                    section = SettingsPage.MAIN
-                    profileIsEntryRoot = false
-                }
-                SettingsBack.APPEARANCE -> section = SettingsPage.APPEARANCE
-                SettingsBack.SERVER -> section = SettingsPage.SERVER
+    // 顶栏与系统返回共用同一份层级判断：表单 → 方式选择 → 服务器列表；
+    // 编辑与受信任连接都退回服务器列表，其它子页退回各自父级。
+    val goBack: () -> Unit = {
+        when (val target = settingsBackTarget(nav.page, profileIsEntryRoot)) {
+            null -> onBack()
+            SettingsPage.ADD_MODE -> addMode = null
+            else -> {
+                adding = false
+                addMode = null
+                editing = null
+                section = target
+                if (target == SettingsPage.MAIN) profileIsEntryRoot = false
             }
         }
     }
+    androidx.activity.compose.BackHandler(
+        enabled = nav.page != SettingsPage.MAIN || profileIsEntryRoot,
+        onBack = goBack,
+    )
 
     if (languagePicker && config != null) {
         LanguagePickerDialog(
@@ -550,9 +572,7 @@ fun SettingsScreen(
                     QwenTopBar(
                         title = stringResource(R.string.settings_title_local),
                         statusBarsPadding = false,
-                        onBack = {
-                            if (addMode != null) addMode = null else adding = false
-                        },
+                        onBack = goBack,
                         subtitle = when (current.addMode) {
                             null -> stringResource(R.string.settings_add_instance)
                             AddMode.FORM -> stringResource(R.string.settings_add_instance_form)
@@ -592,7 +612,6 @@ fun SettingsScreen(
                         currentSsid = currentSsid,
                         submitLabel = stringResource(R.string.action_add),
                         isTrustedHost = isTrustedHost,
-                        onCancel = { addMode = null },
                         scannedPair = scannedPair,
                         onConsumeScannedPair = onConsumeScannedPair,
                         onOpenScanner = onOpenScanner,
@@ -613,6 +632,7 @@ fun SettingsScreen(
                         },
                         onCheckAuth = onCheckAuth,
                         onCheckLogin = onCheckLogin,
+                        onCheckToken = onCheckToken,
                         onLoadAgents = onLoadAgents,
                         // 第 1 步只验地址，还没有登录，插件版本留给后面的页签确认。
                         onVerifyHosts = { hosts, basic, attempt ->
@@ -661,7 +681,7 @@ fun SettingsScreen(
                         QwenTopBar(
                             title = stringResource(R.string.settings_title_local),
                             statusBarsPadding = false,
-                            onBack = { editing = null },
+                            onBack = goBack,
                             subtitle = stringResource(R.string.settings_edit_instance),
                         )
                     }
@@ -690,13 +710,20 @@ fun SettingsScreen(
                                 }
                             }
                         },
-                        onLoadAgents = { _, _, _, _ -> emptyList() },
-                        // 编辑已有实例：带上保存的 token，验证时才能读到配套插件版本。
+                        // 读取列表必须用表单里当前的凭据：编辑页粘贴的新令牌/新密码
+                        // 还没保存，不能拿旧 token 顶替，否则校验的是上一次的凭据。
+                        onLoadAgents = { hosts, user, pass, basic ->
+                            onLoadAgents(hosts, user, pass, basic)
+                        },
+                        // 编辑已有实例：带入当前输入或已保存的 token，验证时才能读到配套插件版本。
                         onVerifyHosts = { hosts, basic, attempt, token ->
                             onVerifyHosts(hosts, basic, attempt, token, instance.id)
                         },
                         verifyToken = instance.token,
-                        loadAgentsWithToken = { _, _, _ -> onLoadAgentsFor(instance) },
+                        loadAgentsWithToken = { hosts, token, basic ->
+                            onLoadAgentsWithToken(hosts, token, basic)
+                        },
+                        requirePasswordToLoadAgents = true,
                         initialMode = if (instance.usesTokenCredential) {
                             io.qwenpaw.node.data.CredentialMode.TOKEN
                         } else {
@@ -710,7 +737,6 @@ fun SettingsScreen(
                         submitLabel = stringResource(R.string.action_save),
                         isTrustedHost = isTrustedHost,
                         onOpenSshProfile = { showSshProfile = true },
-                        onCancel = { editing = null },
                         proxyAuthOpen = editProxyAuthOpen,
                         onProxyAuthOpenChange = { editProxyAuthOpen = it },
                     )
@@ -757,17 +783,7 @@ fun SettingsScreen(
                 title = stringResource(R.string.settings_title_local),
                 statusBarsPadding = false,
                 // 字号预览是外观页的下一级，返回要回到外观，不能一键跳回一级列表。
-                onBack = {
-                    when (settingsBackAction(page, profileIsEntryRoot)) {
-                        SettingsBack.EXIT -> onBack()
-                        SettingsBack.MAIN -> {
-                            section = SettingsPage.MAIN
-                            profileIsEntryRoot = false
-                        }
-                        SettingsBack.APPEARANCE -> section = SettingsPage.APPEARANCE
-                        SettingsBack.SERVER -> section = SettingsPage.SERVER
-                    }
-                },
+                onBack = goBack,
                 subtitle = if (page == SettingsPage.MAIN) {
                     stringResource(R.string.settings_subtitle_local)
                 } else {
@@ -875,6 +891,13 @@ fun SettingsScreen(
                             title = stringResource(R.string.settings_nav_logs),
                             subtitle = stringResource(R.string.settings_nav_logs_subtitle),
                             onClick = { section = SettingsPage.LOGS },
+                        )
+                        Divider()
+                        NavRow(
+                            icon = QwenIcons.globe,
+                            title = stringResource(R.string.settings_nav_browser_diagnostics),
+                            subtitle = stringResource(R.string.settings_nav_browser_diagnostics_sub),
+                            onClick = onOpenBrowserDiagnostics,
                         )
                     }
                     SectionHeader(stringResource(R.string.settings_nav_about))
@@ -1065,6 +1088,27 @@ fun SettingsScreen(
                         currentTag = appLanguage,
                         onPick = onAppLanguage,
                     )
+                    // 服务端 Web 控制台语言：与本应用界面语言并列，但只影响网页端。
+                    config?.let { cfg ->
+                        androidx.compose.runtime.LaunchedEffect(Unit) { cfg.onLoadServerSettings() }
+                        Spacer(Modifier.height(12.dp))
+                        Card {
+                            NavRow(
+                                icon = QwenIcons.globe,
+                                title = stringResource(R.string.settings_nav_server_language),
+                                subtitle = when {
+                                    cfg.serverSettings.error != null ->
+                                        stringResource(R.string.serverlang_load_failed)
+
+                                    cfg.serverSettings.loading ->
+                                        stringResource(R.string.action_loading)
+
+                                    else -> serverLanguageLabel(cfg.serverSettings.language)
+                                },
+                                onClick = { languagePicker = true },
+                            )
+                        }
+                    }
                 }
 
                 SettingsPage.APPEARANCE_PREVIEW -> {
@@ -1138,6 +1182,28 @@ fun SettingsScreen(
                 SettingsPage.MESSAGES -> {
                 Card {
                     SettingLabel(
+                        stringResource(R.string.settings_message_width_title),
+                        stringResource(R.string.settings_message_width_subtitle),
+                    )
+                    ChipRow {
+                        Chip(
+                            text = stringResource(R.string.settings_message_width_standard),
+                            selected = messageWidth ==
+                                io.qwenpaw.node.ui.chat.MessageWidth.STANDARD,
+                            onClick = {
+                                onMessageWidth(io.qwenpaw.node.ui.chat.MessageWidth.STANDARD)
+                            },
+                        )
+                        Chip(
+                            text = stringResource(R.string.settings_message_width_wide),
+                            selected = messageWidth == io.qwenpaw.node.ui.chat.MessageWidth.WIDE,
+                            onClick = {
+                                onMessageWidth(io.qwenpaw.node.ui.chat.MessageWidth.WIDE)
+                            },
+                        )
+                    }
+                    Divider()
+                    SettingLabel(
                         stringResource(R.string.settings_assistant_collapse_title),
                         stringResource(R.string.settings_assistant_collapse_subtitle),
                     )
@@ -1157,6 +1223,20 @@ fun SettingsScreen(
                             )
                         }
                     }
+                    Divider()
+                    SwitchRow(
+                        title = stringResource(R.string.settings_show_reasoning_title),
+                        subtitle = stringResource(R.string.settings_show_reasoning_subtitle),
+                        checked = showReasoning,
+                        onCheckedChange = onShowReasoning,
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = stringResource(R.string.settings_show_tools_title),
+                        subtitle = stringResource(R.string.settings_show_tools_subtitle),
+                        checked = showTools,
+                        onCheckedChange = onShowTools,
+                    )
                     Divider()
                     SwitchRow(
                         title = stringResource(R.string.settings_show_stats_title),
@@ -1201,6 +1281,33 @@ fun SettingsScreen(
                 }
 
                 SettingsPage.BEHAVIOR -> {
+                Card {
+                    SettingLabel(
+                        stringResource(R.string.settings_notify_title),
+                        stringResource(R.string.settings_notify_subtitle),
+                    )
+                    SwitchRow(
+                        title = stringResource(R.string.settings_notify_approval_title),
+                        subtitle = stringResource(R.string.settings_notify_approval_subtitle),
+                        checked = notifyApproval,
+                        onCheckedChange = onNotifyApproval,
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = stringResource(R.string.settings_notify_reply_title),
+                        subtitle = stringResource(R.string.settings_notify_reply_subtitle),
+                        checked = notifyReplyDone,
+                        onCheckedChange = onNotifyReplyDone,
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = stringResource(R.string.settings_notify_inbox_title),
+                        subtitle = stringResource(R.string.settings_notify_inbox_subtitle),
+                        checked = notifyInbox,
+                        onCheckedChange = onNotifyInbox,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
                 Card {
                     SwitchRow(
                         title = stringResource(R.string.settings_compact_list_title),
@@ -1593,21 +1700,17 @@ fun SettingsScreen(
  * 层级由 `settingsParent` 显式给出；枚举顺序只决定分区列表的展示顺序，
  * 不再用于判断滑动方向。
  */
-/** 设置页返回键的去向。 */
-internal enum class SettingsBack { EXIT, MAIN, APPEARANCE, SERVER }
-
 /**
- * 返回动作。资料页作为入口根时退出设置；正常进入时回设置一级。
+ * 返回动作的目标页；null 表示退出设置。
+ *
+ * 资料页作为入口根时退出设置；其它页一律回 `settingsParent` 给出的父级。
  * 顶栏返回与系统返回共用这一份判断，避免两处分支漂移。
  */
-internal fun settingsBackAction(page: SettingsPage, profileIsEntryRoot: Boolean): SettingsBack =
+internal fun settingsBackTarget(page: SettingsPage, profileIsEntryRoot: Boolean): SettingsPage? =
     when (page) {
-        SettingsPage.MAIN -> SettingsBack.EXIT
-        SettingsPage.PROFILE ->
-            if (profileIsEntryRoot) SettingsBack.EXIT else SettingsBack.MAIN
-        SettingsPage.APPEARANCE_PREVIEW -> SettingsBack.APPEARANCE
-        SettingsPage.TRUSTED -> SettingsBack.SERVER
-        else -> SettingsBack.MAIN
+        SettingsPage.MAIN -> null
+        SettingsPage.PROFILE -> if (profileIsEntryRoot) null else SettingsPage.MAIN
+        else -> settingsParent(page)
     }
 
 /** [from] 是否位于 [target] 的更深一层；返回可跨多级。 */
@@ -1635,10 +1738,12 @@ internal fun settingsParent(page: SettingsPage): SettingsPage? = when (page) {
     SettingsPage.LANGUAGE -> SettingsPage.MAIN
     SettingsPage.TRUSTED -> SettingsPage.SERVER
     SettingsPage.APPEARANCE_PREVIEW -> SettingsPage.APPEARANCE
-    SettingsPage.ADD_MODE -> SettingsPage.MAIN
+    // 添加与编辑都从服务器列表进入，不是从设置一级进入。挂到 MAIN 会让返回
+    // 被当成前进（push），方向与其它二级页相反。
+    SettingsPage.ADD_MODE -> SettingsPage.SERVER
     SettingsPage.ADD_FORM,
     SettingsPage.ADD_WIZARD -> SettingsPage.ADD_MODE
-    SettingsPage.EDIT -> SettingsPage.MAIN
+    SettingsPage.EDIT -> SettingsPage.SERVER
 }
 
 internal enum class SettingsPage {
@@ -3407,50 +3512,130 @@ private fun languageRowTitle(currentTag: String, bilingual: String, packTitle: S
 /**
  * 本机设置仍需要的服务端语言配置。
  *
- * 其余服务端配置已迁到控制台；这个对象暂时保留，避免大爆炸式改签名。
+ * 其余服务端配置已迁到控制台，本机设置只保留这一项；控制台各页直接读各自的 ViewModel 状态。
  */
 data class SettingsConfig(
-    val tools: ToolsUiState = ToolsUiState(),
-    val envs: EnvsUiState = EnvsUiState(),
-    val offload: OffloadUiState = OffloadUiState(),
-    val runningConfig: RunningConfigUiState = RunningConfigUiState(),
-    val security: SecurityUiState = SecurityUiState(),
     val serverSettings: ServerSettingsUiState = ServerSettingsUiState(),
-    val onLoadRunningConfig: () -> Unit = {},
-    val onLoadSecurity: () -> Unit = {},
     val onLoadServerSettings: () -> Unit = {},
     val onSetServerLanguage: (String) -> Unit = {},
-    val onLoadTools: () -> Unit = {},
-    val onToggleTool: (String) -> Unit = {},
-    val onToolAsync: (String, Boolean) -> Unit = { _, _ -> },
-    val onSaveToolConfig: (String, Map<String, String>) -> Unit = { _, _ -> },
-    val onLoadEnvs: () -> Unit = {},
-    val onSaveEnvs: (Map<String, String>) -> Unit = {},
-    val onSaveAuthEnabled: (String) -> Unit = {},
-    val onDeleteEnv: (String) -> Unit = {},
-    val onResetEnv: (String) -> Unit = {},
-    val onLoadOffload: () -> Unit = {},
-    val onSetOffload: (String) -> Unit = {},
-    val cron: CronUiState = CronUiState(),
-    val onLoadCron: () -> Unit = {},
-    val onToggleCron: (String, Boolean) -> Unit = { _, _ -> },
-    val onRunCron: (String) -> Unit = {},
-    val onPromoteCron: (String) -> Unit = {},
-    val onDeleteCron: (String) -> Unit = {},
-    val onLoadCronHistory: (String) -> Unit = {},
-    val dismissCronRowError: (String) -> Unit = {},
-    val dismissCronError: () -> Unit = {},
-    val onSetCronTimezone: (String) -> Unit = {},
-    val onHeartbeatEnabled: (Boolean) -> Unit = {},
-    val onRunHeartbeat: () -> Unit = {},
-    val onLoadCronTargets: () -> Unit = {},
-    val onEditCron: (io.qwenpaw.node.data.model.CronJobSpecDto?) -> Unit = {},
-    val onSaveCron: (
-        spec: io.qwenpaw.node.data.model.CronJobSpecDto,
-        originalId: String?,
-        onResult: (Boolean) -> Unit,
-    ) -> Unit = { _, _, _ -> },
 )
+
+/** 服务端语音转写设置卡；控制台的「语音转写」页复用。 */
+@Composable
+internal fun VoiceServerSettingsCard(
+    voiceServer: VoiceServerUiState,
+    onAudioMode: (String) -> Unit,
+    onTranscriptionProviderType: (String) -> Unit,
+    onTranscriptionProvider: (String) -> Unit,
+    onTranscriptionModel: (String) -> Unit,
+) {
+    Card {
+        SettingLabel(
+            stringResource(R.string.settings_audio_mode_title),
+            stringResource(R.string.settings_audio_mode_hint),
+        )
+        ChipRow {
+            listOf(
+                "auto" to R.string.settings_audio_mode_auto,
+                "native" to R.string.settings_audio_mode_native,
+            ).forEach { (code, label) ->
+                Chip(
+                    text = stringResource(label),
+                    selected = voiceServer.audioMode == code,
+                    onClick = { onAudioMode(code) },
+                )
+            }
+        }
+        Divider()
+        SettingLabel(
+            stringResource(R.string.settings_transcription_type_title),
+            stringResource(R.string.settings_transcription_type_hint),
+        )
+        ChipRow {
+            listOf(
+                "disabled" to R.string.settings_transcription_type_disabled,
+                "whisper_api" to R.string.settings_transcription_type_whisper_api,
+                "local_whisper" to R.string.settings_transcription_type_local_whisper,
+            ).forEach { (code, label) ->
+                Chip(
+                    text = stringResource(label),
+                    selected = voiceServer.providerType == code,
+                    onClick = { onTranscriptionProviderType(code) },
+                )
+            }
+        }
+        if (voiceServer.providerType == "whisper_api") {
+            Divider()
+            SettingLabel(
+                stringResource(R.string.settings_transcription_provider_title),
+                stringResource(R.string.settings_transcription_provider_hint),
+            )
+            ChipRow {
+                Chip(
+                    text = stringResource(R.string.settings_transcription_provider_none),
+                    selected = voiceServer.configuredProviderId.isBlank(),
+                    onClick = { onTranscriptionProvider("") },
+                )
+                voiceServer.providers.forEach { provider ->
+                    Chip(
+                        text = provider.name.ifBlank { provider.id },
+                        selected = voiceServer.configuredProviderId == provider.id,
+                        onClick = { onTranscriptionProvider(provider.id) },
+                    )
+                }
+            }
+            Divider()
+            var modelDraft by remember(voiceServer.model) {
+                mutableStateOf(voiceServer.model)
+            }
+            Row(
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = modelDraft,
+                    onValueChange = { modelDraft = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    label = {
+                        Text(stringResource(R.string.settings_transcription_model_title))
+                    },
+                    placeholder = {
+                        Text(stringResource(R.string.settings_transcription_model_placeholder))
+                    },
+                )
+                Spacer(Modifier.width(8.dp))
+                MiniButton(
+                    stringResource(R.string.settings_transcription_model_save),
+                    onClick = { onTranscriptionModel(modelDraft.trim()) },
+                )
+            }
+            Text(
+                text = stringResource(R.string.settings_transcription_model_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
+                modifier = Modifier.padding(
+                    start = 14.dp,
+                    end = 14.dp,
+                    top = 6.dp,
+                    bottom = 10.dp,
+                ),
+            )
+        }
+        voiceServer.error?.takeIf { it.isNotBlank() }?.let { message ->
+            Text(
+                text = message,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(
+                    start = 14.dp,
+                    end = 14.dp,
+                    bottom = 10.dp,
+                ),
+            )
+        }
+    }
+}
 
 @Composable
 internal fun Divider() {

@@ -24,10 +24,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 
 /** 工具页状态。 */
@@ -36,6 +40,26 @@ data class ToolsUiState(
     val loading: Boolean = false,
     val error: String? = null,
     val loaded: Boolean = false,
+    val bulk: ToolsBulkState = ToolsBulkState(),
+)
+
+/**
+ * 批量启停的进度与结果。
+ *
+ * 端点 PATCH /api/tools/{name}/toggle 是取反语义，批量时先按当前列表算出
+ * 与目标不一致的工具，再逐个调用；每完成一个就更新 [done] 与成功/失败计数。
+ * [finished] 置真后界面显示结果，下一次批量开始时整份重置。
+ */
+data class ToolsBulkState(
+    val running: Boolean = false,
+    /** 本次批量想要的最终状态：true 为全部启用。 */
+    val target: Boolean = false,
+    /** 需要切换的工具数；零表示所有工具已经是目标状态。 */
+    val total: Int = 0,
+    val done: Int = 0,
+    val succeeded: Int = 0,
+    val failed: Int = 0,
+    val finished: Boolean = false,
 )
 
 private const val AUTH_ENABLED_KEY = "QWENPAW_AUTH_ENABLED"
@@ -88,25 +112,85 @@ private fun memoryBackendOption(
     }
 }
 
-/** 安全页状态。四组配置各自保留原始形状，只改开关或模式。 */
+/**
+ * 一条检测规则在界面上的展示项。
+ *
+ * 内置规则表来自只读端点，自建规则藏在 `custom_rules` 里；控制台把两者并成一张表，
+ * 再按 `disabled_rules` 与 `auto_denied_rules` 标注状态，这里保持一致。
+ */
+data class ToolGuardRuleItem(
+    val rule: ToolGuardRuleDto,
+    val builtin: Boolean,
+    val enabled: Boolean,
+    /** 命中后是否自动拒绝，来自配置里的 `auto_denied_rules`。 */
+    val autoDeny: Boolean,
+)
+
+/** 一条技能扫描告警。[index] 是服务端数组下标，删除单条时原样回传。 */
+data class SkillScanRecord(
+    val index: Int,
+    val skillName: String,
+    /** `blocked` 或 `warned`；其他值按原样显示。 */
+    val action: String,
+    /** ISO 8601 字符串，界面用 TimeLabels 转成本地时刻。 */
+    val blockedAt: String,
+    val maxSeverity: String,
+    val findingCount: Int,
+)
+
+/** 白名单条目。`contentHash` 为空表示允许同名技能的任何内容。 */
+data class SkillWhitelistEntry(
+    val skillName: String,
+    val contentHash: String,
+    val addedAt: String,
+)
+
+/** 安全页状态。四组配置各自保留原始形状，只改开关、模式与多选项。 */
 data class SecurityUiState(
     val toolGuard: JsonObject? = null,
     val toolGuardEnabled: Boolean = false,
-    val rules: List<ToolGuardRuleDto> = emptyList(),
+    /** 只读的内置规则表，用来在每次回写后重新合并展示项。 */
+    val builtinRules: List<ToolGuardRuleDto> = emptyList(),
+    val rules: List<ToolGuardRuleItem> = emptyList(),
+    /** 受保护的工具；空集等价于服务端的 `null`，即使用内置默认集合。 */
+    val guardedTools: Set<String> = emptySet(),
+    val deniedTools: Set<String> = emptySet(),
+    val shellEvasion: Map<String, Boolean> = emptyMap(),
     val fileGuard: FileGuardDto? = null,
     val sandbox: SandboxStatusDto? = null,
     val denyPaths: DenyPathsProtectionDto? = null,
     val skillScanner: JsonObject? = null,
     val skillScannerMode: String = SKILL_SCANNER_WARN,
-    /** 技能扫描拦截历史。 */
+    val skillScannerTimeout: Int = DEFAULT_SKILL_SCAN_TIMEOUT,
+    /** 技能扫描拦截历史，原始形状保留给单条删除后的对齐。 */
     val blockedHistory: kotlinx.serialization.json.JsonArray =
         kotlinx.serialization.json.JsonArray(emptyList()),
+    val scanRecords: List<SkillScanRecord> = emptyList(),
+    val whitelistEntries: List<SkillWhitelistEntry> = emptyList(),
     val loading: Boolean = false,
     val saving: Boolean = false,
     val error: String? = null,
     val notice: String? = null,
     val loaded: Boolean = false,
 )
+
+/**
+ * 安全页上需要整份回写的编辑动作。
+ *
+ * tool-guard 与 skill-scanner 只接受完整对象，因此界面把改动描述成动作，
+ * 由 ViewModel 在原始 JSON 上就地替换后整份提交；文件防护的 PUT 允许只提交
+ * 改动字段，直接传字段即可。
+ */
+sealed interface SecurityEdit {
+    /** 受保护的工具集合；空集在提交时转成 `null`，表示使用内置默认集合。 */
+    data class GuardedTools(val tools: Set<String>) : SecurityEdit
+    data class DeniedTools(val tools: Set<String>) : SecurityEdit
+    data class ShellEvasion(val key: String, val enabled: Boolean) : SecurityEdit
+    data class FileGuardPreview(val enabled: Boolean) : SecurityEdit
+    /** 文件防护的完整路径列表。 */
+    data class FileGuardPaths(val paths: List<String>) : SecurityEdit
+    data class ScanTimeout(val seconds: Int) : SecurityEdit
+}
 
 /** 服务端级设置：Web 控制台语言与上传上限。 */
 data class ServerSettingsUiState(
@@ -134,6 +218,43 @@ data class VoiceServerUiState(
 internal const val SKILL_SCANNER_BLOCK = "block"
 internal const val SKILL_SCANNER_WARN = "warn"
 internal const val SKILL_SCANNER_OFF = "off"
+
+/** 技能扫描超时的服务端约束（秒），见 `SkillScannerConfig.timeout`。 */
+internal const val SKILL_SCAN_TIMEOUT_MIN = 5
+internal const val SKILL_SCAN_TIMEOUT_MAX = 300
+internal const val DEFAULT_SKILL_SCAN_TIMEOUT = 30
+
+/**
+ * 工具防护可多选的目标工具。
+ *
+ * 与 Web 控制台使用同一组能力名，而不是 `/api/tools` 返回的清单：
+ * 防护规则按能力匹配，工具页的启停状态与这里的选择没有对应关系。
+ */
+internal val TOOL_GUARD_TOOL_OPTIONS = listOf(
+    "execute_shell_command",
+    "execute_python_code",
+    "browser",
+    "desktop_screenshot",
+    "view_image",
+    "read_file",
+    "write_file",
+    "edit_file",
+    "append_file",
+    "view_text_file",
+    "write_text_file",
+    "send_file_to_user",
+)
+
+/** Shell 逃逸检测项，顺序与服务端 `shell_evasion_checks` 的字段一致。 */
+internal val SHELL_EVASION_CHECKS = listOf(
+    "command_substitution",
+    "obfuscated_flags",
+    "backslash_escaped_whitespace",
+    "backslash_escaped_operators",
+    "newlines",
+    "comment_quote_desync",
+    "quoted_newline",
+)
 
 /**
  * 设置页下三张配置表单的状态与动作。
@@ -177,7 +298,11 @@ class SettingsConfigViewModel(
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { api.tools(conn) } }
                 .onSuccess { list ->
-                    _tools.value = ToolsUiState(tools = list, loading = false, loaded = true)
+                    // 只换列表、保留批量结果：批量收尾会重拉一次，
+                    // 整份替换会把刚算出来的成功与失败数一起抹掉。
+                    _tools.update {
+                        it.copy(tools = list, loading = false, loaded = true)
+                    }
                 }
                 .onFailure { e ->
                     _tools.update { it.copy(loading = false, loaded = true, error = ErrorText.of(e)) }
@@ -197,6 +322,66 @@ class SettingsConfigViewModel(
             runCatching { withContext(Dispatchers.IO) { api.toggleTool(conn, name) } }
                 .onSuccess { updated -> replaceTool(updated) }
                 .onFailure { e -> _tools.update { it.copy(error = ErrorText.of(e)) } }
+        }
+    }
+
+    /**
+     * 全部启用 / 全部禁用。
+     *
+     * 端点是取反语义，因此先重读一次工具列表，再挑出与 [enabled] 不一致的逐个调用：
+     * 已经处于目标状态的一个都不碰。用刚读到的列表而不是缓存，是因为别的设备
+     * 或另一处设置可能刚改过开关，拿旧数据算会多打或漏打请求。
+     * 串行发送而不用并发：工具最多几十个，逐个来既能给出真实进度，
+     * 也不会让服务端在同一时刻处理一批写请求。
+     */
+    fun setAllTools(enabled: Boolean) {
+        if (_tools.value.bulk.running) return
+        val conn = connection() ?: return
+        _tools.update {
+            it.copy(error = null, bulk = ToolsBulkState(running = true, target = enabled))
+        }
+        scope.launch {
+            val fetch = runCatching { withContext(Dispatchers.IO) { api.tools(conn) } }
+            val latest = fetch.getOrNull()
+            if (latest == null) {
+                // 读不到当前状态就不动手：按旧数据猜测只会把开关越改越乱。
+                _tools.update {
+                    it.copy(
+                        bulk = ToolsBulkState(),
+                        error = fetch.exceptionOrNull()?.let { e -> ErrorText.of(e) },
+                    )
+                }
+                return@launch
+            }
+            _tools.update { it.copy(tools = latest, loading = false, loaded = true) }
+            val pending = latest.filter { it.enabled != enabled }.map { it.name }
+            if (pending.isEmpty()) {
+                _tools.update { it.copy(bulk = ToolsBulkState(target = enabled, finished = true)) }
+                return@launch
+            }
+            _tools.update { it.copy(bulk = it.bulk.copy(total = pending.size)) }
+            var succeeded = 0
+            var failed = 0
+            for (name in pending) {
+                runCatching { withContext(Dispatchers.IO) { api.toggleTool(conn, name) } }
+                    .onSuccess { updated ->
+                        succeeded++
+                        replaceTool(updated)
+                    }
+                    .onFailure { failed++ }
+                _tools.update {
+                    it.copy(
+                        bulk = it.bulk.copy(
+                            done = succeeded + failed,
+                            succeeded = succeeded,
+                            failed = failed,
+                        ),
+                    )
+                }
+            }
+            _tools.update { it.copy(bulk = it.bulk.copy(running = false, finished = true)) }
+            // 逐个请求之间可能有别的设备也改过状态，收尾按服务端重新对齐一次。
+            loadTools(force = true)
         }
     }
 
@@ -438,18 +623,15 @@ class SettingsConfigViewModel(
                 }
             }.onSuccess { snap ->
                 _security.value = SecurityUiState(
-                    toolGuard = snap.toolGuard,
-                    toolGuardEnabled = snap.toolGuard["enabled"]?.jsonPrimitive?.booleanOrNull ?: true,
-                    rules = snap.rules,
+                    builtinRules = snap.rules,
                     fileGuard = snap.fileGuard,
                     sandbox = snap.sandbox,
                     denyPaths = snap.denyPaths,
-                    skillScanner = snap.skillScanner,
                     blockedHistory = snap.blockedHistory,
-                    skillScannerMode = snap.skillScanner["mode"]?.jsonPrimitive?.contentOrNull
-                        ?: SKILL_SCANNER_WARN,
+                    scanRecords = parseScanRecords(snap.blockedHistory),
                     loaded = true,
-                )
+                ).withToolGuard(snap.toolGuard)
+                    .withSkillScanner(snap.skillScanner)
             }.onFailure { e ->
                 _security.update {
                     it.copy(loading = false, loaded = true, error = ErrorText.of(e))
@@ -469,9 +651,7 @@ class SettingsConfigViewModel(
                 }
             }.onSuccess { saved ->
                 _security.update {
-                    it.copy(
-                        toolGuard = saved,
-                        toolGuardEnabled = saved["enabled"]?.jsonPrimitive?.booleanOrNull ?: enabled,
+                    it.withToolGuard(saved).copy(
                         saving = false,
                         notice = if (enabled) {
                             Texts.get(R.string.cfgvm_tool_guard_on)
@@ -572,11 +752,160 @@ class SettingsConfigViewModel(
                 }
             }.onSuccess { saved ->
                 _security.update {
-                    it.copy(
-                        skillScanner = saved,
-                        skillScannerMode = saved["mode"]?.jsonPrimitive?.contentOrNull ?: mode,
+                    it.withSkillScanner(saved).copy(
                         saving = false,
                         notice = Texts.get(R.string.cfgvm_skill_scanner_updated),
+                    )
+                }
+            }.onFailure { e ->
+                _security.update { it.copy(saving = false, error = ErrorText.of(e)) }
+            }
+        }
+    }
+
+    /**
+     * 应用一条安全页编辑。
+     *
+     * tool-guard 与 skill-scanner 的 PUT 是整份替换，因此一律在最近一次读取的
+     * 原始 JSON 上改一个键再提交；只发改动字段会把其余配置重置成默认值。
+     */
+    fun applySecurityEdit(edit: SecurityEdit) {
+        when (edit) {
+            is SecurityEdit.GuardedTools -> writeToolGuard { raw ->
+                raw.with(
+                    "guarded_tools",
+                    if (edit.tools.isEmpty()) {
+                        JsonNull
+                    } else {
+                        JsonArray(edit.tools.sorted().map(::JsonPrimitive))
+                    },
+                )
+            }
+            is SecurityEdit.DeniedTools -> writeToolGuard { raw ->
+                raw.with("denied_tools", JsonArray(edit.tools.sorted().map(::JsonPrimitive)))
+            }
+            is SecurityEdit.ShellEvasion -> writeToolGuard { raw ->
+                val checks = raw["shell_evasion_checks"] as? JsonObject ?: JsonObject(emptyMap())
+                raw.with(
+                    "shell_evasion_checks",
+                    JsonObject(checks + (edit.key to JsonPrimitive(edit.enabled))),
+                )
+            }
+            is SecurityEdit.FileGuardPreview -> saveFileGuard(
+                allowPreviewOutsideWorkspace = edit.enabled,
+            )
+            is SecurityEdit.FileGuardPaths -> saveFileGuard(paths = edit.paths)
+            is SecurityEdit.ScanTimeout -> saveSkillScannerTimeout(edit.seconds)
+        }
+    }
+
+    private fun writeToolGuard(transform: (JsonObject) -> JsonObject) {
+        val raw = _security.value.toolGuard ?: return
+        val conn = connection() ?: return
+        _security.update { it.copy(saving = true, error = null, notice = null) }
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { api.saveToolGuard(conn, transform(raw)) } }
+                .onSuccess { saved ->
+                    _security.update {
+                        it.withToolGuard(saved).copy(
+                            saving = false,
+                            notice = Texts.get(R.string.cfgvm_saved),
+                        )
+                    }
+                }
+                .onFailure { e ->
+                    _security.update { it.copy(saving = false, error = ErrorText.of(e)) }
+                }
+        }
+    }
+
+    /**
+     * 文件防护的部分写入。
+     *
+     * 端点允许只提交改动的字段，未提交的项由服务端保持原值；新增路径与切换预览
+     * 都走这里，成功文案由调用方指定，默认回到通用的「已保存」。
+     */
+    private fun saveFileGuard(
+        enabled: Boolean? = null,
+        paths: List<String>? = null,
+        allowPreviewOutsideWorkspace: Boolean? = null,
+        successText: String? = null,
+    ) {
+        val conn = connection() ?: return
+        _security.update { it.copy(saving = true, error = null, notice = null) }
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    api.updateFileGuard(
+                        conn = conn,
+                        enabled = enabled,
+                        paths = paths,
+                        allowPreviewOutsideWorkspace = allowPreviewOutsideWorkspace,
+                    )
+                }
+            }.onSuccess { guard ->
+                _security.update {
+                    it.copy(
+                        fileGuard = guard,
+                        saving = false,
+                        notice = successText ?: Texts.get(R.string.cfgvm_saved),
+                    )
+                }
+            }.onFailure { e ->
+                _security.update { it.copy(saving = false, error = ErrorText.of(e)) }
+            }
+        }
+    }
+
+    /** 添加一条受保护路径；重复与空值只在本地拦下，规范化交给服务端。 */
+    fun addFileGuardPath(path: String) {
+        val trimmed = path.trim()
+        if (trimmed.isEmpty()) return
+        val current = _security.value.fileGuard?.paths.orEmpty()
+        if (current.any { it == trimmed }) {
+            _security.update {
+                it.copy(notice = Texts.get(R.string.security_file_guard_path_duplicate))
+            }
+            return
+        }
+        saveFileGuard(
+            paths = current + trimmed,
+            successText = Texts.get(R.string.security_file_guard_path_added),
+        )
+    }
+
+    fun removeFileGuardPath(path: String) {
+        val current = _security.value.fileGuard?.paths.orEmpty()
+        saveFileGuard(
+            paths = current.filterNot { it == path },
+            successText = Texts.get(R.string.security_file_guard_path_removed),
+        )
+    }
+
+    /**
+     * 扫描超时。服务端约束为 5–300 秒，越界时直接提示而不发请求：
+     * Pydantic 会以 422 拒绝，错误信息对用户没有意义。
+     */
+    fun saveSkillScannerTimeout(seconds: Int) {
+        if (seconds < SKILL_SCAN_TIMEOUT_MIN || seconds > SKILL_SCAN_TIMEOUT_MAX) {
+            _security.update {
+                it.copy(error = Texts.get(R.string.security_scanner_timeout_invalid))
+            }
+            return
+        }
+        val raw = _security.value.skillScanner ?: return
+        val conn = connection() ?: return
+        _security.update { it.copy(saving = true, error = null, notice = null) }
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    api.saveSkillScanner(conn, raw.with("timeout", JsonPrimitive(seconds)))
+                }
+            }.onSuccess { saved ->
+                _security.update {
+                    it.withSkillScanner(saved).copy(
+                        saving = false,
+                        notice = Texts.get(R.string.security_scanner_timeout_saved),
                     )
                 }
             }.onFailure { e ->
@@ -599,6 +928,7 @@ class SettingsConfigViewModel(
                 _security.update {
                     it.copy(
                         blockedHistory = kotlinx.serialization.json.JsonArray(emptyList()),
+                        scanRecords = emptyList(),
                         saving = false,
                         notice = Texts.get(R.string.security_scanner_history_cleared),
                     )
@@ -621,6 +951,13 @@ class SettingsConfigViewModel(
                 _security.update {
                     it.copy(
                         blockedHistory = kotlinx.serialization.json.JsonArray(history),
+                        // 服务端按下标删除，本地同样按下标过滤，剩下的条目下标与
+                        // 服务端仍一一对应，不必为此多打一次请求。
+                        scanRecords = it.scanRecords.filterNot { record -> record.index == index }
+                            .map { record ->
+                                if (record.index > index) record.copy(index = record.index - 1)
+                                else record
+                            },
                         saving = false,
                     )
                 }
@@ -643,8 +980,7 @@ class SettingsConfigViewModel(
                     withContext(Dispatchers.IO) { api.skillScanner(conn) }
                 }.getOrDefault(_security.value.skillScanner ?: JsonObject(emptyMap()))
                 _security.update {
-                    it.copy(
-                        skillScanner = scanner,
+                    it.withSkillScanner(scanner).copy(
                         saving = false,
                         notice = Texts.get(R.string.security_scanner_whitelist_added, trimmed),
                     )
@@ -666,8 +1002,7 @@ class SettingsConfigViewModel(
                     withContext(Dispatchers.IO) { api.skillScanner(conn) }
                 }.getOrDefault(_security.value.skillScanner ?: JsonObject(emptyMap()))
                 _security.update {
-                    it.copy(
-                        skillScanner = scanner,
+                    it.withSkillScanner(scanner).copy(
                         saving = false,
                         notice = Texts.get(R.string.security_scanner_whitelist_removed, name),
                     )
@@ -825,6 +1160,23 @@ class SettingsConfigViewModel(
         val model: String,
     )
 
+    private fun SecurityUiState.withToolGuard(raw: JsonObject): SecurityUiState = copy(
+        toolGuard = raw,
+        toolGuardEnabled = raw["enabled"]?.jsonPrimitive?.booleanOrNull ?: true,
+        guardedTools = raw.stringSet("guarded_tools"),
+        deniedTools = raw.stringSet("denied_tools"),
+        shellEvasion = raw.shellEvasionChecks(),
+        rules = mergedRuleItems(raw, builtinRules),
+    )
+
+    private fun SecurityUiState.withSkillScanner(raw: JsonObject): SecurityUiState = copy(
+        skillScanner = raw,
+        skillScannerMode = raw["mode"]?.jsonPrimitive?.contentOrNull ?: SKILL_SCANNER_WARN,
+        skillScannerTimeout = raw["timeout"]?.jsonPrimitive?.intOrNull
+            ?: DEFAULT_SKILL_SCAN_TIMEOUT,
+        whitelistEntries = parseWhitelist(raw),
+    )
+
     private fun JsonObject.with(key: String, value: JsonElement): JsonObject =
         JsonObject(this + (key to value))
 
@@ -839,3 +1191,86 @@ class SettingsConfigViewModel(
         _voice.value = VoiceServerUiState()
     }
 }
+
+private val securityJson = kotlinx.serialization.json.Json {
+    ignoreUnknownKeys = true
+    coerceInputValues = true
+}
+
+/** 解析安全配置里的字符串数组；`null`、缺失与非数组一律按空集处理。 */
+private fun JsonObject.stringSet(key: String): Set<String> {
+    val element = this[key] ?: return emptySet()
+    if (element is kotlinx.serialization.json.JsonNull) return emptySet()
+    return runCatching {
+        element.jsonArray
+            .mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf(String::isNotBlank) }
+            .toSet()
+    }.getOrDefault(emptySet())
+}
+
+private fun JsonObject.shellEvasionChecks(): Map<String, Boolean> {
+    val checks = this["shell_evasion_checks"] as? JsonObject ?: return emptyMap()
+    return checks.mapNotNull { (key, value) ->
+        value.jsonPrimitive.booleanOrNull?.let { key to it }
+    }.toMap()
+}
+
+/**
+ * 合并内置规则与自建规则。
+ *
+ * 顺序保持内置在前、自建在后；`disabled_rules` 与 `auto_denied_rules` 都按规则 ID
+ * 生效，与规则来源无关，因此对两类规则一视同仁。
+ */
+private fun mergedRuleItems(
+    raw: JsonObject,
+    builtin: List<ToolGuardRuleDto>,
+): List<ToolGuardRuleItem> {
+    val disabled = raw.stringSet("disabled_rules")
+    val autoDeny = raw.stringSet("auto_denied_rules")
+    val custom = runCatching {
+        (raw["custom_rules"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { element ->
+            runCatching {
+                securityJson.decodeFromJsonElement(ToolGuardRuleDto.serializer(), element)
+            }.getOrNull()
+        }.orEmpty()
+    }.getOrDefault(emptyList())
+
+    fun item(rule: ToolGuardRuleDto, isBuiltin: Boolean) = ToolGuardRuleItem(
+        rule = rule,
+        builtin = isBuiltin,
+        enabled = rule.id !in disabled,
+        autoDeny = rule.id in autoDeny,
+    )
+    return builtin.map { item(it, true) } + custom.map { item(it, false) }
+}
+
+private fun parseScanRecords(history: kotlinx.serialization.json.JsonArray): List<SkillScanRecord> =
+    history.mapIndexedNotNull { index, element ->
+        val obj = element as? JsonObject ?: return@mapIndexedNotNull null
+        SkillScanRecord(
+            index = index,
+            skillName = obj.text("skill_name"),
+            action = obj.text("action").ifBlank { "blocked" },
+            blockedAt = obj.text("blocked_at"),
+            maxSeverity = obj.text("max_severity"),
+            findingCount = (obj["findings"] as? kotlinx.serialization.json.JsonArray)?.size ?: 0,
+        )
+    }
+
+private fun parseWhitelist(scanner: JsonObject): List<SkillWhitelistEntry> =
+    (scanner["whitelist"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { element ->
+        val obj = element as? JsonObject ?: return@mapNotNull null
+        val name = obj.text("skill_name")
+        if (name.isBlank()) {
+            null
+        } else {
+            SkillWhitelistEntry(
+                skillName = name,
+                contentHash = obj.text("content_hash"),
+                addedAt = obj.text("added_at"),
+            )
+        }
+    }.orEmpty()
+
+private fun JsonObject.text(key: String): String =
+    this[key]?.jsonPrimitive?.contentOrNull.orEmpty()

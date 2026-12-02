@@ -13,6 +13,13 @@ data class TokenPair(
     val addresses: List<String>,
     val token: String,
     val version: Int = PairQr.VERSION,
+    /** 实例显示名；旧码没有该键时为 null。 */
+    val name: String? = null,
+    /** 与 [addresses] 同序的别名；缺失或空串表示该条没有别名。 */
+    val aliases: List<String?> = emptyList(),
+    /** 实例级反向代理 Basic 账号；与 [basicPassword] 成对出现。 */
+    val basicUser: String? = null,
+    val basicPassword: String? = null,
 )
 
 /** 解析结果。除 [Ok] 外都不该拿去建实例。 */
@@ -48,9 +55,16 @@ object PairQr {
     const val MAX_LEN = 4096
     /** 地址列表上限：正常配对不会超过几个入口，多出来的只可能是构造的载荷。 */
     const val MAX_ADDRESSES = 8
+    /** 名称与别名上限，与插件侧一致。 */
+    const val MAX_NAME = 64
+    const val MAX_ALIAS = 64
+    /** 反代账号与密码上限，与插件侧一致。 */
+    const val MAX_BASIC = 128
 
-    /** 配套插件提供配对码生成能力时声明的名字（插件 ≥ 0.4.3）。 */
+    /** 配套插件提供配对码生成能力时声明的名字（插件 ≥ 0.4.3，仅令牌码）。 */
     const val CAPABILITY = "pairing"
+    /** 完整配对码能力：名称、逐条别名、反代凭据与仅令牌模式（Bridge ≥ 1.0.0）。 */
+    const val FULL_CAPABILITY = "pairing_v2"
 
     private const val SCHEME = "qwenpaw-node"
     private const val HOST = "pair"
@@ -59,10 +73,29 @@ object PairQr {
     private val UNRESERVED =
         ('A'..'Z') + ('a'..'z') + ('0'..'9') + listOf('-', '.', '_', '~')
 
-    fun encode(addresses: List<String>, token: String): String {
+    fun encode(
+        addresses: List<String>,
+        token: String,
+        name: String? = null,
+        aliases: List<String?> = emptyList(),
+        basicUser: String? = null,
+        basicPassword: String? = null,
+    ): String {
         val parts = buildList {
             add("v=$VERSION")
+            name?.takeIf { it.isNotBlank() }?.let { add("name=" + pctEncode(it)) }
             addresses.forEach { add("addr=" + pctEncode(it)) }
+            // 别名按位置与地址对齐：有别名列表时每条地址都输出一个 alias，
+            // 空值也占位，否则后面的别名会错位到别的地址上。
+            if (aliases.isNotEmpty()) {
+                addresses.indices.forEach { index ->
+                    add("alias=" + pctEncode(aliases.getOrNull(index).orEmpty()))
+                }
+            }
+            if (!basicUser.isNullOrBlank() && !basicPassword.isNullOrBlank()) {
+                add("buser=" + pctEncode(basicUser))
+                add("bpass=" + pctEncode(basicPassword))
+            }
             add("token=" + pctEncode(token))
         }
         return PREFIX + parts.joinToString("&")
@@ -76,6 +109,11 @@ object PairQr {
         val query = text.substring(PREFIX.length)
         var version = 0
         val addresses = mutableListOf<String>()
+        // 别名按出现顺序收集，解析完再与地址按位置对齐。
+        val aliases = mutableListOf<String?>()
+        var name: String? = null
+        var basicUser: String? = null
+        var basicPassword: String? = null
         var token: String? = null
         // 未知参数忽略，给后续版本留扩展余地。
         for (segment in query.split('&')) {
@@ -89,6 +127,7 @@ object PairQr {
             when (key) {
                 "v" -> version = value.trim().toIntOrNull()
                     ?: return PairParse.Broken(R.string.pair_qr_malformed)
+
                 "addr" -> {
                     val address = value.trim()
                     if (address.isEmpty()) continue
@@ -97,15 +136,65 @@ object PairQr {
                     }
                     addresses.add(address)
                 }
+
+                "alias" -> {
+                    val alias = value.trim()
+                    if (alias.length > MAX_ALIAS) {
+                        return PairParse.Broken(R.string.pair_qr_field_too_long)
+                    }
+                    aliases.add(alias.takeIf { it.isNotEmpty() })
+                }
+
+                "name" -> {
+                    val trimmed = value.trim()
+                    if (trimmed.length > MAX_NAME) {
+                        return PairParse.Broken(R.string.pair_qr_field_too_long)
+                    }
+                    name = trimmed.takeIf { it.isNotEmpty() }
+                }
+
+                "buser" -> {
+                    val trimmed = value.trim()
+                    if (trimmed.length > MAX_BASIC) {
+                        return PairParse.Broken(R.string.pair_qr_field_too_long)
+                    }
+                    basicUser = trimmed.takeIf { it.isNotEmpty() }
+                }
+
+                "bpass" -> {
+                    val trimmed = value.trim()
+                    if (trimmed.length > MAX_BASIC) {
+                        return PairParse.Broken(R.string.pair_qr_field_too_long)
+                    }
+                    basicPassword = trimmed.takeIf { it.isNotEmpty() }
+                }
+
                 "token" -> token = value.trim()
             }
         }
 
         if (version <= 0) return PairParse.Broken(R.string.pair_qr_malformed)
         if (version > VERSION) return PairParse.Unsupported(version)
-        if (addresses.isEmpty()) return PairParse.Broken(R.string.pair_qr_no_address)
         if (token.isNullOrBlank()) return PairParse.Broken(R.string.pair_qr_no_token)
-        return PairParse.Ok(TokenPair(addresses = addresses, token = token!!))
+        // 纯令牌二维码没有地址：允许解析通过，由表单/向导提示用户补充服务器地址。
+        // 别名比地址多时按地址截断，少时补 null；不因为数量不一致拒绝整张码。
+        val alignedAliases = addresses.indices.map { index -> aliases.getOrNull(index) }
+        // 反代凭据必须成对；只来一半时当作未配置，避免半套凭据发出去又得到 401。
+        val basicPair = if (!basicUser.isNullOrBlank() && !basicPassword.isNullOrBlank()) {
+            basicUser to basicPassword
+        } else {
+            null
+        }
+        return PairParse.Ok(
+            TokenPair(
+                addresses = addresses,
+                token = token!!,
+                name = name,
+                aliases = alignedAliases,
+                basicUser = basicPair?.first,
+                basicPassword = basicPair?.second,
+            ),
+        )
     }
 
     /**

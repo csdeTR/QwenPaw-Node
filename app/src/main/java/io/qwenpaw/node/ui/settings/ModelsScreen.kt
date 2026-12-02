@@ -205,8 +205,8 @@ fun ModelsScreen(
                                 R.string.models_rework_defaults_summary,
                                 state.labelOf(ModelScope.GLOBAL)
                                     ?: stringResource(R.string.models_rework_not_set),
-                                state.labelOf(ModelScope.AGENT)
-                                    ?: stringResource(R.string.models_follow_global),
+                                state.decisionLabel
+                                    ?: stringResource(R.string.models_rework_defaults_decision_unset),
                             ),
                             onClick = onOpenModelDefaults,
                         )

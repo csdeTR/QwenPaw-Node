@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -40,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +58,9 @@ import io.qwenpaw.node.data.remote.SafZipSource
 import io.qwenpaw.node.ui.TimeLabels
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.design.QwenSearchField
+import io.qwenpaw.node.ui.design.QwenSegment
+import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.settings.Card
 import io.qwenpaw.node.ui.settings.SectionHeader
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -96,9 +101,14 @@ data class BackupActions(
     val dismissExportError: () -> Unit,
 )
 
+/** 列表一页的条数。`GET /api/backups` 一次返回全部备份，翻页只在界面内做。 */
+private const val BACKUP_PAGE_SIZE = 10
+
 /**
- * 备份：创建、列表、导出、导入、删除与恢复。
+ * 备份：列表、创建、导出、导入、删除与恢复。
  *
+ * 列表是默认视图；创建表单收进弹窗，导入入口放在顶栏，两者不再占用列表高度。
+ * 搜索与翻页是纯界面状态（[query] 与 [pageIndex]），不改动服务端请求。
  * SAF 的选择器必须由界面启动，因此两个 launcher 放在本文件内；请求体由
  * [SafZipSource] 生成，确认覆盖与信任确认时由 `newBody` 重新打开输入流。
  */
@@ -112,6 +122,11 @@ fun BackupScreen(
     val scope = rememberCoroutineScope()
     var importSource by remember { mutableStateOf<SafZipSource?>(null) }
     var pendingExport by remember { mutableStateOf<BackupMetaDto?>(null) }
+    var createOpen by remember { mutableStateOf(false) }
+    var createSubmitted by remember { mutableStateOf(false) }
+    var createBaseJobId by remember { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var pageIndex by rememberSaveable { mutableStateOf(0) }
 
     LaunchedEffect(state.notice) {
         val notice = state.notice ?: return@LaunchedEffect
@@ -123,6 +138,15 @@ fun BackupScreen(
         if (importing is ImportState.Idle || importing is ImportState.Done) {
             importSource?.cleanup()
             importSource = null
+        }
+    }
+    // 任务一开始就收起表单：以打开弹窗时的任务 id 为基线，旧的终态任务不会误触发。
+    LaunchedEffect(state.job?.jobId, state.creating) {
+        if (!createOpen || !createSubmitted || state.creating) return@LaunchedEffect
+        val jobId = state.job?.jobId
+        if (state.createError == null && jobId != null && jobId != createBaseJobId) {
+            createOpen = false
+            createSubmitted = false
         }
     }
 
@@ -160,6 +184,23 @@ fun BackupScreen(
         }
     }
 
+    val trimmedQuery = query.trim()
+    val filtered = remember(state.backups, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) {
+            state.backups
+        } else {
+            state.backups.filter { backup ->
+                backup.name.contains(trimmedQuery, ignoreCase = true) ||
+                    backup.id.contains(trimmedQuery, ignoreCase = true)
+            }
+        }
+    }
+    val pageCount = maxOf(1, (filtered.size + BACKUP_PAGE_SIZE - 1) / BACKUP_PAGE_SIZE)
+    val currentPage = pageIndex.coerceIn(0, pageCount - 1)
+    val pageItems = remember(filtered, currentPage) {
+        filtered.drop(currentPage * BACKUP_PAGE_SIZE).take(BACKUP_PAGE_SIZE)
+    }
+
     BackHandler(onBack = onBack)
 
     Scaffold(
@@ -189,6 +230,26 @@ fun BackupScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f),
+                    )
+                    IconCircle(
+                        icon = QwenIcons.download,
+                        description = stringResource(R.string.backup_import_section),
+                        enabled = state.import is ImportState.Idle ||
+                            state.import is ImportState.Done,
+                        onClick = {
+                            importLauncher.launch(
+                                arrayOf("application/zip", "application/octet-stream"),
+                            )
+                        },
+                    )
+                    IconCircle(
+                        icon = QwenIcons.plus,
+                        description = stringResource(R.string.backup_create_section),
+                        onClick = {
+                            createBaseJobId = state.job?.jobId
+                            createSubmitted = false
+                            createOpen = true
+                        },
                     )
                     IconCircle(
                         icon = QwenIcons.refresh,
@@ -232,117 +293,13 @@ fun BackupScreen(
                     NoticeCard(message = message, danger = true, onDismiss = actions.dismissExportError)
                 }
             }
+            state.detailError?.let { message ->
+                item {
+                    NoticeCard(message = message, danger = true, onDismiss = actions.dismissDetail)
+                }
+            }
             state.job?.let { job ->
                 item { JobCard(state, actions) }
-            }
-            item {
-                SectionHeader(stringResource(R.string.backup_create_section))
-                Card {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        OutlinedTextField(
-                            value = state.createName,
-                            onValueChange = actions.setCreateName,
-                            label = { Text(stringResource(R.string.backup_create_name_label)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = state.createDescription,
-                            onValueChange = actions.setCreateDescription,
-                            label = { Text(stringResource(R.string.backup_create_description_label)) },
-                            minLines = 2,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        ScopeSwitch(
-                            title = stringResource(R.string.backup_create_agents_title),
-                            subtitle = stringResource(R.string.backup_create_agents_subtitle),
-                            checked = state.createScope.includeAgents,
-                            onCheckedChange = {
-                                actions.setCreateScope(state.createScope.copy(includeAgents = it))
-                            },
-                        )
-                        ScopeSwitch(
-                            title = stringResource(R.string.backup_scope_global_config),
-                            subtitle = stringResource(R.string.backup_create_global_subtitle),
-                            checked = state.createScope.includeGlobalConfig,
-                            onCheckedChange = {
-                                actions.setCreateScope(state.createScope.copy(includeGlobalConfig = it))
-                            },
-                        )
-                        ScopeSwitch(
-                            title = stringResource(R.string.backup_scope_secrets),
-                            subtitle = stringResource(R.string.backup_create_secrets_subtitle),
-                            checked = state.createScope.includeSecrets,
-                            onCheckedChange = {
-                                actions.setCreateScope(state.createScope.copy(includeSecrets = it))
-                            },
-                        )
-                        ScopeSwitch(
-                            title = stringResource(R.string.backup_scope_skill_pool),
-                            subtitle = stringResource(R.string.backup_create_skill_pool_subtitle),
-                            checked = state.createScope.includeSkillPool,
-                            onCheckedChange = {
-                                actions.setCreateScope(state.createScope.copy(includeSkillPool = it))
-                            },
-                        )
-                        if (state.createScope.includeAgents) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = stringResource(R.string.backup_create_select_agents),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            state.agents.forEach { agent ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { actions.toggleCreateAgent(agent.id) }
-                                        .padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Switch(
-                                        checked = agent.id in state.createAgentIds,
-                                        onCheckedChange = { actions.toggleCreateAgent(agent.id) },
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        text = agent.name.ifBlank { agent.id },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-                            if (state.agents.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.backup_create_no_agents),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        state.createError?.let { message ->
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        TextButton(
-                            onClick = actions.startCreate,
-                            enabled = !state.creating,
-                        ) {
-                            if (state.creating) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            Text(stringResource(R.string.backup_create_start))
-                        }
-                    }
-                }
             }
 
             state.export?.let { transfer ->
@@ -380,50 +337,38 @@ fun BackupScreen(
 
             item {
                 SectionHeader(
-                    stringResource(R.string.backup_import_section),
-                    stringResource(R.string.backup_import_section_trailing),
-                )
-                Card {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        Text(
-                            text = stringResource(R.string.backup_import_section_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        TextButton(onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }) {
-                            Text(stringResource(R.string.backup_import_pick))
-                        }
-                    }
-                }
-            }
-
-            item {
-                SectionHeader(
                     stringResource(R.string.backup_list_section),
                     pluralStringResource(
                         R.plurals.backup_list_count,
-                        state.backups.size,
-                        state.backups.size,
+                        filtered.size,
+                        filtered.size,
                     ),
                 )
             }
-            if (state.backups.isEmpty()) {
-                item {
-                    Text(
-                        text = stringResource(R.string.backup_list_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
+            item {
+                QwenSearchField(
+                    value = query,
+                    onValueChange = {
+                        query = it
+                        pageIndex = 0
+                    },
+                    placeholder = stringResource(R.string.backup_search_hint),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                )
+            }
+            when {
+                state.backups.isEmpty() -> item {
+                    ListHint(stringResource(R.string.backup_list_empty))
+                }
+                filtered.isEmpty() -> item {
+                    ListHint(stringResource(R.string.backup_search_empty))
                 }
             }
-            items(state.backups, key = { it.id }) { backup ->
+            items(pageItems, key = { it.id }) { backup ->
                 BackupRow(
                     backup = backup,
                     state = state,
                     onDetail = { actions.openDetail(backup.id) },
-                    onDismissDetail = actions.dismissDetail,
                     onExport = {
                         pendingExport = backup
                         exportLauncher.launch("${backup.id}.zip")
@@ -431,6 +376,16 @@ fun BackupScreen(
                     onRestore = { actions.prepareRestore(backup.id) },
                     onDelete = { actions.requestDelete(backup) },
                 )
+            }
+            if (pageCount > 1) {
+                item {
+                    BackupPager(
+                        page = currentPage,
+                        pageCount = pageCount,
+                        onPrevious = { pageIndex = (currentPage - 1).coerceAtLeast(0) },
+                        onNext = { pageIndex = (currentPage + 1).coerceAtMost(pageCount - 1) },
+                    )
+                }
             }
         }
     }
@@ -461,11 +416,71 @@ fun BackupScreen(
         )
     }
 
+    if (createOpen) {
+        CreateBackupDialog(
+            state = state,
+            actions = actions,
+            showError = createSubmitted,
+            onSubmit = {
+                createSubmitted = true
+                createBaseJobId = state.job?.jobId
+                actions.startCreate()
+            },
+            onDismiss = {
+                createOpen = false
+                createSubmitted = false
+            },
+        )
+    }
+
+    if (state.detailVisible) {
+        DetailDialog(state = state, actions = actions)
+    }
+
     state.restore?.let { draft ->
         RestoreDialog(state = state, draft = draft, actions = actions)
     }
 
     ImportDialogs(state = state, actions = actions)
+}
+
+@Composable
+private fun ListHint(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun BackupPager(
+    page: Int,
+    pageCount: Int,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        TextButton(onClick = onPrevious, enabled = page > 0) {
+            Text(stringResource(R.string.backup_pager_prev))
+        }
+        Text(
+            text = stringResource(R.string.backup_pager_status, page + 1, pageCount),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
+        TextButton(onClick = onNext, enabled = page < pageCount - 1) {
+            Text(stringResource(R.string.backup_pager_next))
+        }
+    }
 }
 
 @Composable
@@ -542,23 +557,36 @@ private fun JobCard(state: BackupUiState, actions: BackupActions) {
     }
 }
 
+/**
+ * 列表行。范围、描述与创建时间各占一行，动作只保留恢复、导出、详情与删除；
+ * 详情不再在本卡内展开，避免长列表里逐条拉长。
+ */
 @Composable
 private fun BackupRow(
     backup: BackupMetaDto,
     state: BackupUiState,
     onDetail: () -> Unit,
-    onDismissDetail: () -> Unit,
     onExport: () -> Unit,
     onRestore: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val detail = state.detail?.takeIf { it.id == backup.id }
     Card {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text(
                 text = backup.name.ifBlank { backup.id },
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = stringResource(R.string.backup_list_id, backup.id),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = listOf(scopeLabel(backup.scope), scopeSummary(backup.scope))
+                    .joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 text = listOfNotNull(
@@ -568,7 +596,6 @@ private fun BackupRow(
                         backup.agentCount,
                         backup.agentCount,
                     ),
-                    scopeSummary(backup.scope),
                     backup.qwenpawVersion.takeIf { it.isNotBlank() }?.let {
                         stringResource(R.string.backup_meta_server_version, it)
                     },
@@ -590,6 +617,10 @@ private fun BackupRow(
                 )
             }
             Row {
+                TextButton(onClick = onRestore) { Text(stringResource(R.string.backup_restore)) }
+                TextButton(onClick = onExport, enabled = state.exportId == null) {
+                    Text(stringResource(R.string.backup_export))
+                }
                 TextButton(onClick = onDetail, enabled = state.detailLoadingId != backup.id) {
                     Text(
                         if (state.detailLoadingId == backup.id) {
@@ -599,10 +630,6 @@ private fun BackupRow(
                         },
                     )
                 }
-                TextButton(onClick = onExport, enabled = state.exportId == null) {
-                    Text(stringResource(R.string.backup_export))
-                }
-                TextButton(onClick = onRestore) { Text(stringResource(R.string.backup_restore)) }
                 TextButton(onClick = onDelete) {
                     Text(
                         stringResource(R.string.action_delete),
@@ -610,8 +637,310 @@ private fun BackupRow(
                     )
                 }
             }
-            if (detail != null) {
+        }
+    }
+}
+
+/** 创建备份表单。字段与 console 的「创建备份」一致，完整与部分二选一。 */
+@Composable
+private fun CreateBackupDialog(
+    state: BackupUiState,
+    actions: BackupActions,
+    showError: Boolean,
+    onSubmit: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val agentIds = remember(state.agents) { state.agents.map { agent -> agent.id }.toSet() }
+    val selectedAgents = state.createAgentIds.count { it in agentIds }
+    val full = state.createScope.isFullBackup()
+    val fullLabel = stringResource(R.string.backup_scope_full)
+    val partialLabel = stringResource(R.string.backup_scope_partial)
+    // 服务端没有智能体时工作区不可能进入范围，把默认勾选收敛掉，避免提交被拦。
+    LaunchedEffect(state.agents.size) {
+        if (state.agents.isEmpty() && state.createScope.includeAgents) {
+            actions.setCreateScope(state.createScope.copy(includeAgents = false))
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(R.string.backup_create_section),
+                fontWeight = FontWeight.SemiBold,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                OutlinedTextField(
+                    value = state.createName,
+                    onValueChange = actions.setCreateName,
+                    label = { Text(stringResource(R.string.backup_create_name_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = state.createDescription,
+                    onValueChange = actions.setCreateDescription,
+                    label = { Text(stringResource(R.string.backup_create_description_label)) },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (showError) {
+                    state.createError?.let { message ->
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                QwenSegmented(
+                    segments = listOf(
+                        QwenSegment("full", fullLabel),
+                        QwenSegment("partial", partialLabel),
+                    ),
+                    selected = if (full) "full" else "partial",
+                    onSelect = { key ->
+                        if (key == "full") {
+                            actions.setCreateScope(
+                                BackupScopeDto(
+                                    // 服务端没有智能体时不能勾选工作区，否则 ViewModel
+                                    // 会以「请至少选择一个智能体」拒绝提交。
+                                    includeAgents = state.agents.isNotEmpty(),
+                                    includeGlobalConfig = true,
+                                    includeSecrets = true,
+                                    includeSkillPool = true,
+                                ),
+                            )
+                            state.agents.map { agent -> agent.id }
+                                .filter { id -> id !in state.createAgentIds }
+                                .forEach(actions.toggleCreateAgent)
+                        } else {
+                            actions.setCreateScope(
+                                BackupScopeDto(
+                                    includeAgents = state.createAgentIds.isNotEmpty(),
+                                ),
+                            )
+                        }
+                    },
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(
+                        if (full) {
+                            R.string.backup_create_full_subtitle
+                        } else {
+                            R.string.backup_create_partial_subtitle
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!full) {
+                    Spacer(Modifier.height(8.dp))
+                    ScopeSwitch(
+                        title = if (state.createScope.includeAgents) {
+                            stringResource(
+                                R.string.backup_create_agents_selected,
+                                selectedAgents,
+                                state.agents.size,
+                            )
+                        } else {
+                            stringResource(R.string.backup_create_agents_title)
+                        },
+                        subtitle = stringResource(R.string.backup_create_agents_subtitle),
+                        checked = state.createScope.includeAgents,
+                        enabled = state.agents.isNotEmpty(),
+                        onCheckedChange = { checked ->
+                            if (checked && state.createAgentIds.isEmpty()) {
+                                state.agents.forEach { agent ->
+                                    actions.toggleCreateAgent(agent.id)
+                                }
+                            }
+                            actions.setCreateScope(
+                                state.createScope.copy(includeAgents = checked),
+                            )
+                        },
+                    )
+                    if (state.createScope.includeAgents) {
+                        if (state.agents.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.backup_create_no_agents),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        state.agents.forEach { agent ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        // 一个都不选时把工作区从范围里去掉；否则请求仍会带上
+                                        // 空列表并被 ViewModel 拦下。
+                                        val checked = agent.id in state.createAgentIds
+                                        val nextIds = if (checked) {
+                                            state.createAgentIds - agent.id
+                                        } else {
+                                            state.createAgentIds + agent.id
+                                        }
+                                        actions.setCreateScope(
+                                            state.createScope.copy(
+                                                includeAgents = nextIds.isNotEmpty(),
+                                            ),
+                                        )
+                                        actions.toggleCreateAgent(agent.id)
+                                    },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = agent.id in state.createAgentIds,
+                                    onCheckedChange = null,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = agent.name.ifBlank { agent.id },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(2.dp))
+                    }
+                    ScopeSwitch(
+                        title = stringResource(R.string.backup_create_global_title),
+                        subtitle = stringResource(R.string.backup_create_global_subtitle),
+                        checked = state.createScope.includeGlobalConfig,
+                        onCheckedChange = {
+                            actions.setCreateScope(
+                                state.createScope.copy(includeGlobalConfig = it),
+                            )
+                        },
+                    )
+                    ScopeSwitch(
+                        title = stringResource(R.string.backup_create_skill_title),
+                        subtitle = stringResource(R.string.backup_create_skill_pool_subtitle),
+                        checked = state.createScope.includeSkillPool,
+                        onCheckedChange = {
+                            actions.setCreateScope(state.createScope.copy(includeSkillPool = it))
+                        },
+                    )
+                    ScopeSwitch(
+                        title = stringResource(R.string.backup_create_secrets_title),
+                        subtitle = stringResource(R.string.backup_create_secrets_subtitle),
+                        checked = state.createScope.includeSecrets,
+                        onCheckedChange = {
+                            actions.setCreateScope(state.createScope.copy(includeSecrets = it))
+                        },
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
                 HorizontalDivider()
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "· " + stringResource(R.string.backup_create_warning_local_models),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "· " + stringResource(R.string.backup_create_warning_secrets),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onSubmit, enabled = !state.creating) {
+                if (state.creating) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(stringResource(R.string.backup_create_start))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+/** 备份详情。以独立弹窗呈现，列表行不再就地展开。 */
+@Composable
+private fun DetailDialog(state: BackupUiState, actions: BackupActions) {
+    val detail = state.detail ?: return
+    AlertDialog(
+        onDismissRequest = actions.dismissDetail,
+        title = {
+            Text(stringResource(R.string.backup_detail_title), fontWeight = FontWeight.SemiBold)
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 440.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(
+                    text = detail.name.ifBlank { detail.id },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = stringResource(R.string.backup_list_id, detail.id),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = listOf(scopeLabel(detail.scope), scopeSummary(detail.scope))
+                        .joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = listOfNotNull(
+                        TimeLabels.fullStamp(detail.createdAt)?.takeIf { it.isNotBlank() }?.let {
+                            stringResource(R.string.backup_detail_created, it)
+                        },
+                        pluralStringResource(
+                            R.plurals.backup_meta_agent_count,
+                            detail.agentCount,
+                            detail.agentCount,
+                        ),
+                        detail.qwenpawVersion.takeIf { it.isNotBlank() }?.let {
+                            stringResource(R.string.backup_meta_server_version, it)
+                        },
+                        if (detail.acceptedViaTrust == true) {
+                            stringResource(R.string.backup_meta_trusted)
+                        } else {
+                            null
+                        },
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                detail.description.takeIf { it.isNotBlank() }?.let { text ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.backup_create_agents_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (detail.workspaceStats.isEmpty()) {
                     Text(
                         text = stringResource(R.string.backup_detail_no_workspace),
@@ -637,19 +966,14 @@ private fun BackupRow(
                         )
                     }
                 }
-                state.detailError?.let { message ->
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                TextButton(onClick = onDismissDetail) {
-                    Text(stringResource(R.string.backup_detail_collapse))
-                }
             }
-        }
-    }
+        },
+        confirmButton = {
+            TextButton(onClick = actions.dismissDetail) {
+                Text(stringResource(R.string.action_close))
+            }
+        },
+    )
 }
 
 @Composable
@@ -657,7 +981,22 @@ private fun RestoreDialog(state: BackupUiState, draft: RestoreDraft, actions: Ba
     val trustAllowed = draft.trustCode == null || draft.trustMode() != null
     AlertDialog(
         onDismissRequest = actions.dismissRestore,
-        title = { Text(stringResource(R.string.backup_restore_title), fontWeight = FontWeight.SemiBold) },
+        title = {
+            Column {
+                Text(
+                    stringResource(R.string.backup_restore_title),
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.backup_restore_target,
+                        draft.backup.name.ifBlank { draft.backup.id },
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -1000,6 +1339,11 @@ private fun phaseLabel(phase: String): String = when (phase) {
     "finalizing" -> stringResource(R.string.backup_phase_finalizing)
     else -> phase
 }
+
+@Composable
+private fun scopeLabel(scope: BackupScopeDto): String = stringResource(
+    if (scope.isFullBackup()) R.string.backup_scope_full else R.string.backup_scope_partial,
+)
 
 @Composable
 private fun scopeSummary(scope: BackupScopeDto): String {

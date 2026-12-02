@@ -16,17 +16,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -47,23 +47,36 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.PoolSkillDto
 import io.qwenpaw.node.data.remote.SafZipSource
-import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.WebEntryDialog
-import io.qwenpaw.node.ui.common.bottomBarInsets
+import io.qwenpaw.node.ui.design.QwenActionSheet
+import io.qwenpaw.node.ui.design.QwenBatchBar
+import io.qwenpaw.node.ui.design.QwenChip
+import io.qwenpaw.node.ui.design.QwenSearchField
+import io.qwenpaw.node.ui.design.QwenSegment
+import io.qwenpaw.node.ui.design.QwenSegmented
+import io.qwenpaw.node.ui.design.QwenSheetAction
+import io.qwenpaw.node.ui.design.QwenTextAction
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
-import io.qwenpaw.node.ui.workspace.IconCircle
 import kotlinx.coroutines.launch
+
+/** 广播弹窗的两个页签：目标来源不同，预检与下载都走同一组端点。 */
+private enum class PoolBroadcastTab { AGENT, WORKSPACE }
 
 /**
  * 技能池首页。
  *
- * 顶栏只放返回、标题、批量、新建与刷新；Web 提示与操作条放进列表第一项，
- * 随列表一起滚走，不再长期占用竖向空间。
+ * 顶栏只放返回、标题、批量、添加与「更多操作」，导入、更新内置、重建都收进动作面板；
+ * 列表按名称搜索、按标签筛选，单条广播与删除收进行内的动作面板。
+ * 广播按控制台的形状做成两页签弹窗：先选池内技能，再选目标与覆盖选项。
  */
 @Composable
 fun SkillPoolScreen(
@@ -77,6 +90,8 @@ fun SkillPoolScreen(
     onToggleBatchSelected: (String) -> Unit,
     onBatchDelete: () -> Unit,
     onOpenBuiltin: () -> Unit,
+    // 以下六个参数是 1.0.1 的单技能「分发」入口，已由两页签广播弹窗取代；
+    // 保留是为了让调用方无需同步改动即可编译，接线换成 onBroadcast 后可以删除。
     onOpenDistribute: (String) -> Unit,
     onCloseDistribute: () -> Unit,
     onToggleDistributeTarget: (String) -> Unit,
@@ -101,10 +116,30 @@ fun SkillPoolScreen(
     onClearSelection: () -> Unit = {},
     /** 从 URL（bundle_url）导入技能池。 */
     onImportUrl: (String) -> Unit = {},
+    // 五个旧的「分发」回调由新的广播弹窗取代：弹窗的选择留在页面里，
+    // 执行时把技能、目标与覆盖三项交给宿主，由 ViewModel 预检后逐条广播。
+    /** 广播：技能名清单、目标工作区清单、是否覆盖同名技能。 */
+    onBroadcast: (List<String>, List<String>, Boolean) -> Unit = { _, _, _ -> },
+    /** 关掉广播弹窗里的冲突提示，保留已选目标便于改选或覆盖重试。 */
+    onDismissBroadcastConflicts: () -> Unit = {},
 ) {
     var deleting by remember { mutableStateOf<PoolSkillDto?>(null) }
+    var batchDeleting by remember { mutableStateOf(false) }
+    var rowSheet by remember { mutableStateOf<PoolSkillDto?>(null) }
+    var moreOpen by remember { mutableStateOf(false) }
     var urlDialog by remember { mutableStateOf(false) }
     var urlDraft by remember { mutableStateOf("") }
+    // 搜索与标签筛选是纯显示条件，与选中集无关，留在页面里即可。
+    var query by remember { mutableStateOf("") }
+    var tagFilter by remember { mutableStateOf<String?>(null) }
+    // 广播弹窗的选择同样留在页面里：关掉再打开不该残留上一次的目标。
+    var broadcastOpen by remember { mutableStateOf(false) }
+    var broadcastTab by remember { mutableStateOf(PoolBroadcastTab.AGENT) }
+    var broadcastSkills by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var broadcastTargets by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var broadcastOverwrite by remember { mutableStateOf(false) }
+    var broadcastSkillTag by remember { mutableStateOf<String?>(null) }
+    var broadcastTargetQuery by remember { mutableStateOf("") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val zipLauncher = rememberLauncherForActivityResult(
@@ -119,6 +154,27 @@ fun SkillPoolScreen(
             }
         }
     }
+    val exitBatchToast = stringResource(R.string.skills_batch_exit_toast)
+    // 退出批量有两个入口（顶栏与批量条），提示只写一处，避免两条路径文案分叉。
+    val exitBatch: () -> Unit = {
+        onToggleBatch()
+        android.widget.Toast.makeText(context, exitBatchToast, android.widget.Toast.LENGTH_SHORT).show()
+    }
+    // 打开广播弹窗时清掉上一次的目标与冲突：目标换了页签就对不上，留着只会误发。
+    val openBroadcast: (Collection<String>) -> Unit = { names ->
+        broadcastSkills = names.toSet()
+        broadcastTargets = emptySet()
+        broadcastOverwrite = false
+        broadcastSkillTag = null
+        broadcastTargetQuery = ""
+        broadcastTab = PoolBroadcastTab.AGENT
+        onDismissBroadcastConflicts()
+        broadcastOpen = true
+    }
+
+    val visiblePool = filterPoolSkills(state.pool, query, tagFilter)
+    val tagOptions = poolTagOptions(state.pool)
+    val filtered = query.isNotBlank() || tagFilter != null
 
     WebEntryDialog(pageKey = "skill_pool", onOpenConsole = onOpenConsole)
     if (urlDialog) {
@@ -164,52 +220,99 @@ fun SkillPoolScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding()
-                    .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconCircle(
-                    icon = QwenIcons.arrowLeft,
-                    description = stringResource(R.string.action_back),
-                    onClick = onBack,
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.skill_pool_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onToggleBatch) {
-                    Text(stringResource(R.string.skill_pool_batch))
-                }
-                TextButton(onClick = { urlDialog = true }) {
-                    Text(stringResource(R.string.skill_pool_url_import))
-                }
-                TextButton(onClick = onBeginCreate) {
-                    Text(stringResource(R.string.skill_pool_new))
-                }
-                IconCircle(
-                    icon = QwenIcons.refresh,
-                    description = stringResource(R.string.action_refresh),
-                    onClick = onRefresh,
-                    enabled = !state.loading,
-                )
-            }
+            QwenTopBar(
+                title = stringResource(R.string.skill_pool_title),
+                subtitle = if (state.pool.isEmpty()) {
+                    null
+                } else {
+                    stringResource(R.string.pool_count, state.pool.size)
+                },
+                onBack = onBack,
+                actions = {
+                    if (state.pool.isNotEmpty()) {
+                        QwenTextAction(
+                            label = if (state.batchSelecting) {
+                                stringResource(R.string.skills_batch_exit)
+                            } else {
+                                stringResource(R.string.skills_batch_action)
+                            },
+                            active = state.batchSelecting,
+                            onClick = { if (state.batchSelecting) exitBatch() else onToggleBatch() },
+                        )
+                    }
+                    if (!state.batchSelecting) {
+                        QwenTextAction(
+                            label = stringResource(R.string.skill_pool_new),
+                            onClick = onBeginCreate,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable { moreOpen = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = QwenIcons.moreVertical,
+                            contentDescription = stringResource(R.string.pool_more_actions),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                },
+            )
         },
         bottomBar = {
             if (state.batchSelecting) {
-                BatchBar(
+                val hasSelection = state.batchSelected.isNotEmpty() && !state.broadcastRunning
+                QwenBatchBar(
                     selectedCount = state.batchSelected.size,
-                    onSelectAll = onSelectAllSkills,
-                    onInvert = onInvertSelection,
+                    busy = state.broadcastRunning,
+                    onSelectAll = {
+                        // 有筛选时只选中的是眼前这一批，避免把隐藏的行无声地一起选上。
+                        if (filtered) {
+                            visiblePool.forEach { skill ->
+                                if (skill.name !in state.batchSelected) onToggleBatchSelected(skill.name)
+                            }
+                        } else {
+                            onSelectAllSkills()
+                        }
+                    },
+                    onInvert = {
+                        if (filtered) {
+                            visiblePool.forEach { onToggleBatchSelected(it.name) }
+                        } else {
+                            onInvertSelection()
+                        }
+                    },
                     onClear = onClearSelection,
-                    onDelete = onBatchDelete,
-                )
+                    onExit = exitBatch,
+                ) {
+                    TextButton(
+                        onClick = { openBroadcast(state.batchSelected) },
+                        enabled = hasSelection,
+                    ) {
+                        Text(
+                            stringResource(
+                                R.string.pool_broadcast_count,
+                                state.batchSelected.size,
+                            ),
+                        )
+                    }
+                    TextButton(
+                        onClick = { batchDeleting = true },
+                        enabled = hasSelection,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.skills_batch_delete_count,
+                                state.batchSelected.size,
+                            ),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
             }
         },
     ) { padding ->
@@ -253,24 +356,26 @@ fun SkillPoolScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     item {
-                        PoolHeader(
-                            onUploadOpen = onUploadOpen,
-                            onImportZip = { zipLauncher.launch("application/zip") },
-                            onOpenBuiltin = onOpenBuiltin,
-                            onReconcile = onReconcile,
-                            reconciling = state.reconciling,
-                            zipImporting = state.zipImporting,
-                            onOpenConsole = onOpenConsole,
+                        PoolFilters(
+                            query = query,
+                            onQueryChange = { query = it },
+                            tagOptions = tagOptions,
+                            tagFilter = tagFilter,
+                            onTagFilter = { tagFilter = it },
                         )
                     }
-                    if (state.pool.isEmpty()) {
+                    if (visiblePool.isEmpty()) {
                         item {
                             Text(
-                                text = stringResource(R.string.skill_pool_empty),
+                                text = if (filtered) {
+                                    stringResource(R.string.skills_filter_empty)
+                                } else {
+                                    stringResource(R.string.skill_pool_empty)
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -280,7 +385,7 @@ fun SkillPoolScreen(
                             )
                         }
                     } else {
-                        items(state.pool, key = { it.name }) { skill ->
+                        items(visiblePool, key = { it.name }) { skill ->
                             PoolRow(
                                 skill = skill,
                                 batchSelecting = state.batchSelecting,
@@ -292,8 +397,7 @@ fun SkillPoolScreen(
                                         onBeginEdit(skill.name)
                                     }
                                 },
-                                onDistribute = { onOpenDistribute(skill.name) },
-                                onDelete = { deleting = skill },
+                                onMore = { rowSheet = skill },
                                 modifier = Modifier.padding(horizontal = 12.dp),
                             )
                         }
@@ -301,6 +405,92 @@ fun SkillPoolScreen(
                 }
             }
         }
+    }
+
+    if (moreOpen) {
+        // 文案先取出来：buildList 的 lambda 不是 @Composable 上下文，里面不能调 stringResource。
+        val broadcastLabel = stringResource(R.string.skill_pool_distribute)
+        val updateBuiltinLabel = stringResource(R.string.pool_update_builtin)
+        val importWorkspaceLabel = stringResource(R.string.skill_pool_import_from_workspace)
+        val importZipLabel = stringResource(R.string.skill_pool_import_zip)
+        val importUrlLabel = stringResource(R.string.skill_pool_url_import)
+        val reconcileLabel = stringResource(R.string.skill_pool_reconcile)
+        val moreActions = buildList {
+            add(
+                QwenSheetAction(
+                    label = broadcastLabel,
+                    icon = QwenIcons.send,
+                    onClick = { openBroadcast(state.batchSelected) },
+                ),
+            )
+            // 批量态下导入、新建、更新内置都不参与批量，面板里同样收起来。
+            if (!state.batchSelecting) {
+                add(
+                    QwenSheetAction(
+                        label = updateBuiltinLabel,
+                        icon = QwenIcons.library,
+                        onClick = onOpenBuiltin,
+                    ),
+                )
+                add(
+                    QwenSheetAction(
+                        label = importWorkspaceLabel,
+                        icon = QwenIcons.folder,
+                        onClick = onUploadOpen,
+                    ),
+                )
+                add(
+                    QwenSheetAction(
+                        label = importZipLabel,
+                        icon = QwenIcons.archive,
+                        enabled = !state.zipImporting,
+                        onClick = { zipLauncher.launch("application/zip") },
+                    ),
+                )
+                add(
+                    QwenSheetAction(
+                        label = importUrlLabel,
+                        icon = QwenIcons.globe,
+                        enabled = !state.urlImporting,
+                        onClick = { urlDialog = true },
+                    ),
+                )
+                add(
+                    QwenSheetAction(
+                        label = reconcileLabel,
+                        icon = QwenIcons.refresh,
+                        enabled = !state.reconciling,
+                        onClick = onReconcile,
+                    ),
+                )
+            }
+        }
+        QwenActionSheet(
+            title = stringResource(R.string.pool_more_actions),
+            actions = moreActions,
+            onDismiss = { moreOpen = false },
+        )
+    }
+
+    rowSheet?.let { skill ->
+        QwenActionSheet(
+            title = skill.name,
+            message = skill.description.takeIf { it.isNotBlank() },
+            actions = listOf(
+                QwenSheetAction(
+                    label = stringResource(R.string.skill_pool_distribute),
+                    icon = QwenIcons.send,
+                    onClick = { openBroadcast(listOf(skill.name)) },
+                ),
+                QwenSheetAction(
+                    label = stringResource(R.string.skill_pool_delete),
+                    icon = QwenIcons.delete,
+                    danger = true,
+                    onClick = { deleting = skill },
+                ),
+            ),
+            onDismiss = { rowSheet = null },
+        )
     }
 
     deleting?.let { skill ->
@@ -321,90 +511,123 @@ fun SkillPoolScreen(
         )
     }
 
-    state.distributeOpen?.let { skillName ->
-        DistributeDialog(
-            skillName = skillName,
-            state = state,
-            onClose = onCloseDistribute,
-            onToggleTarget = onToggleDistributeTarget,
-            onSetAll = onSetDistributeAll,
-            onSetOverwrite = onSetDistributeOverwrite,
-            onStart = onStartDistribute,
+    if (batchDeleting) {
+        DestructiveActionDialog(
+            title = stringResource(R.string.skills_batch_delete_title),
+            message = stringResource(
+                R.string.pool_batch_delete_message,
+                state.batchSelected.size,
+            ),
+            confirmLabel = stringResource(R.string.action_delete),
+            onConfirm = {
+                batchDeleting = false
+                onBatchDelete()
+            },
+            onDismiss = { batchDeleting = false },
+        )
+    }
+
+    if (broadcastOpen) {
+        BroadcastDialog(
+            tab = broadcastTab,
+            onTabChange = { tab ->
+                broadcastTab = tab
+                // 换页签等于换目标清单，旧目标在新页签里可能不存在。
+                broadcastTargets = emptySet()
+                broadcastTargetQuery = ""
+                onDismissBroadcastConflicts()
+            },
+            poolSkills = state.pool,
+            selectedSkills = broadcastSkills,
+            onToggleSkill = { name ->
+                broadcastSkills = if (name in broadcastSkills) {
+                    broadcastSkills - name
+                } else {
+                    broadcastSkills + name
+                }
+            },
+            onSelectAllSkills = { names -> broadcastSkills = broadcastSkills + names },
+            onClearSkills = { broadcastSkills = emptySet() },
+            skillTag = broadcastSkillTag,
+            onSkillTag = { broadcastSkillTag = it },
+            targets = when (broadcastTab) {
+                // 服务端按 workspace_id 接收，智能体与工作区是同一个键；
+                // `/api/agents` 拉不到时退回技能工作区清单，两个页签都不至于空白。
+                PoolBroadcastTab.AGENT -> state.agents
+                    .map { it.id to it.name.ifBlank { it.id } }
+                    .ifEmpty { state.workspaces.map { it.agentId to it.agentName.ifBlank { it.agentId } } }
+
+                PoolBroadcastTab.WORKSPACE -> state.workspaces
+                    .map { it.agentId to it.agentName.ifBlank { it.agentId } }
+            },
+            selectedTargets = broadcastTargets,
+            onToggleTarget = { id ->
+                broadcastTargets = if (id in broadcastTargets) {
+                    broadcastTargets - id
+                } else {
+                    broadcastTargets + id
+                }
+            },
+            onSelectAllTargets = { ids -> broadcastTargets = broadcastTargets + ids },
+            onClearTargets = { broadcastTargets = emptySet() },
+            targetQuery = broadcastTargetQuery,
+            onTargetQuery = { broadcastTargetQuery = it },
+            overwrite = broadcastOverwrite,
+            onOverwrite = { broadcastOverwrite = it },
+            conflicts = state.broadcastConflicts,
+            onDismissConflicts = onDismissBroadcastConflicts,
+            running = state.broadcastRunning,
+            onStart = {
+                onBroadcast(
+                    broadcastSkills.toList(),
+                    broadcastTargets.toList(),
+                    broadcastOverwrite,
+                )
+            },
+            onDismiss = { broadcastOpen = false },
         )
     }
 }
 
-/** 列表第一项：Web 提示与横向操作条，跟随列表滚动。 */
+/** 列表第一项：名称搜索与标签筛选，跟随列表滚动，不占固定高度。 */
 @Composable
-private fun PoolHeader(
-    onUploadOpen: () -> Unit,
-    onImportZip: () -> Unit,
-    onOpenBuiltin: () -> Unit,
-    onReconcile: () -> Unit,
-    reconciling: Boolean,
-    zipImporting: Boolean,
-    onOpenConsole: (() -> Unit)?,
+private fun PoolFilters(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    tagOptions: List<String>,
+    tagFilter: String?,
+    onTagFilter: (String?) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            TextButton(onClick = onUploadOpen) {
-                Text(stringResource(R.string.skill_pool_import_from_workspace))
-            }
-            TextButton(onClick = onImportZip, enabled = !zipImporting) {
-                Text(stringResource(R.string.skill_pool_import_zip))
-            }
-            TextButton(onClick = onOpenBuiltin) {
-                Text(stringResource(R.string.skill_pool_builtin))
-            }
-            TextButton(onClick = onReconcile, enabled = !reconciling) {
-                Text(stringResource(R.string.skill_pool_reconcile))
-            }
-        }
-    }
-}
-
-/** 批量模式底栏：列表滚动时仍可操作。 */
-@Composable
-private fun BatchBar(
-    selectedCount: Int,
-    onSelectAll: () -> Unit,
-    onInvert: () -> Unit,
-    onClear: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Surface(color = MaterialTheme.colorScheme.surface) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(bottomBarInsets())
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.acl_selected, selectedCount),
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-            TextButton(onClick = onSelectAll) {
-                Text(stringResource(R.string.skill_pool_select_all))
-            }
-            TextButton(onClick = onInvert) {
-                Text(stringResource(R.string.skill_pool_invert_selection))
-            }
-            TextButton(onClick = onClear, enabled = selectedCount > 0) {
-                Text(stringResource(R.string.skill_pool_select_none))
-            }
-            TextButton(onClick = onDelete, enabled = selectedCount > 0) {
-                Text(stringResource(R.string.skill_pool_delete))
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        QwenSearchField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = stringResource(R.string.skills_filter_search),
+        )
+        if (tagOptions.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                QwenChip(
+                    label = stringResource(R.string.skills_filter_all_tags),
+                    selected = tagFilter == null,
+                    onClick = { onTagFilter(null) },
+                )
+                tagOptions.forEach { tag ->
+                    QwenChip(
+                        label = tag,
+                        selected = tagFilter == tag,
+                        onClick = { onTagFilter(if (tagFilter == tag) null else tag) },
+                    )
+                }
             }
         }
     }
@@ -416,8 +639,7 @@ private fun PoolRow(
     batchSelecting: Boolean,
     selected: Boolean,
     onRowClick: () -> Unit,
-    onDistribute: () -> Unit,
-    onDelete: () -> Unit,
+    onMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val autoSyncBadge = stringResource(R.string.skill_pool_auto_sync_badge)
@@ -430,7 +652,7 @@ private fun PoolRow(
             .clickable(onClick = onRowClick),
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (batchSelecting) {
@@ -441,6 +663,8 @@ private fun PoolRow(
                     text = skill.name,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = buildString {
@@ -452,92 +676,384 @@ private fun PoolRow(
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                if (skill.tags.isNotEmpty()) {
+                    Text(
+                        text = skill.tags.joinToString("、"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (skill.description.isNotBlank()) {
                     Text(
                         text = skill.description,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+            // 单行动作收进行内面板：广播与删除都不常用，平铺两个按钮只会挤占名称。
             if (!batchSelecting) {
-                TextButton(onClick = onDistribute) {
-                    Text(stringResource(R.string.skill_pool_distribute))
-                }
-                TextButton(onClick = onDelete) {
-                    Text(stringResource(R.string.skill_pool_delete))
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onMore),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = QwenIcons.moreVertical,
+                        contentDescription = stringResource(R.string.pool_more_actions),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }
     }
 }
 
+/**
+ * 广播弹窗：两个页签共用「技能池技能 + 目标 + 覆盖」三段。
+ *
+ * 技能段按标签收窄，目标段按搜索词收窄；两个全选都只作用于当前可见的条目。
+ */
 @Composable
-private fun DistributeDialog(
-    skillName: String,
-    state: SkillPoolUiState,
-    onClose: () -> Unit,
+private fun BroadcastDialog(
+    tab: PoolBroadcastTab,
+    onTabChange: (PoolBroadcastTab) -> Unit,
+    poolSkills: List<PoolSkillDto>,
+    selectedSkills: Set<String>,
+    onToggleSkill: (String) -> Unit,
+    onSelectAllSkills: (List<String>) -> Unit,
+    onClearSkills: () -> Unit,
+    skillTag: String?,
+    onSkillTag: (String?) -> Unit,
+    targets: List<Pair<String, String>>,
+    selectedTargets: Set<String>,
     onToggleTarget: (String) -> Unit,
-    onSetAll: (Boolean) -> Unit,
-    onSetOverwrite: (Boolean) -> Unit,
+    onSelectAllTargets: (List<String>) -> Unit,
+    onClearTargets: () -> Unit,
+    targetQuery: String,
+    onTargetQuery: (String) -> Unit,
+    overwrite: Boolean,
+    onOverwrite: (Boolean) -> Unit,
+    conflicts: List<String>,
+    onDismissConflicts: () -> Unit,
+    running: Boolean,
     onStart: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.skill_pool_distribute_title) + "：" + skillName) },
-        text = {
+    val tagOptions = poolTagOptions(poolSkills)
+    val visibleSkills = filterPoolSkills(poolSkills, "", skillTag)
+    val visibleTargets = targets.filter { SkillSelection.matches(targetQuery, it.second, it.first) }
+    val agentTab = tab == PoolBroadcastTab.AGENT
+    val canStart = selectedSkills.isNotEmpty() && selectedTargets.isNotEmpty() && !running
+    Dialog(
+        onDismissRequest = { if (!running) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .heightIn(max = 620.dp),
+        ) {
             Column(
                 modifier = Modifier
-                    .heightIn(max = 480.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = state.distributeAll, onCheckedChange = onSetAll)
-                    Text(stringResource(R.string.skill_pool_distribute_all))
+                    Text(
+                        text = stringResource(R.string.pool_broadcast_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = !running, onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = QwenIcons.close,
+                            contentDescription = stringResource(R.string.action_close),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
-                if (!state.distributeAll) {
-                    state.workspaces.forEach { ws ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = ws.agentId in state.distributeTargets,
-                                onCheckedChange = { onToggleTarget(ws.agentId) },
-                            )
-                            Text(
-                                text = ws.agentName.ifBlank { ws.agentId },
-                                style = MaterialTheme.typography.bodySmall,
+                QwenSegmented(
+                    segments = listOf(
+                        QwenSegment(
+                            PoolBroadcastTab.AGENT.name,
+                            stringResource(R.string.pool_broadcast_tab_agents),
+                        ),
+                        QwenSegment(
+                            PoolBroadcastTab.WORKSPACE.name,
+                            stringResource(R.string.pool_broadcast_tab_workspaces),
+                        ),
+                    ),
+                    selected = tab.name,
+                    onSelect = { key ->
+                        PoolBroadcastTab.entries.firstOrNull { it.name == key }?.let(onTabChange)
+                    },
+                )
+
+                BroadcastSectionHeader(
+                    title = stringResource(R.string.pool_broadcast_skills),
+                    selectedCount = selectedSkills.size,
+                ) {
+                    QwenTextAction(
+                        label = stringResource(R.string.skills_batch_select_all),
+                        onClick = { onSelectAllSkills(visibleSkills.map { it.name }) },
+                    )
+                    QwenTextAction(
+                        label = stringResource(R.string.pool_broadcast_builtin),
+                        onClick = {
+                            onSelectAllSkills(visibleSkills.filter { it.isBuiltin }.map { it.name })
+                        },
+                    )
+                    QwenTextAction(
+                        label = stringResource(R.string.skills_batch_clear),
+                        onClick = onClearSkills,
+                    )
+                }
+                if (tagOptions.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        QwenChip(
+                            label = stringResource(R.string.skills_filter_all_tags),
+                            selected = skillTag == null,
+                            onClick = { onSkillTag(null) },
+                        )
+                        tagOptions.forEach { tag ->
+                            QwenChip(
+                                label = tag,
+                                selected = skillTag == tag,
+                                onClick = { onSkillTag(if (skillTag == tag) null else tag) },
                             )
                         }
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = state.distributeOverwrite, onCheckedChange = onSetOverwrite)
-                    Text(stringResource(R.string.skill_pool_distribute_overwrite))
+                if (visibleSkills.isEmpty()) {
+                    DialogEmptyLine(stringResource(R.string.skill_pool_empty))
+                } else {
+                    visibleSkills.forEach { skill ->
+                        CheckRow(
+                            label = skill.name,
+                            caption = skill.tags.takeIf { it.isNotEmpty() }?.joinToString("、"),
+                            checked = skill.name in selectedSkills,
+                            enabled = !running,
+                            onToggle = { onToggleSkill(skill.name) },
+                        )
+                    }
                 }
-                if (state.distributeConflicts.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.skill_pool_distribute_conflict_title),
-                        style = MaterialTheme.typography.titleSmall,
+
+                BroadcastSectionHeader(
+                    title = stringResource(
+                        if (agentTab) {
+                            R.string.pool_broadcast_targets_agents
+                        } else {
+                            R.string.pool_broadcast_targets_workspaces
+                        },
+                    ),
+                    selectedCount = selectedTargets.size,
+                ) {
+                    QwenTextAction(
+                        label = stringResource(R.string.skills_batch_select_all),
+                        onClick = { onSelectAllTargets(visibleTargets.map { it.first }) },
                     )
-                    Text(stringResource(R.string.skill_pool_distribute_conflict_message))
-                    state.distributeConflicts.forEach {
-                        Text("- $it", style = MaterialTheme.typography.bodySmall)
+                    QwenTextAction(
+                        label = stringResource(R.string.skills_batch_clear),
+                        onClick = onClearTargets,
+                    )
+                }
+                QwenSearchField(
+                    value = targetQuery,
+                    onValueChange = onTargetQuery,
+                    placeholder = stringResource(
+                        if (agentTab) {
+                            R.string.pool_search_agent
+                        } else {
+                            R.string.skill_pool_import_workspace_search
+                        },
+                    ),
+                )
+                if (visibleTargets.isEmpty()) {
+                    DialogEmptyLine(stringResource(R.string.pool_broadcast_no_targets))
+                } else {
+                    visibleTargets.forEach { (id, name) ->
+                        CheckRow(
+                            label = name,
+                            caption = id.takeIf { it != name },
+                            checked = id in selectedTargets,
+                            enabled = !running,
+                            onToggle = { onToggleTarget(id) },
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !running) { onOverwrite(!overwrite) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = overwrite,
+                        onCheckedChange = { onOverwrite(it) },
+                        enabled = !running,
+                    )
+                    Text(
+                        text = stringResource(R.string.skill_pool_distribute_overwrite),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+
+                if (conflicts.isNotEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = stringResource(R.string.skill_pool_distribute_conflict_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            Text(
+                                text = stringResource(R.string.skill_pool_distribute_conflict_message),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            conflicts.forEach { name ->
+                                Text(
+                                    text = "- $name",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            QwenTextAction(
+                                label = stringResource(R.string.action_close),
+                                onClick = onDismissConflicts,
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    if (running) {
+                        CircularProgressIndicator(
+                            modifier = Modifier
+                                .padding(end = 12.dp)
+                                .size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                    TextButton(onClick = onDismiss, enabled = !running) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
+                    TextButton(onClick = onStart, enabled = canStart) {
+                        Text(stringResource(R.string.skill_pool_distribute_start))
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onStart,
-                enabled = state.distributeAll || state.distributeTargets.isNotEmpty(),
-            ) {
-                Text(stringResource(R.string.skill_pool_distribute_start))
+        }
+    }
+}
+
+/** 弹窗内的小节标题：左侧标题与已选计数，右侧动作。 */
+@Composable
+private fun BroadcastSectionHeader(
+    title: String,
+    selectedCount: Int,
+    actions: @Composable () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.skills_batch_selected, selectedCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        actions()
+    }
+}
+
+/** 勾选行：名称 + 可选的次要说明，整行可点。 */
+@Composable
+private fun CheckRow(
+    label: String,
+    caption: String?,
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, onClick = onToggle)
+            .padding(end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!caption.isNullOrBlank()) {
+                Text(
+                    text = caption,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onClose) { Text(stringResource(R.string.action_cancel)) }
-        },
+        }
+    }
+}
+
+@Composable
+private fun DialogEmptyLine(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = 8.dp),
     )
 }
 

@@ -148,6 +148,95 @@ class RunningConfigEditTest {
     }
 
     @Test
+    fun `reads and writes memory config without touching unknown keys`() {
+        val raw = obj(
+            """{"reme_light_memory_config":{
+               "auto_memory_interval":5,"auto_memory_include_images":false,
+               "auto_memory_search_config":{"enabled":true,"max_results":4,"x":1},
+               "daily_paper_cron":"0 9 * * *","auto_fin_window_hours":24.0,
+               "reranker_config":{"enabled":false,"base_url":"https://r.example/v1","timeout":10},
+               "embedding_model_config":{"backend":"openai","model_name":"text-embedding-3-small",
+                 "dimensions":1024,"enable_cache":true,"keep":"yes"}}}""",
+        )
+        val form = RunningConfigEdit.fromJson(raw)
+        assertEquals("5", form.memory.autoMemoryInterval)
+        assertEquals(false, form.memory.autoMemoryIncludeImages)
+        assertEquals(true, form.memory.autoRecallEnabled)
+        assertEquals("4", form.memory.autoRecallMaxResults)
+        assertEquals(false, form.memory.rerankerEnabled)
+        assertEquals("24.0", form.memory.autoFinWindowHours)
+        assertEquals("1024", form.memory.embeddingDimensions)
+        assertNull(form.memory.autoMemoryTags)
+
+        val out = RunningConfigEdit.apply(
+            raw,
+            form.copy(
+                memory = form.memory.copy(
+                    autoMemoryInterval = "0",
+                    autoMemoryIncludeImages = true,
+                    autoRecallMaxResults = "6",
+                    rerankerEnabled = true,
+                    rerankerModel = "bge-reranker",
+                    embeddingBackend = "ollama",
+                    embeddingModel = "bge-m3",
+                ),
+            ),
+        )
+        val mem = out["reme_light_memory_config"]?.jsonObject
+        assertEquals("0", mem?.get("auto_memory_interval")?.jsonPrimitive?.content)
+        assertEquals("true", mem?.get("auto_memory_include_images")?.jsonPrimitive?.content)
+        // 未在界面上出现的布尔项不凭空写入
+        assertTrue(mem?.containsKey("auto_memory_generate_tags") == false)
+        val search = mem?.get("auto_memory_search_config")?.jsonObject
+        assertEquals("6", search?.get("max_results")?.jsonPrimitive?.content)
+        assertEquals("1", search?.get("x")?.jsonPrimitive?.content)
+        val reranker = mem?.get("reranker_config")?.jsonObject
+        assertEquals("bge-reranker", reranker?.get("model_name")?.jsonPrimitive?.content)
+        assertEquals("https://r.example/v1", reranker?.get("base_url")?.jsonPrimitive?.content)
+        val embedding = mem?.get("embedding_model_config")?.jsonObject
+        assertEquals("ollama", embedding?.get("backend")?.jsonPrimitive?.content)
+        assertEquals("bge-m3", embedding?.get("model_name")?.jsonPrimitive?.content)
+        assertEquals("yes", embedding?.get("keep")?.jsonPrimitive?.content)
+        assertEquals("1024", embedding?.get("dimensions")?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `validate checks memory fields`() {
+        val enabled = MemoryConfigForm(
+            rerankerEnabled = true,
+            rerankerBaseUrl = "https://r.example/v1",
+            rerankerModel = "bge-reranker",
+        )
+        assertNotNull(
+            RunningConfigEdit.validate(
+                RunningConfigForm(memory = enabled.copy(rerankerBaseUrl = "")),
+            ),
+        )
+        assertNull(RunningConfigEdit.validate(RunningConfigForm(memory = enabled)))
+        assertNotNull(
+            RunningConfigEdit.validate(
+                RunningConfigForm(memory = MemoryConfigForm(autoMemoryInterval = "-1")),
+            ),
+        )
+        assertNotNull(
+            RunningConfigEdit.validate(
+                RunningConfigForm(memory = MemoryConfigForm(embeddingBackend = "openai")),
+            ),
+        )
+        assertNull(
+            RunningConfigEdit.validate(
+                RunningConfigForm(
+                    memory = MemoryConfigForm(
+                        autoMemoryInterval = "0",
+                        embeddingBackend = "openai",
+                        embeddingModel = "text-embedding-3-small",
+                    ),
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun `validate enforces retry and rate bounds`() {
         val base = RunningConfigForm()
         assertNotNull(RunningConfigEdit.validate(base.copy(llmBackoffBase = "2", llmBackoffCap = "1")))

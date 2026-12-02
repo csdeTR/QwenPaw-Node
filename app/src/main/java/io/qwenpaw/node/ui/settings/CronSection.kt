@@ -65,16 +65,27 @@ internal fun CronSection(
     dismissError: () -> Unit,
     onNew: () -> Unit,
     onEdit: (CronJobSpecDto) -> Unit,
+    /** 从内置模板打开编辑器；模板不会直接创建任务。 */
+    onCreateFromTemplate: (CronJobSpecDto) -> Unit = {},
     /** 修改服务端用户时区；IA 名称由服务端校验。 */
     onSetTimezone: (String) -> Unit = {},
-    onHeartbeat: (Boolean) -> Unit = {},
-    onRunHeartbeat: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var menuFor by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<CronJobSpecDto?>(null) }
     var pendingRun by remember { mutableStateOf<CronJobSpecDto?>(null) }
     var historyJob by remember { mutableStateOf<CronJobSpecDto?>(null) }
+    var query by remember { mutableStateOf("") }
+    var typeFilter by remember { mutableStateOf("all") }
+    var templatePicker by remember { mutableStateOf(false) }
+    val visibleJobs = state.jobs.filter { job ->
+        val typeOk = when (typeFilter) {
+            "cron" -> job.schedule.type == "cron"
+            "once" -> job.schedule.type == "once"
+            else -> true
+        }
+        typeOk && (query.isBlank() || job.name.contains(query, ignoreCase = true))
+    }
 
     Column(
         modifier = modifier
@@ -87,48 +98,6 @@ internal fun CronSection(
             )
         }
 
-        state.heartbeat?.let { hb ->
-            val enabled = hb["enabled"]?.let {
-                runCatching { (it as kotlinx.serialization.json.JsonPrimitive).booleanOrNull }
-                    .getOrNull()
-            } ?: false
-            Card {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.cron_heartbeat_title),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Text(
-                            text = stringResource(R.string.cron_heartbeat_hint),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = enabled,
-                        enabled = !state.heartbeatSaving,
-                        onCheckedChange = onHeartbeat,
-                    )
-                }
-                Divider()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(onClick = onRunHeartbeat) {
-                        Text(stringResource(R.string.cron_heartbeat_run))
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-
         if (isUtcPlus8(state.serverTimezone) == false) {
             CronTimezoneHint(
                 serverTimezone = state.serverTimezone.orEmpty(),
@@ -138,24 +107,41 @@ internal fun CronSection(
             )
         }
 
+        io.qwenpaw.node.ui.design.QwenSearchField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = stringResource(R.string.cron_search_hint),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        io.qwenpaw.node.ui.design.QwenSegmented(
+            segments = listOf(
+                io.qwenpaw.node.ui.design.QwenSegment("all", stringResource(R.string.cron_filter_all)),
+                io.qwenpaw.node.ui.design.QwenSegment("cron", stringResource(R.string.cron_filter_recurring)),
+                io.qwenpaw.node.ui.design.QwenSegment("once", stringResource(R.string.cron_filter_once)),
+            ),
+            selected = typeFilter,
+            onSelect = { typeFilter = it },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
         SectionHeader(
             stringResource(R.string.cron_header_jobs),
-            pluralStringResource(R.plurals.cron_count, state.jobs.size, state.jobs.size),
+            pluralStringResource(R.plurals.cron_count, visibleJobs.size, visibleJobs.size),
         )
         Card {
-            if (state.jobs.isEmpty()) {
+            if (visibleJobs.isEmpty()) {
                 Text(
                     text = when {
                         state.loading -> stringResource(R.string.action_loading)
                         state.error != null -> stringResource(R.string.cron_load_failed)
-                        else -> stringResource(R.string.cron_empty_jobs)
+                        state.jobs.isEmpty() -> stringResource(R.string.cron_empty_jobs)
+                        else -> stringResource(R.string.cron_empty_filter)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp),
                 )
             } else {
-                state.jobs.forEachIndexed { index, job ->
+                visibleJobs.forEachIndexed { index, job ->
                     CronRow(
                         job = job,
                         state = state.states[job.id],
@@ -174,13 +160,72 @@ internal fun CronSection(
                         onDelete = { pendingDelete = job },
                         dismissRowError = { dismissRowError(job.id.orEmpty()) },
                     )
-                    if (index != state.jobs.lastIndex) Divider()
+                    if (index != visibleJobs.lastIndex) Divider()
                 }
             }
+            Divider()
+            ActionRow(
+                text = stringResource(R.string.cron_action_template),
+                onClick = { templatePicker = true },
+            )
             Divider()
             ActionRow(text = stringResource(R.string.cron_action_new), onClick = onNew)
         }
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (templatePicker) {
+        AlertDialog(
+            onDismissRequest = { templatePicker = false },
+            title = { Text(stringResource(R.string.cron_template_title)) },
+            text = {
+                Column {
+                    Text(
+                        text = stringResource(R.string.cron_template_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    CRON_TEMPLATES.forEach { template ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    templatePicker = false
+                                    onCreateFromTemplate(
+                                        template.toSpec(state.serverTimezone ?: CRON_TIMEZONE),
+                                    )
+                                }
+                                .padding(vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(template.titleRes),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                text = stringResource(template.descriptionRes),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            template.cron?.let { cron ->
+                                Text(
+                                    text = cron,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                )
+                            }
+                        }
+                        Divider()
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { templatePicker = false }) {
+                    Text(stringResource(R.string.cron_timezone_cancel))
+                }
+            },
+        )
     }
 
     pendingRun?.let { job ->
@@ -599,41 +644,49 @@ private fun CronHistoryDialog(
                         style = MaterialTheme.typography.bodySmall,
                     )
                     else -> records.forEach { record ->
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = formatIsoInZone(record.runAt, ZoneId.of(CRON_TIMEZONE))
-                                    ?: record.runAt,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = if (record.status == "success") {
-                                    stringResource(R.string.cron_history_success)
-                                } else {
-                                    record.status
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (record.status == "success") {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.error
-                                },
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = if (record.trigger == "manual") {
-                                    stringResource(R.string.cron_history_manual)
-                                } else {
-                                    stringResource(R.string.cron_history_scheduled)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = formatIsoInZone(record.runAt, ZoneId.of(CRON_TIMEZONE))
+                                        ?: record.runAt,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = if (record.status == "success") {
+                                        stringResource(R.string.cron_history_success)
+                                    } else {
+                                        record.status
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (record.status == "success") {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.error
+                                    },
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (record.trigger == "manual") {
+                                        stringResource(R.string.cron_history_manual)
+                                    } else {
+                                        stringResource(R.string.cron_history_scheduled)
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            record.error?.takeIf { it.isNotBlank() }?.let { error ->
+                                Text(
+                                    text = error,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
                         }
                     }
                 }

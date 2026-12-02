@@ -2181,7 +2181,7 @@ Bridge 不应重写安装逻辑。
 
 ---
 
-## 37、设备配对与访问令牌登录（插件 v0.4.3）
+## 37、设备配对与访问令牌登录（插件 v0.4.3，配对码扩展 v1.0.0）
 
 客户端除了账号密码，还可以直接用一枚访问令牌登录。令牌由**已登录的网页控制台**签发：
 插件在设置页提供「设备配对」，签一枚专用令牌并画成二维码，手机扫码或粘贴后即可建立实例。
@@ -2189,18 +2189,21 @@ Bridge 不应重写安装逻辑。
 
 ### 端点
 
-前缀 `/api/plugins/qwenpaw-node-bridge`，capability 名 `pairing`（客户端只认这个名字）。
+前缀 `/api/plugins/qwenpaw-node-bridge`，基础能力名 `pairing`；1.0.0 追加 `pairing_v2`，
+客户端以它判断是否提供完整配对码（名称、多地址、别名与反代凭据）。`pairing_v2` 只进
+`capabilities`，`protocol_version` 仍为 1。
 
 | 方法 | 路径 | 请求 | 响应 |
 | --- | --- | --- | --- |
-| POST | `/pairing/tokens` | `{expires_in_days: 7/30/90/0, label?, addresses: [str]}` | `{token, jti, username, issued_at, expires_at, payload, qrcode_img}` |
+| POST | `/pairing/tokens` | `{expires_in_days: 7/30/90/0, label?, addresses?: [str], token_only?: bool}` | `{token, jti, username, issued_at, expires_at, payload, qrcode_img}` |
 | GET | `/pairing/tokens` | — | `{items: [{jti, label, username, issued_at, expires_at, revoked}]}` |
 | POST | `/pairing/tokens/{jti}/revoke` | — | `{revoked: true, immediate: bool}` |
 | PATCH | `/pairing/tokens/{jti}` | `{label: str}` | `{renamed: true, label}`；已吊销的条目回 409 |
 | DELETE | `/pairing/tokens/{jti}` | — | `{deleted: true}`；未吊销的条目回 409 |
 
 - `expires_in_days` 只接受 `7`、`30`、`90`、`0`；`0` 表示长期，到期日由插件固定（不是核心的一百年默认值）。其余取值回 400。
-- `addresses` 至少一条、至多 8 条，必须以 `http://` 或 `https://` 开头，尾斜杠会被去掉。
+- `addresses` 完整模式至少一条、至多 8 条，必须以 `http://` 或 `https://` 开头，尾斜杠会被去掉。
+  `token_only=true` 时地址、名称、别名与反代凭据全部忽略，转为「仅令牌」模式，配对码只剩 `v` 与 `token`。
 - 签发与列表都带 `Cache-Control: no-store`。**`token` 只在签发响应里出现一次**，列表与登记文件都不含令牌原文。
 - 服务端未启用 Web 登录（`auth_status.enabled=false` 或无用户）时，签发回 **409**，列表返回空数组——
   这时令牌不会被执行链校验，签了也没有意义。
@@ -2223,17 +2226,25 @@ Bridge 不应重写安装逻辑。
 ### 配对码格式
 
 ```
-qwenpaw-node://pair?v=1&addr=<pct>&addr=<pct>&token=<pct>
+qwenpaw-node://pair?v=1&name=<pct>&addr=<pct>&addr=<pct>&alias=<pct>&alias=<pct>&buser=<pct>&bpass=<pct>&token=<pct>
 ```
 
 - `v` 必填；大于 1 时客户端提示「二维码由更新版本的客户端生成」。
-- `addr` 一条以上，顺序即回退优先级；`token` 必填。未知参数忽略。
+- `addr` 一条以上（最多 8 条），顺序即回退优先级；`token` 必填；其余键可选。未知参数忽略。
+- 键序固定：`v` → `name` → 全部 `addr` → 全部 `alias` → `buser`/`bpass` → `token`。
+- `name` 是实例显示名，最多 64 字符；`alias` 与 `addr` 同数量、同序按位置配对，没有别名也输出空值 `alias=`，最多 64 字符。
+- `buser`/`bpass` 是实例级反向代理 Basic 凭据，必须成对，各最多 128 字符；只来一半时客户端当作未配置。
+- 插件拼装后总长超过 1800 字符时在登记令牌之前返回 400：二维码容量约 2331 字符（error=M），超出后无法可靠编码。
 - 百分号编码按 RFC3986 只保留 unreserved（`A-Z a-z 0-9 - . _ ~`）；`+` **不**当作空格。
 - 客户端解析前去掉首尾空白与成对引号（聊天软件复制常见）；长度上限 4096 字符。
-- 样例（与两端单测共用）：
+- 仅令牌模式：`qwenpaw-node://pair?v=1&token=<pct>`，没有 `addr`；客户端返回空地址列表并预填令牌，
+  由用户补填服务器地址（编辑实例时复用当前地址）。
+- 兼容：新键只追加，`v` 仍为 1；旧客户端忽略未知键，旧码（无新键）新客户端照常解析。
+  仅令牌码只依赖 0.4.3 起的 `pairing`；完整配对码要求 1.0.0 的 `pairing_v2`。
+- 样例（与插件 `test_pairing.py`、客户端 `PairPayloadTest` 共用）：
 
 ```
-qwenpaw-node://pair?v=1&addr=http%3A%2F%2F10.10.0.211%3A8088&addr=https%3A%2F%2Fa.example.com%3A8443&token=eyJzdWIiOiJkZW1vIn0.c2ln
+qwenpaw-node://pair?v=1&name=%E5%AE%B6%E5%BA%AD%E6%9C%8D%E5%8A%A1%E5%99%A8&addr=http%3A%2F%2F10.10.0.211%3A8088&addr=https%3A%2F%2Fa.example.com%3A8443&alias=%E5%B1%80%E5%9F%9F%E7%BD%91&alias=&buser=proxy&bpass=s3cret&token=eyJzdWIiOiJkZW1vIn0.c2ln
 ```
 
 插件侧拼装见 `_pair_payload`，客户端见 `PairQr`；二维码 PNG 由插件用 `segno` 生成（`qrcode_img`，
@@ -2253,6 +2264,8 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
 
 - 验证连接时若没检测到插件，或插件版本低于 0.4.3（`Ready` 但缺 `pairing` capability），
   弹窗提示更新插件，并说明另一种取得令牌的途径（在服务器上对登录接口发起请求）。**不阻断保存**。
+- 插件有 `pairing` 但缺 `pairing_v2`（0.4.3 至 0.5.x）时，仅令牌二维码仍可用；选择扫码配对会提示
+  「扫码配对需要 Bridge 1.0.0 及以上」，并建议粘贴令牌或改用交互式配置。
 - 令牌过期后普通请求 401，提示指向网页控制台重新生成，而不是「重新输入账号密码」。
 - 开启反向代理时令牌会出现在 `?token=`，可能落进访问日志；配对页已写明，客户端 `RunLog` 已脱敏。
 

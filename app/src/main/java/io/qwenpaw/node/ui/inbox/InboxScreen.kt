@@ -98,7 +98,9 @@ fun InboxScreen(
             Column(
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                QwenTopBar(
+                io.qwenpaw.node.ui.design.CollapsibleHeader(
+                    collapsed = listState.firstVisibleItemIndex > 0 ||
+                        listState.firstVisibleItemScrollOffset > 72,
                     title = stringResource(R.string.inbox_title),
                     subtitle = if (state.unreadCount > 0) {
                         pluralStringResource(

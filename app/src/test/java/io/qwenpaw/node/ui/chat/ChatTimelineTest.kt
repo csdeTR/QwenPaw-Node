@@ -334,4 +334,88 @@ class ChatTimelineTest {
 
         assertEquals(tail, timelineStartFor(items, pageSize = 8))
     }
+
+    @Test
+    fun `hiding reasoning removes it but keeps tools`() {
+        val messages = listOf(
+            textMessage("u1", Role.USER, "看一下"),
+            reasoning("r1"),
+            tool("t1", "c1", "shell"),
+            textMessage("a1", Role.ASSISTANT, "好了"),
+        )
+        val items = buildItems(
+            messages,
+            AssistantCollapse.EXPANDED,
+            showReasoning = false,
+            showTools = true,
+        )
+        assertEquals(
+            listOf("u1", "t1", "a1"),
+            items.map { (it as ChatItem.Single).message.id },
+        )
+    }
+
+    @Test
+    fun `hiding tools removes them but keeps reasoning`() {
+        val messages = listOf(
+            textMessage("u1", Role.USER, "看一下"),
+            reasoning("r1"),
+            tool("t1", "c1", "shell"),
+            textMessage("a1", Role.ASSISTANT, "好了"),
+        )
+        val items = buildItems(
+            messages,
+            AssistantCollapse.EXPANDED,
+            showReasoning = true,
+            showTools = false,
+        )
+        assertEquals(
+            listOf("u1", "r1", "a1"),
+            items.map { (it as ChatItem.Single).message.id },
+        )
+    }
+
+    @Test
+    fun `hiding both falls back to the final text`() {
+        val messages = listOf(
+            textMessage("u1", Role.USER, "看一下"),
+            reasoning("r1"),
+            tool("t1", "c1", "shell"),
+            textMessage("a1", Role.ASSISTANT, "好了"),
+        )
+        val items = buildItems(
+            messages,
+            AssistantCollapse.RESULT_COLLAPSED,
+            showReasoning = false,
+            showTools = false,
+        )
+        assertEquals(
+            listOf("u1", "a1"),
+            items.map {
+                when (it) {
+                    is ChatItem.Single -> it.message.id
+                    else -> "unexpected"
+                }
+            },
+        )
+    }
+
+    @Test
+    fun `failed tool stays visible even when tools are hidden`() {
+        // 失败信息不能因为「不展示工具」而无声消失。
+        val failed = ChatMessage(
+            id = "t-fail",
+            role = Role.ASSISTANT,
+            kind = ChatMessage.Kind.TOOL,
+            tool = ToolCard(callId = "c1", name = "shell", arguments = "{}", output = "", done = true),
+            error = "连接失败",
+        )
+        val items = buildItems(
+            listOf(textMessage("u1", Role.USER, "跑一下"), failed),
+            AssistantCollapse.EXPANDED,
+            showReasoning = false,
+            showTools = false,
+        )
+        assertTrue(items.any { it is ChatItem.Single && it.message.id == "t-fail" })
+    }
 }

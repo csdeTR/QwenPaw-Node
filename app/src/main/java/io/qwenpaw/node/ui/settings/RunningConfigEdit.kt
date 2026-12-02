@@ -41,6 +41,53 @@ data class RunningConfigForm(
     val llmAcquireTimeout: String = "",
     val approvalLevel: String = "AUTO",
     val compactThresholdRatio: String = "",
+    val memory: MemoryConfigForm = MemoryConfigForm(),
+)
+
+/**
+ * `reme_light_memory_config` 的表单值。
+ *
+ * 布尔项用可空类型：字段缺失（旧版插件）时保持 null，保存时不写入，
+ * 避免把服务端默认值改写成客户端的猜测。字符串为空同样表示不修改。
+ */
+data class MemoryConfigForm(
+    val autoMemoryInterval: String = "",
+    val autoMemoryIncludeImages: Boolean? = null,
+    val autoMemoryInboxPush: Boolean? = null,
+    val autoMemoryTags: Boolean? = null,
+    val memorySearchEnabled: Boolean? = null,
+    val autoRecallEnabled: Boolean? = null,
+    val autoRecallMaxResults: String = "",
+    val dreamEnabled: Boolean? = null,
+    val dreamCron: String = "",
+    val dreamInboxPush: Boolean? = null,
+    val dailyPaperEnabled: Boolean? = null,
+    val dailyPaperCron: String = "",
+    val dailyPaperTopics: String = "",
+    val dailyPaperHfMirror: Boolean? = null,
+    val dailyPaperInboxPush: Boolean? = null,
+    val autoFinEnabled: Boolean? = null,
+    val autoFinCron: String = "",
+    val autoFinTopics: String = "",
+    val autoFinWindowHours: String = "",
+    val autoFinInboxPush: Boolean? = null,
+    val rerankerEnabled: Boolean? = null,
+    val rerankerBaseUrl: String = "",
+    val rerankerModel: String = "",
+    val rerankerApiKey: String = "",
+    val rerankerMultiplier: String = "",
+    val rerankerTimeout: String = "",
+    val embeddingBackend: String = "",
+    val embeddingModel: String = "",
+    val embeddingApiKey: String = "",
+    val embeddingBaseUrl: String = "",
+    val embeddingDimensions: String = "",
+    val embeddingUseDimensions: Boolean? = null,
+    val embeddingHealthTimeout: String = "",
+    val embeddingCache: Boolean? = null,
+    val embeddingMaxBatch: String = "",
+    val embeddingMaxCache: String = "",
+    val embeddingMaxInput: String = "",
 )
 
 /**
@@ -57,6 +104,7 @@ internal object RunningConfigEdit {
         "compact_threshold_ratio",
     )
     private val AUTO_TITLE_PATH = listOf("auto_title_config", "enabled")
+    private val MEM = listOf("reme_light_memory_config")
 
     fun fromJson(raw: JsonObject): RunningConfigForm = RunningConfigForm(
         maxIters = raw.textAt("max_iters"),
@@ -77,6 +125,7 @@ internal object RunningConfigEdit {
         llmAcquireTimeout = raw.textAt("llm_acquire_timeout"),
         approvalLevel = raw["approval_level"]?.jsonPrimitive?.contentOrNull ?: "AUTO",
         compactThresholdRatio = raw.textAt(COMPACT_PATH),
+        memory = raw.memoryConfig(),
     )
 
     /** 把表单写回原始 JSON。空字符串表示「本次不改这一项」。 */
@@ -128,6 +177,106 @@ internal object RunningConfigEdit {
         form.compactThresholdRatio.trim().toDoubleOrNull()?.let {
             out = out.putPath(COMPACT_PATH, JsonPrimitive(it))
         }
+        return out.applyMemory(form.memory)
+    }
+
+    private fun JsonObject.applyMemory(m: MemoryConfigForm): JsonObject {
+        var out = this
+        fun bool(key: String, value: Boolean?) {
+            if (value != null) out = out.putPath(MEM + key, JsonPrimitive(value))
+        }
+        fun int(key: String, text: String) {
+            text.trim().toIntOrNull()?.let { out = out.putPath(MEM + key, JsonPrimitive(it)) }
+        }
+        fun double(key: String, text: String) {
+            text.trim().toDoubleOrNull()?.let { out = out.putPath(MEM + key, JsonPrimitive(it)) }
+        }
+        fun text(key: String, value: String) {
+            value.trim().takeIf { it.isNotEmpty() }?.let {
+                out = out.putPath(MEM + key, JsonPrimitive(it))
+            }
+        }
+        int("auto_memory_interval", m.autoMemoryInterval)
+        bool("auto_memory_include_images", m.autoMemoryIncludeImages)
+        bool("auto_memory_inbox_push_enabled", m.autoMemoryInboxPush)
+        bool("auto_memory_generate_tags", m.autoMemoryTags)
+        bool("memory_search_enabled", m.memorySearchEnabled)
+        if (m.autoRecallEnabled != null) {
+            out = out.putPath(
+                MEM + listOf("auto_memory_search_config", "enabled"),
+                JsonPrimitive(m.autoRecallEnabled),
+            )
+        }
+        m.autoRecallMaxResults.trim().toIntOrNull()?.let {
+            out = out.putPath(
+                MEM + listOf("auto_memory_search_config", "max_results"),
+                JsonPrimitive(it),
+            )
+        }
+        bool("dream_cron_enabled", m.dreamEnabled)
+        text("dream_cron", m.dreamCron)
+        bool("auto_dream_inbox_push_enabled", m.dreamInboxPush)
+        bool("daily_paper_cron_enabled", m.dailyPaperEnabled)
+        text("daily_paper_cron", m.dailyPaperCron)
+        text("daily_paper_topics", m.dailyPaperTopics)
+        bool("daily_paper_use_hf_mirror", m.dailyPaperHfMirror)
+        bool("daily_paper_inbox_push_enabled", m.dailyPaperInboxPush)
+        bool("auto_fin_cron_enabled", m.autoFinEnabled)
+        text("auto_fin_cron", m.autoFinCron)
+        text("auto_fin_topics", m.autoFinTopics)
+        double("auto_fin_window_hours", m.autoFinWindowHours)
+        bool("auto_fin_inbox_push_enabled", m.autoFinInboxPush)
+        if (m.rerankerEnabled != null) {
+            out = out.putPath(MEM + listOf("reranker_config", "enabled"), JsonPrimitive(m.rerankerEnabled))
+        }
+        if (m.rerankerBaseUrl.isNotBlank()) {
+            out = out.putPath(MEM + listOf("reranker_config", "base_url"), JsonPrimitive(m.rerankerBaseUrl.trim()))
+        }
+        if (m.rerankerModel.isNotBlank()) {
+            out = out.putPath(MEM + listOf("reranker_config", "model_name"), JsonPrimitive(m.rerankerModel.trim()))
+        }
+        if (m.rerankerApiKey.isNotBlank()) {
+            out = out.putPath(MEM + listOf("reranker_config", "api_key"), JsonPrimitive(m.rerankerApiKey.trim()))
+        }
+        m.rerankerMultiplier.trim().toIntOrNull()?.let {
+            out = out.putPath(MEM + listOf("reranker_config", "candidate_multiplier"), JsonPrimitive(it))
+        }
+        m.rerankerTimeout.trim().toDoubleOrNull()?.let {
+            out = out.putPath(MEM + listOf("reranker_config", "timeout"), JsonPrimitive(it))
+        }
+        if (m.embeddingBackend.isNotBlank()) {
+            out = out.putPath(MEM + listOf("embedding_model_config", "backend"), JsonPrimitive(m.embeddingBackend.trim()))
+        }
+        if (m.embeddingModel.isNotBlank()) {
+            out = out.putPath(MEM + listOf("embedding_model_config", "model_name"), JsonPrimitive(m.embeddingModel.trim()))
+        }
+        if (m.embeddingApiKey.isNotBlank()) {
+            out = out.putPath(MEM + listOf("embedding_model_config", "api_key"), JsonPrimitive(m.embeddingApiKey.trim()))
+        }
+        if (m.embeddingBaseUrl.isNotBlank()) {
+            out = out.putPath(MEM + listOf("embedding_model_config", "base_url"), JsonPrimitive(m.embeddingBaseUrl.trim()))
+        }
+        m.embeddingDimensions.trim().toIntOrNull()?.let {
+            out = out.putPath(MEM + listOf("embedding_model_config", "dimensions"), JsonPrimitive(it))
+        }
+        if (m.embeddingUseDimensions != null) {
+            out = out.putPath(MEM + listOf("embedding_model_config", "use_dimensions"), JsonPrimitive(m.embeddingUseDimensions))
+        }
+        m.embeddingHealthTimeout.trim().toDoubleOrNull()?.let {
+            out = out.putPath(MEM + listOf("embedding_model_config", "health_check_timeout"), JsonPrimitive(it))
+        }
+        if (m.embeddingCache != null) {
+            out = out.putPath(MEM + listOf("embedding_model_config", "enable_cache"), JsonPrimitive(m.embeddingCache))
+        }
+        m.embeddingMaxBatch.trim().toIntOrNull()?.let {
+            out = out.putPath(MEM + listOf("embedding_model_config", "max_batch_size"), JsonPrimitive(it))
+        }
+        m.embeddingMaxCache.trim().toIntOrNull()?.let {
+            out = out.putPath(MEM + listOf("embedding_model_config", "max_cache_size"), JsonPrimitive(it))
+        }
+        m.embeddingMaxInput.trim().toIntOrNull()?.let {
+            out = out.putPath(MEM + listOf("embedding_model_config", "max_input_length"), JsonPrimitive(it))
+        }
         return out
     }
 
@@ -175,6 +324,67 @@ internal object RunningConfigEdit {
                 ?: return Texts.get(R.string.runconfig_error_ratio_nan)
             if (value < 0 || value > 1) return Texts.get(R.string.runconfig_error_ratio_range)
         }
+        memoryError(form.memory)?.let { return it }
+        return null
+    }
+
+    private fun memoryError(m: MemoryConfigForm): String? {
+        nonNegativeInt(
+            m.autoMemoryInterval,
+            R.string.runconfig_memory_auto_interval,
+            allowZero = true,
+        )?.let { return it }
+        nonNegativeInt(
+            m.autoRecallMaxResults,
+            R.string.runconfig_memory_recall_max,
+            allowZero = false,
+        )?.let { return it }
+        if (m.rerankerEnabled == true) {
+            if (m.rerankerBaseUrl.isBlank()) {
+                return Texts.get(R.string.runconfig_memory_error_reranker_url)
+            }
+            if (m.rerankerModel.isBlank()) {
+                return Texts.get(R.string.runconfig_memory_error_reranker_model)
+            }
+        }
+        nonNegativeInt(
+            m.rerankerMultiplier,
+            R.string.runconfig_memory_reranker_multiplier,
+            allowZero = false,
+        )?.let { return it }
+        doubleAtLeast(
+            m.rerankerTimeout,
+            R.string.runconfig_memory_reranker_timeout,
+            1.0,
+        )?.let { return it }
+        if (m.embeddingBackend.isNotBlank() && m.embeddingModel.isBlank()) {
+            return Texts.get(R.string.runconfig_memory_error_embedding_model)
+        }
+        nonNegativeInt(
+            m.embeddingDimensions,
+            R.string.runconfig_memory_embedding_dimensions,
+            allowZero = false,
+        )?.let { return it }
+        doubleAtLeast(
+            m.embeddingHealthTimeout,
+            R.string.runconfig_memory_embedding_health,
+            1.0,
+        )?.let { return it }
+        nonNegativeInt(
+            m.embeddingMaxBatch,
+            R.string.runconfig_memory_embedding_batch,
+            allowZero = false,
+        )?.let { return it }
+        nonNegativeInt(
+            m.embeddingMaxCache,
+            R.string.runconfig_memory_embedding_cache_size,
+            allowZero = true,
+        )?.let { return it }
+        nonNegativeInt(
+            m.embeddingMaxInput,
+            R.string.runconfig_memory_embedding_input,
+            allowZero = false,
+        )?.let { return it }
         return null
     }
 
@@ -197,6 +407,49 @@ internal object RunningConfigEdit {
             return Texts.get(R.string.runconfig_error_min_decimal, Texts.get(labelRes), min.toString())
         }
         return null
+    }
+
+    private fun JsonObject.memoryConfig(): MemoryConfigForm {
+        val m = this["reme_light_memory_config"] as? JsonObject ?: JsonObject(emptyMap())
+        return MemoryConfigForm(
+            autoMemoryInterval = m.textAt("auto_memory_interval"),
+            autoMemoryIncludeImages = m.booleanAt(listOf("auto_memory_include_images")),
+            autoMemoryInboxPush = m.booleanAt(listOf("auto_memory_inbox_push_enabled")),
+            autoMemoryTags = m.booleanAt(listOf("auto_memory_generate_tags")),
+            memorySearchEnabled = m.booleanAt(listOf("memory_search_enabled")),
+            autoRecallEnabled = m.booleanAt(listOf("auto_memory_search_config", "enabled")),
+            autoRecallMaxResults = m.textAt(listOf("auto_memory_search_config", "max_results")),
+            dreamEnabled = m.booleanAt(listOf("dream_cron_enabled")),
+            dreamCron = m.textAt("dream_cron"),
+            dreamInboxPush = m.booleanAt(listOf("auto_dream_inbox_push_enabled")),
+            dailyPaperEnabled = m.booleanAt(listOf("daily_paper_cron_enabled")),
+            dailyPaperCron = m.textAt("daily_paper_cron"),
+            dailyPaperTopics = m.textAt("daily_paper_topics"),
+            dailyPaperHfMirror = m.booleanAt(listOf("daily_paper_use_hf_mirror")),
+            dailyPaperInboxPush = m.booleanAt(listOf("daily_paper_inbox_push_enabled")),
+            autoFinEnabled = m.booleanAt(listOf("auto_fin_cron_enabled")),
+            autoFinCron = m.textAt("auto_fin_cron"),
+            autoFinTopics = m.textAt("auto_fin_topics"),
+            autoFinWindowHours = m.textAt("auto_fin_window_hours"),
+            autoFinInboxPush = m.booleanAt(listOf("auto_fin_inbox_push_enabled")),
+            rerankerEnabled = m.booleanAt(listOf("reranker_config", "enabled")),
+            rerankerBaseUrl = m.textAt(listOf("reranker_config", "base_url")),
+            rerankerModel = m.textAt(listOf("reranker_config", "model_name")),
+            rerankerApiKey = m.textAt(listOf("reranker_config", "api_key")),
+            rerankerMultiplier = m.textAt(listOf("reranker_config", "candidate_multiplier")),
+            rerankerTimeout = m.textAt(listOf("reranker_config", "timeout")),
+            embeddingBackend = m.textAt(listOf("embedding_model_config", "backend")),
+            embeddingModel = m.textAt(listOf("embedding_model_config", "model_name")),
+            embeddingApiKey = m.textAt(listOf("embedding_model_config", "api_key")),
+            embeddingBaseUrl = m.textAt(listOf("embedding_model_config", "base_url")),
+            embeddingDimensions = m.textAt(listOf("embedding_model_config", "dimensions")),
+            embeddingUseDimensions = m.booleanAt(listOf("embedding_model_config", "use_dimensions")),
+            embeddingHealthTimeout = m.textAt(listOf("embedding_model_config", "health_check_timeout")),
+            embeddingCache = m.booleanAt(listOf("embedding_model_config", "enable_cache")),
+            embeddingMaxBatch = m.textAt(listOf("embedding_model_config", "max_batch_size")),
+            embeddingMaxCache = m.textAt(listOf("embedding_model_config", "max_cache_size")),
+            embeddingMaxInput = m.textAt(listOf("embedding_model_config", "max_input_length")),
+        )
     }
 
     private fun JsonObject.textAt(key: String): String =

@@ -41,6 +41,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,10 +66,58 @@ import io.qwenpaw.node.ui.common.SecretVisibilityTrailingIcon
 import io.qwenpaw.node.ui.common.rememberSecretVisibility
 import io.qwenpaw.node.ui.i18n.Texts
 import kotlinx.coroutines.launch
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import io.qwenpaw.node.ui.theme.QwenIcons
 
 /** 验证过程中的进度：第几次尝试、共几次、正在试哪条地址。 */
 data class VerifyAttempt(val index: Int, val total: Int, val url: String)
+
+/** 首启入口：先选扫码或交互式，再进入具体流程。 */
+internal enum class ConnectEntryStage { CHOOSER, SCANNING, WIZARD }
+
+/**
+ * 扫码阶段的迁转。
+ *
+ * 扫到码先进向导；扫码页关闭且没有码（取消或失败）则回选择页。
+ */
+internal fun nextEntryStage(
+    stage: ConnectEntryStage,
+    pairReceived: Boolean,
+    scanning: Boolean,
+): ConnectEntryStage = when {
+    pairReceived && stage == ConnectEntryStage.SCANNING -> ConnectEntryStage.WIZARD
+    !scanning && !pairReceived && stage == ConnectEntryStage.SCANNING ->
+        ConnectEntryStage.CHOOSER
+
+    else -> stage
+}
+
+/**
+ * 表单本次要用的令牌。
+ *
+ * 令牌模式：新填的优先，留空回落到已保存的；密码模式一律不用令牌。
+ * 密码模式回落到旧 token 会让「读取列表」拿旧凭据顶替用户刚输入的账号。
+ */
+internal fun formActiveToken(
+    mode: io.qwenpaw.node.data.CredentialMode,
+    typedToken: String,
+    savedToken: String?,
+): String? = when {
+    mode != io.qwenpaw.node.data.CredentialMode.TOKEN -> null
+    typedToken.isNotBlank() -> typedToken.trim()
+    else -> savedToken
+}
+
+/** 地址列表跨进程重建：别名与网络偏好一并保留。 */
+private val AddressEntriesSaver: Saver<List<AddressEntry>, String> = Saver(
+    save = { Json.encodeToString(it) },
+    restore = { raw ->
+        runCatching { Json.decodeFromString<List<AddressEntry>>(raw) }
+            .getOrElse { listOf(AddressEntry(url = "")) }
+    },
+)
 
 /**
  * 实例表单：地址 → 读取智能体列表 → 选一个。
@@ -125,7 +175,11 @@ fun InstanceForm(
     isTrustedHost: (String) -> Boolean = { false },
     /** 编辑已有实例时提供；新增实例为 null。 */
     onOpenSshProfile: (() -> Unit)? = null,
-    onCancel: (() -> Unit)? = null,
+    /**
+     * 编辑已有实例且密码不回显时为 true：密码留空表示保留原密码，
+     * 此时无法用它读取智能体列表，需要禁用并说明原因。
+     */
+    requirePasswordToLoadAgents: Boolean = false,
     /** 预填的登录方式。编辑实例时取它上次用过的方式。 */
     initialMode: io.qwenpaw.node.data.CredentialMode = io.qwenpaw.node.data.CredentialMode.PASSWORD,
     /** 扫码得到的配对码；非空时自动填入地址与令牌。 */
@@ -139,25 +193,25 @@ fun InstanceForm(
     onProxyAuthOpenChange: (Boolean) -> Unit = {},
 ) {
     // 至少保留一行输入框，否则用户没有地方填地址。
-    var addresses by remember {
+    var addresses by rememberSaveable(stateSaver = AddressEntriesSaver) {
         mutableStateOf(initialAddresses.ifEmpty { listOf(AddressEntry(url = "")) })
     }
     // 实例显示名。与地址别名是两件事：前者区分「家里那台」，后者只改某条地址的显示。
-    var instanceName by remember { mutableStateOf(initialName) }
-    var username by remember { mutableStateOf(initialUsername) }
-    var password by remember { mutableStateOf("") }
+    var instanceName by rememberSaveable { mutableStateOf(initialName) }
+    var username by rememberSaveable { mutableStateOf(initialUsername) }
+    var password by rememberSaveable { mutableStateOf("") }
     // 登录方式与令牌。令牌与密码分开存：切换方式时不要把已经输入的密码当令牌用。
-    var mode by remember { mutableStateOf(initialMode) }
-    var token by remember { mutableStateOf("") }
+    var mode by rememberSaveable { mutableStateOf(initialMode) }
+    var token by rememberSaveable { mutableStateOf("") }
     // 令牌是否由本次扫码填入；编辑页据此提示「留空保留原值」的时机。
-    var tokenFromScan by remember { mutableStateOf(false) }
-    var agentId by remember { mutableStateOf(initialAgentId) }
-    // 编辑令牌实例时直接把令牌区展开：否则用户要先去「高级选项」里找。
-    var advanced by remember { mutableStateOf(initialMode == io.qwenpaw.node.data.CredentialMode.TOKEN) }
-    var fixedPunctuation by remember { mutableStateOf(false) }
+    var tokenFromScan by rememberSaveable { mutableStateOf(false) }
+    var agentId by rememberSaveable { mutableStateOf(initialAgentId) }
+    var fixedPunctuation by rememberSaveable { mutableStateOf(false) }
+    /** 扫到的是仅令牌二维码：需要用户补充服务器地址。 */
+    var tokenOnlyScan by rememberSaveable { mutableStateOf(false) }
     // 反向代理的 HTTP Basic 凭据，收在「高级选项」里。
-    var basicUser by remember { mutableStateOf(initialBasicUser) }
-    var basicPassword by remember { mutableStateOf(initialBasicPassword) }
+    var basicUser by rememberSaveable { mutableStateOf(initialBasicUser) }
+    var basicPassword by rememberSaveable { mutableStateOf(initialBasicPassword) }
     val passwordVisibility = rememberSecretVisibility()
 
     /** 反代凭据；两个都非空才生效。 */
@@ -171,11 +225,7 @@ fun InstanceForm(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     /** 令牌模式下本次要用的令牌：新填的优先，编辑时留空则回落到已保存的。 */
-    fun activeToken(): String? = when {
-        mode != io.qwenpaw.node.data.CredentialMode.TOKEN -> verifyToken
-        token.isNotBlank() -> token.trim()
-        else -> verifyToken
-    }
+    fun activeToken(): String? = formActiveToken(mode, token, verifyToken)
 
     // 地址是否已验证通过。步骤 1 的勾只在验证成功后出现——
     // 只看「地址非空」会让用户以为这一步已经完成。
@@ -199,11 +249,21 @@ fun InstanceForm(
     val effectiveUrls = addresses.map { it.url.trim() }.filter { it.isNotBlank() }
     val hostBlank = effectiveUrls.isEmpty()
     val picked = agents.firstOrNull { it.id == agentId }
-    val step = when {
-        !hostVerified -> 1
-        agents.isEmpty() -> 2
-        picked == null -> 3
-        else -> 4
+    // 编辑页密码不回显：留空代表保留原密码，此时没有可用的明文去读列表。
+    val needsPasswordForLoad = requirePasswordToLoadAgents &&
+        mode == io.qwenpaw.node.data.CredentialMode.PASSWORD &&
+        password.isBlank()
+    // 一行状态代替原来的四点进度条：整张表在一个页面里，进度条会让人误以为有四屏。
+    val formStatus = when {
+        hostBlank -> null
+        picked != null -> stringResource(
+            R.string.connect_status_picked,
+            picked.name.ifBlank { picked.id },
+        )
+
+        agents.isNotEmpty() -> stringResource(R.string.connect_status_agents, agents.size)
+        hostVerified -> stringResource(R.string.connect_status_verified)
+        else -> stringResource(R.string.connect_status_unverified)
     }
 
     /** 地址列表变动后，之前读到的智能体与验证结果都作废。 */
@@ -216,6 +276,7 @@ fun InstanceForm(
         verifyMessage = null
         verifyFailed = false
         verifyingAt = null
+        tokenOnlyScan = false
         // 风险结论描述的是上一个地址。
         securityNotice = null
         versionWarning = null
@@ -240,8 +301,7 @@ fun InstanceForm(
                     verifyFailed = false
                     val version = result.version
                     if (result.proxyAuthRequired) {
-                        // 被反代拦住不是「连不上」：地址是通的。展开高级选项让它就地填。
-                        advanced = true
+                        // 被反代拦住不是「连不上」：地址是通的，提示用户就地填反代凭据。
                         verifyMessage = context.getString(R.string.connect_proxy_protected)
                         verifying = false
                         verifyingAt = null
@@ -306,7 +366,8 @@ fun InstanceForm(
     }
 
     fun fetchAgents() {
-        if (hostBlank || loadingAgents) return
+        // 编辑页密码留空表示保留原密码，没有明文可用；按钮已禁用并给出说明。
+        if (hostBlank || loadingAgents || needsPasswordForLoad) return
         loadingAgents = true
         agentError = null
         scope.launch {
@@ -321,7 +382,7 @@ fun InstanceForm(
             val list = when {
                 tokenAttempt?.isSuccess == true -> tokenAttempt.getOrDefault(emptyList())
                 tokenAttempt?.isFailure == true && mode == io.qwenpaw.node.data.CredentialMode.TOKEN -> {
-                    agentError = io.qwenpaw.node.data.remote.ErrorText.of(
+                    agentError = io.qwenpaw.node.data.remote.ErrorText.ofTokenAttempt(
                         tokenAttempt.exceptionOrNull()!!,
                     )
                     emptyList()
@@ -344,8 +405,11 @@ fun InstanceForm(
     }
 
     // 地址已预填时自动读一次，编辑已有实例就不用再多点一下。
+    // 密码留空时没有可用凭据，等用户输入后再读。
     LaunchedEffect(Unit) {
-        if (initialAddresses.any { it.url.isNotBlank() }) fetchAgents()
+        if (initialAddresses.any { it.url.isNotBlank() } && !needsPasswordForLoad) {
+            fetchAgents()
+        }
     }
 
     /**
@@ -359,9 +423,21 @@ fun InstanceForm(
         mode = io.qwenpaw.node.data.CredentialMode.TOKEN
         token = pair.token
         tokenFromScan = true
-        advanced = true
+        tokenOnlyScan = pair.addresses.isEmpty()
+        if (instanceName.isBlank()) pair.name?.let { instanceName = it }
+        // 反代凭据是实例级的一对；表单里已经填过就不覆盖。
+        if (basicUser.isBlank() && basicPassword.isBlank() &&
+            pair.basicUser != null && pair.basicPassword != null
+        ) {
+            basicUser = pair.basicUser
+            basicPassword = pair.basicPassword
+        }
         if (initialAddresses.none { it.url.isNotBlank() }) {
-            onAddressesChange(pair.addresses.map { AddressEntry(url = it) })
+            onAddressesChange(
+                pair.addresses.mapIndexed { index, url ->
+                    AddressEntry(url = url, alias = pair.aliases.getOrNull(index))
+                },
+            )
         }
         onConsumeScannedPair()
     }
@@ -373,7 +449,7 @@ fun InstanceForm(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (showHeader) {
@@ -401,9 +477,6 @@ fun InstanceForm(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(22.dp))
-
-                StepIndicator(step = step, total = 4)
-                Spacer(Modifier.height(18.dp))
             }
 
             // 实例名称。放在地址上方，与地址别名在视觉上分开：
@@ -477,6 +550,15 @@ fun InstanceForm(
                 color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (tokenOnlyScan) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.connect_token_only_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
             // 「验证连接」：只查版本，不拉智能体列表。
             // 步骤 1 的勾以验证成功为准，而非「地址非空」。
@@ -563,29 +645,9 @@ fun InstanceForm(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { advanced = !advanced }
-                    .padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = if (advanced) QwenIcons.chevronUp else QwenIcons.chevronDown,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.connect_advanced),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            AnimatedVisibility(visible = advanced) {
-                Column {
+            Spacer(Modifier.height(12.dp))
+            SectionHeader(stringResource(R.string.connect_section_credentials))
+            Column {
                     // 登录方式：两种身份证明，服务端只认其中之一。
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -705,10 +767,9 @@ fun InstanceForm(
                             onClick = onOpenSshProfile,
                         )
                     }
-                }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
 
             // 第二步：读智能体列表
             Row(
@@ -729,27 +790,44 @@ fun InstanceForm(
                             stringResource(R.string.connect_read_list)
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (hostBlank) {
+                        color = if (hostBlank || needsPasswordForLoad) {
                             io.qwenpaw.node.ui.theme.LocalCaptionColor.current
                         } else {
                             MaterialTheme.colorScheme.secondary
                         },
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !hostBlank && !loadingAgents) { fetchAgents() }
+                            .clickable(
+                                enabled = !hostBlank && !loadingAgents && !needsPasswordForLoad,
+                            ) { fetchAgents() }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 } else {
                     Text(
                         text = stringResource(R.string.connect_reload),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary,
+                        color = if (needsPasswordForLoad) {
+                            io.qwenpaw.node.ui.theme.LocalCaptionColor.current
+                        } else {
+                            MaterialTheme.colorScheme.secondary
+                        },
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !loadingAgents) { fetchAgents() }
+                            .clickable(enabled = !loadingAgents && !needsPasswordForLoad) {
+                                fetchAgents()
+                            }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
+            }
+            if (needsPasswordForLoad) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.connect_password_needed_for_agents),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             Spacer(Modifier.height(6.dp))
 
@@ -847,6 +925,16 @@ fun InstanceForm(
 
             Spacer(Modifier.height(14.dp))
 
+            formStatus?.let { status ->
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+            }
+
             if (error != null) {
                 Text(
                     text = error,
@@ -903,18 +991,6 @@ fun InstanceForm(
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 }
-            }
-            if (onCancel != null) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.action_cancel),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(11.dp))
-                        .clickable(enabled = !connecting, onClick = onCancel)
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                )
             }
             Spacer(Modifier.height(10.dp))
             Text(
@@ -1031,6 +1107,12 @@ fun ConnectScreen(
         password: String,
         basicAuth: io.qwenpaw.node.data.remote.BasicAuth?,
     ) -> String?,
+    /** 引导第 2 步即时校验令牌，失败留在本步。 */
+    onCheckToken: suspend (
+        hosts: List<String>,
+        token: String,
+        basicAuth: io.qwenpaw.node.data.remote.BasicAuth?,
+    ) -> io.qwenpaw.node.data.TokenCheck,
     saved: List<InstanceConfig>,
     onUseSaved: (InstanceConfig) -> Unit,
     /** 该主机已在「受信任的连接」里时返回 true，此时不弹安全提示。 */
@@ -1045,7 +1127,20 @@ fun ConnectScreen(
         token: String,
         basicAuth: io.qwenpaw.node.data.remote.BasicAuth?,
     ) -> List<AgentDto> = { _, _, _ -> emptyList() },
+    /** 扫码页是否打开；用于取消后回到入口选择。 */
+    scanning: Boolean = false,
 ) {
+    var entryStage by rememberSaveable {
+        mutableStateOf(io.qwenpaw.node.ui.settings.ConnectEntryStage.CHOOSER)
+    }
+    // 扫到码先切到向导，再让向导消费配对码；取消扫码则回选择页。
+    LaunchedEffect(scanning, scannedPair) {
+        entryStage = nextEntryStage(
+            stage = entryStage,
+            pairReceived = scannedPair != null,
+            scanning = scanning,
+        )
+    }
     // 连接页是裸页面（没有 Scaffold 帮忙处理系统栏），自己让开状态栏与手势条。
     // 引导组件也被设置页复用，那边包在 Scaffold 里、已由 Scaffold 注入留白，
     // 所以留白必须加在这一层，不能加进 InstanceWizard 内部，否则设置页会双重留白。
@@ -1059,7 +1154,8 @@ fun ConnectScreen(
             .windowInsetsPadding(
                 WindowInsets.navigationBars.union(WindowInsets.ime),
             )
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
     ) {
         Image(
             painter = painterResource(R.mipmap.ic_launcher),
@@ -1087,35 +1183,134 @@ fun ConnectScreen(
         )
         Spacer(Modifier.height(8.dp))
 
-        // 引导体在外层滚动容器里，自己不滚：两层 verticalScroll 会互相抢手势。
-        InstanceWizard(
-            connecting = connecting,
-            error = error,
-            onFinish = onConnect,
-            onCheckAuth = onCheckAuth,
-            onCheckLogin = onCheckLogin,
-            onLoadAgents = onLoadAgents,
-            onVerifyHosts = onVerifyHosts,
-            scrollable = false,
-            isTrustedHost = isTrustedHost,
-            scannedPair = scannedPair,
-            onConsumeScannedPair = onConsumeScannedPair,
-            onOpenScanner = onOpenScanner,
-            onLoadAgentsWithToken = onLoadAgentsWithToken,
-        )
+        when (entryStage) {
+            io.qwenpaw.node.ui.settings.ConnectEntryStage.CHOOSER,
+            io.qwenpaw.node.ui.settings.ConnectEntryStage.SCANNING,
+            -> {
+                // 首启先选路径：扫码需要服务端装配套插件，交互式不依赖任何插件。
+                SectionHeader(stringResource(R.string.connect_section_choose))
+                val choosing = entryStage ==
+                    io.qwenpaw.node.ui.settings.ConnectEntryStage.CHOOSER
+                io.qwenpaw.node.ui.design.QwenCard(
+                    onClick = if (choosing) {
+                        {
+                            entryStage =
+                                io.qwenpaw.node.ui.settings.ConnectEntryStage.SCANNING
+                            onOpenScanner?.invoke()
+                        }
+                    } else {
+                        null
+                    },
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = QwenIcons.scanSearch,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.connect_entry_scan_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.connect_entry_scan_sub),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = QwenIcons.chevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (entryStage == io.qwenpaw.node.ui.settings.ConnectEntryStage.SCANNING) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.connect_scan_waiting),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                io.qwenpaw.node.ui.design.QwenCard(
+                    onClick = if (choosing) {
+                        {
+                            entryStage =
+                                io.qwenpaw.node.ui.settings.ConnectEntryStage.WIZARD
+                        }
+                    } else {
+                        null
+                    },
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = QwenIcons.sparkles,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = stringResource(R.string.connect_entry_wizard_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.connect_recommended),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.connect_entry_wizard_sub),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = QwenIcons.chevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            else -> InstanceWizard(
+                connecting = connecting,
+                error = error,
+                onFinish = onConnect,
+                onCheckAuth = onCheckAuth,
+                onCheckLogin = onCheckLogin,
+                onCheckToken = onCheckToken,
+                onLoadAgents = onLoadAgents,
+                onVerifyHosts = onVerifyHosts,
+                scrollable = false,
+                isTrustedHost = isTrustedHost,
+                scannedPair = scannedPair,
+                onConsumeScannedPair = onConsumeScannedPair,
+                onOpenScanner = onOpenScanner,
+                onLoadAgentsWithToken = onLoadAgentsWithToken,
+                onExit = {
+                    entryStage = io.qwenpaw.node.ui.settings.ConnectEntryStage.CHOOSER
+                },
+            )
+        }
 
         if (saved.isNotEmpty()) {
-            Text(
-                text = stringResource(R.string.connect_saved_instances),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp),
-            )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(24.dp))
+            SectionHeader(stringResource(R.string.connect_saved_instances))
             saved.forEach { instance ->
-                Box(modifier = Modifier.padding(horizontal = 24.dp)) {
-                    SavedInstanceRow(instance = instance, onClick = { onUseSaved(instance) })
-                }
+                SavedInstanceRow(instance = instance, onClick = { onUseSaved(instance) })
                 Spacer(Modifier.height(8.dp))
             }
         }

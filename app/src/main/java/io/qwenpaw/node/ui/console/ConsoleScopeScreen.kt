@@ -40,10 +40,7 @@ fun ConsoleScopeScreen(
     onBack: () -> Unit,
 ) {
     val scope = remember(scopeId) { ConsoleCatalog.scope(scopeId) }
-    // 资料入口只在当前智能体确实存在于列表时显示，避免进去后立即被弹回。
-    val entries = scope.entries.filterNot { entry ->
-        entry.id == ConsoleEntryId.AGENT_PROFILE && agents.none { it.id == currentAgentId }
-    }
+    val entries = scope.entries
     var switching by remember { mutableStateOf(false) }
 
     Scaffold(

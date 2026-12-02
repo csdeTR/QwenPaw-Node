@@ -8,6 +8,18 @@
     <string name="channel_terminal_name">终端会话</string>
     <string name="channel_terminal_desc">终端会话运行期间在通知栏常驻，便于回到终端或停止会话</string>
     <string name="notify_done_title">回复已完成 · %1$s</string>
+    <string name="channel_approval_name">审批提醒</string>
+    <string name="channel_approval_desc">需要你授权时提醒</string>
+    <string name="channel_inbox_name">后台消息</string>
+    <string name="channel_inbox_desc">定时任务、心跳和邮件带来的新消息</string>
+    <plurals name="notification_approval_count">
+        <item quantity="other">%1$d 个待审批请求</item>
+    </plurals>
+    <string name="notification_approval_public">有新的待审批请求，打开应用处理</string>
+    <plurals name="notification_inbox_count">
+        <item quantity="other">%1$d 条未读消息</item>
+    </plurals>
+    <string name="notification_inbox_public">有新的未读消息，打开应用查看</string>
         <string name="action_cancel">取消</string>
     <string name="app_language_zh_cn" translatable="false">简体中文</string>
     <string name="language_gate_title">选择界面语言</string>

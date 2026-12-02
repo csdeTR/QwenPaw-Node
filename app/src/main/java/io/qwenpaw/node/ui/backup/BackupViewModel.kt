@@ -110,6 +110,8 @@ data class BackupUiState(
     val createAgentIds: Set<String> = emptySet(),
     val createError: String? = null,
     val detail: BackupDetailDto? = null,
+    /** 详情弹窗是否展开。`prepareRestore` 也会读详情，但不应顺带弹出详情框。 */
+    val detailVisible: Boolean = false,
     val detailLoadingId: String? = null,
     val detailError: String? = null,
     val deleteTarget: BackupMetaDto? = null,
@@ -379,7 +381,9 @@ class BackupViewModel(
             try {
                 val detail = withContext(Dispatchers.IO) { api.backupDetail(conn, id) }
                 if (gen != generation) return@launch
-                _state.update { it.copy(detail = detail, detailLoadingId = null) }
+                _state.update {
+                    it.copy(detail = detail, detailVisible = true, detailLoadingId = null)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -390,7 +394,7 @@ class BackupViewModel(
     }
 
     fun dismissDetail() {
-        _state.update { it.copy(detail = null, detailError = null) }
+        _state.update { it.copy(detail = null, detailVisible = false, detailError = null) }
     }
 
     // ---------- 删除 ----------
@@ -743,7 +747,9 @@ class BackupViewModel(
                 throw e
             } catch (e: Exception) {
                 if (gen != generation) return@launch
-                _state.update { it.copy(detailLoadingId = null, restoreError = backupError(e)) }
+                // 恢复草稿没建成，恢复弹窗不会出现；错误必须落到列表顶部的提示里，
+                // 否则点了「恢复」没有任何反馈。
+                _state.update { it.copy(detailLoadingId = null, error = backupError(e)) }
             }
         }
     }
@@ -834,3 +840,13 @@ class BackupViewModel(
         else -> ErrorText.of(e)
     }
 }
+
+/**
+ * 四项范围全部包含时视为「完整备份」。
+ *
+ * 创建弹窗的完整 / 部分切换与列表里的范围标签都按这一判据显示，避免两处
+ * 各写一套条件后出现「弹窗显示部分、列表显示完整」的矛盾。
+ */
+internal fun BackupScopeDto.isFullBackup(): Boolean =
+    includeAgents && includeGlobalConfig && includeSecrets && includeSkillPool
+

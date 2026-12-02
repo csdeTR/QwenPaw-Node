@@ -59,7 +59,6 @@
     <string name="agents_notice_current_switched">已切换当前实例的智能体</string>
 
     <string name="portability_title">从其他客户端导入</string>
-    <string name="portability_target">导入到 %1$s</string>
     <string name="portability_action_dismiss_notice">清除提示</string>
     <string name="portability_section_sources">选择来源</string>
     <string name="portability_empty_sources">没有可用的导入来源。请在服务端安装 Codex 或 Qoder，并先完成一次登录。</string>
@@ -103,6 +102,20 @@
     <string name="portability_notice_failed">导入失败</string>
     <string name="portability_notice_interrupted">导入被服务端中断</string>
     <string name="portability_notice_cancelled">导入已取消</string>
+
+    <!-- 导入向导的目标校验、扫描进度与批量选择 -->
+    <string name="import_target_agent">导入目标智能体：%1$s</string>
+    <string name="import_target_agent_current">当前智能体</string>
+    <string name="import_backend_blocked">目标智能体后端不是 qwenpaw，无法导入</string>
+    <string name="import_backend_blocked_current">目标智能体后端不是 qwenpaw（当前为 %1$s），无法导入</string>
+    <string name="import_backend_blocked_hint">导入要求目标智能体使用 qwenpaw 后端。请在智能体设置中切换后端，完成后返回本页重新扫描。</string>
+    <string name="import_source_needs_qwenpaw">已检测，需 qwenpaw 后端</string>
+    <string name="import_action_retry_scan">重试扫描</string>
+    <string name="import_scan_reason">%1$s：%2$s</string>
+    <string name="import_provider_state">状态 %1$s</string>
+    <string name="import_provider_sessions">会话 %1$d/%2$d</string>
+    <string name="import_asset_select_all">全选</string>
+    <string name="import_asset_invert">反选</string>
 
     <string name="appcenter_title">App 中心</string>
     <string name="appcenter_section_empty">尚未安装 App</string>
@@ -226,10 +239,6 @@
     <string name="skills_state_loading">正在加载</string>
     <string name="skills_state_load_failed">加载失败：%1$s</string>
     <string name="skills_state_empty_current">当前智能体没有技能</string>
-    <string name="skills_section_pool">技能池</string>
-    <string name="skills_badge_readonly">只读</string>
-    <string name="skills_state_empty_pool">技能池为空</string>
-    <string name="skills_pool_hint">技能池的广播在手机上完成；自动同步与配置仍在 Web 控制台。</string>
     <string name="skills_detail_empty">没有可显示的技能</string>
     <string name="skills_label_source">来源</string>
     <string name="skills_label_version">版本</string>

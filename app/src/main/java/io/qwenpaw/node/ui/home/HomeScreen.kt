@@ -195,6 +195,7 @@ fun HomeScreen(
                 serverAvatarFile = state.serverUserAvatar,
                 useServerAvatar = state.useServerAvatar,
                 userName = state.userName,
+                subtitle = subtitle,
                 onProfile = actions.onProfile,
             )
         }
@@ -504,6 +505,7 @@ private fun HomeCompactBar(
     serverAvatarFile: File?,
     useServerAvatar: Boolean,
     userName: String,
+    subtitle: String,
     onProfile: () -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.background) {
@@ -516,12 +518,22 @@ private fun HomeCompactBar(
                     .padding(horizontal = QwenTokens.pagePadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = stringResource(R.string.tab_home),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.tab_home),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (subtitle.isNotBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 UserAvatar(
                     file = avatarFile,
                     serverFile = serverAvatarFile,

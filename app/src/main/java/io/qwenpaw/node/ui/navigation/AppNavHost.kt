@@ -53,6 +53,9 @@ private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.CONSOLE_OFFLOAD, AppPage.OFFLOAD),
     PageDestination(AppRoutes.CONSOLE_CRON, AppPage.CRON),
     PageDestination(AppRoutes.CONSOLE_CRON_EDIT, AppPage.CRON_EDIT),
+    PageDestination(AppRoutes.CONSOLE_HEARTBEAT, AppPage.CONSOLE_HEARTBEAT),
+    PageDestination(AppRoutes.CONSOLE_DEBUG, AppPage.DEBUG),
+    PageDestination(AppRoutes.CONSOLE_VOICE, AppPage.VOICE),
     PageDestination(AppRoutes.CONSOLE_SKILLS, AppPage.SKILLS),
     PageDestination(AppRoutes.CONSOLE_SKILL_CONFIG, AppPage.SKILL_CONFIG, listOf("name")),
     PageDestination(AppRoutes.CONSOLE_SKILL_POOL, AppPage.SKILL_POOL),
@@ -81,6 +84,7 @@ private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.CONSOLE_MARKET, AppPage.MARKET),
     PageDestination(AppRoutes.CONSOLE_APP_CENTER, AppPage.APP_CENTER),
     PageDestination(AppRoutes.CONSOLE_RUNTIME, AppPage.RUNTIME),
+    PageDestination(AppRoutes.CONSOLE_RUNTIME_ADVANCED, AppPage.RUNTIME_ADVANCED),
     PageDestination(AppRoutes.TOKEN_USAGE, AppPage.TOKEN_USAGE),
     PageDestination(AppRoutes.TERMINAL, AppPage.TERMINAL),
     PageDestination(AppRoutes.INBOX_FULL, AppPage.INBOX),
@@ -152,6 +156,9 @@ object AppPageRoutes {
         AppPage.OFFLOAD -> AppRoutes.CONSOLE_OFFLOAD
         AppPage.CRON -> AppRoutes.CONSOLE_CRON
         AppPage.CRON_EDIT -> AppRoutes.CONSOLE_CRON_EDIT
+        AppPage.CONSOLE_HEARTBEAT -> AppRoutes.CONSOLE_HEARTBEAT
+        AppPage.DEBUG -> AppRoutes.CONSOLE_DEBUG
+        AppPage.VOICE -> AppRoutes.CONSOLE_VOICE
         AppPage.SKILLS -> AppRoutes.CONSOLE_SKILLS
         AppPage.SKILL_POOL -> AppRoutes.CONSOLE_SKILL_POOL
         AppPage.SKILL_POOL_EDIT -> AppRoutes.skillPoolEdit()
@@ -176,6 +183,7 @@ object AppPageRoutes {
         AppPage.MARKET -> AppRoutes.CONSOLE_MARKET
         AppPage.APP_CENTER -> AppRoutes.CONSOLE_APP_CENTER
         AppPage.RUNTIME -> AppRoutes.CONSOLE_RUNTIME
+        AppPage.RUNTIME_ADVANCED -> AppRoutes.CONSOLE_RUNTIME_ADVANCED
         AppPage.TOKEN_USAGE -> AppRoutes.TOKEN_USAGE
         AppPage.PORTABILITY -> AppRoutes.agentPortability()
         AppPage.AGENT_PROFILE,
@@ -198,10 +206,14 @@ fun AppNavHost(
     navController: NavHostController,
     appTabs: List<AppTab>,
     modifier: Modifier = Modifier,
+    tabSwitch: () -> TabSwitch? = { null },
     content: @Composable (AppPage) -> Unit,
 ) {
     fun direction(initialRoute: String?, targetRoute: String?): Int =
         tabDirection(appTabs, AppRoutes.tabOfRoute(initialRoute), AppRoutes.tabOfRoute(targetRoute))
+
+    fun snapshotDirection(initialRoute: String?, targetRoute: String?): Int? =
+        tabSwitchDirection(tabSwitch(), initialRoute, targetRoute, appTabs)
 
     fun bothTabs(initialRoute: String?, targetRoute: String?): Boolean =
         AppPageRoutes.isTabRoot(initialRoute) && AppPageRoutes.isTabRoot(targetRoute)
@@ -214,21 +226,40 @@ fun AppNavHost(
         startDestination = AppRoutes.TAB_HOME,
         modifier = modifier.fillMaxSize(),
         enterTransition = {
-            if (bothTabs(initialState.destination.route, targetState.destination.route)) {
-                AppTransitions.tabEnter(
-                    direction(initialState.destination.route, targetState.destination.route),
-                )
-            } else {
-                AppTransitions.pushEnter()
+            when {
+                bothTabs(initialState.destination.route, targetState.destination.route) ->
+                    AppTransitions.tabEnter(
+                        direction(initialState.destination.route, targetState.destination.route),
+                    )
+
+                // 从二级页点底栏时两端都不是 tab 根，但方向仍应跟随底栏顺序。
+                else -> {
+                    val fromSnapshot =
+                        snapshotDirection(initialState.destination.route, targetState.destination.route)
+                    if (fromSnapshot != null) {
+                        AppTransitions.tabEnter(fromSnapshot)
+                    } else {
+                        AppTransitions.pushEnter()
+                    }
+                }
             }
         },
         exitTransition = {
-            if (bothTabs(initialState.destination.route, targetState.destination.route)) {
-                AppTransitions.tabExit(
-                    direction(initialState.destination.route, targetState.destination.route),
-                )
-            } else {
-                AppTransitions.pushExit()
+            when {
+                bothTabs(initialState.destination.route, targetState.destination.route) ->
+                    AppTransitions.tabExit(
+                        direction(initialState.destination.route, targetState.destination.route),
+                    )
+
+                else -> {
+                    val fromSnapshot =
+                        snapshotDirection(initialState.destination.route, targetState.destination.route)
+                    if (fromSnapshot != null) {
+                        AppTransitions.tabExit(fromSnapshot)
+                    } else {
+                        AppTransitions.pushExit()
+                    }
+                }
             }
         },
         popEnterTransition = {

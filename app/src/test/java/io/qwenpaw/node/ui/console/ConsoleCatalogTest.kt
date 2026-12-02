@@ -12,7 +12,18 @@ class ConsoleCatalogTest {
         val ids = ConsoleCatalog.entryIds
         assertEquals(ids.size, ids.toSet().size)
         // 本地模型已在模型与提供商页实现，不再单列控制台入口。
-        assertEquals(ConsoleEntryId.entries.toSet() - ConsoleEntryId.LOCAL_MODELS, ids.toSet())
+        // Git/检查点已移到工作区，浏览器诊断移到本机设置，终端只保留底栏自选入口。
+        assertEquals(
+            ConsoleEntryId.entries.toSet() -
+                setOf(
+                    ConsoleEntryId.LOCAL_MODELS,
+                    ConsoleEntryId.GIT,
+                    ConsoleEntryId.CHECKPOINT,
+                    ConsoleEntryId.BROWSER,
+                    ConsoleEntryId.TERMINAL,
+                ),
+            ids.toSet(),
+        )
     }
 
     @Test
@@ -23,18 +34,57 @@ class ConsoleCatalogTest {
     }
 
     @Test
-    fun `agent and global entries stay in their scopes`() {
-        val agent = ConsoleCatalog.scope(ConsoleScopeId.AGENT).entries.map { it.id }.toSet()
-        val global = ConsoleCatalog.scope(ConsoleScopeId.GLOBAL).entries.map { it.id }.toSet()
-        val extensions = ConsoleCatalog.scope(ConsoleScopeId.EXTENSIONS).entries.map { it.id }.toSet()
+    fun `agent scope follows console order`() {
+        assertEquals(
+            listOf(
+                ConsoleEntryId.CRON,
+                ConsoleEntryId.CHANNELS,
+                ConsoleEntryId.HEARTBEAT,
+                ConsoleEntryId.SKILLS,
+                ConsoleEntryId.TOOLS,
+                ConsoleEntryId.MCP,
+                ConsoleEntryId.ACP,
+                ConsoleEntryId.IMPORT,
+                ConsoleEntryId.RUNNING_CONFIG,
+                // App 独有项置末；Git 与检查点已移到工作区页。
+                ConsoleEntryId.WORKSPACE,
+            ),
+            ConsoleCatalog.scope(ConsoleScopeId.AGENT).entries.map { it.id },
+        )
+    }
 
-        assertTrue(ConsoleEntryId.RUNNING_CONFIG in agent)
-        assertTrue(ConsoleEntryId.SKILLS in agent)
-        assertTrue(ConsoleEntryId.CRON in agent)
-        assertTrue(ConsoleEntryId.SKILL_POOL in global)
-        assertTrue(ConsoleEntryId.MODELS in global)
-        assertTrue(ConsoleEntryId.ENVIRONMENTS in global)
-        assertTrue(ConsoleEntryId.MARKET in extensions)
-        assertTrue(ConsoleEntryId.APP_CENTER in extensions)
+    @Test
+    fun `global scope follows console order`() {
+        assertEquals(
+            listOf(
+                ConsoleEntryId.AGENTS,
+                ConsoleEntryId.MODELS,
+                ConsoleEntryId.SKILL_POOL,
+                ConsoleEntryId.ENVIRONMENTS,
+                ConsoleEntryId.SECURITY,
+                ConsoleEntryId.ACL,
+                ConsoleEntryId.OFFLOAD,
+                ConsoleEntryId.TOKEN_USAGE,
+                ConsoleEntryId.BACKUP,
+                ConsoleEntryId.DEBUG,
+                ConsoleEntryId.VOICE,
+                // 浏览器诊断移到本机设置，终端只保留底栏自选入口。
+            ),
+            ConsoleCatalog.scope(ConsoleScopeId.GLOBAL).entries.map { it.id },
+        )
+    }
+
+    @Test
+    fun `extensions keep market and app center`() {
+        val extensions = ConsoleCatalog.scope(ConsoleScopeId.EXTENSIONS).entries.map { it.id }
+        assertEquals(
+            listOf(
+                ConsoleEntryId.MARKET,
+                ConsoleEntryId.APP_CENTER,
+                ConsoleEntryId.EXTERNAL_RUNTIME,
+            ),
+            extensions,
+        )
+        assertTrue(ConsoleEntryId.HEARTBEAT in ConsoleCatalog.entryIds)
     }
 }

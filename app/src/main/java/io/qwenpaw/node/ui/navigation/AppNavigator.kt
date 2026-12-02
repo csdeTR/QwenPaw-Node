@@ -19,11 +19,16 @@ class AppNavigator(
     private val history: () -> TabHistory,
     private val onHistoryChange: (TabHistory) -> Unit,
 ) {
+    private var pendingTabSwitch: TabSwitch? = null
+
     val currentRoute: String?
         get() = navController.currentDestination?.route
 
     val currentTab: AppTab?
         get() = AppRoutes.tabOfRoute(currentRoute)
+
+    /** 最近一次底栏点击的起止快照；NavHost 用它给“二级页 → tab 根”取方向。 */
+    fun tabSwitchSnapshot(): TabSwitch? = pendingTabSwitch
 
     /** 底栏点击。当前就在该 tab 根时不重复入栈。 */
     fun openTab(tab: AppTab) {
@@ -32,12 +37,16 @@ class AppNavigator(
         val from = currentTab ?: navController.currentBackStack.value
             .asReversed()
             .firstNotNullOfOrNull { AppRoutes.tabOfRoute(it.destination.route) }
-        if (from == tab) return
+        if (from == tab) {
+            pendingTabSwitch = null
+            return
+        }
         history().retain(tabs()).let { kept ->
             onHistoryChange(kept.fallback(tab).visit(tab))
         }
-        val direction = tabDirection(tabs(), from, tab)
+        val fromRoute = currentRoute
         navigateTab(tab)
+        pendingTabSwitch = TabSwitch(fromRoute, from, tab, AppRoutes.tabRoute(tab))
     }
 
     /** 进入二级页。 */
@@ -74,11 +83,13 @@ class AppNavigator(
             val (next, previous) = retained.back()
             if (previous != null && previous != tab) {
                 onHistoryChange(next)
+                pendingTabSwitch = null
                 navigateTab(previous)
                 return true
             }
             if (tab != AppTab.HOME) {
                 onHistoryChange(retained.visit(AppTab.HOME))
+                pendingTabSwitch = null
                 navigateTab(AppTab.HOME)
                 return true
             }
@@ -92,6 +103,7 @@ class AppNavigator(
         val tab = currentTab
         if (tab != null && tab !in tabs) {
             onHistoryChange(history().retain(tabs).fallback(AppTab.HOME).visit(AppTab.HOME))
+            pendingTabSwitch = null
             navigateTab(AppTab.HOME)
         }
     }

@@ -55,10 +55,12 @@ fun ConsoleHomeScreen(
 ) {
     var switching by remember { mutableStateOf(false) }
 
+    val scrollState = rememberScrollState()
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            io.qwenpaw.node.ui.design.QwenTopBar(
+            io.qwenpaw.node.ui.design.CollapsibleHeader(
+                collapsed = scrollState.value > 72,
                 title = stringResource(R.string.console_title),
                 subtitle = stringResource(R.string.console_subtitle),
             )
@@ -68,7 +70,7 @@ fun ConsoleHomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp)
                 .padding(top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

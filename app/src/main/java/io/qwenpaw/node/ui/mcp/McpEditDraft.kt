@@ -2,9 +2,16 @@ package io.qwenpaw.node.ui.mcp
 
 import io.qwenpaw.node.data.model.McpClientDto
 import io.qwenpaw.node.data.model.McpClientWriteDto
+import io.qwenpaw.node.ui.common.parseJsonObjectOrNull
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 /** 表单里的错误落在哪个字段上。 */
 enum class McpDraftField { KEY, NAME, COMMAND, URL, TIMEOUT, ENV, HEADERS }
@@ -34,6 +41,19 @@ data class McpDraftError(
     val detail: String = "",
     val line: Int = 0,
 )
+
+/** JSON 导入解析出的一条客户端。 */
+data class McpImportEntry(val key: String, val draft: McpDraftState)
+
+/** 解析结果的两种落点：条目清单，或整份输入无法处理。 */
+sealed interface McpImportParse {
+    data class Entries(val list: List<McpImportEntry>) : McpImportParse
+
+    data class Error(val issue: McpImportIssue) : McpImportParse
+}
+
+/** 整份输入无法解析的原因，文案由界面映射。 */
+enum class McpImportIssue { SYNTAX, EMPTY, UNSUPPORTED }
 
 /**
  * 编辑页的完整草稿。
@@ -303,5 +323,147 @@ object McpEditDraft {
             Instant.ofEpochMilli((seconds * 1000).toLong()).atZone(zone)
         }.getOrNull() ?: return ""
         return time.format(expiryFormatter)
+    }
+
+    /**
+     * 预设导入样例。
+     *
+     * 与 Web 控制台给出的示例同形（`mcpServers` 包裹），照抄即可用；
+     * 导入页的「复制」直接取这份文本，不必再各写一份。
+     */
+    const val importSample: String = """{
+  "mcpServers": {
+    "example-client": {
+      "command": "npx",
+      "args": ["-y", "@example/mcp-server"],
+      "env": {
+        "API_KEY": "<YOUR_API_KEY>"
+      }
+    }
+  }
+}"""
+
+    /** 平铺格式里认作「客户端配置字段」的键，命中任意一个即按单客户端处理。 */
+    private val flatKeys = setOf(
+        "command", "args", "env", "cwd", "url", "headers", "http_timeout", "transport", "type",
+    )
+
+    /**
+     * 解析导入的 JSON。
+     *
+     * 三种形状来自其他 MCP 客户端的导出习惯，按以下顺序判定：
+     * 1. 顶层带 `mcpServers` 对象：其中每个键是一个客户端标识；
+     * 2. 顶层每个值都是对象：键就是客户端标识；
+     * 3. 顶层出现命令、地址一类字段：整份就是一个客户端的配置，标识取 key 或 name。
+     *
+     * 这里只负责拆条目，字段级校验留给 [validate]：导入结果要逐条报出
+     * 是哪一项、哪一处不合法，整份失败与逐项失败的界面表现不同。
+     */
+    fun parseImport(text: String): McpImportParse {
+        val root = parseJsonObjectOrNull(text) ?: return McpImportParse.Error(McpImportIssue.SYNTAX)
+        if (root.isEmpty()) return McpImportParse.Error(McpImportIssue.EMPTY)
+        val wrapped = root["mcpServers"]
+        if (wrapped is JsonObject) return entriesOf(wrapped)
+        if (root.values.all { it is JsonObject }) return entriesOf(root)
+        if (root.keys.any { it in flatKeys }) {
+            val key = (stringOf(root, "key") ?: stringOf(root, "id") ?: stringOf(root, "name"))
+                .orEmpty()
+                .trim()
+            return McpImportParse.Entries(listOf(McpImportEntry(key, draftOf(key, root))))
+        }
+        return McpImportParse.Error(McpImportIssue.UNSUPPORTED)
+    }
+
+    /** 把「标识 → 配置对象」的容器拆成条目；出现非对象的值说明结构不符合说明。 */
+    private fun entriesOf(container: Map<String, JsonElement>): McpImportParse {
+        if (container.isEmpty()) return McpImportParse.Error(McpImportIssue.EMPTY)
+        val entries = mutableListOf<McpImportEntry>()
+        for ((rawKey, value) in container) {
+            val obj = value as? JsonObject ?: return McpImportParse.Error(McpImportIssue.UNSUPPORTED)
+            val key = rawKey.trim()
+            entries += McpImportEntry(key = key, draft = draftOf(key, obj))
+        }
+        return McpImportParse.Entries(entries)
+    }
+
+    /** 一份客户端配置 → 表单草稿。缺省值沿用 [McpDraftState] 的默认，不在这里另立一套。 */
+    private fun draftOf(key: String, obj: JsonObject): McpDraftState {
+        val command = stringOf(obj, "command").orEmpty()
+        val url = stringOf(obj, "url").orEmpty()
+        val transport = transportOf(
+            declared = stringOf(obj, "transport") ?: stringOf(obj, "type"),
+            command = command,
+            url = url,
+        )
+        val name = stringOf(obj, "name")
+            ?: stringOf(obj, "display_name")
+            ?: stringOf(obj, "displayName")
+            ?: key
+        val enabled = (obj["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true
+        return McpDraftState(
+            key = key,
+            name = name,
+            description = stringOf(obj, "description").orEmpty(),
+            enabled = enabled,
+            transport = transport,
+            command = command,
+            argsText = argsOf(obj["args"]),
+            envText = pairsOf(obj["env"], "="),
+            cwd = stringOf(obj, "cwd").orEmpty(),
+            url = url,
+            headersText = pairsOf(obj["headers"], ": "),
+            httpTimeoutText = timeoutOf(obj["http_timeout"] ?: obj["httpTimeout"]),
+        )
+    }
+
+    /**
+     * 声明了传输方式就按声明走，其余写法按字段推断。
+     *
+     * 常见导出里 `streamable_http` 也写作 `http` / `streamableHttp`，一并认下；
+     * 推断时只有地址、没有命令才判为远端，避免把带 `url` 的本机进程认错。
+     */
+    private fun transportOf(declared: String?, command: String, url: String): String {
+        val value = declared?.trim()?.lowercase().orEmpty()
+        return when {
+            value == STDIO -> STDIO
+            value == SSE -> SSE
+            value == HTTP || value == "http" ||
+                value == "streamablehttp" || value == "streamable-http" -> HTTP
+            command.isBlank() && url.isNotBlank() -> HTTP
+            else -> STDIO
+        }
+    }
+
+    /** 参数数组 → 每行一个，与编辑页多行输入框一致。 */
+    private fun argsOf(element: JsonElement?): String =
+        (element as? JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.takeUnless { p -> p is JsonNull }?.content }
+            ?.joinToString("\n")
+            .orEmpty()
+
+    /** 「键 → 值」对象 → 逐行 `KEY=VALUE` 或 `KEY: VALUE`；值只取标量。 */
+    private fun pairsOf(element: JsonElement?, separator: String): String {
+        val obj = element as? JsonObject ?: return ""
+        return obj.entries.mapNotNull { (key, value) ->
+            val text = (value as? JsonPrimitive)
+                ?.takeUnless { p -> p is JsonNull }
+                ?.content
+                ?: return@mapNotNull null
+            key + separator + text
+        }.joinToString("\n")
+    }
+
+    /** 超时原样转成文本，是否合法交给 [validate]：这里替用户改数反而会掩盖写错的地方。 */
+    private fun timeoutOf(element: JsonElement?): String {
+        val primitive = element as? JsonPrimitive ?: return ""
+        if (primitive is JsonNull) return ""
+        return primitive.content
+    }
+
+    /** 取标量文本；缺键、空串与 JSON null 一律当作「没写」。 */
+    private fun stringOf(obj: JsonObject, name: String): String? {
+        val primitive = obj[name] as? JsonPrimitive ?: return null
+        if (primitive is JsonNull) return null
+        return primitive.content.takeIf { it.isNotBlank() }
     }
 }

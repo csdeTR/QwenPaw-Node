@@ -4,8 +4,11 @@ import io.qwenpaw.node.TestTexts
 import io.qwenpaw.node.data.model.CheckpointNodeDto
 import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.QwenPawApi
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -34,6 +37,8 @@ class CheckpointViewModelTest {
 
     private lateinit var server: MockWebServer
     private lateinit var vm: CheckpointViewModel
+    /** 承载 VM 协程的作用域；teardown 先取消它，避免残留协程与下一用例的 setMain 竞态。 */
+    private lateinit var vmScope: CoroutineScope
     private val routes = mutableMapOf<String, () -> MockResponse>()
 
     /**
@@ -61,13 +66,18 @@ class CheckpointViewModelTest {
         }
         server.start()
         val conn = Connection(server.url("/").toString().trimEnd('/'), null, "agent-1")
-        vm = CheckpointViewModel(api = QwenPawApi(), connection = { conn })
+        vmScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        vm = CheckpointViewModel(api = QwenPawApi(), connection = { conn }, scope = vmScope)
     }
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
+        // 顺序要紧：先停 VM 协程与服务器，再重置 Main。
+        // 反过来会让残留协程在下一次 setMain 时仍访问 Dispatchers.Main，
+        // 触发「Dispatchers.Main is used concurrently with setting it」。
+        vmScope.cancel()
         server.shutdown()
+        Dispatchers.resetMain()
     }
 
     private suspend fun await(predicate: (CheckpointUiState) -> Boolean): CheckpointUiState =

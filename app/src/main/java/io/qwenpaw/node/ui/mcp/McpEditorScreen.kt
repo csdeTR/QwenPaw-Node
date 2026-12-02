@@ -29,7 +29,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -138,6 +140,208 @@ internal fun McpEditorScreen(
             dismissLabel = stringResource(R.string.mcp_admin_discard_keep),
         )
     }
+}
+
+/**
+ * JSON 导入页。
+ *
+ * 与表单模式并列的第二个新建入口：表单逐项填写，导入整段粘贴。
+ * 三种可接受的形状与样例都摆在输入框上方，用户不必回 Web 控制台对照。
+ * 文本放在 ViewModel 的状态里，解析失败只在框下多一行提示，框内内容不会被清掉。
+ */
+@Composable
+internal fun McpImportScreen(
+    importing: McpImportUi,
+    onTextChange: (String) -> Unit,
+    onRun: () -> Unit,
+    onExit: () -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        QwenTopBar(
+            title = stringResource(R.string.mcp_import_title),
+            // 导入进行中不允许退出：请求已经在发，半途关掉会让结果无处可看。
+            onBack = { if (!importing.running) onExit() },
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CardBox {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    SectionTitle(stringResource(R.string.mcp_import_formats_title))
+                    Text(
+                        text = stringResource(R.string.mcp_import_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    listOf(
+                        R.string.mcp_import_format_wrapped,
+                        R.string.mcp_import_format_direct,
+                        R.string.mcp_import_format_flat,
+                    ).forEach { id ->
+                        Text(
+                            text = stringResource(id),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 2.dp),
+                        )
+                    }
+                }
+            }
+
+            CardBox {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.mcp_import_sample_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ActionChip(
+                            text = stringResource(
+                                if (copied) R.string.mcp_import_copied else R.string.mcp_import_copy,
+                            ),
+                            onClick = {
+                                clipboard.setText(AnnotatedString(McpEditDraft.importSample))
+                                copied = true
+                            },
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = McpEditDraft.importSample,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            CardBox {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    SectionTitle(stringResource(R.string.mcp_import_editor_label))
+                    OutlinedTextField(
+                        value = importing.text,
+                        onValueChange = onTextChange,
+                        singleLine = false,
+                        isError = importing.parseIssue != null,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 180.dp),
+                    )
+                    importing.parseIssue?.let { issue ->
+                        Text(
+                            text = importIssueText(issue),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    importing.error?.let { message ->
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
+
+            if (importing.results.isNotEmpty()) {
+                CardBox {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(R.string.mcp_import_result_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (importing.running || importing.done) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.mcp_import_progress,
+                                        importing.results.size,
+                                        importing.total,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        importing.results.forEach { result ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = result.key.ifBlank {
+                                        stringResource(R.string.mcp_import_unnamed)
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = importResultText(result),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = when (result.outcome) {
+                                        McpImportOutcome.CREATED -> MaterialTheme.colorScheme.secondary
+                                        McpImportOutcome.CONFLICT ->
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        McpImportOutcome.FAILED, McpImportOutcome.INVALID ->
+                                            MaterialTheme.colorScheme.error
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            SaveButton(
+                label = if (importing.running) {
+                    stringResource(R.string.mcp_import_running)
+                } else {
+                    stringResource(R.string.mcp_import_run)
+                },
+                enabled = !importing.running && importing.text.isNotBlank(),
+                onClick = onRun,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+/** 整份输入无法解析时的提示。 */
+@Composable
+private fun importIssueText(issue: McpImportIssue): String = when (issue) {
+    McpImportIssue.SYNTAX -> stringResource(R.string.mcp_import_parse_syntax)
+    McpImportIssue.EMPTY -> stringResource(R.string.mcp_import_parse_empty)
+    McpImportIssue.UNSUPPORTED -> stringResource(R.string.mcp_import_parse_unsupported)
+}
+
+/** 一条导入结果的说明文字。字段错误复用编辑页的翻译，两份文案不会走偏。 */
+@Composable
+private fun importResultText(result: McpImportResult): String = when (result.outcome) {
+    McpImportOutcome.CREATED -> stringResource(R.string.mcp_import_result_created)
+    McpImportOutcome.CONFLICT -> stringResource(R.string.mcp_import_result_conflict)
+    McpImportOutcome.FAILED -> stringResource(R.string.mcp_import_result_failed, result.detail)
+    McpImportOutcome.INVALID -> draftErrorText(result.issue).orEmpty()
 }
 
 @Composable

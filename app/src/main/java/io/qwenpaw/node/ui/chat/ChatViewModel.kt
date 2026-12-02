@@ -2252,6 +2252,9 @@ class ChatViewModel(
      */
     private fun notifyIfBackground() {
         if (isAppVisible()) return
+        // 用户可在「通知与行为」里关掉回复完成提醒。
+        val prefs = appContext.getSharedPreferences("qwenpaw_ui", android.content.Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("notify_reply_done", true)) return
         val title = _state.value.currentChatName.ifBlank { Texts.get(R.string.chatvm_chat_fallback) }
         val reply = _state.value.messages.lastOrNull { it.role == Role.ASSISTANT && it.kind == ChatMessage.Kind.TEXT }
         val preview = reply?.text?.takeIf { it.isNotBlank() }?.let { body ->
@@ -2427,6 +2430,16 @@ class ChatViewModel(
                             _notifications.tryEmit(
                                 Texts.quantity(R.plurals.chatvm_approvals_pending, fresh.size, fresh.size),
                             )
+                            val prefs = appContext.getSharedPreferences(
+                                "qwenpaw_ui",
+                                android.content.Context.MODE_PRIVATE,
+                            )
+                            if (!isAppVisible() && prefs.getBoolean("notify_approval", true)) {
+                                io.qwenpaw.node.notify.ChatNotifier.notifyApproval(
+                                    appContext,
+                                    fresh.size,
+                                )
+                            }
                         }
                         _state.update { it.copy(pendingApprovals = approvals) }
                     }.onFailure { e ->

@@ -445,59 +445,36 @@ private fun TerminalTopBar(
     onNew: () -> Unit,
     onClose: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (showBack) {
-            IconCircle(
-                icon = QwenIcons.arrowLeft,
-                description = stringResource(R.string.action_back),
-                onClick = onBack,
+    val defaultTitle = stringResource(R.string.terminal_default_title)
+    io.qwenpaw.node.ui.design.CollapsibleHeader(
+        // 终端内容由终端视图自行滚动，没有可用的滚动位置；这里保持统一的一行紧凑样式，
+        // 不随内容折叠，但标题与操作按钮和其它底栏页一致。
+        collapsed = false,
+        title = state.title.ifBlank { defaultTitle },
+        subtitle = when (state.source) {
+            TerminalSource.LOCAL -> stringResource(R.string.terminal_source_local)
+            TerminalSource.SSH_RELAY -> stringResource(R.string.terminal_source_relay)
+            TerminalSource.SSH_DIRECT -> stringResource(R.string.terminal_source_direct)
+            null -> stringResource(R.string.terminal_source_none)
+        },
+        onBack = if (showBack) onBack else null,
+        actions = {
+            io.qwenpaw.node.ui.workspace.IconCircle(
+                icon = QwenIcons.plus,
+                description = stringResource(R.string.terminal_new_tab),
+                onClick = onNew,
+                onLongClick = onSwitch,
+                enabled = !state.busy && state.canAdd,
             )
-            Spacer(Modifier.width(4.dp))
-        } else {
-            Spacer(Modifier.width(12.dp))
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            val defaultTitle = stringResource(R.string.terminal_default_title)
-            Text(
-                text = state.title.ifBlank { defaultTitle },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-            Text(
-                text = when (state.source) {
-                    TerminalSource.LOCAL -> stringResource(R.string.terminal_source_local)
-                    TerminalSource.SSH_RELAY -> stringResource(R.string.terminal_source_relay)
-                    TerminalSource.SSH_DIRECT -> stringResource(R.string.terminal_source_direct)
-                    null -> stringResource(R.string.terminal_source_none)
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        IconCircle(
-            icon = QwenIcons.plus,
-            description = stringResource(R.string.terminal_new_tab),
-            onClick = onNew,
-            onLongClick = onSwitch,
-            enabled = !state.busy && state.canAdd,
-        )
-        if (state.activeTab != null) {
-            IconCircle(
-                icon = QwenIcons.close,
-                description = stringResource(R.string.terminal_close_title),
-                onClick = onClose,
-            )
-        }
-    }
+            if (state.activeTab != null) {
+                io.qwenpaw.node.ui.workspace.IconCircle(
+                    icon = QwenIcons.close,
+                    description = stringResource(R.string.terminal_close_title),
+                    onClick = onClose,
+                )
+            }
+        },
+    )
 }
 
 @Composable

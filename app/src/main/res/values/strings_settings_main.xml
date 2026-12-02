@@ -55,6 +55,8 @@
     </plurals>
                                                                                 <string name="settings_nav_workspace">工作区文件</string>
                                                             <string name="settings_nav_server_language">服务端界面语言</string>
+    <string name="settings_nav_browser_diagnostics">浏览器诊断</string>
+    <string name="settings_nav_browser_diagnostics_sub">检查浏览器控制链路与配套插件日志</string>
                         <string name="settings_nav_about">关于</string>
 
     <!-- 子页标题（sectionTitle） -->
@@ -135,6 +137,22 @@
     <string name="settings_server_avatar_loaded">已读取网页端的头像</string>
 
     <!-- 消息显示页 -->
+    <string name="settings_message_width_title">消息宽度</string>
+    <string name="settings_message_width_subtitle">设置对话内容使用标准宽度或扩展到可用宽度。</string>
+    <string name="settings_message_width_standard">标准</string>
+    <string name="settings_message_width_wide">加宽</string>
+    <string name="settings_show_reasoning_title">思考过程展示</string>
+    <string name="settings_show_reasoning_subtitle">在对话中展示模型思考过程，不影响模型实际推理。</string>
+    <string name="settings_show_tools_title">工具展示</string>
+    <string name="settings_show_tools_subtitle">在对话中展示工具调用。</string>
+    <string name="settings_notify_title">通知</string>
+    <string name="settings_notify_subtitle">仅在应用不在前台时提醒；系统通知关闭时不会提醒。</string>
+    <string name="settings_notify_approval_title">审批提醒</string>
+    <string name="settings_notify_approval_subtitle">需要你授权时提醒</string>
+    <string name="settings_notify_reply_title">回复完成</string>
+    <string name="settings_notify_reply_subtitle">智能体完成回复时提醒</string>
+    <string name="settings_notify_inbox_title">后台消息</string>
+    <string name="settings_notify_inbox_subtitle">定时任务、心跳和邮件带来的新消息</string>
     <string name="settings_assistant_collapse_title">智能体消息折叠</string>
     <string name="settings_assistant_collapse_subtitle">默认值与官方网页一致</string>
     <string name="settings_collapse_expanded">全部展开</string>
@@ -276,6 +294,7 @@
 
     <!-- 服务端界面语言选择框（LanguagePickerDialog.kt） -->
     <string name="serverlang_hint">只影响 QwenPaw Web 控制台的语言，不改变本应用的界面。</string>
+    <string name="serverlang_load_failed">服务端语言读取失败，点击重新选择</string>
 
     <!-- 语音页的服务端设置（0.7.6） -->
     <string name="settings_audio_mode_title">入站音频模式</string>

@@ -4,6 +4,16 @@
     <string name="connect_connect">连接</string>
     <string name="connect_title">连接到 QwenPaw</string>
     <string name="connect_subtitle">数据始终存放在你自己的机器上</string>
+    <string name="connect_section_credentials">登录与凭据</string>
+    <string name="connect_section_choose">选择连接方式</string>
+    <string name="connect_token_only_hint">已从二维码填入访问令牌，请补充服务器地址</string>
+    <string name="connect_scan_waiting">正在等待扫码，关闭取景框后回到这里</string>
+    <string name="connect_recommended">推荐</string>
+    <string name="connect_entry_scan_title">扫码配对</string>
+    <string name="connect_entry_scan_sub">完整配对码需要 QwenPaw Node Bridge 1.0.0 及以上；旧版仅支持令牌二维码</string>
+    <string name="connect_entry_wizard_title">交互式配置</string>
+    <string name="connect_entry_wizard_sub">按步骤填写服务器地址与登录方式</string>
+    <string name="connect_entry_back">返回选择</string>
     <string name="connect_server_name">服务器名称</string>
     <string name="connect_server_address">服务器地址</string>
     <string name="connect_optional">可选</string>
@@ -58,6 +68,7 @@
     <string name="pair_qr_no_address">配对码里没有服务器地址</string>
     <string name="pair_qr_no_token">配对码里没有访问令牌</string>
     <string name="pair_qr_too_long">配对码过长，无法解析</string>
+    <string name="pair_qr_field_too_long">配对码里的名称或凭据过长，无法解析</string>
             <string name="connect_proxy_title">反向代理验证</string>
     <string name="connect_proxy_configured">已配置</string>
     <string name="connect_proxy_unconfigured">未配置</string>
@@ -85,6 +96,11 @@
     <string name="connect_verifying">正在验证</string>
     <string name="connect_verified">已验证</string>
     <string name="connect_verify">验证连接</string>
+    <string name="connect_status_unverified">尚未验证地址</string>
+    <string name="connect_status_verified">地址已验证</string>
+    <string name="connect_status_agents">已读取 %1$d 个智能体</string>
+    <string name="connect_status_picked">已选择 %1$s</string>
+    <string name="connect_password_needed_for_agents">留空表示保留原密码，读取列表需要重新输入密码</string>
     <string name="connect_verify_attempting">正在尝试 %1$d/%2$d，%3$s</string>
     <string name="connect_verify_url">正在验证 %1$s</string>
     <string name="connect_verify_ok">连接正常</string>
@@ -110,6 +126,7 @@
     <string name="wizard_subtitle_agent">选择一个默认智能体，进入后仍可切换。</string>
     <string name="wizard_connecting">正在连接</string>
     <string name="wizard_skip_login_toast">该服务端未开启 Web 登录认证，已跳过</string>
+    <string name="wizard_token_unverified">服务端未启用 Web 登录认证，访问令牌不会被校验</string>
     <string name="wizard_login_failed">无法登录</string>
     <string name="wizard_got_it">知道了</string>
     <string name="wizard_version_low_title">服务端版本较低</string>
@@ -145,7 +162,7 @@
     <string name="wizard_login_mode_scan">扫码登录</string>
     <string name="wizard_login_mode_password">账号密码</string>
     <string name="wizard_scan_bridge_title">扫码登录需要配套插件</string>
-    <string name="wizard_scan_bridge_body">二维码与访问令牌由配套插件 QwenPaw Node Bridge 生成。QwenPaw 本身不直接提供访问令牌的获取方式；未安装插件时请先用账号密码登录，或先在 Web 控制台的插件页安装。</string>
+    <string name="wizard_scan_bridge_body">二维码与访问令牌由配套插件 QwenPaw Node Bridge 生成。完整配对码需要 1.0.0 及以上；0.4.3 仅提供仅令牌二维码。未安装插件时请先用账号密码登录，或先在 Web 控制台的插件页安装。</string>
     <string name="wizard_scan_bridge_repo">查看插件仓库与安装说明</string>
     <string name="wizard_scan_placeholder">粘贴访问令牌，或点下方扫描</string>
     <string name="wizard_token_manual">也可以手动粘贴访问令牌；令牌由 Web 控制台的「设备配对」生成。</string>

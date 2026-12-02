@@ -117,6 +117,10 @@ fun ChatScreen(
     renderUserMarkdown: Boolean = true,
     /** 智能体消息是否按 Markdown / LaTeX 渲染。 */
     renderAssistantMarkdown: Boolean = true,
+    /** 是否展示模型思考过程。 */
+    showReasoning: Boolean = true,
+    /** 是否展示工具调用。 */
+    showTools: Boolean = true,
     /** 浏览服务端目录，供「智能体工作区」弹窗使用。失败返回 null。 */
     onBrowseDirs: suspend (String) -> io.qwenpaw.node.data.model.BrowseDirsDto? = { null },
     /** 「选择文本」里选「显示」时，把这条消息的原始 Markdown 交给上层打开原文页。 */
@@ -155,8 +159,8 @@ fun ChatScreen(
     // 若按原始消息数分页，一页可能只剩一两个条目、连屏幕都填不满。
     // [rawStart] 只减不增（补页时往前挪），并与「总条目数 - 一页」在组合期取小，
     // 这样历史刚载入的第一帧就已经是裁剪后的列表，不会先铺开全部再靠副作用收窄。
-    val allItems = remember(state.messages, assistantCollapse) {
-        buildItems(state.messages, assistantCollapse)
+    val allItems = remember(state.messages, assistantCollapse, showReasoning, showTools) {
+        buildItems(state.messages, assistantCollapse, showReasoning, showTools)
     }
     // 初值必须让**最后一条用户消息**落在窗口内：流式期间重新进入会话时会立刻贴底，
     // 一个回合的「思考 + 工具 + 多段正文」很容易把用户自己发的那条挤到窗口外，

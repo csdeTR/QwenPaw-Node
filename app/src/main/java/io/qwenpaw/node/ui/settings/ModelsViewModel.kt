@@ -158,6 +158,8 @@ data class ModelsUiState(
     val tab: ProviderScope = ProviderScope.CLOUD,
     val choices: List<ModelChoice> = emptyList(),
     val globalDefault: ActiveModelDto? = null,
+    /** 全局决策模型；未设置时为空。 */
+    val globalDecision: ActiveModelDto? = null,
     val agentDefault: ActiveModelDto? = null,
     val effective: ActiveModelDto? = null,
     val loading: Boolean = false,
@@ -171,6 +173,9 @@ data class ModelsUiState(
         ModelScope.GLOBAL -> labelOf(globalDefault)
         ModelScope.AGENT -> labelOf(agentDefault)
     }
+
+    /** 全局决策模型的显示名；未设置时为 null。 */
+    val decisionLabel: String? get() = labelOf(globalDecision)
 
     private fun labelOf(slot: ActiveModelDto?): String? {
         val providerId = slot?.providerId ?: return null
@@ -237,9 +242,15 @@ class ModelsViewModel(
                     val effective = async {
                         runCatching { api.activeModels(conn, "effective") }
                     }
+                    val decision = async {
+                        runCatching {
+                            api.activeModels(conn, ModelScope.GLOBAL.wire, modelType = "decision")
+                        }
+                    }
                     Fetched(
                         providers = providers.await(),
                         global = global.await(),
+                        globalDecision = decision.await(),
                         agent = agent.await(),
                         effective = effective.await(),
                     )
@@ -251,6 +262,7 @@ class ModelsViewModel(
                     providers = providers,
                     choices = modelChoicesOf(providers),
                     globalDefault = fetched.global.getOrNull()?.activeLlm,
+                    globalDecision = fetched.globalDecision.getOrNull()?.activeLlm,
                     agentDefault = fetched.agent.getOrNull()?.activeLlm,
                     effective = fetched.effective.getOrNull()?.activeLlm,
                     loading = false,
@@ -322,6 +334,7 @@ class ModelsViewModel(
     private data class Fetched(
         val providers: Result<List<ProviderDto>>,
         val global: Result<ModelsActiveDto>,
+        val globalDecision: Result<ModelsActiveDto>,
         val agent: Result<ModelsActiveDto>,
         val effective: Result<ModelsActiveDto>,
     )

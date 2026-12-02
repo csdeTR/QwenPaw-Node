@@ -1301,9 +1301,16 @@ class QwenPawApi(
      *
      * 因此「当前智能体默认」一行读 `agent`，为空时界面写「跟随全局」而不是把全局值抄过来。
      */
-    fun activeModels(conn: Connection, scope: String, agentId: String? = null): ModelsActiveDto {
+    fun activeModels(
+        conn: Connection,
+        scope: String,
+        agentId: String? = null,
+        modelType: String = "chat",
+    ): ModelsActiveDto {
         // 编码交给 HttpUrl：智能体 id 里可能出现空格或中文。
-        val builder = connUrl(conn, "/api/models/active").newBuilder().addQueryParameter("scope", scope)
+        val builder = connUrl(conn, "/api/models/active").newBuilder()
+            .addQueryParameter("scope", scope)
+            .addQueryParameter("model_type", modelType)
         // 只有 scope=agent 才带 agent_id：服务端在缺该参数时回 400
         // 「agent_id is required when scope is 'agent'」，而 global / effective 带上它无意义。
         if (scope == "agent" && agentId != null) builder.addQueryParameter("agent_id", agentId)
@@ -3427,8 +3434,27 @@ class QwenPawApi(
     )
 
     /** `PUT /api/config/security/file-guard`。该端点允许只提交 `enabled`。 */
-    fun setFileGuardEnabled(conn: Connection, enabled: Boolean): FileGuardDto {
-        val body = buildJsonObject { put("enabled", enabled) }
+    fun setFileGuardEnabled(conn: Connection, enabled: Boolean): FileGuardDto =
+        updateFileGuard(conn, enabled = enabled)
+
+    /**
+     * `PUT /api/config/security/file-guard`，按字段部分写入。
+     *
+     * 端点允许只提交改动的字段，未传的项由服务端保持原值：`null` 的字段不写进
+     * 请求体，`paths` 传空列表表示清空名单。因此这里逐项判断后再组装，而不是
+     * 把 `null` 直接写进 JSON。
+     */
+    fun updateFileGuard(
+        conn: Connection,
+        enabled: Boolean? = null,
+        paths: List<String>? = null,
+        allowPreviewOutsideWorkspace: Boolean? = null,
+    ): FileGuardDto {
+        val body = buildJsonObject {
+            enabled?.let { put("enabled", it) }
+            paths?.let { list -> put("paths", buildJsonArray { list.forEach { add(it) } }) }
+            allowPreviewOutsideWorkspace?.let { put("allow_preview_outside_workspace", it) }
+        }
         return decode(
             request(conn, "PUT", "/api/config/security/file-guard", body),
             FileGuardDto.serializer(),

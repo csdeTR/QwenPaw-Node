@@ -99,4 +99,37 @@
     <string name="mcp_admin_oauth_error_start">无法启动授权：%1$s</string>
     <string name="mcp_admin_oauth_error_status">无法读取授权状态：%1$s</string>
     <string name="mcp_admin_oauth_error_revoke">无法撤销授权：%1$s</string>
+
+    <!-- 列表筛选（McpScreen.kt） -->
+    <string name="mcp_filter_search">搜索客户端</string>
+    <string name="mcp_filter_all">全部</string>
+    <string name="mcp_filter_enabled">已启用</string>
+    <string name="mcp_filter_disabled">已禁用</string>
+    <string name="mcp_filter_no_match">没有匹配的客户端</string>
+
+    <!-- JSON 导入（McpEditorScreen.kt / McpViewModel.kt） -->
+    <string name="mcp_import_action">JSON 导入</string>
+    <string name="mcp_import_tab_form">表单模式</string>
+    <string name="mcp_import_choose_hint">JSON 导入可一次添加多个客户端；表单模式逐项填写并校验连接参数。</string>
+    <string name="mcp_import_title">导入 MCP 客户端</string>
+    <string name="mcp_import_hint">粘贴 JSON 后逐条创建客户端，已存在的标识会被跳过。解析失败时输入保留在框内，修改后可重试。</string>
+    <string name="mcp_import_formats_title">支持的格式</string>
+    <string name="mcp_import_format_wrapped">mcpServers 包裹：顶层为 mcpServers 对象，其中每个键对应一个客户端标识。</string>
+    <string name="mcp_import_format_direct">键直连：顶层每个键就是一个客户端标识，值是它的配置对象。</string>
+    <string name="mcp_import_format_flat">单客户端平铺：顶层就是一个客户端的配置，标识取其中的 key 或 name。</string>
+    <string name="mcp_import_sample_title">预设样例</string>
+    <string name="mcp_import_copy">复制</string>
+    <string name="mcp_import_copied">已复制</string>
+    <string name="mcp_import_editor_label">JSON 内容</string>
+    <string name="mcp_import_parse_syntax">JSON 无法解析，请检查括号、引号与逗号。</string>
+    <string name="mcp_import_parse_empty">没有解析到客户端，请检查是否为空对象。</string>
+    <string name="mcp_import_parse_unsupported">无法识别 JSON 的结构，请对照上方三种格式。</string>
+    <string name="mcp_import_run">开始导入</string>
+    <string name="mcp_import_running">正在导入</string>
+    <string name="mcp_import_progress">已处理第 %1$d 项，共 %2$d 项</string>
+    <string name="mcp_import_result_title">导入结果</string>
+    <string name="mcp_import_result_created">成功</string>
+    <string name="mcp_import_result_conflict">标识已存在，已跳过</string>
+    <string name="mcp_import_result_failed">失败：%1$s</string>
+    <string name="mcp_import_unnamed">未填写标识</string>
 </resources>

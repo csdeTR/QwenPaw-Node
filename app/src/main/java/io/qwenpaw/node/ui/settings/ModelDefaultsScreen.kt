@@ -99,7 +99,7 @@ fun ModelDefaultsScreen(
                 QwenTopBar(
                     title = stringResource(R.string.models_rework_defaults_title),
                     onBack = onBack,
-                    action = if (state.tab == DefaultsTab.AGENT) {
+                    action = if (state.agentTabVisible && state.tab == DefaultsTab.AGENT) {
                         stringResource(R.string.action_save)
                     } else {
                         null
@@ -107,22 +107,24 @@ fun ModelDefaultsScreen(
                     busy = state.saving,
                     onAction = onSave,
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TabChip(
-                        label = stringResource(R.string.models_rework_defaults_tab_global),
-                        selected = state.tab == DefaultsTab.GLOBAL,
-                        onClick = { onSelectTab(DefaultsTab.GLOBAL) },
-                    )
-                    TabChip(
-                        label = stringResource(R.string.models_rework_defaults_tab_agent),
-                        selected = state.tab == DefaultsTab.AGENT,
-                        onClick = { onSelectTab(DefaultsTab.AGENT) },
-                    )
+                if (state.agentTabVisible) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TabChip(
+                            label = stringResource(R.string.models_rework_defaults_tab_global),
+                            selected = state.tab == DefaultsTab.GLOBAL,
+                            onClick = { onSelectTab(DefaultsTab.GLOBAL) },
+                        )
+                        TabChip(
+                            label = stringResource(R.string.models_rework_defaults_tab_agent),
+                            selected = state.tab == DefaultsTab.AGENT,
+                            onClick = { onSelectTab(DefaultsTab.AGENT) },
+                        )
+                    }
                 }
                 Box(
                     modifier = Modifier

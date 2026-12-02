@@ -48,7 +48,6 @@ internal fun consoleScopeIcon(scope: ConsoleScopeId): ImageVector = when (scope)
 
 @Composable
 internal fun consoleEntryIcon(id: ConsoleEntryId): ImageVector = when (id) {
-    ConsoleEntryId.AGENT_PROFILE -> QwenIcons.pencil
     ConsoleEntryId.RUNNING_CONFIG -> QwenIcons.settings
     ConsoleEntryId.TOOLS -> QwenIcons.wrench
     ConsoleEntryId.SKILLS -> QwenIcons.sparkles
@@ -60,6 +59,7 @@ internal fun consoleEntryIcon(id: ConsoleEntryId): ImageVector = when (id) {
     ConsoleEntryId.GIT -> QwenIcons.code
     ConsoleEntryId.CHECKPOINT -> QwenIcons.clock
     ConsoleEntryId.CRON -> QwenIcons.calendarClock
+    ConsoleEntryId.HEARTBEAT -> QwenIcons.clock
     ConsoleEntryId.AGENTS -> QwenIcons.users
     ConsoleEntryId.MODELS -> QwenIcons.zap
     ConsoleEntryId.LOCAL_MODELS -> QwenIcons.server
@@ -70,10 +70,13 @@ internal fun consoleEntryIcon(id: ConsoleEntryId): ImageVector = when (id) {
     ConsoleEntryId.OFFLOAD -> QwenIcons.archive
     ConsoleEntryId.TOKEN_USAGE -> QwenIcons.barChart
     ConsoleEntryId.BACKUP -> QwenIcons.archive
+    ConsoleEntryId.DEBUG -> QwenIcons.receiptText
+    ConsoleEntryId.VOICE -> QwenIcons.mic
     ConsoleEntryId.TERMINAL -> QwenIcons.terminal
     ConsoleEntryId.BROWSER -> QwenIcons.globe
     ConsoleEntryId.MARKET -> QwenIcons.blocks
     ConsoleEntryId.APP_CENTER -> QwenIcons.layers
+    ConsoleEntryId.EXTERNAL_RUNTIME -> QwenIcons.workflow
 }
 
 @Composable

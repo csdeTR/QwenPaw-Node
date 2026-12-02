@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +37,11 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.ToolConfigFieldDto
 import io.qwenpaw.node.data.model.ToolDto
 import io.qwenpaw.node.ui.ToolCopy
+import io.qwenpaw.node.ui.common.DestructiveActionDialog
+import io.qwenpaw.node.ui.design.QwenChip
+import io.qwenpaw.node.ui.design.QwenSearchField
+import io.qwenpaw.node.ui.design.QwenSegment
+import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
 
 /**
@@ -49,6 +55,10 @@ import io.qwenpaw.node.ui.theme.qwenSwitchColors
  *
  * 圆片只在工具启用时出现：关掉的工具不会被执行，给它留着异步选项
  * 只会让人以为设置没生效。
+ *
+ * 工具多到几十个时逐个翻找太慢，因此顶部有搜索框与「全部工具 / 已启用 / 未启用」
+ * 三档筛选，并显示「已启用 N / 共 M」。批量启停的进度与结果来自上层：
+ * 每个请求都要先读服务端状态，组件自己发不了请求。
  */
 @Composable
 internal fun ToolsSection(
@@ -59,10 +69,32 @@ internal fun ToolsSection(
     onAsync: (String, Boolean) -> Unit,
     /** 保存工具配置。参数是工具名与已填好的字段值。 */
     onSaveConfig: (String, Map<String, String>) -> Unit = { _, _ -> },
+    /** 批量启停的进度与结果，由持有连接的一方推进；默认按「未开始」渲染。 */
+    bulk: ToolsBulkState = ToolsBulkState(),
+    /**
+     * 全部启用 / 全部禁用。
+     *
+     * 为空时不渲染这两个入口：批量动作要逐个读服务端状态再发请求，
+     * 组件自己发不了，宁可不显示也不能留一个点了没有反应的按钮。
+     */
+    onBulkToggle: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    // 按官方控制台的分组表分组；服务端下发的 `category` 对内置工具为空，不能直接用。
-    val grouped = remember(tools) { groupTools(tools) }
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf(ToolsFilter.ALL) }
+    var confirmDisableAll by remember { mutableStateOf(false) }
+    // 筛完再分组；按官方控制台的分组表分组，服务端下发的 `category` 对内置工具为空，不能直接用。
+    val visible = remember(tools, query, filter) {
+        tools.filter { tool ->
+            matchesQuery(tool, query) && when (filter) {
+                ToolsFilter.ALL -> true
+                ToolsFilter.ENABLED -> tool.enabled
+                ToolsFilter.DISABLED -> !tool.enabled
+            }
+        }
+    }
+    val grouped = remember(visible) { groupTools(visible) }
+    val enabledCount = tools.count { it.enabled }
     // 正在编辑配置的工具。`requires_config` 为真但没有字段定义的工具不进这里：
     // 那是服务端声明了配置却没有下发规格，客户端没有可填的东西。
     var configuring by remember { mutableStateOf<ToolDto?>(null) }
@@ -91,53 +123,137 @@ internal fun ToolsSection(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp),
                 )
             }
-        }
-        grouped.forEach { (category, list) ->
-            SectionHeader(
-                ToolCopy.category(category),
-                trailing = pluralStringResource(R.plurals.tools_count, list.size, list.size),
+        } else {
+            QwenSearchField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = stringResource(R.string.tools_filter_search),
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
-            Card {
-                list.forEachIndexed { index, tool ->
-                    ToolRow(
-                        tool = tool,
-                        onToggle = { onToggle(tool.name) },
-                        onAsync = { onAsync(tool.name, it) },
+            Spacer(Modifier.height(10.dp))
+            QwenSegmented(
+                segments = listOf(
+                    QwenSegment(ToolsFilter.ALL.key, stringResource(R.string.tools_filter_all)),
+                    QwenSegment(ToolsFilter.ENABLED.key, stringResource(R.string.tools_filter_enabled)),
+                    QwenSegment(ToolsFilter.DISABLED.key, stringResource(R.string.tools_filter_disabled)),
+                ),
+                selected = filter.key,
+                onSelect = { key ->
+                    ToolsFilter.entries.firstOrNull { it.key == key }?.let { filter = it }
+                },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // 计数按全部工具算，不受搜索与筛选影响：它的用途是代替用户数一遍。
+                Text(
+                    text = stringResource(R.string.tools_filter_count, enabledCount, tools.size),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (bulk.running) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
                     )
-                    if (configurable.containsKey(tool.name)) {
-                        Divider()
-                        val fieldCount = configurable[tool.name]!!.configFields!!.size
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { configuring = tool }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.tools_config),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = pluralStringResource(
-                                        R.plurals.tools_config_hint,
-                                        fieldCount,
-                                        fieldCount,
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Text(
-                                text = stringResource(R.string.tools_fill),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.secondary,
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.tools_bulk_progress, bulk.done, bulk.total),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                } else if (onBulkToggle != null) {
+                    QwenChip(
+                        label = stringResource(R.string.tools_bulk_enable_all),
+                        selected = false,
+                        onClick = { onBulkToggle?.invoke(true) },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    QwenChip(
+                        label = stringResource(R.string.tools_bulk_disable_all),
+                        selected = false,
+                        onClick = { confirmDisableAll = true },
+                    )
+                }
+            }
+            bulkSummary(bulk)?.let { summary ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = summary.first,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (summary.second) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+            if (visible.isEmpty()) {
+                SectionHeader(stringResource(R.string.tools_header))
+                Card {
+                    Text(
+                        text = stringResource(R.string.tools_filter_no_match),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp),
+                    )
+                }
+            } else {
+                grouped.forEach { (category, list) ->
+                    SectionHeader(
+                        ToolCopy.category(category),
+                        trailing = pluralStringResource(R.plurals.tools_count, list.size, list.size),
+                    )
+                    Card {
+                        list.forEachIndexed { index, tool ->
+                            ToolRow(
+                                tool = tool,
+                                onToggle = { onToggle(tool.name) },
+                                onAsync = { onAsync(tool.name, it) },
                             )
+                            if (configurable.containsKey(tool.name)) {
+                                Divider()
+                                val fieldCount = configurable[tool.name]!!.configFields!!.size
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { configuring = tool }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.tools_config),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = pluralStringResource(
+                                                R.plurals.tools_config_hint,
+                                                fieldCount,
+                                                fieldCount,
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.tools_fill),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                    )
+                                }
+                            }
+                            if (index != list.lastIndex) Divider()
                         }
                     }
-                    if (index != list.lastIndex) Divider()
                 }
             }
         }
@@ -153,6 +269,19 @@ internal fun ToolsSection(
         Spacer(Modifier.height(24.dp))
     }
 
+    if (confirmDisableAll) {
+        DestructiveActionDialog(
+            title = stringResource(R.string.tools_bulk_disable_title),
+            message = stringResource(R.string.tools_bulk_disable_message, enabledCount),
+            confirmLabel = stringResource(R.string.tools_bulk_disable_confirm),
+            onConfirm = {
+                confirmDisableAll = false
+                onBulkToggle?.invoke(false)
+            },
+            onDismiss = { confirmDisableAll = false },
+        )
+    }
+
     configuring?.let { tool ->
         ToolConfigDialog(
             tool = tool,
@@ -163,6 +292,41 @@ internal fun ToolsSection(
             },
         )
     }
+}
+
+/** 工具列表的筛选档位。键值只在本文件内使用，不进入界面文案。 */
+private enum class ToolsFilter(val key: String) {
+    ALL("all"),
+    ENABLED("enabled"),
+    DISABLED("disabled"),
+}
+
+/** 搜索命中标题、说明与服务端原名中的任意一处。 */
+private fun matchesQuery(tool: ToolDto, query: String): Boolean {
+    if (query.isBlank()) return true
+    val copy = ToolCopy.of(tool.name)
+    val title = copy?.first ?: tool.name
+    val subtitle = copy?.second ?: tool.description
+    return title.contains(query, ignoreCase = true) ||
+        subtitle.contains(query, ignoreCase = true) ||
+        tool.name.contains(query, ignoreCase = true)
+}
+
+/** 批量结果的一行文案；第二项为真表示用错误色。没有结果时返回 null。 */
+@Composable
+private fun bulkSummary(bulk: ToolsBulkState): Pair<String, Boolean>? {
+    if (!bulk.finished) return null
+    // 目标状态没有需要切换的工具：这是一次空操作，说清楚比什么都不显示好。
+    if (bulk.total == 0) {
+        val text = if (bulk.target) {
+            stringResource(R.string.tools_bulk_nothing_enable)
+        } else {
+            stringResource(R.string.tools_bulk_nothing_disable)
+        }
+        return text to false
+    }
+    val hasFailure = bulk.failed > 0
+    return stringResource(R.string.tools_bulk_result, bulk.succeeded, bulk.failed) to hasFailure
 }
 
 /**

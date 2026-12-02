@@ -112,10 +112,10 @@ class UiRegressionTest {
                     onBack = {},
                     onSwitch = {},
                     onRemove = {},
-                    onEdit = {},
+                    onEditWithCredentials = { _, _ -> null },
                     onPickAgent = {},
                     onAdd = { _, _ -> },
-                    onVerifyHosts = { _, _, _, _ ->
+                    onVerifyHosts = { _, _, _, _, _ ->
                         io.qwenpaw.node.data.VerifyResult(
                             baseUrl = "",
                             version = "",

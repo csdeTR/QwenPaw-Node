@@ -10,6 +10,9 @@ import io.qwenpaw.node.data.stream.Role
  * 三档与 QwenPaw 官方 Console 的「Assistant message collapse」一一对应，
  * 默认值是官方默认的 [RESULT_COLLAPSED]。
  */
+/** 对话内容宽度，与 Console 通用页的「消息宽度」一致。 */
+enum class MessageWidth { STANDARD, WIDE }
+
 enum class AssistantCollapse {
     /** 全部展开，不做任何折叠。 */
     EXPANDED,
@@ -88,7 +91,12 @@ fun countSteps(steps: List<ChatMessage>): Int = steps.count { it.isStep() }
  * 先按用户消息切成回合（用户消息永远单独成条），再对每个智能体回合套用折叠方式——
  * 与官方「按回合分组、只保留该回合最后一条结果」的口径一致。
  */
-fun buildItems(messages: List<ChatMessage>, mode: AssistantCollapse): List<ChatItem> {
+fun buildItems(
+    messages: List<ChatMessage>,
+    mode: AssistantCollapse,
+    showReasoning: Boolean = true,
+    showTools: Boolean = true,
+): List<ChatItem> {
     val out = mutableListOf<ChatItem>()
     var i = 0
     while (i < messages.size) {
@@ -100,18 +108,29 @@ fun buildItems(messages: List<ChatMessage>, mode: AssistantCollapse): List<ChatI
         // 收集连续的非用户消息，直到下一个用户消息为止，作为一个智能体回合。
         var end = i
         while (end < messages.size && messages[end].role != Role.USER) end++
-        out += buildTurn(messages.subList(i, end), mode)
+        out += buildTurn(messages.subList(i, end), mode, showReasoning, showTools)
         i = end
     }
     return out
 }
 
 /** 折叠一个智能体回合。 */
-private fun buildTurn(turn: List<ChatMessage>, mode: AssistantCollapse): List<ChatItem> {
+private fun buildTurn(
+    turn: List<ChatMessage>,
+    mode: AssistantCollapse,
+    showReasoning: Boolean,
+    showTools: Boolean,
+): List<ChatItem> {
+    // 思考与工具按用户开关过滤；出错的消息始终保留，否则问题会无声消失。
+    val visible = turn.filter { msg ->
+        msg.error != null ||
+            (msg.kind != ChatMessage.Kind.REASONING || showReasoning) &&
+            (msg.kind != ChatMessage.Kind.TOOL || showTools)
+    }
     val body = if (mode == AssistantCollapse.EXPANDED) {
-        turn.map { ChatItem.Single(it) }
+        visible.map { ChatItem.Single(it) }
     } else {
-        buildFolded(turn, mode)
+        buildFolded(visible, mode)
     }
     // 交付的文件挂在回合末尾，不受折叠方式影响：
     // 它们是用户要拿去用的东西，不该被折进「处理完成 · N 步」里。

@@ -649,6 +649,8 @@ data class MessageAppearance(
     val actionStyle: ActionStyle = ActionStyle.TEXT,
     /** 当前智能体的独立头像；为空时 ChatAvatar 会回落到资料页默认头像。 */
     val agentAvatarFile: java.io.File? = null,
+    /** 气泡最大宽度；加宽模式下无限宽，交给父布局铺满。 */
+    val maxWidth: androidx.compose.ui.unit.Dp = MessageMaxWidth,
 )
 
 /** 图片气泡：用户图靠右、助手图靠左，点击可全屏查看。 */
@@ -673,7 +675,7 @@ private fun ImageBubble(
     ) {
         Box(
             modifier = Modifier
-                .widthIn(max = MessageMaxWidth)
+                .widthIn(max = appearance.maxWidth)
                 .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                 .padding(3.dp),
@@ -780,7 +782,7 @@ private fun TextBubble(
     ) {
         Box(
             modifier = Modifier
-                .widthIn(max = MessageMaxWidth)
+                .widthIn(max = appearance.maxWidth)
                 .clip(
                     RoundedCornerShape(
                         topStart = 14.dp,

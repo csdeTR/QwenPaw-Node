@@ -44,14 +44,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.McpClientDto
+import io.qwenpaw.node.ui.common.ChoiceDialog
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.WebEntryDialog
+import io.qwenpaw.node.ui.design.QwenSearchField
+import io.qwenpaw.node.ui.design.QwenSegment
+import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
 
-/** 页内层级：列表 → 详情（白名单 / 策略），以及编辑页。 */
-private enum class McpPage { LIST, DETAIL, EDIT }
+/** 页内层级：列表 → 详情（白名单 / 策略），以及编辑页与 JSON 导入页。 */
+private enum class McpPage { LIST, DETAIL, EDIT, IMPORT }
 
 /** 详情里的两段。 */
 private enum class McpTab(@StringRes val title: Int) {
@@ -79,6 +83,10 @@ data class McpActions(
     val onDismissNotice: () -> Unit = {},
     val onStartCreate: () -> Unit = {},
     val onStartEdit: () -> Unit = {},
+    val onStartImport: () -> Unit = {},
+    val onUpdateImportText: (String) -> Unit = {},
+    val onRunImport: () -> Unit = {},
+    val onCloseImport: () -> Unit = {},
     val onUpdateDraft: (McpDraftState) -> Unit = {},
     val onSaveDraft: () -> Unit = {},
     val onCancelEdit: () -> Unit = {},
@@ -124,6 +132,8 @@ fun McpScreen(
     val page = when {
         // 编辑态由 ViewModel 持有草稿：保存成功或取消后置空，页面自然回到出发处。
         state.editor != null -> McpPage.EDIT
+        // 导入页同理：关闭后置空，回到列表。
+        state.importing != null -> McpPage.IMPORT
         nav == McpPage.DETAIL && selected != null -> McpPage.DETAIL
         else -> McpPage.LIST
     }
@@ -132,6 +142,8 @@ fun McpScreen(
     BackHandler {
         when (page) {
             McpPage.EDIT -> actions.onCancelEdit()
+            // 导入进行中不退出：请求已在发，半途关掉会让结果无处可看。
+            McpPage.IMPORT -> if (state.importing?.running != true) actions.onCloseImport()
             McpPage.DETAIL -> {
                 nav = McpPage.LIST
                 actions.onCloseDetail()
@@ -153,6 +165,18 @@ fun McpScreen(
         return
     }
 
+    // 导入页同样整页替换：输入框要尽可能高，弹窗里塞不下格式说明与逐条结果。
+    if (page == McpPage.IMPORT) {
+        val importing = state.importing ?: return
+        McpImportScreen(
+            importing = importing,
+            onTextChange = actions.onUpdateImportText,
+            onRun = actions.onRunImport,
+            onExit = actions.onCloseImport,
+        )
+        return
+    }
+
     WebEntryDialog(pageKey = "mcp", onOpenConsole = onOpenConsole)
 
     Scaffold(
@@ -163,6 +187,8 @@ fun McpScreen(
                 onBack = {
                     when (page) {
                         McpPage.EDIT -> actions.onCancelEdit()
+                        // 编辑页与导入页在上方已整页替换，这两个分支到不了，补齐全是为了穷尽枚举。
+                        McpPage.IMPORT -> Unit
                         McpPage.DETAIL -> {
                             nav = McpPage.LIST
                             actions.onCloseDetail()
@@ -263,6 +289,22 @@ private fun McpList(
     onSelect: (String) -> Unit,
     onOpenConsole: (() -> Unit)? = null,
 ) {
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf(McpFilter.ALL) }
+    // 新建有两条路：整段粘贴 JSON，或进表单逐项填写。两者共用同一个列表入口。
+    var createChoice by remember { mutableStateOf(false) }
+    val visible = state.clients.filter { client ->
+        val hit = query.isBlank() ||
+            client.name.contains(query, ignoreCase = true) ||
+            client.key.contains(query, ignoreCase = true) ||
+            client.description.contains(query, ignoreCase = true)
+        hit && when (filter) {
+            McpFilter.ALL -> true
+            McpFilter.ENABLED -> client.enabled
+            McpFilter.DISABLED -> !client.enabled
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -286,13 +328,31 @@ private fun McpList(
             )
             ActionChip(
                 text = stringResource(R.string.mcp_admin_action_new),
-                onClick = actions.onStartCreate,
+                onClick = { createChoice = true },
+            )
+        }
+        if (state.clients.isNotEmpty()) {
+            QwenSearchField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = stringResource(R.string.mcp_filter_search),
+            )
+            QwenSegmented(
+                segments = listOf(
+                    QwenSegment(McpFilter.ALL.key, stringResource(R.string.mcp_filter_all)),
+                    QwenSegment(McpFilter.ENABLED.key, stringResource(R.string.mcp_filter_enabled)),
+                    QwenSegment(McpFilter.DISABLED.key, stringResource(R.string.mcp_filter_disabled)),
+                ),
+                selected = filter.key,
+                onSelect = { key ->
+                    McpFilter.entries.firstOrNull { it.key == key }?.let { filter = it }
+                },
             )
         }
         ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
         CardBox {
-            if (state.clients.isEmpty()) {
-                Text(
+            when {
+                state.clients.isEmpty() -> Text(
                     text = when {
                         state.loading && !state.loaded -> stringResource(R.string.mcp_state_loading)
                         state.error != null ->
@@ -307,8 +367,15 @@ private fun McpList(
                         .clickable(onClick = actions.onRefresh)
                         .padding(horizontal = 14.dp, vertical = 16.dp),
                 )
-            } else {
-                state.clients.forEachIndexed { index, client ->
+
+                visible.isEmpty() -> Text(
+                    text = stringResource(R.string.mcp_filter_no_match),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp),
+                )
+
+                else -> visible.forEachIndexed { index, client ->
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
@@ -384,7 +451,7 @@ private fun McpList(
                                 modifier = Modifier.padding(start = 42.dp, end = 14.dp, bottom = 8.dp),
                             )
                         }
-                        if (index != state.clients.lastIndex) {
+                        if (index != visible.lastIndex) {
                             HorizontalDivider(Modifier.padding(horizontal = 14.dp))
                         }
                     }
@@ -399,6 +466,29 @@ private fun McpList(
             )
         }
     }
+
+    if (createChoice) {
+        ChoiceDialog(
+            title = stringResource(R.string.mcp_admin_title_new),
+            message = stringResource(R.string.mcp_import_choose_hint),
+            choices = listOf(
+                stringResource(R.string.mcp_import_action),
+                stringResource(R.string.mcp_import_tab_form),
+            ),
+            onPick = { index ->
+                createChoice = false
+                if (index == 0) actions.onStartImport() else actions.onStartCreate()
+            },
+            onDismiss = { createChoice = false },
+        )
+    }
+}
+
+/** 客户端列表的筛选档位。键值只在本文件内使用，不进入界面文案。 */
+private enum class McpFilter(val key: String) {
+    ALL("all"),
+    ENABLED("enabled"),
+    DISABLED("disabled"),
 }
 
 @Composable
@@ -973,7 +1063,7 @@ internal fun TabChip(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SaveButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun SaveButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()

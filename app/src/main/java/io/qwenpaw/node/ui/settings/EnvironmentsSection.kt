@@ -80,14 +80,25 @@ internal fun EnvironmentsSection(
     val authVar = vars.firstOrNull { it.key == authKey }
     val pinAuth = authPinned(vars)
 
+    var query by remember { mutableStateOf("") }
     val specByKey = remember(catalog) { catalog.associateBy { it.key } }
-    val liveSpecs = remember(catalog) { catalog.filter { it.mutability == HOT_RUNTIME } }
-    val readonlySpecs = remember(catalog) { catalog.filter { it.mutability != HOT_RUNTIME } }
+    val liveSpecs = remember(catalog, query) {
+        catalog.filter { it.mutability == HOT_RUNTIME && it.key.contains(query, ignoreCase = true) }
+    }
+    val readonlySpecs = remember(catalog, query) {
+        catalog.filter { it.mutability != HOT_RUNTIME && it.key.contains(query, ignoreCase = true) }
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth(),
     ) {
+        io.qwenpaw.node.ui.design.QwenSearchField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = stringResource(R.string.env_search_hint),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
         if (pinAuth) {
             SectionHeader(
                 stringResource(R.string.env_header_auth),
@@ -126,7 +137,8 @@ internal fun EnvironmentsSection(
         }
 
         // 未启用时才常驻置顶；已开启后回到普通列表，仍然可以编辑。
-        val visibleVars = if (pinAuth) vars.filter { it.key != authKey } else vars
+        val visibleVars = (if (pinAuth) vars.filter { it.key != authKey } else vars)
+            .filter { it.key.contains(query, ignoreCase = true) }
         SectionHeader(
             stringResource(R.string.env_header_configured),
             pluralStringResource(R.plurals.env_count, visibleVars.size, visibleVars.size),
@@ -134,10 +146,10 @@ internal fun EnvironmentsSection(
         Card {
             if (visibleVars.isEmpty()) {
                 Text(
-                    text = if (loading) {
-                        stringResource(R.string.action_loading)
-                    } else {
-                        stringResource(R.string.env_empty_custom)
+                    text = when {
+                        loading -> stringResource(R.string.action_loading)
+                        query.isNotBlank() -> stringResource(R.string.env_empty_search)
+                        else -> stringResource(R.string.env_empty_custom)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

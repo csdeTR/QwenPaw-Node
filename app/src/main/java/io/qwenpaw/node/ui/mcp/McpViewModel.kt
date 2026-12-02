@@ -53,6 +53,37 @@ data class McpOAuthUi(
 )
 
 /**
+ * JSON 导入页的状态。
+ *
+ * [text] 放在这里而不是页面里：解析失败或旋转屏幕后输入必须还在，
+ * 否则用户粘贴的一整段 JSON 会被一次误触清空。
+ */
+data class McpImportUi(
+    val text: String = McpEditDraft.importSample,
+    val running: Boolean = false,
+    /** 整份输入无法解析的原因；逐条的问题在 [results] 里。 */
+    val parseIssue: McpImportIssue? = null,
+    val error: String? = null,
+    val results: List<McpImportResult> = emptyList(),
+    /** 本次要处理的条目数，用于「已处理 N / M」。 */
+    val total: Int = 0,
+    val done: Boolean = false,
+)
+
+/** 导入结果的一条。[key] 是这条 JSON 对应的客户端标识。 */
+data class McpImportResult(
+    val key: String,
+    val outcome: McpImportOutcome,
+    /** 字段校验失败时的第一条错误，按 [McpDraftIssue] 由界面翻译。 */
+    val issue: McpDraftError? = null,
+    /** 服务端拒绝的原因；成功时为空。 */
+    val detail: String = "",
+)
+
+/** 一条导入的落点：建成、键冲突、其它失败、字段不合法。 */
+enum class McpImportOutcome { CREATED, CONFLICT, FAILED, INVALID }
+
+/**
  * MCP 页状态。
  *
  * [draftEnabled] 是白名单的本地勾选集合，[policy] 是策略的本地草稿：
@@ -82,6 +113,8 @@ data class McpUiState(
     val savingPolicy: Boolean = false,
     val notice: String? = null,
     val editor: McpEditorState? = null,
+    /** 非空即处于 JSON 导入页；整页切换，关闭后置回 `null`。 */
+    val importing: McpImportUi? = null,
     val deleting: Boolean = false,
     val deleteError: String? = null,
     val oauth: McpOAuthUi = McpOAuthUi(),
@@ -232,6 +265,140 @@ class McpViewModel(
     /** 放弃编辑。未保存的更改由编辑页自己确认，这里只负责清状态。 */
     fun cancelEdit() {
         _state.update { it.copy(editor = null) }
+    }
+
+    // ---------------- JSON 导入 ----------------
+
+    /** 打开导入页。样例已预填，用户可以直接改。 */
+    fun startImport() {
+        _state.update { it.copy(importing = McpImportUi()) }
+    }
+
+    /** 输入变化。旧的逐条结果已对不上新文本，一并清掉。 */
+    fun updateImportText(text: String) {
+        _state.update { current ->
+            val importing = current.importing ?: return@update current
+            current.copy(
+                importing = importing.copy(
+                    text = text,
+                    parseIssue = null,
+                    error = null,
+                    results = emptyList(),
+                    total = 0,
+                    done = false,
+                ),
+            )
+        }
+    }
+
+    fun closeImport() {
+        _state.update { it.copy(importing = null) }
+    }
+
+    /**
+     * 逐条创建导入的客户端。
+     *
+     * 串行执行：一条失败不影响后面的条目，结果也按 JSON 里的顺序落进列表。
+     * 标识冲突先在本地判一次（省掉必然失败的请求），服务端回 409 时同样记为冲突；
+     * 保留前缀、缺命令、地址写法这类问题由 [McpEditDraft.validate] 逐条报出。
+     */
+    fun runImport() {
+        val importing = _state.value.importing ?: return
+        if (importing.running) return
+        val parsed = McpEditDraft.parseImport(importing.text)
+        if (parsed is McpImportParse.Error) {
+            _state.update {
+                it.copy(
+                    importing = it.importing?.copy(
+                        parseIssue = parsed.issue,
+                        results = emptyList(),
+                        total = 0,
+                        done = false,
+                        error = null,
+                    ),
+                )
+            }
+            return
+        }
+        val entries = (parsed as McpImportParse.Entries).list
+        val conn = connection() ?: run {
+            _state.update {
+                it.copy(
+                    importing = it.importing?.copy(
+                        error = Texts.get(R.string.mcp_admin_error_not_connected),
+                    ),
+                )
+            }
+            return
+        }
+        _state.update {
+            it.copy(
+                importing = it.importing?.copy(
+                    running = true,
+                    parseIssue = null,
+                    error = null,
+                    results = emptyList(),
+                    total = entries.size,
+                    done = false,
+                ),
+            )
+        }
+        scope.launch {
+            val known = _state.value.clients.map { it.key }.toMutableSet()
+            val results = mutableListOf<McpImportResult>()
+            entries.forEach { entry ->
+                val result = importOne(conn, entry, known)
+                if (result.outcome == McpImportOutcome.CREATED) known += entry.key.trim()
+                results += result
+                val snapshot = results.toList()
+                _state.update { it.copy(importing = it.importing?.copy(results = snapshot)) }
+            }
+            _state.update { it.copy(importing = it.importing?.copy(running = false, done = true)) }
+        }
+    }
+
+    /** 建一个客户端。成功时把它并进列表，返回的列表随后的点击与开关立刻可用。 */
+    private suspend fun importOne(
+        conn: Connection,
+        entry: McpImportEntry,
+        known: Set<String>,
+    ): McpImportResult {
+        val key = entry.key.trim()
+        val draft = entry.draft.copy(key = key)
+        val errors = McpEditDraft.validate(draft)
+        if (errors.isNotEmpty()) {
+            return McpImportResult(key = key, outcome = McpImportOutcome.INVALID, issue = errors.first())
+        }
+        if (key in known) return McpImportResult(key = key, outcome = McpImportOutcome.CONFLICT)
+        return runCatching {
+            withContext(Dispatchers.IO) {
+                api.createMcpClient(conn, key, McpEditDraft.newClientBody(draft))
+            }
+        }.fold(
+            onSuccess = { saved ->
+                _state.update { current ->
+                    current.copy(
+                        clients = if (current.clients.any { it.key == saved.key }) {
+                            current.clients.map { if (it.key == saved.key) saved else it }
+                        } else {
+                            current.clients + saved
+                        },
+                    )
+                }
+                McpImportResult(key = key, outcome = McpImportOutcome.CREATED)
+            },
+            onFailure = { e ->
+                if ((e as? ApiException)?.code == 409) {
+                    McpImportResult(key = key, outcome = McpImportOutcome.CONFLICT)
+                } else {
+                    McpImportResult(
+                        key = key,
+                        outcome = McpImportOutcome.FAILED,
+                        detail = adminFailureText(e),
+                    )
+                }
+            },
+        )
     }
 
     /**

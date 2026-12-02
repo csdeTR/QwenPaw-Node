@@ -108,6 +108,7 @@ fun WorkspaceScreen(
     onLoadMore: () -> Unit,
     onOpenRoot: (WorkspaceRoot) -> Unit,
     onOpenGit: () -> Unit = {},
+    onOpenCheckpoint: () -> Unit = {},
     onLoadProjects: () -> Unit = {},
     onSetDefaultProject: (String) -> Unit = {},
     onResetProjectDirs: () -> Unit = {},
@@ -211,6 +212,7 @@ fun WorkspaceScreen(
                 onRefresh = onRefresh,
                 onOpenRoot = onOpenRoot,
                 onOpenGit = onOpenGit,
+                onOpenCheckpoint = onOpenCheckpoint,
                 onManageProjects = {
                     showProjects = true
                     onLoadProjects()
@@ -410,6 +412,7 @@ private fun WorkspaceTopBar(
     onRefresh: () -> Unit,
     onOpenRoot: (WorkspaceRoot) -> Unit,
     onOpenGit: () -> Unit,
+    onOpenCheckpoint: () -> Unit,
     onManageProjects: () -> Unit,
     onMemoryStatus: () -> Unit,
     onRequestDirectoryDownload: () -> Unit,
@@ -448,6 +451,11 @@ private fun WorkspaceTopBar(
                         icon = QwenIcons.workflow,
                         description = stringResource(R.string.workspace_git_commit),
                         onClick = onOpenGit,
+                    )
+                    IconCircle(
+                        icon = QwenIcons.clock,
+                        description = stringResource(R.string.workspace_checkpoint),
+                        onClick = onOpenCheckpoint,
                     )
                 }
                 if (state.root == WorkspaceRoot.PROJECT) {

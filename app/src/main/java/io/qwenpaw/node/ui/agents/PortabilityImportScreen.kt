@@ -2,7 +2,6 @@ package io.qwenpaw.node.ui.agents
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,14 +62,17 @@ fun PortabilityImportScreen(
     DisposableEffect(Unit) { onDispose { onStopPolling() } }
     BackHandler { onBack() }
 
+    // 目标智能体名优先取服务端配置：调用方只在路由带 agentId 时才有名字可用。
+    val targetName = state.targetAgentName?.takeIf { it.isNotBlank() }
+        ?: targetAgentName?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.import_target_agent_current)
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             QwenTopBar(
                 title = stringResource(R.string.portability_title),
-                subtitle = targetAgentName?.takeIf { it.isNotBlank() }?.let {
-                    stringResource(R.string.portability_target, it)
-                },
+                subtitle = stringResource(R.string.import_target_agent, targetName),
                 onBack = onBack,
             )
         },
@@ -110,7 +112,11 @@ fun PortabilityImportScreen(
                     onToggle = onToggleSource,
                     onStart = onCreateJob,
                 )
-                ImportStep.SCANNING -> ScanningStep(onCancel = onCancel)
+                ImportStep.SCANNING -> ScanningStep(
+                    state = state,
+                    onRetry = onCreateJob,
+                    onCancel = onCancel,
+                )
                 ImportStep.INVENTORY -> InventoryStep(
                     state = state,
                     onToggleAsset = onToggleAsset,
@@ -122,6 +128,7 @@ fun PortabilityImportScreen(
                 ImportStep.RUNNING -> RunningStep(state = state, onCancel = onCancel)
                 ImportStep.RESULT -> ResultStep(
                     state = state,
+                    onRetryScan = onCreateJob,
                     onRetry = onRetryFailed,
                     onDone = onBack,
                 )
@@ -137,6 +144,28 @@ private fun SourcesStep(
     onStart: () -> Unit,
 ) {
     SectionHeader(stringResource(R.string.portability_section_sources))
+    if (state.backendBlocked) {
+        // 已经知道具体后端时把名字写进提示，用户能直接对照智能体设置里的选项。
+        val blockedText = state.targetBackend?.takeIf { it.isNotBlank() }
+            ?.let { stringResource(R.string.import_backend_blocked_current, it) }
+            ?: stringResource(R.string.import_backend_blocked)
+        Card {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(
+                    text = blockedText,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.import_backend_blocked_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
     Card {
         Column(modifier = Modifier.padding(8.dp)) {
             if (state.sources.isEmpty()) {
@@ -148,28 +177,34 @@ private fun SourcesStep(
                 )
             }
             state.sources.forEach { source ->
+                val selectable = source.detected && !state.backendBlocked
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(enabled = source.detected) { onToggle(source.source) }
+                        .clickable(enabled = selectable) { onToggle(source.source) }
                         .padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(
                         checked = source.source in state.selectedSources,
-                        enabled = source.detected,
+                        enabled = selectable,
                         onCheckedChange = { onToggle(source.source) },
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(source.name.ifBlank { source.source }, style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            text = if (source.detected) {
-                                stringResource(R.string.portability_source_detected)
-                            } else {
-                                stringResource(R.string.portability_source_not_detected)
+                            text = when {
+                                !source.detected -> stringResource(R.string.portability_source_not_detected)
+                                // 后端不匹配时不能只写「已检测到数据」：那会让用户以为下一行就能勾选。
+                                state.backendBlocked -> stringResource(R.string.import_source_needs_qwenpaw)
+                                else -> stringResource(R.string.portability_source_detected)
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (source.detected && state.backendBlocked) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         )
                     }
                 }
@@ -184,24 +219,73 @@ private fun SourcesStep(
     }
 }
 
+/**
+ * 扫描阶段。
+ *
+ * 每个来源单独一行：后端扫描会话要遍历全部会话文件，只转圈会让用户以为卡死，
+ * 来源自己失败时也只会得到一个总任务的 `failed`，原因必须就地显示。
+ */
 @Composable
-private fun ScanningStep(onCancel: () -> Unit) {
+private fun ScanningStep(
+    state: PortabilityUiState,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val job = state.job
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(32.dp),
-        horizontalArrangement = Arrangement.Center,
+            .padding(horizontal = 20.dp, vertical = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CircularProgressIndicator()
-        Spacer(Modifier.padding(start = 12.dp))
+        CircularProgressIndicator(modifier = Modifier.padding(end = 12.dp))
         Text(
             text = stringResource(R.string.portability_hint_scanning),
             style = MaterialTheme.typography.bodyMedium,
         )
     }
-    TextButton(onClick = onCancel, modifier = Modifier.padding(horizontal = 16.dp)) {
-        Text(stringResource(R.string.action_cancel))
+    job?.providers?.forEach { provider ->
+        Card {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(provider.source, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = stringResource(R.string.import_provider_state, provider.state),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (provider.sessionsTotal > 0) {
+                    Text(
+                        text = stringResource(
+                            R.string.import_provider_sessions,
+                            provider.sessionsProcessed,
+                            provider.sessionsTotal,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (provider.error.isNotBlank()) {
+                    Text(
+                        text = stringResource(
+                            R.string.import_scan_reason,
+                            provider.source,
+                            provider.error,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+    Row(modifier = Modifier.padding(horizontal = 16.dp)) {
+        if (job == null || job.state == "failed") {
+            TextButton(onClick = onRetry) {
+                Text(stringResource(R.string.import_action_retry_scan))
+            }
+        }
+        TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
     }
 }
 
@@ -285,15 +369,32 @@ private fun ProviderInventory(
                 onCheckedChange = onSessions,
             )
             provider.assets.groupBy { selectionField(it.assetType) ?: it.assetType }.forEach { (type, assets) ->
-                Text(
-                    text = assetTypeLabel(type),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 8.dp, top = 8.dp),
-                )
+                val keys = assets.filter(::isSelectableAsset).map { assetKey(provider.source, it) }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 8.dp, top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = assetTypeLabel(type),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    // 全选只补未勾选项，反选逐项翻转：两者都复用单项开关，不另开批量端点。
+                    TextButton(
+                        enabled = keys.isNotEmpty(),
+                        onClick = { keys.filter { it !in selected }.forEach(onToggleAsset) },
+                    ) { Text(stringResource(R.string.import_asset_select_all)) }
+                    TextButton(
+                        enabled = keys.isNotEmpty(),
+                        onClick = { keys.forEach(onToggleAsset) },
+                    ) { Text(stringResource(R.string.import_asset_invert)) }
+                }
                 assets.forEach { asset ->
                     val key = assetKey(provider.source, asset)
-                    val selectable = asset.blockedReason.isBlank() && asset.state != "existing"
+                    val selectable = isSelectableAsset(asset)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -390,6 +491,7 @@ private fun RunningStep(state: PortabilityUiState, onCancel: () -> Unit) {
 @Composable
 private fun ResultStep(
     state: PortabilityUiState,
+    onRetryScan: () -> Unit,
     onRetry: () -> Unit,
     onDone: () -> Unit,
 ) {
@@ -412,8 +514,34 @@ private fun ResultStep(
             }
         }
     }
+    // 扫描阶段失败时没有失败的资产，只有任务级的 failed；原因在来源的 error 里，
+    // 重试应该重新扫描，而不是走只对已开始任务有效的「重试失败项」。
+    val scanFailed = job.state == "failed" && job.providers.all { it.assets.isEmpty() }
+    if (scanFailed) {
+        SectionHeader(stringResource(R.string.portability_section_failures))
+        FailureReasonsCard(job)
+        Row(modifier = Modifier.padding(16.dp)) {
+            TextButton(enabled = !state.loading, onClick = onRetryScan) {
+                Text(stringResource(R.string.import_action_retry_scan))
+            }
+            TextButton(onClick = onDone) { Text(stringResource(R.string.action_done)) }
+        }
+        return
+    }
     val failures = job.providers.flatMap { provider ->
         provider.assets.filter { it.state == "failed" }.map { provider.source to it }
+    }
+    // 任务级失败但没有单项失败：原因同样只在来源或日志里，给一次重试与完成。
+    if (job.state == "failed" && failures.isEmpty()) {
+        SectionHeader(stringResource(R.string.portability_section_failures))
+        FailureReasonsCard(job)
+        Row(modifier = Modifier.padding(16.dp)) {
+            TextButton(enabled = !state.loading, onClick = onRetry) {
+                Text(stringResource(R.string.action_retry))
+            }
+            TextButton(onClick = onDone) { Text(stringResource(R.string.action_done)) }
+        }
+        return
     }
     if (failures.isNotEmpty()) {
         SectionHeader(
@@ -464,4 +592,45 @@ private fun assetTypeLabel(type: String): String = when (type) {
     "mcp" -> "MCP"
     "plugin", "plugins" -> stringResource(R.string.portability_asset_plugin)
     else -> type
+}
+
+/** 可勾选的资产：未被阻止，且不是已存在的同名项。全选与单项共用这一条判据。 */
+private fun isSelectableAsset(asset: PortabilityAssetDto): Boolean =
+    asset.blockedReason.isBlank() && asset.state != "existing"
+
+/** 任务级失败的说明卡：逐来源列出错误，没有错误时退回最后一条日志。 */
+@Composable
+private fun FailureReasonsCard(job: PortabilityJobDto) {
+    Card {
+        Column(modifier = Modifier.padding(14.dp)) {
+            val reasons = scanFailureReasons(job)
+            if (reasons.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.portability_notice_failed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            reasons.forEach { line ->
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 扫描失败的原因行：来源错误优先；来源没有错误时退回任务日志的最后一行。 */
+@Composable
+private fun scanFailureReasons(job: PortabilityJobDto): List<String> {
+    val errors = job.providers.mapNotNull { provider ->
+        provider.error.takeIf { it.isNotBlank() }?.let {
+            stringResource(R.string.import_scan_reason, provider.source, it)
+        }
+    }
+    if (errors.isNotEmpty()) return errors
+    return job.logs.lastOrNull()?.takeIf { it.isNotBlank() }?.let { listOf(it) }.orEmpty()
 }

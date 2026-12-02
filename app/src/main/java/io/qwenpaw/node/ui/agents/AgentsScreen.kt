@@ -139,10 +139,12 @@ fun AgentsScreen(
         }
     }
 
+    val scrollState = rememberScrollState()
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            QwenTopBar(
+            io.qwenpaw.node.ui.design.CollapsibleHeader(
+                collapsed = scrollState.value > 72,
                 title = stringResource(
                     if (onBack != null) R.string.agents_title_manage else R.string.tab_agents,
                 ),
@@ -176,7 +178,7 @@ fun AgentsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
         ) {

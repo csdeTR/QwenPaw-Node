@@ -19,6 +19,9 @@ import androidx.compose.material3.Divider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -89,8 +92,12 @@ fun RuntimeScreen(
     onLoopDraft: (String) -> Unit = {},
     onLoopSave: () -> Unit = {},
     onLoopClose: () -> Unit = {},
+    /** true 时渲染「Harness / 智能体附加设置」；ACP 页本身不再展示这两个页签。 */
+    advancedMode: Boolean = false,
+    /** ACP 页底部跳转到高级运行时页。 */
+    onOpenAdvanced: (() -> Unit)? = null,
 ) {
-    var tab by remember { mutableStateOf(TAB_ACP) }
+    var tab by remember { mutableStateOf(if (advancedMode) TAB_HARNESS else TAB_ACP) }
     var editing by remember { mutableStateOf<AcpAgentForm?>(null) }
     var logoutTarget by remember { mutableStateOf<HarnessProviderDto?>(null) }
     val context = LocalContext.current
@@ -98,12 +105,32 @@ fun RuntimeScreen(
 
     LaunchedEffect(Unit) { onEnsureLoaded() }
 
+    if (!advancedMode) editing?.let { form ->
+        AcpAgentEditPage(
+            form = form,
+            busy = acp.saving,
+            onBack = { editing = null },
+            onSave = {
+                onSaveAcpAgent(it)
+                editing = null
+            },
+        )
+        return
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = pageContentInsets(),
         topBar = {
             QwenTopBar(
-                title = stringResource(R.string.runtime_title),
+                title = if (advancedMode) {
+                    stringResource(R.string.runtime_advanced_title)
+                } else {
+                    stringResource(R.string.runtime_title_acp)
+                },
+                subtitle = if (advancedMode) null else {
+                    stringResource(R.string.runtime_acp_subtitle)
+                },
                 onBack = onBack,
                 busy = acp.saving || harness.saving,
             )
@@ -116,55 +143,76 @@ fun RuntimeScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
-            io.qwenpaw.node.ui.design.QwenSegmented(
-                segments = listOf(
-                    io.qwenpaw.node.ui.design.QwenSegment(TAB_ACP.toString(), "ACP"),
-                    io.qwenpaw.node.ui.design.QwenSegment(TAB_HARNESS.toString(), "Harness"),
-                    io.qwenpaw.node.ui.design.QwenSegment(
-                        TAB_AGENT.toString(),
-                        stringResource(R.string.runtime_tab_agent),
+            if (advancedMode) {
+                io.qwenpaw.node.ui.design.QwenSegmented(
+                    segments = listOf(
+                        io.qwenpaw.node.ui.design.QwenSegment(
+                            TAB_HARNESS.toString(),
+                            "Harness",
+                        ),
+                        io.qwenpaw.node.ui.design.QwenSegment(
+                            TAB_AGENT.toString(),
+                            stringResource(R.string.runtime_tab_agent),
+                        ),
                     ),
-                ),
-                selected = tab.toString(),
-                onSelect = { next ->
-                    next.toIntOrNull()?.let { target ->
-                        tab = target
-                        if (target == TAB_AGENT) onLoadAgentExtras()
-                    }
-                },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-
-            when (tab) {
-                TAB_ACP -> AcpTab(
+                    selected = tab.toString(),
+                    onSelect = { next ->
+                        next.toIntOrNull()?.let { target ->
+                            tab = target
+                            if (target == TAB_AGENT) onLoadAgentExtras()
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                if (tab == TAB_HARNESS) {
+                    HarnessTab(
+                        state = harness,
+                        onProbe = onProbeHarness,
+                        onLogin = onLoginHarness,
+                        onLogout = { logoutTarget = it },
+                        onDetail = onOpenHarnessDetail,
+                        onInstall = onInstallHarness,
+                        onDismissNotice = onDismissHarnessNotice,
+                    )
+                } else {
+                    AgentExtrasTab(
+                        state = agentExtras,
+                        onPromptFile = onPromptFile,
+                        onLanguage = onAgentLanguage,
+                        onCoding = onCodingEnabled,
+                        onAdvisor = onAdvisorEnabled,
+                        onAdvisorFlag = onAdvisorFlag,
+                        onAdvisorNumbers = onAdvisorNumbers,
+                        onLoopCreate = onLoopCreate,
+                        onLoopEdit = onLoopEdit,
+                        onLoopDelete = onLoopDelete,
+                        onLoopDuplicate = onLoopDuplicate,
+                        onDismissNotice = onDismissAgentExtrasNotice,
+                    )
+                }
+            } else {
+                AcpTab(
                     state = acp,
                     onSaveNodePath = onSaveNodePath,
                     onEdit = { editing = it },
+                    onSave = onSaveAcpAgent,
                     onDismissNotice = onDismissAcpNotice,
                 )
-                TAB_HARNESS -> HarnessTab(
-                    state = harness,
-                    onProbe = onProbeHarness,
-                    onLogin = onLoginHarness,
-                    onLogout = { logoutTarget = it },
-                    onDetail = onOpenHarnessDetail,
-                    onInstall = onInstallHarness,
-                    onDismissNotice = onDismissHarnessNotice,
-                )
-                else -> AgentExtrasTab(
-                    state = agentExtras,
-                    onPromptFile = onPromptFile,
-                    onLanguage = onAgentLanguage,
-                    onCoding = onCodingEnabled,
-                    onAdvisor = onAdvisorEnabled,
-                    onAdvisorFlag = onAdvisorFlag,
-                    onAdvisorNumbers = onAdvisorNumbers,
-                    onLoopCreate = onLoopCreate,
-                    onLoopEdit = onLoopEdit,
-                    onLoopDelete = onLoopDelete,
-                    onLoopDuplicate = onLoopDuplicate,
-                    onDismissNotice = onDismissAgentExtrasNotice,
-                )
+                onOpenAdvanced?.let { open ->
+                    SectionHeader(stringResource(R.string.runtime_advanced_title))
+                    Card {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                text = stringResource(R.string.runtime_advanced_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextButton(onClick = open) {
+                                Text(stringResource(R.string.runtime_advanced_open))
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -341,9 +389,24 @@ private fun AcpTab(
     state: AcpUiState,
     onSaveNodePath: (String) -> Unit,
     onEdit: (AcpAgentForm) -> Unit,
+    onSave: (AcpAgentForm) -> Unit,
     onDismissNotice: () -> Unit,
 ) {
     var nodePath by remember(state.nodePath) { mutableStateOf(state.nodePath) }
+    var nodeMenu by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("all") }
+    val presetNames = remember {
+        setOf("opencode", "qwen_code", "claude_code", "codex")
+    }
+    val visibleAgents = state.agents.filter { form ->
+        val byFilter = when (filter) {
+            "preset" -> form.name in presetNames
+            "custom" -> form.name !in presetNames
+            else -> true
+        }
+        byFilter && (query.isBlank() || form.name.contains(query, ignoreCase = true))
+    }
 
     SectionHeader(stringResource(R.string.runtime_section_note))
     Card {
@@ -351,7 +414,7 @@ private fun AcpTab(
             Text(
                 text = stringResource(R.string.runtime_acp_notice),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -400,26 +463,35 @@ private fun AcpTab(
                 enabled = !state.saving,
                 onClick = { onSaveNodePath(nodePath) },
             ) { Text(stringResource(R.string.runtime_action_save_node_path)) }
-            state.nodeRuntime?.candidates?.take(6)?.forEach { candidate ->
-                val version = if (candidate.nodeVersion.isBlank()) {
-                    stringResource(R.string.runtime_node_version_unknown)
-                } else {
-                    candidate.nodeVersion
+            Box {
+                TextButton(onClick = { nodeMenu = true }) {
+                    Text(stringResource(R.string.runtime_node_pick))
                 }
-                Text(
-                    text = if (candidate.available) {
-                        stringResource(R.string.runtime_pair, candidate.label, version)
-                    } else {
-                        stringResource(
-                            R.string.runtime_node_candidate_unavailable,
-                            candidate.label,
-                            version,
-                            candidate.reason,
+                DropdownMenu(expanded = nodeMenu, onDismissRequest = { nodeMenu = false }) {
+                    val candidates = state.nodeRuntime?.candidates.orEmpty()
+                    candidates.filter { it.available }.forEach { candidate ->
+                        val version = candidate.nodeVersion.ifBlank {
+                            stringResource(R.string.runtime_node_version_unknown)
+                        }
+                        DropdownMenuItem(
+                            text = {
+                                Text(stringResource(R.string.runtime_pair, candidate.label, version))
+                            },
+                            onClick = {
+                                nodeMenu = false
+                                nodePath = candidate.nodePath
+                                onSaveNodePath(candidate.nodePath)
+                            },
                         )
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                    }
+                    if (candidates.none { it.available }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.runtime_node_pick_empty)) },
+                            onClick = { nodeMenu = false },
+                            enabled = false,
+                        )
+                    }
+                }
             }
         }
     }
@@ -428,11 +500,27 @@ private fun AcpTab(
         stringResource(R.string.runtime_section_builtin_agents),
         pluralStringResource(
             R.plurals.runtime_item_count,
-            state.agents.size,
-            state.agents.size,
+            visibleAgents.size,
+            visibleAgents.size,
         ),
     )
-    state.agents.forEach { form ->
+    io.qwenpaw.node.ui.design.QwenSearchField(
+        value = query,
+        onValueChange = { query = it },
+        placeholder = stringResource(R.string.runtime_acp_search),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+    io.qwenpaw.node.ui.design.QwenSegmented(
+        segments = listOf(
+            io.qwenpaw.node.ui.design.QwenSegment("all", stringResource(R.string.runtime_acp_filter_all)),
+            io.qwenpaw.node.ui.design.QwenSegment("preset", stringResource(R.string.runtime_acp_filter_preset)),
+            io.qwenpaw.node.ui.design.QwenSegment("custom", stringResource(R.string.runtime_acp_filter_custom)),
+        ),
+        selected = filter,
+        onSelect = { filter = it },
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+    visibleAgents.forEach { form ->
         Card {
             Column(modifier = Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -442,24 +530,22 @@ private fun AcpTab(
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Medium,
                         )
-                        val status = stringResource(
-                            if (form.enabled) {
-                                R.string.runtime_agent_enabled
-                            } else {
-                                R.string.runtime_agent_disabled
-                            },
-                        )
                         val command = if (form.command.isBlank()) {
                             stringResource(R.string.runtime_agent_command_unset)
                         } else {
                             form.command
                         }
                         Text(
-                            text = stringResource(R.string.runtime_pair, status, command),
+                            text = command,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    Switch(
+                        checked = form.enabled,
+                        enabled = !state.saving,
+                        onCheckedChange = { onSave(form.copy(enabled = it)) },
+                    )
                     TextButton(onClick = { onEdit(form) }) {
                         Text(stringResource(R.string.action_edit))
                     }
@@ -467,6 +553,167 @@ private fun AcpTab(
             }
         }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun AcpAgentEditPage(
+    form: AcpAgentForm,
+    busy: Boolean,
+    onBack: () -> Unit,
+    onSave: (AcpAgentForm) -> Unit,
+) {
+    var enabled by remember(form.name) { mutableStateOf(form.enabled) }
+    var command by remember(form.name) { mutableStateOf(form.command) }
+    var args by remember(form.name) { mutableStateOf(form.argsText) }
+    var env by remember(form.name) { mutableStateOf(form.env) }
+    var trusted by remember(form.name) { mutableStateOf(form.trusted) }
+    var mode by remember(form.name) { mutableStateOf(form.toolParseMode) }
+    var buffer by remember(form.name) { mutableStateOf(form.bufferMb) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val bufferError = stringResource(R.string.runtime_error_buffer_invalid)
+    val toolModeError = stringResource(R.string.runtime_error_tool_mode_invalid)
+
+    fun submit() {
+        val mb = buffer.trim().toLongOrNull()
+        if (mb == null || mb <= 0) {
+            error = bufferError
+            return
+        }
+        if (mode !in listOf("call_title", "update_detail", "call_detail")) {
+            error = toolModeError
+            return
+        }
+        onSave(
+            form.copy(
+                enabled = enabled,
+                command = command.trim(),
+                argsText = args,
+                env = env.filter { it.first.isNotBlank() },
+                trusted = trusted,
+                toolParseMode = mode,
+                bufferMb = buffer.trim(),
+            ),
+        )
+    }
+
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = pageContentInsets(),
+        topBar = {
+            QwenTopBar(
+                title = stringResource(R.string.runtime_agent_edit_title, form.name),
+                onBack = onBack,
+                action = stringResource(R.string.action_save),
+                busy = busy,
+                onAction = { submit() },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.runtime_label_enabled),
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(checked = enabled, onCheckedChange = { enabled = it })
+            }
+            OutlinedTextField(
+                value = command,
+                onValueChange = { command = it },
+                label = { Text(stringResource(R.string.runtime_label_command)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = args,
+                onValueChange = { args = it },
+                label = { Text(stringResource(R.string.runtime_label_args)) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.runtime_label_env),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            env.forEachIndexed { index, entry ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = entry.first,
+                        onValueChange = { value ->
+                            env = env.toMutableList().also { it[index] = value to entry.second }
+                        },
+                        label = { Text(stringResource(R.string.runtime_label_env_key)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    OutlinedTextField(
+                        value = entry.second,
+                        onValueChange = { value ->
+                            env = env.toMutableList().also { it[index] = entry.first to value }
+                        },
+                        label = { Text(stringResource(R.string.runtime_label_env_value)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = {
+                        env = env.toMutableList().also { it.removeAt(index) }
+                    }) { Text(stringResource(R.string.action_delete)) }
+                }
+            }
+            TextButton(onClick = { env = env + ("" to "") }) {
+                Text(stringResource(R.string.runtime_action_add_env))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.runtime_label_trust),
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(checked = trusted, onCheckedChange = { trusted = it })
+            }
+            Text(
+                text = stringResource(R.string.runtime_trust_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.runtime_label_tool_mode),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    "call_title" to stringResource(R.string.runtime_mode_title),
+                    "update_detail" to stringResource(R.string.runtime_mode_update_detail),
+                    "call_detail" to stringResource(R.string.runtime_mode_call_detail),
+                ).forEach { (code, label) ->
+                    Chip(label, selected = mode == code, onClick = { mode = code })
+                }
+            }
+            OutlinedTextField(
+                value = buffer,
+                onValueChange = { buffer = it },
+                label = { Text(stringResource(R.string.runtime_label_buffer)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            error?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+        }
     }
 }
 

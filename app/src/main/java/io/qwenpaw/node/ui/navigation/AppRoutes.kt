@@ -50,6 +50,9 @@ object AppRoutes {
     const val CONSOLE_OFFLOAD = "console/offload"
     const val CONSOLE_CRON = "console/cron"
     const val CONSOLE_CRON_EDIT = "console/cron/edit"
+    const val CONSOLE_HEARTBEAT = "console/heartbeat"
+    const val CONSOLE_DEBUG = "console/debug"
+    const val CONSOLE_VOICE = "console/voice"
     const val CONSOLE_SKILLS = "console/skills"
     const val CONSOLE_SKILL_CONFIG = "console/skills/config/{name}"
     const val CONSOLE_SKILL_POOL = "console/skills/pool"
@@ -78,6 +81,7 @@ object AppRoutes {
     const val CONSOLE_MARKET = "console/market"
     const val CONSOLE_APP_CENTER = "console/apps"
     const val CONSOLE_RUNTIME = "console/runtime"
+    const val CONSOLE_RUNTIME_ADVANCED = "console/runtime/advanced"
 
     const val TOKEN_USAGE = "stats/usage"
 

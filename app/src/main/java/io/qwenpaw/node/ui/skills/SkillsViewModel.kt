@@ -48,11 +48,15 @@ data class SkillEditState(
     val dirty: Boolean get() = draft != savedText
 }
 
+/** 技能列表的启用状态分段。 */
+enum class SkillEnabledFilter { ALL, ENABLED, DISABLED }
+
 /**
  * 技能页状态。
  *
- * 工作区技能与技能池是两段互不影响的数据：池拉失败只让池那一段显示错误，
+ * 工作区技能与技能池是两段互不影响的数据：池拉失败只让池单独的错误字段有值，
  * 不把整页打成错误态——用户打开这一页多半是为了开关工作区技能。
+ * 技能池只用于「同步到技能池」之后的回查，本页不再展示池的列表。
  */
 data class SkillsUiState(
     val skills: List<SkillDto> = emptyList(),
@@ -63,6 +67,16 @@ data class SkillsUiState(
     val error: String? = null,
     /** 技能池单独的错误，与 [error] 分开显示在池那一段。 */
     val poolError: String? = null,
+    /** 搜索词，按技能名称匹配。 */
+    val query: String = "",
+    /** 标签筛选；null 表示不按标签过滤。 */
+    val tagFilter: String? = null,
+    /** 启用状态分段。 */
+    val enabledFilter: SkillEnabledFilter = SkillEnabledFilter.ALL,
+    /** 批量模式：列表改成勾选，底部常驻批量条。 */
+    val batchSelecting: Boolean = false,
+    /** 批量模式下已选中的技能名，只包含当前筛选结果里的技能。 */
+    val batchSelected: Set<String> = emptySet(),
     val detail: SkillDetailDto? = null,
     val poolDetail: PoolSkillDetailDto? = null,
     val detailLoading: Boolean = false,
@@ -76,9 +90,30 @@ data class SkillsUiState(
     val importConflicts: List<SkillImportConflictDto> = emptyList(),
     val broadcast: BroadcastUi? = null,
     val agentOptions: List<AgentDto> = emptyList(),
-    /** 批量操作对话框正在执行。 */
+    /** 批量操作正在执行。 */
     val batchBusy: Boolean = false,
 )
+
+/**
+ * 当前搜索与筛选条件下的技能。
+ *
+ * 列表渲染与批量全选共用这一处判定，避免「看到的」与「选中的」不是同一批。
+ * 搜索只比对名称：标签另有芯片筛选，描述命中会把技能与用户输入的字面意思拉开。
+ */
+fun SkillsUiState.visibleSkills(): List<SkillDto> = skills.filter { skill ->
+    val enabledOk = when (enabledFilter) {
+        SkillEnabledFilter.ALL -> true
+        SkillEnabledFilter.ENABLED -> skill.enabled
+        SkillEnabledFilter.DISABLED -> !skill.enabled
+    }
+    enabledOk &&
+        (tagFilter == null || tagFilter in skill.tags) &&
+        SkillSelection.matches(query, skill.name)
+}
+
+/** 列表里出现过的标签，按字典序去重，供筛选芯片使用。 */
+fun SkillsUiState.tagOptions(): List<String> =
+    skills.flatMap { it.tags }.filter { it.isNotBlank() }.distinct().sorted()
 
 /** 技能池广播的状态。冲突时保留选择，便于用户改选或覆盖重试。 */
 data class BroadcastUi(
@@ -131,13 +166,18 @@ class SkillsViewModel(
             val skills = skillsJob.await()
             val pool = poolJob.await()
             _state.update { current ->
+                val nextSkills = skills.getOrNull() ?: current.skills
                 current.copy(
-                    skills = skills.getOrNull() ?: current.skills,
+                    skills = nextSkills,
                     pool = pool.getOrNull() ?: current.pool,
                     loading = false,
                     loaded = true,
                     error = skills.exceptionOrNull()?.let { ErrorText.of(it) },
                     poolError = pool.exceptionOrNull()?.let { ErrorText.of(it) },
+                    // 名单变了，选中集里已经不存在的名字不该再参与批量删除。
+                    batchSelected = current.batchSelected.intersect(
+                        nextSkills.mapTo(HashSet()) { it.name },
+                    ),
                 )
             }
         }
@@ -377,6 +417,66 @@ class SkillsViewModel(
         }
     }
 
+    // ---------- 搜索、筛选与批量选择 ----------
+
+    fun setQuery(value: String) {
+        _state.update { pruneSelection(it.copy(query = value)) }
+    }
+
+    fun setTagFilter(tag: String?) {
+        _state.update { pruneSelection(it.copy(tagFilter = tag?.takeIf { value -> value.isNotBlank() })) }
+    }
+
+    fun setEnabledFilter(filter: SkillEnabledFilter) {
+        _state.update { pruneSelection(it.copy(enabledFilter = filter)) }
+    }
+
+    /** 进入或退出批量模式。两个方向都清空选中集：进入从空开始，退出不留残留。 */
+    fun toggleBatchMode() {
+        _state.update {
+            if (it.batchSelecting) {
+                it.copy(batchSelecting = false, batchSelected = SkillSelection.clear())
+            } else {
+                it.copy(batchSelecting = true, batchSelected = SkillSelection.clear())
+            }
+        }
+    }
+
+    fun toggleBatchSelected(name: String) {
+        _state.update { current ->
+            if (!current.batchSelecting || name.isBlank()) return@update current
+            val next = if (name in current.batchSelected) {
+                current.batchSelected - name
+            } else {
+                current.batchSelected + name
+            }
+            current.copy(batchSelected = next)
+        }
+    }
+
+    /** 全选当前筛选结果。 */
+    fun selectAllBatch() {
+        _state.update {
+            it.copy(batchSelected = SkillSelection.selectAll(it.visibleSkills().map { skill -> skill.name }))
+        }
+    }
+
+    /** 反选当前筛选结果。 */
+    fun invertBatch() {
+        _state.update {
+            it.copy(
+                batchSelected = SkillSelection.invert(
+                    it.batchSelected,
+                    it.visibleSkills().map { skill -> skill.name },
+                ),
+            )
+        }
+    }
+
+    fun clearBatchSelection() {
+        _state.update { it.copy(batchSelected = SkillSelection.clear()) }
+    }
+
     fun batchEnable(names: List<String>) = batchAction(names, "batch-enable")
 
     fun batchDisable(names: List<String>) = batchAction(names, "batch-disable")
@@ -416,6 +516,44 @@ class SkillsViewModel(
             }.onFailure { e ->
                 _state.update { it.copy(batchBusy = false, error = ErrorText.of(e)) }
             }
+        }
+    }
+
+    /**
+     * 把选中的技能逐个复制进技能池。
+     *
+     * `POST /api/skills/pool/upload` 一次只接受一个技能名，因此串行调用；
+     * `workspace_id` 取当前连接的智能体，与 `/api/skills` 用的是同一个作用域。
+     * 同名技能不覆盖：池里已有同名项时服务端回 409，逐条留在行内提示。
+     */
+    fun batchSyncToPool() {
+        val conn = connection() ?: return
+        val selected = _state.value.batchSelected.filter { it.isNotBlank() }.distinct()
+        if (selected.isEmpty() || _state.value.batchBusy) return
+        _state.update { it.copy(batchBusy = true, notice = null) }
+        scope.launch {
+            val results = withContext(Dispatchers.IO) {
+                selected.map { name ->
+                    name to runCatching {
+                        api.uploadPoolSkill(conn, conn.agentId, name, overwrite = false)
+                    }
+                }
+            }
+            val failed = results.filter { it.second.isFailure }
+            _state.update { current ->
+                current.copy(
+                    batchBusy = false,
+                    notice = if (failed.isEmpty()) {
+                        Texts.get(R.string.skills_batch_synced, results.size)
+                    } else {
+                        Texts.get(R.string.skills_batch_partial, failed.size)
+                    },
+                    rowErrors = failed.associate { (name, outcome) ->
+                        name to syncFailureText(outcome.exceptionOrNull())
+                    },
+                )
+            }
+            refresh()
         }
     }
 
@@ -618,6 +756,19 @@ class SkillsViewModel(
         _state.value = SkillsUiState()
     }
 
+    /**
+     * 筛选条件变化后把选中集收紧到当前可见的技能。
+     *
+     * 否则「已选 N」里会混进被搜索或标签挡住的条目，批量删除的作用范围与用户
+     * 眼前看到的列表不一致。
+     */
+    private fun pruneSelection(state: SkillsUiState): SkillsUiState {
+        if (!state.batchSelecting || state.batchSelected.isEmpty()) return state
+        val names = state.visibleSkills().mapTo(HashSet()) { it.name }
+        val kept = state.batchSelected.filterTo(HashSet()) { it in names }
+        return if (kept == state.batchSelected) state else state.copy(batchSelected = kept)
+    }
+
     private fun setRowError(name: String, text: String) {
         _state.update { it.copy(rowErrors = it.rowErrors + (name to text)) }
     }
@@ -663,6 +814,18 @@ class SkillsViewModel(
         return when (ex.code) {
             409 -> Texts.get(R.string.skills_error_delete_conflict)
             else -> ErrorText.of(e)
+        }
+    }
+
+    /** 同步到技能池的逐条失败原因。409 表示池里已有同名技能。 */
+    private fun syncFailureText(e: Throwable?): String {
+        val ex = e as? ApiException
+        if (ex == null) {
+            return e?.let { ErrorText.of(it) } ?: Texts.get(R.string.skills_batch_failed)
+        }
+        return when (ex.code) {
+            409 -> Texts.get(R.string.skills_batch_sync_conflict)
+            else -> ErrorText.of(ex)
         }
     }
 

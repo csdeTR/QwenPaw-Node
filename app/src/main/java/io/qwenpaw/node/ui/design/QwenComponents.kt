@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.common.bottomBarInsets
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
 
@@ -410,23 +414,93 @@ fun QwenSectionHeader(title: String, trailing: @Composable RowScope.() -> Unit =
  *
  * Material 的 TextButton 自带 48dp 最小高度，放进标题行和卡片右侧会把整行撑高；
  * 这里的点击区约 30dp，视觉上与标签同高，符合 1.0 的紧凑排版。
+ *
+ * [active] 用于页内开关型动作（例如批量管理）：开启时铺一层容器底色，
+ * 让用户看得出当前处于该模式，而不是靠按钮文案的变化去推断。
  */
 @Composable
 fun QwenTextAction(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    active: Boolean = false,
 ) {
     Text(
         text = label,
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.Medium,
-        color = MaterialTheme.colorScheme.secondary,
+        color = if (active) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.secondary
+        },
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
+            .background(
+                if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 5.dp),
     )
+}
+
+/**
+ * 批量条：选中计数、选择控制与动作分区，条目多于屏宽时整行横向滚动。
+ *
+ * 技能页与技能池页共用同一条，计数与选择控制的顺序固定，避免两页养成两套手势记忆；
+ * 各页自己的动作（同步、广播、删除）由 [actions] 传入，与选择控制之间有一条细线分隔——
+ * 分隔线是有意的：删除与广播都不可撤销，不该和「全选」连点。
+ */
+@Composable
+fun QwenBatchBar(
+    selectedCount: Int,
+    onSelectAll: () -> Unit,
+    onClear: () -> Unit,
+    onExit: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+    onInvert: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val hasSelection = selectedCount > 0 && !busy
+    Surface(color = MaterialTheme.colorScheme.surface, modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(bottomBarInsets())
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.skills_batch_selected, selectedCount),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            TextButton(onClick = onSelectAll, enabled = !busy) {
+                Text(stringResource(R.string.skills_batch_select_all))
+            }
+            if (onInvert != null) {
+                TextButton(onClick = onInvert, enabled = !busy) {
+                    Text(stringResource(R.string.skills_batch_invert))
+                }
+            }
+            TextButton(onClick = onClear, enabled = hasSelection) {
+                Text(stringResource(R.string.skills_batch_clear))
+            }
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .size(width = 1.dp, height = 20.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant),
+            )
+            actions()
+            TextButton(onClick = onExit) {
+                Text(stringResource(R.string.skills_batch_exit))
+            }
+        }
+    }
 }
 
 @Composable

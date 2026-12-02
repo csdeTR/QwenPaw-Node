@@ -9,7 +9,7 @@
     <string name="models_rework_section_configured">已配置</string>
     <string name="models_rework_section_available">可用提供商</string>
     <string name="models_rework_defaults_row">默认模型</string>
-    <string name="models_rework_defaults_summary">全局 %1$s，当前智能体 %2$s</string>
+    <string name="models_rework_defaults_summary">对话模型 %1$s，决策模型 %2$s</string>
     <string name="models_rework_status_configured">已配置</string>
     <string name="models_rework_status_unconfigured">未配置</string>
     <string name="models_rework_status_disabled">已停用</string>

@@ -133,6 +133,19 @@ data class AppState(
      * 默认关闭：这是诊断性信息，多数用户不需要一直看到。
      */
     val showMessageStats: Boolean = false,
+    /** 对话内容的标准宽度或加宽。 */
+    val messageWidth: io.qwenpaw.node.ui.chat.MessageWidth =
+        io.qwenpaw.node.ui.chat.MessageWidth.STANDARD,
+    /** 是否在对话中展示模型思考过程。 */
+    val showReasoning: Boolean = true,
+    /** 是否在对话中展示工具调用。 */
+    val showTools: Boolean = true,
+    /** 需要授权时提醒。 */
+    val notifyApproval: Boolean = true,
+    /** 回复完成时提醒。 */
+    val notifyReplyDone: Boolean = true,
+    /** 后台消息（未读数增加）提醒。默认关闭，避免对存量用户新增打扰。 */
+    val notifyInbox: Boolean = false,
     /**
      * 用户自己的昵称，显示在自己发出的消息头部。
      *
@@ -345,6 +358,8 @@ class AppViewModel(
 
     /** 插件事件流的长连接。切实例、关开关或重探时取消，避免旧连接继续推数。 */
     private var eventsJob: kotlinx.coroutines.Job? = null
+    /** 上一次的未读数；首次事件只建立基线，不提醒。 */
+    private var lastUnreadCount: Int? = null
 
     /** 正在进行的一次 APK 更新检查；手动连点与启动检查撞上时只留一个。 */
     private var updateJob: kotlinx.coroutines.Job? = null
@@ -418,6 +433,19 @@ class AppViewModel(
             logEnabled = prefs.getBoolean(KEY_LOG_ENABLED, false),
             logKinds = readLogKinds(),
             showMessageStats = prefs.getBoolean(KEY_SHOW_STATS, false),
+            messageWidth = runCatching {
+                io.qwenpaw.node.ui.chat.MessageWidth.valueOf(
+                    prefs.getString(
+                        KEY_MESSAGE_WIDTH,
+                        io.qwenpaw.node.ui.chat.MessageWidth.STANDARD.name,
+                    )!!,
+                )
+            }.getOrDefault(io.qwenpaw.node.ui.chat.MessageWidth.STANDARD),
+            showReasoning = prefs.getBoolean(KEY_SHOW_REASONING, true),
+            showTools = prefs.getBoolean(KEY_SHOW_TOOLS, true),
+            notifyApproval = prefs.getBoolean(KEY_NOTIFY_APPROVAL, true),
+            notifyReplyDone = prefs.getBoolean(KEY_NOTIFY_REPLY_DONE, true),
+            notifyInbox = prefs.getBoolean(KEY_NOTIFY_INBOX, false),
             userName = prefs.getString(KEY_USER_NAME, DEFAULT_USER_NAME)?.takeIf { it.isNotBlank() }
                 ?: DEFAULT_USER_NAME,
             // 默认关闭：只有本机换过头像时才出现开关，开启后才改用服务端头像。
@@ -1294,6 +1322,15 @@ class AppViewModel(
         repository.checkLogin(address, username, password, basicAuth)
     }
 
+    /** 试探一枚尚未保存的令牌；不写盘，供引导第 2 步即时校验。 */
+    suspend fun checkToken(
+        hosts: List<String>,
+        token: String,
+        basicAuth: io.qwenpaw.node.data.remote.BasicAuth? = null,
+    ): io.qwenpaw.node.data.TokenCheck = withContext(Dispatchers.IO) {
+        repository.checkToken(hosts, token, basicAuth)
+    }
+
     /**
      * 当前实例的 token 是否仍有效。
      *
@@ -1822,8 +1859,24 @@ class AppViewModel(
                 api.bridgeEventStream(conn).collect { event ->
                     when (event) {
                         io.qwenpaw.node.data.plugin.BridgeEvent.Ready -> Unit
-                        is io.qwenpaw.node.data.plugin.BridgeEvent.Unread ->
+                        is io.qwenpaw.node.data.plugin.BridgeEvent.Unread -> {
+                            val previous = lastUnreadCount
+                            lastUnreadCount = event.unreadCount
                             inbox.applyUnreadCount(event.unreadCount)
+                            // 只在未读增加、App 不在前台、且用户开启提醒时发通知。
+                            // 首次事件只建立基线，避免一启动就弹一条旧未读。
+                            if (previous != null && event.unreadCount > previous &&
+                                io.qwenpaw.node.ui.AppVisibility.visibleCount == 0 &&
+                                prefs.getBoolean(KEY_NOTIFY_INBOX, false)
+                            ) {
+                                appContext?.let {
+                                    io.qwenpaw.node.notify.ChatNotifier.notifyInbox(
+                                        it,
+                                        event.unreadCount,
+                                    )
+                                }
+                            }
+                        }
                         // 待审批数由对话页的 `push-messages` 轮询负责，那里还要拿
                         // 审批内容本身；这里只更新角标没有意义。
                         is io.qwenpaw.node.data.plugin.BridgeEvent.PendingApproval -> Unit
@@ -1941,6 +1994,36 @@ class AppViewModel(
     fun setShowMessageStats(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_STATS, enabled).apply()
         _state.update { it.copy(showMessageStats = enabled) }
+    }
+
+    fun setMessageWidth(width: io.qwenpaw.node.ui.chat.MessageWidth) {
+        prefs.edit().putString(KEY_MESSAGE_WIDTH, width.name).apply()
+        _state.update { it.copy(messageWidth = width) }
+    }
+
+    fun setShowReasoning(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_REASONING, enabled).apply()
+        _state.update { it.copy(showReasoning = enabled) }
+    }
+
+    fun setShowTools(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_TOOLS, enabled).apply()
+        _state.update { it.copy(showTools = enabled) }
+    }
+
+    fun setNotifyApproval(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NOTIFY_APPROVAL, enabled).apply()
+        _state.update { it.copy(notifyApproval = enabled) }
+    }
+
+    fun setNotifyReplyDone(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NOTIFY_REPLY_DONE, enabled).apply()
+        _state.update { it.copy(notifyReplyDone = enabled) }
+    }
+
+    fun setNotifyInbox(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NOTIFY_INBOX, enabled).apply()
+        _state.update { it.copy(notifyInbox = enabled) }
     }
 
     /** 改显示名。空白输入回落到默认值，避免消息头部出现空行。 */
@@ -2204,6 +2287,24 @@ class AppViewModel(
             api = api,
             connection = ::activeConnection,
         ).also { cronHolder = it }
+
+    /** 调试：服务端后端日志查看器。 */
+    private var debugHolder: io.qwenpaw.node.ui.console.DebugViewModel? = null
+
+    val debug: io.qwenpaw.node.ui.console.DebugViewModel
+        get() = debugHolder ?: io.qwenpaw.node.ui.console.DebugViewModel(
+            api = api,
+            connection = ::activeConnection,
+        ).also { debugHolder = it }
+
+    /** 心跳同样归属当前智能体，独立页面维护自己的加载与保存状态。 */
+    private var heartbeatHolder: io.qwenpaw.node.ui.settings.HeartbeatViewModel? = null
+
+    val heartbeat: io.qwenpaw.node.ui.settings.HeartbeatViewModel
+        get() = heartbeatHolder ?: io.qwenpaw.node.ui.settings.HeartbeatViewModel(
+            api = api,
+            connection = ::activeConnection,
+        ).also { heartbeatHolder = it }
 
     /** 工作区文件浏览与下载。连接在调用时现取，切换实例后重新绑定。 */
     private var workspaceHolder: io.qwenpaw.node.ui.workspace.WorkspaceViewModel? = null
@@ -2543,6 +2644,12 @@ class AppViewModel(
         private const val KEY_LOG_KINDS = "log_kinds"
         /** 是否在回复末尾显示本轮用量。 */
         private const val KEY_SHOW_STATS = "show_message_stats"
+        private const val KEY_MESSAGE_WIDTH = "message_width"
+        private const val KEY_SHOW_REASONING = "show_reasoning"
+        private const val KEY_SHOW_TOOLS = "show_tools"
+        private const val KEY_NOTIFY_APPROVAL = "notify_approval"
+        private const val KEY_NOTIFY_REPLY_DONE = "notify_reply_done"
+        private const val KEY_NOTIFY_INBOX = "notify_inbox"
         /** 用户昵称。 */
         private const val KEY_USER_NAME = "user_name"
         /** 是否使用服务端（网页端）头像。 */

@@ -1,6 +1,7 @@
 package io.qwenpaw.node.ui.skills
 
 import io.qwenpaw.node.R
+import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.data.model.BuiltinImportConflictDto
 import io.qwenpaw.node.data.model.BuiltinNoticeDto
 import io.qwenpaw.node.data.model.BuiltinSourceDto
@@ -106,7 +107,26 @@ data class SkillPoolUiState(
     val uploadSkillQuery: String = "",
     val uploadOverwrite: Boolean = false,
     val reconciling: Boolean = false,
+    /** 广播弹窗「广播到智能体」页签的目标清单；拉取失败时由页面退回工作区清单。 */
+    val agents: List<AgentDto> = emptyList(),
+    /** 广播预检发现的目标冲突；非空且未勾选覆盖时页面据此提示。 */
+    val broadcastConflicts: List<String> = emptyList(),
+    /** 批量广播正在逐条执行，页面据此禁用重复提交。 */
+    val broadcastRunning: Boolean = false,
 )
+
+/** 当前搜索词与标签筛选下的池内技能；列表渲染与批量全选共用这一处判定。 */
+internal fun filterPoolSkills(
+    pool: List<PoolSkillDto>,
+    query: String,
+    tagFilter: String?,
+): List<PoolSkillDto> = pool.filter { skill ->
+    (tagFilter == null || tagFilter in skill.tags) && SkillSelection.matches(query, skill.name)
+}
+
+/** 池内出现过的标签，按字典序去重，供筛选芯片与广播弹窗共用。 */
+internal fun poolTagOptions(pool: List<PoolSkillDto>): List<String> =
+    pool.flatMap { it.tags }.filter { it.isNotBlank() }.distinct().sorted()
 
 /** 导入页第一步：按搜索词过滤工作区，名称与 ID 都参与匹配。 */
 internal fun SkillPoolUiState.filteredUploadWorkspaces(): List<SkillWorkspaceDto> =
@@ -145,11 +165,14 @@ class SkillPoolViewModel(
             val pool = runCatching { withContext(Dispatchers.IO) { api.poolSkills(conn) } }
             val workspaces = runCatching { withContext(Dispatchers.IO) { api.skillWorkspaces(conn) } }
             val notice = runCatching { withContext(Dispatchers.IO) { api.poolBuiltinNotice(conn) } }
+            // 智能体清单只服务广播弹窗的一个页签，拉失败不影响列表，页面会退回工作区清单。
+            val agents = runCatching { withContext(Dispatchers.IO) { api.agents(conn) } }
             _state.update { current ->
                 current.copy(
                     pool = pool.getOrNull() ?: current.pool,
                     workspaces = workspaces.getOrNull() ?: current.workspaces,
                     notice = notice.getOrNull(),
+                    agents = agents.getOrNull() ?: current.agents,
                     loading = false,
                     loaded = true,
                     error = pool.exceptionOrNull()?.let { ErrorText.of(it) },
@@ -619,29 +642,7 @@ class SkillPoolViewModel(
     private fun pollDownload(conn: Connection, jobId: String) {
         pollJob?.cancel()
         pollJob = scope.launch {
-            var backoffMs = 1_000L
-            while (true) {
-                delay(backoffMs)
-                val result = runCatching {
-                    withContext(Dispatchers.IO) { api.poolDownloadStatus(conn, jobId) }
-                }
-                val job = result.getOrNull()
-                val terminal = job?.state in setOf("completed", "failed", "cancelled")
-                _state.update { current ->
-                    current.copy(
-                        download = job?.let {
-                            PoolDownloadUi(
-                                skillName = current.download?.skillName ?: "",
-                                jobId = job.jobId,
-                                state = job.state,
-                                error = job.error,
-                            )
-                        } ?: current.download,
-                    )
-                }
-                if (result.isFailure || terminal) break
-                backoffMs = (backoffMs * 2).coerceAtMost(5_000L)
-            }
+            awaitDownload(conn, jobId)
             val done = _state.value.download
             if (done != null && done.state in setOf("completed", "failed", "cancelled")) {
                 _state.update {
@@ -657,6 +658,129 @@ class SkillPoolViewModel(
                 refresh()
             }
         }
+    }
+
+    /**
+     * 轮询单个下载任务直到终态，进度写回 [SkillPoolUiState.download]。
+     *
+     * 查询本身失败时返回 null：任务可能仍在跑，不能当成完成品处理，
+     * 调用方保留上一次状态、不写结论。
+     */
+    private suspend fun awaitDownload(conn: Connection, jobId: String): PoolDownloadJobDto? {
+        var backoffMs = 1_000L
+        while (true) {
+            delay(backoffMs)
+            val result = runCatching {
+                withContext(Dispatchers.IO) { api.poolDownloadStatus(conn, jobId) }
+            }
+            val job = result.getOrNull() ?: return null
+            _state.update { current ->
+                current.copy(
+                    download = current.download?.copy(
+                        jobId = job.jobId,
+                        state = job.state,
+                        error = job.error,
+                    ),
+                )
+            }
+            if (job.state in setOf("completed", "failed", "cancelled")) return job
+            backoffMs = (backoffMs * 2).coerceAtMost(5_000L)
+        }
+    }
+
+    /**
+     * 把一个或多个池内技能广播到目标工作区。
+     *
+     * 服务端一次只接受一个 `skill_name`，因此先逐个技能走 `preview_only` 预检：
+     * 只要存在冲突且未勾选覆盖就整体中止，由页面提示冲突目标；预检通过后逐个启动
+     * 异步任务并串行等待，进度沿用 [SkillPoolUiState.download]，用户可取消当前技能。
+     */
+    fun broadcastPoolSkills(
+        skillNames: Collection<String>,
+        targetIds: Collection<String>,
+        overwrite: Boolean,
+    ) {
+        val conn = connection() ?: return
+        val names = skillNames.filter { it.isNotBlank() }.distinct()
+        val targets = targetIds.filter { it.isNotBlank() }.distinct()
+        if (names.isEmpty() || targets.isEmpty() || _state.value.broadcastRunning) return
+        _state.update {
+            it.copy(broadcastRunning = true, broadcastConflicts = emptyList(), error = null, message = null)
+        }
+        scope.launch {
+            val conflicts = mutableListOf<String>()
+            var previewFailure: Throwable? = null
+            names.forEach { name ->
+                val preview = runCatching {
+                    withContext(Dispatchers.IO) { api.previewPoolDownload(conn, name, targets, false) }
+                }
+                preview.getOrNull()?.let { conflicts += distributeConflictsOf(it) }
+                if (previewFailure == null) previewFailure = preview.exceptionOrNull()
+            }
+            if (conflicts.isNotEmpty() && !overwrite) {
+                _state.update {
+                    it.copy(broadcastRunning = false, broadcastConflicts = conflicts.distinct())
+                }
+                return@launch
+            }
+            val blocked = previewFailure
+            if (blocked != null) {
+                _state.update { it.copy(broadcastRunning = false, error = ErrorText.of(blocked)) }
+                return@launch
+            }
+            var completed = 0
+            var cancelled = false
+            var failure: String? = null
+            for (name in names) {
+                _state.update {
+                    it.copy(
+                        download = PoolDownloadUi(
+                            skillName = name,
+                            state = "running",
+                            targets = targets.toSet(),
+                            overwrite = overwrite,
+                        ),
+                    )
+                }
+                val started = runCatching {
+                    withContext(Dispatchers.IO) {
+                        api.startPoolDownload(conn, name, targets, false, overwrite)
+                    }
+                }
+                val job = started.getOrNull()
+                if (job == null) {
+                    if (failure == null) failure = started.exceptionOrNull()?.let(ErrorText::of)
+                    continue
+                }
+                when (awaitDownload(conn, job.jobId)?.state ?: job.state) {
+                    "completed" -> completed += 1
+                    "cancelled" -> cancelled = true
+                    "failed" -> if (failure == null) failure = _state.value.download?.error
+                        ?: Texts.get(R.string.skill_pool_download_failed)
+                    // 任务状态查不到时不能当成功，也不能断言失败：提示用户刷新后确认。
+                    else -> if (failure == null) failure = Texts.get(R.string.pool_broadcast_unknown)
+                }
+                if (cancelled) break
+            }
+            _state.update {
+                it.copy(
+                    broadcastRunning = false,
+                    download = null,
+                    message = when {
+                        cancelled -> Texts.get(R.string.skill_pool_download_cancelled)
+                        completed > 0 -> Texts.get(R.string.pool_broadcast_done, completed)
+                        else -> it.message
+                    },
+                    error = failure,
+                )
+            }
+            refresh()
+        }
+    }
+
+    /** 关闭广播弹窗里的冲突提示，保留已选目标便于改选后重试。 */
+    fun dismissBroadcastConflicts() {
+        _state.update { it.copy(broadcastConflicts = emptyList()) }
     }
 
     fun cancelDownload() {
