@@ -855,3 +855,15 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 **高频形态先找模板。** 多选一用 `QwenDialog`，动作菜单用 `QwenActionSheet`，提示用 `QwenNoticeCard`，分组列表用 `QwenGroupCard`，搜索用 `QwenSearchField`，页签用 `QwenSegmented`。新页面不要再写裸 `AlertDialog`、无图标 `DropdownMenu` 或逐条独立卡片。
 
 **消息操作保留文字。** 「复制 / 复制为 Markdown / 选择文本」默认显示文字，只统一为浅底紧凑动作行；设置里的「只显示 SVG」开关继续生效，图标档同步使用同一间距与触摸区。
+
+### 9.29 页面骨架、边距与视觉验收
+
+**页面水平边距只能出现一次。** 统一由 `QwenPage` 给 16dp；字段标题用 `QwenFieldHeader`，不再单独写 `padding(start = ...)`。卡片内部约 14dp、列表 `contentPadding` 12dp 属于容器内部间距，不是页面边距，**不要全局把 12/14/20 改成 16**。曾出现「登录与凭据」在居中的 `Column` 里既加 `fillMaxWidth` 又保留 `start = 20.dp`，看起来像被硬编码到另一个坐标。
+
+**原型对齐按 section 与状态验收。** 每页先列原型 section、字段、空态、错误态、长文本/大字号，逐项对照；入口能进、单测通过都不等于页面完成。
+
+**新改页面必须有预览截图。** 在 `app/src/screenshotTest/kotlin` 添加带 `@PreviewTest` 与 `@Preview` 的预览，运行 `./gradlew :app:updateFullDebugScreenshotTest` 生成参考图，`validateFullDebugScreenshotTest` 校验；参考图在 `app/src/screenshotTestFullDebug/reference` 入库。首张邮件预览就发现过状态文案重复两次的缺陷。
+
+**按页迁移，不复用旧页。** 新页面使用 `QwenPage`、`QwenFieldHeader` 与统一卡片；旧页保留到新页通过预览截图和设备交互验收，再删除。不要在一个旧页面上继续叠新入口，也不要用一批页面同时重写。
+
+**设备只验证预览覆盖不到的部分。** 交互、键盘、系统栏、真实接口与权限走 redroid；视觉与布局先由 360×800 预览截图和原型对比确认。
