@@ -678,6 +678,7 @@ private fun ExecutionTab(
     onEditCustom: (String) -> Unit = {},
 ) {
     var loopTab by rememberSaveable { mutableStateOf("default") }
+    var deleteTarget by remember { mutableStateOf<CustomLoopInfo?>(null) }
     val customModes = remember(customLoops) { customLoopInfos(customLoops) }
     LaunchedEffect(customModes) {
         if (loopTab.startsWith("custom:") &&
@@ -720,7 +721,7 @@ private fun ExecutionTab(
         custom != null -> CustomLoopPane(
             loop = custom,
             onEdit = { onEditCustom(custom.id) },
-            onDelete = { onLoopDelete(custom.id) },
+            onDelete = { deleteTarget = custom },
         )
         loopTab == "default" -> StandardLoopGates(form, onForm)
         loopTab == "goal" -> GoalLoopGates(form, onForm)
@@ -790,6 +791,31 @@ private fun ExecutionTab(
                 modifier = Modifier.size(18.dp),
             )
         }
+    }
+    deleteTarget?.let { loop ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(stringResource(R.string.runconfig_loop_delete_title)) },
+            text = {
+                Text(stringResource(R.string.runconfig_loop_delete_message, loop.name))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onLoopDelete(loop.id)
+                        deleteTarget = null
+                        loopTab = "default"
+                    },
+                ) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }
 

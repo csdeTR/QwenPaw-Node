@@ -3129,6 +3129,8 @@
   "security_allow_hosts_note": "The allowlist takes effect only when web sign-in is enabled",
   "action_apply": "Apply",
   "runconfig_custom_loop_title": "Create loop template",
+  "runconfig_loop_delete_title": "Delete template",
+  "runconfig_loop_delete_message": "Delete \"%1$s\"? It will be removed from this agent.",
   "runconfig_custom_loop_summary": "Slash command %1$s, %2$d gates",
   "runconfig_custom_loop_name": "Template name",
   "runconfig_custom_loop_command": "Slash command",
