@@ -182,19 +182,6 @@ fun MailScreen(
                                 .padding(horizontal = 6.dp, vertical = 4.dp),
                         )
                     }
-                    Text(
-                        text = if (state.configured) {
-                            stringResource(R.string.mail_status_configured)
-                        } else {
-                            stringResource(R.string.mail_status_unconfigured)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (state.configured) {
-                            MaterialTheme.colorScheme.secondary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
                     if (state.configured && state.address.isNotBlank()) {
                         Text(
                             text = state.address,

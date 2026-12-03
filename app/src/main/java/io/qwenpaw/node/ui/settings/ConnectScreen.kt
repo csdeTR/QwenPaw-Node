@@ -481,22 +481,10 @@ fun InstanceForm(
 
             // 实例名称。放在地址上方，与地址别名在视觉上分开：
     // 名称属于「这个实例叫什么」，别名属于「这条地址叫什么」。
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.connect_server_name),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.connect_optional),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
-                )
-            }
+            io.qwenpaw.node.ui.design.QwenFieldHeader(
+                label = stringResource(R.string.connect_server_name),
+                hint = stringResource(R.string.connect_optional),
+            )
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(
                 value = instanceName,
@@ -508,22 +496,10 @@ fun InstanceForm(
             )
             Spacer(Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.connect_server_address),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.connect_required),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
-                )
-            }
+            io.qwenpaw.node.ui.design.QwenFieldHeader(
+                label = stringResource(R.string.connect_server_address),
+                hint = stringResource(R.string.connect_required),
+            )
             Spacer(Modifier.height(6.dp))
             AddressListEditor(
                 entries = addresses,
@@ -646,15 +622,9 @@ fun InstanceForm(
             }
 
             Spacer(Modifier.height(12.dp))
-            Text(
-                text = stringResource(R.string.connect_section_credentials),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                // 父 Column 居中对齐，不写 fillMaxWidth 会让标题跟着居中。
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, top = 20.dp, bottom = 8.dp),
+            io.qwenpaw.node.ui.design.QwenFieldHeader(
+                label = stringResource(R.string.connect_section_credentials),
+                modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
             )
             Column {
                     // 登录方式：两种身份证明，服务端只认其中之一。

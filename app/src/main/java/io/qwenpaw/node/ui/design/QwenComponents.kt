@@ -390,6 +390,36 @@ fun QwenDivider() {
     )
 }
 
+/** 表单字段标题：与页面内容左缘对齐，不再由每个页面手写 start padding。 */
+@Composable
+fun QwenFieldHeader(
+    label: String,
+    hint: String? = null,
+    modifier: Modifier = Modifier,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (hint != null) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        trailing()
+    }
+}
+
 @Composable
 fun QwenSectionHeader(title: String, trailing: @Composable RowScope.() -> Unit = {}) {
     Row(
