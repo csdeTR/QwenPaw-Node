@@ -172,6 +172,10 @@
     <string name="runconfig_custom_param_optional">可选；留空表示不限制</string>
     <string name="runconfig_custom_param_seconds">时间上限（秒）</string>
     <string name="runconfig_custom_param_max_calls">最大调用次数</string>
+    <string name="runconfig_custom_param_per_tool">单工具调用上限</string>
+    <string name="runconfig_custom_param_tool">工具名</string>
+    <string name="runconfig_custom_param_calls">调用次数</string>
+    <string name="runconfig_custom_param_add_tool">添加工具</string>
     <string name="runconfig_custom_param_rubric">完成标准</string>
     <string name="runconfig_custom_param_max_evaluations">最大评估次数</string>
     <string name="runconfig_custom_param_prompt">提示语</string>

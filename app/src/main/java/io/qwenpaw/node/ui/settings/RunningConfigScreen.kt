@@ -2376,11 +2376,17 @@ private fun CustomLoopPane(
     }
 }
 
+private data class ToolCallLimit(
+    val tool: String = "",
+    val calls: String = "",
+)
+
 private data class CustomGateDraft(
     val type: String,
     val enabled: Boolean = false,
     val params: Map<String, String> = emptyMap(),
     val stages: List<DoomStageForm> = emptyList(),
+    val perTool: List<ToolCallLimit> = emptyList(),
 )
 
 private data class CustomGateSpec(
@@ -2465,11 +2471,19 @@ private fun customGateDrafts(
                         prompt = stageObj.text("prompt"),
                     )
                 }.orEmpty()
+            val perTool = (params?.get("per_tool")
+                as? kotlinx.serialization.json.JsonObject)
+                ?.mapNotNull { (tool, value) ->
+                    val calls = (value
+                        as? kotlinx.serialization.json.JsonPrimitive)?.content
+                    if (tool.isBlank() || calls == null) null else ToolCallLimit(tool, calls)
+                }.orEmpty()
             CustomGateDraft(
                 type = type,
                 enabled = obj.boolean("enabled") == true,
                 params = spec.defaultParams + values - "stages",
                 stages = stages,
+                perTool = perTool,
             )
         }
         .orEmpty()
@@ -2581,12 +2595,73 @@ private fun CustomGateParamsEditor(
                 decimal = true,
                 onValueChange = { set("max_seconds", it) },
             )
-            "tool_call_budget" -> NumberField(
-                label = stringResource(R.string.runconfig_custom_param_max_calls),
-                hint = "",
-                value = gate.params["max_calls"].orEmpty(),
-                onValueChange = { set("max_calls", it) },
-            )
+            "tool_call_budget" -> {
+                NumberField(
+                    label = stringResource(R.string.runconfig_custom_param_max_calls),
+                    hint = "",
+                    value = gate.params["max_calls"].orEmpty(),
+                    onValueChange = { set("max_calls", it) },
+                )
+                Text(
+                    text = stringResource(R.string.runconfig_custom_param_per_tool),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                gate.perTool.forEachIndexed { limitIndex, limit ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = limit.tool,
+                            onValueChange = { value ->
+                                onChange(
+                                    gate.copy(
+                                        perTool = gate.perTool.toMutableList().also {
+                                            it[limitIndex] = limit.copy(tool = value)
+                                        },
+                                    ),
+                                )
+                            },
+                            label = { Text(stringResource(R.string.runconfig_custom_param_tool)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.size(6.dp))
+                        OutlinedTextField(
+                            value = limit.calls,
+                            onValueChange = { value ->
+                                onChange(
+                                    gate.copy(
+                                        perTool = gate.perTool.toMutableList().also {
+                                            it[limitIndex] = limit.copy(calls = value)
+                                        },
+                                    ),
+                                )
+                            },
+                            label = { Text(stringResource(R.string.runconfig_custom_param_calls)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = {
+                                onChange(
+                                    gate.copy(
+                                        perTool = gate.perTool.filterIndexed { i, _ ->
+                                            i != limitIndex
+                                        },
+                                    ),
+                                )
+                            },
+                        ) {
+                            Text(stringResource(R.string.action_remove))
+                        }
+                    }
+                }
+                QwenTextAction(
+                    label = stringResource(R.string.runconfig_custom_param_add_tool),
+                    onClick = {
+                        onChange(gate.copy(perTool = gate.perTool + ToolCallLimit()))
+                    },
+                )
+            }
             "qualitative_rubric" -> {
                 SwitchRow(
                     title = stringResource(R.string.runconfig_rubric_decision_model),
@@ -2647,6 +2722,18 @@ private fun customGateParamsJson(gate: CustomGateDraft): kotlinx.serialization.j
                     put(key, value)
                 else -> value.toIntOrNull()?.let { put(key, it) }
             }
+        }
+        if (gate.perTool.isNotEmpty()) {
+            put(
+                "per_tool",
+                buildJsonObject {
+                    gate.perTool.forEach { limit ->
+                        limit.calls.trim().toIntOrNull()?.let {
+                            put(limit.tool.trim(), it)
+                        }
+                    }
+                },
+            )
         }
         if (gate.stages.isNotEmpty()) {
             put(
