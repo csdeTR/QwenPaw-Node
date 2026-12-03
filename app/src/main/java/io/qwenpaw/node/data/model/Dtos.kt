@@ -310,18 +310,22 @@ data class AgentMailCredentialDto(
 
 @Serializable
 data class AgentMailPushConfigDto(
-    /** 界面只提供 off / agent_all；legacy 值仅用于回显旧配置。 */
+    /** off / rules_only / rules_then_agent / agent_all；后两者是旧配置兼容值。 */
     val mode: String = "off",
     val rules: List<AgentMailPushRuleDto> = emptyList(),
     @SerialName("poll_interval_seconds") val pollIntervalSeconds: Int = 60,
     @SerialName("access_control_enabled") val accessControlEnabled: Boolean = false,
 )
 
+/** 服务端 `AgentMailPushRule`：匹配字段、包含内容、动作与动作参数。 */
 @Serializable
 data class AgentMailPushRuleDto(
-    @SerialName("from_contains") val fromContains: String = "",
-    @SerialName("subject_contains") val subjectContains: String = "",
+    /** from / subject / content / keyword；subject 是 content 的旧别名。 */
+    val field: String = "from",
+    val contains: String = "",
+    /** mark_read / move / notify / wake_agent。 */
     val action: String = "",
+    val param: String = "",
 )
 
 

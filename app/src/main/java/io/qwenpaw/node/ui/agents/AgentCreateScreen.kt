@@ -410,6 +410,24 @@ fun AgentCreateScreen(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 QwenChip(
+                                    label = stringResource(R.string.agent_create_mail_push_rules),
+                                    selected = draft.mailPushMode == MailPushMode.RULES_ONLY,
+                                    onClick = {
+                                        onDraftChange { it.copy(mailPushMode = MailPushMode.RULES_ONLY) }
+                                    },
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                QwenChip(
+                                    label = stringResource(R.string.agent_create_mail_push_rules_then),
+                                    selected = draft.mailPushMode == MailPushMode.RULES_THEN_AGENT,
+                                    onClick = {
+                                        onDraftChange {
+                                            it.copy(mailPushMode = MailPushMode.RULES_THEN_AGENT)
+                                        }
+                                    },
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                QwenChip(
                                     label = stringResource(R.string.agent_create_mail_push_all),
                                     selected = draft.mailPushMode == MailPushMode.AGENT_ALL,
                                     onClick = {

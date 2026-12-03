@@ -1,6 +1,7 @@
 package io.qwenpaw.node.ui.channels
 
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,8 @@ fun ChannelScreen(
     onOpenConfig: (key: String, name: String) -> Unit,
     onConsumeNotice: () -> Unit,
     onOpenConsole: (() -> Unit)? = null,
+    /** 跨频道「全部待审批」；聊天渠道的 ACL 入口已从全局设置移到这里。 */
+    onOpenApprovals: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
 
@@ -82,6 +85,17 @@ fun ChannelScreen(
                 .padding(bottom = 24.dp),
         ) {
             ConsoleHint(onOpenConsole = onOpenConsole)
+            onOpenApprovals?.let { open ->
+                Text(
+                    text = stringResource(R.string.channels_open_approvals),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp, vertical = 6.dp)
+                        .clickable(onClick = open)
+                        .padding(vertical = 4.dp),
+                )
+            }
             if (state.loading && !state.loaded) {
                 Row(
                     modifier = Modifier

@@ -386,7 +386,9 @@
     <string name="agent_create_mail_auth_code_hint">16 位；在邮箱网页端生成</string>
     <string name="agent_create_mail_push">推送模式</string>
     <string name="agent_create_mail_push_off">不推送</string>
-    <string name="agent_create_mail_push_all">推送到当前智能体</string>
+    <string name="agent_create_mail_push_all">每封唤醒</string>
+    <string name="agent_create_mail_push_rules">仅规则</string>
+    <string name="agent_create_mail_push_rules_then">规则优先</string>
     <string name="agent_create_mail_access_control">启用访问控制</string>
     <string name="agent_create_mail_access_control_hint">按邮件来源与关键词限制谁能触发智能体</string>
     <string name="agent_create_section_skills">初始技能</string>

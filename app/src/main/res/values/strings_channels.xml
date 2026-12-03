@@ -2,6 +2,7 @@
 <resources>
     <!-- 频道页 -->
     <string name="channels_title">频道</string>
+    <string name="channels_open_approvals">全部待审批</string>
     <string name="channels_action_config">配置</string>
     <string name="channels_status_enabled">已启用</string>
     <string name="channels_status_disabled">未启用</string>

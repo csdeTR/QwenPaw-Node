@@ -165,6 +165,15 @@ class AgentCreateDraftTest {
     }
 
     @Test
+    fun mailPushModeKeepsLegacyValues() {
+        assertEquals(MailPushMode.RULES_ONLY, MailPushMode.fromWire("rules_only"))
+        assertEquals(MailPushMode.RULES_THEN_AGENT, MailPushMode.fromWire("rules_then_agent"))
+        assertEquals(MailPushMode.OFF, MailPushMode.fromWire("unknown"))
+        val dto = validMail.copy(mailPushMode = MailPushMode.RULES_THEN_AGENT).toRequestDto()
+        assertEquals("rules_then_agent", dto.mail?.push?.mode)
+    }
+
+    @Test
     fun draftWithImportFlagStillProducesPlainPayload() {
         val dto = validMail.copy(importAfterCreate = true).toRequestDto()
         assertNotNull(dto.mail)

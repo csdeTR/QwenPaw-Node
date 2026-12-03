@@ -39,6 +39,7 @@ class ConsoleCatalogTest {
             listOf(
                 ConsoleEntryId.CRON,
                 ConsoleEntryId.CHANNELS,
+                ConsoleEntryId.MAIL,
                 ConsoleEntryId.HEARTBEAT,
                 ConsoleEntryId.SKILLS,
                 ConsoleEntryId.TOOLS,
@@ -62,7 +63,6 @@ class ConsoleCatalogTest {
                 ConsoleEntryId.SKILL_POOL,
                 ConsoleEntryId.ENVIRONMENTS,
                 ConsoleEntryId.SECURITY,
-                ConsoleEntryId.ACL,
                 ConsoleEntryId.OFFLOAD,
                 ConsoleEntryId.TOKEN_USAGE,
                 ConsoleEntryId.BACKUP,

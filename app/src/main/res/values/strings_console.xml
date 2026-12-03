@@ -53,8 +53,8 @@
     <string name="console_entry_skill_pool_sub">服务器级技能与分发</string>
     <string name="console_entry_security">安全</string>
     <string name="console_entry_security_sub">工具、文件与沙箱</string>
-    <string name="console_entry_acl">访问控制</string>
-    <string name="console_entry_acl_sub">待审批与名单</string>
+    <string name="console_entry_mail">邮件</string>
+    <string name="console_entry_mail_sub">待审批、暂停与名单</string>
     <string name="console_entry_envs">环境变量</string>
     <string name="console_entry_envs_sub">密钥与运行变量</string>
     <string name="console_entry_offload">工具后台策略</string>

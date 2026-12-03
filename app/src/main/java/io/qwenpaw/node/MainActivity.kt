@@ -801,7 +801,10 @@ private fun QwenPawNav(
             ConsoleEntryId.LOCAL_MODELS -> navigator.open(AppRoutes.CONSOLE_LOCAL_MODELS)
             ConsoleEntryId.SKILL_POOL -> navigator.open(AppRoutes.CONSOLE_SKILL_POOL)
             ConsoleEntryId.SECURITY -> navigator.open(AppRoutes.CONSOLE_SECURITY)
-            ConsoleEntryId.ACL -> navigator.open(AppRoutes.CONSOLE_ACL)
+            ConsoleEntryId.MAIL -> {
+                viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.MAIL)
+                navigator.open(AppRoutes.CONSOLE_ACL)
+            }
             ConsoleEntryId.ENVIRONMENTS -> navigator.open(AppRoutes.CONSOLE_ENVS)
             ConsoleEntryId.OFFLOAD -> navigator.open(AppRoutes.CONSOLE_OFFLOAD)
             ConsoleEntryId.TOKEN_USAGE -> {
@@ -1733,6 +1736,10 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     },
                     onConsumeNotice = viewModel.channels::consumeNotice,
                     onOpenConsole = openConsole,
+                    onOpenApprovals = {
+                        viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.CHAT)
+                        navigator.open(AppRoutes.CONSOLE_ACL)
+                    },
                 )
             }
 

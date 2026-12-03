@@ -342,7 +342,7 @@ private fun quickEntryIcon(id: ConsoleEntryId): androidx.compose.ui.graphics.vec
         ConsoleEntryId.LOCAL_MODELS -> QwenIcons.server
         ConsoleEntryId.SKILL_POOL -> QwenIcons.library
         ConsoleEntryId.SECURITY -> QwenIcons.shieldCheck
-        ConsoleEntryId.ACL -> QwenIcons.users
+        ConsoleEntryId.MAIL -> QwenIcons.mailCheck
         ConsoleEntryId.ENVIRONMENTS -> QwenIcons.fileCode
         ConsoleEntryId.OFFLOAD -> QwenIcons.archive
         ConsoleEntryId.TOKEN_USAGE -> QwenIcons.barChart

@@ -22,7 +22,7 @@ enum class ConsoleEntryId {
     LOCAL_MODELS,
     SKILL_POOL,
     SECURITY,
-    ACL,
+    MAIL,
     ENVIRONMENTS,
     OFFLOAD,
     TOKEN_USAGE,
@@ -139,10 +139,10 @@ object ConsoleCatalog {
         R.string.console_entry_security,
         R.string.console_entry_security_sub,
     )
-    private val acl = ConsoleEntry(
-        ConsoleEntryId.ACL,
-        R.string.console_entry_acl,
-        R.string.console_entry_acl_sub,
+    private val mail = ConsoleEntry(
+        ConsoleEntryId.MAIL,
+        R.string.console_entry_mail,
+        R.string.console_entry_mail_sub,
     )
     private val environments = ConsoleEntry(
         ConsoleEntryId.ENVIRONMENTS,
@@ -203,6 +203,7 @@ object ConsoleCatalog {
             entries = listOf(
                 cron,
                 channels,
+                mail,
                 heartbeat,
                 skills,
                 tools,
@@ -224,7 +225,6 @@ object ConsoleCatalog {
                 skillPool,
                 environments,
                 security,
-                acl,
                 offload,
                 usage,
                 backup,

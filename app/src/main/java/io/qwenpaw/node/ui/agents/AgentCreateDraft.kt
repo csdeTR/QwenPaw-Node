@@ -14,11 +14,13 @@ enum class InitialSkillChoice { ALL, BUILTIN, NONE }
 /** 邮箱推送模式。legacy 值只在回显旧配置时出现，界面不主动提供。 */
 enum class MailPushMode(val wire: String) {
     OFF("off"),
+    RULES_ONLY("rules_only"),
+    RULES_THEN_AGENT("rules_then_agent"),
     AGENT_ALL("agent_all");
 
     companion object {
         fun fromWire(value: String?): MailPushMode =
-            if (value == AGENT_ALL.wire) AGENT_ALL else OFF
+            entries.firstOrNull { it.wire == value } ?: OFF
     }
 }
 
