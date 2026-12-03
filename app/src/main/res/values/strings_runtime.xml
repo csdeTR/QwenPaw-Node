@@ -155,6 +155,11 @@
     <string name="runconfig_custom_loop_enabled">启用模板</string>
     <string name="runconfig_custom_loop_enabled_hint">保存后可在会话中输入斜杠命令启用</string>
     <string name="runconfig_custom_loop_gates">Gate 流程</string>
+    <string name="runconfig_custom_template">起始模板</string>
+    <string name="runconfig_custom_template_blank">空白流程</string>
+    <string name="runconfig_custom_template_safe">安全运行</string>
+    <string name="runconfig_custom_template_research">预算研究</string>
+    <string name="runconfig_custom_template_quality">质量优先</string>
     <string name="runconfig_custom_loop_param">参数值</string>
     <string name="runconfig_custom_gate_tokens">Token 预算</string>
     <string name="runconfig_custom_gate_timeout">时间上限</string>

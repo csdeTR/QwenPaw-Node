@@ -3332,6 +3332,11 @@ private fun RunningConfigRoute(
                     as? kotlinx.serialization.json.JsonPrimitive)?.content
                 if (!path.isNullOrBlank()) add(path to (name ?: path))
             }
+            val workspaceDefault = (workspaceState.projectDirs?.get("workspace_dir")
+                as? kotlinx.serialization.json.JsonPrimitive)?.content
+            if (!workspaceDefault.isNullOrBlank()) {
+                add(workspaceDefault to workspaceDefault)
+            }
         }.distinctBy { it.first }
     }
     val unset = stringResource(io.qwenpaw.node.R.string.runconfig_model_unset)

@@ -2498,6 +2498,38 @@ private fun CustomLoopSheet(
                 onCheckedChange = { enabled = it },
             )
             Text(
+                text = stringResource(R.string.runconfig_custom_template),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    "blank" to R.string.runconfig_custom_template_blank,
+                    "safe" to R.string.runconfig_custom_template_safe,
+                    "research" to R.string.runconfig_custom_template_research,
+                    "quality" to R.string.runconfig_custom_template_quality,
+                ).forEach { (id, labelRes) ->
+                    io.qwenpaw.node.ui.design.QwenChip(
+                        label = stringResource(labelRes),
+                        selected = false,
+                        onClick = {
+                            val enabledTypes = when (id) {
+                                "safe" -> setOf("iteration", "doom_loop")
+                                "research" -> setOf(
+                                    "iteration",
+                                    "token_budget",
+                                    "timeout",
+                                )
+                                "quality" -> setOf("iteration", "qualitative_rubric")
+                                else -> emptySet()
+                            }
+                            gates = gates.map { gate ->
+                                gate.copy(enabled = gate.type in enabledTypes)
+                            }
+                        },
+                    )
+                }
+            }
+            Text(
                 text = stringResource(R.string.runconfig_custom_loop_gates),
                 style = MaterialTheme.typography.labelMedium,
             )
