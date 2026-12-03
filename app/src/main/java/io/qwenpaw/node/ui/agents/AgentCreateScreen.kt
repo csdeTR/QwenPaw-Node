@@ -57,6 +57,7 @@ import io.qwenpaw.node.ui.settings.HarnessUiState
 import io.qwenpaw.node.ui.settings.harnessStateText
 import io.qwenpaw.node.ui.common.SecretVisibilityTrailingIcon
 import io.qwenpaw.node.ui.common.rememberSecretVisibility
+import io.qwenpaw.node.ui.design.qwenSheetMaxHeight
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenChip
 import io.qwenpaw.node.ui.design.QwenSectionHeader
@@ -504,6 +505,7 @@ fun AgentCreateScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .qwenSheetMaxHeight()
                                 .verticalScroll(rememberScrollState())
                                 .padding(16.dp),
                         ) {
@@ -629,6 +631,7 @@ fun AgentCreateScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .qwenSheetMaxHeight()
                                 .verticalScroll(rememberScrollState())
                                 .padding(16.dp),
                         ) {

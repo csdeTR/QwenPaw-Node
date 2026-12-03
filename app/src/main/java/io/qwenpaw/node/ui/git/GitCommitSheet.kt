@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.qwenSheetMaxHeight
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,6 +58,7 @@ internal fun GitCommitSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .qwenSheetMaxHeight()
                 .imePadding()
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
         ) {
