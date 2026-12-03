@@ -33,7 +33,6 @@ enum class ConsoleEntryId {
     BROWSER,
     MARKET,
     APP_CENTER,
-    EXTERNAL_RUNTIME,
 }
 
 enum class ConsoleScopeId { AGENT, GLOBAL, EXTENSIONS }
@@ -195,12 +194,6 @@ object ConsoleCatalog {
         R.string.console_entry_app_center,
         R.string.console_entry_app_center_sub,
     )
-    private val externalRuntime = ConsoleEntry(
-        ConsoleEntryId.EXTERNAL_RUNTIME,
-        R.string.console_entry_external_runtime,
-        R.string.console_entry_external_runtime_sub,
-    )
-
     val scopes: List<ConsoleScope> = listOf(
         ConsoleScope(
             id = ConsoleScopeId.AGENT,
@@ -243,7 +236,7 @@ object ConsoleCatalog {
             id = ConsoleScopeId.EXTENSIONS,
             titleRes = R.string.console_scope_extensions,
             descriptionRes = R.string.console_scope_extensions_desc,
-            entries = listOf(market, appCenter, externalRuntime),
+            entries = listOf(market, appCenter),
         ),
     )
 

@@ -33,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -48,34 +47,20 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-private const val TAB_ACP = 0
-private const val TAB_HARNESS = 1
-private const val TAB_AGENT = 2
-
 /**
- * 运行时：ACP 表单与 Harness 登录。
+ * 运行时：ACP 表单。
  *
- * ACP 的命令与参数会在服务端执行任意命令，顶部常驻风险说明；Harness 把
- * 「未安装 / 未登录 / 已登录」三态分开，避免用户去登录一个不存在的运行时。
+ * ACP 的命令与参数会在服务端执行任意命令，顶部常驻风险说明。Harness 的
+ * 安装与登录已移到新建智能体的第三方后端区域，本页不再展示。
  */
 @Composable
 fun RuntimeScreen(
     acp: AcpUiState,
-    harness: HarnessUiState,
     onBack: () -> Unit,
     onEnsureLoaded: () -> Unit,
     onSaveNodePath: (String) -> Unit,
     onSaveAcpAgent: (AcpAgentForm) -> Unit,
-    onProbeHarness: (String) -> Unit,
-    onLoginHarness: (String) -> Unit,
-    onLogoutHarness: (String) -> Unit,
-    onOpenHarnessDetail: (String, String) -> Unit,
-    /** 未安装的后端：跳市场并预填安装地址。 */
-    onInstallHarness: (String) -> Unit = {},
-    onDismissHarnessLogin: () -> Unit,
-    onDismissHarnessDetail: () -> Unit,
     onDismissAcpNotice: () -> Unit,
-    onDismissHarnessNotice: () -> Unit,
     agentExtras: AgentExtrasUiState = AgentExtrasUiState(),
     onLoadAgentExtras: () -> Unit = {},
     onPromptFile: (String, Boolean) -> Unit = { _, _ -> },
@@ -92,18 +77,15 @@ fun RuntimeScreen(
     onLoopDraft: (String) -> Unit = {},
     onLoopSave: () -> Unit = {},
     onLoopClose: () -> Unit = {},
-    /** true 时渲染「Harness / 智能体附加设置」；ACP 页本身不再展示这两个页签。 */
+    /** true 时只渲染智能体附加设置；ACP 页不再展示 Harness 与智能体页签。 */
     advancedMode: Boolean = false,
-    /** ACP 页底部跳转到高级运行时页。 */
-    onOpenAdvanced: (() -> Unit)? = null,
 ) {
-    var tab by remember { mutableStateOf(if (advancedMode) TAB_HARNESS else TAB_ACP) }
     var editing by remember { mutableStateOf<AcpAgentForm?>(null) }
-    var logoutTarget by remember { mutableStateOf<HarnessProviderDto?>(null) }
-    val context = LocalContext.current
-    val confirmBrowser = io.qwenpaw.node.ui.common.rememberBrowserConfirm()
 
-    LaunchedEffect(Unit) { onEnsureLoaded() }
+    LaunchedEffect(Unit) {
+        onEnsureLoaded()
+        if (advancedMode) onLoadAgentExtras()
+    }
 
     if (!advancedMode) editing?.let { form ->
         AcpAgentEditPage(
@@ -132,7 +114,7 @@ fun RuntimeScreen(
                     stringResource(R.string.runtime_acp_subtitle)
                 },
                 onBack = onBack,
-                busy = acp.saving || harness.saving,
+                busy = acp.saving,
             )
         },
     ) { padding ->
@@ -144,52 +126,20 @@ fun RuntimeScreen(
                 .padding(bottom = 24.dp),
         ) {
             if (advancedMode) {
-                io.qwenpaw.node.ui.design.QwenSegmented(
-                    segments = listOf(
-                        io.qwenpaw.node.ui.design.QwenSegment(
-                            TAB_HARNESS.toString(),
-                            "Harness",
-                        ),
-                        io.qwenpaw.node.ui.design.QwenSegment(
-                            TAB_AGENT.toString(),
-                            stringResource(R.string.runtime_tab_agent),
-                        ),
-                    ),
-                    selected = tab.toString(),
-                    onSelect = { next ->
-                        next.toIntOrNull()?.let { target ->
-                            tab = target
-                            if (target == TAB_AGENT) onLoadAgentExtras()
-                        }
-                    },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                AgentExtrasTab(
+                    state = agentExtras,
+                    onPromptFile = onPromptFile,
+                    onLanguage = onAgentLanguage,
+                    onCoding = onCodingEnabled,
+                    onAdvisor = onAdvisorEnabled,
+                    onAdvisorFlag = onAdvisorFlag,
+                    onAdvisorNumbers = onAdvisorNumbers,
+                    onLoopCreate = onLoopCreate,
+                    onLoopEdit = onLoopEdit,
+                    onLoopDelete = onLoopDelete,
+                    onLoopDuplicate = onLoopDuplicate,
+                    onDismissNotice = onDismissAgentExtrasNotice,
                 )
-                if (tab == TAB_HARNESS) {
-                    HarnessTab(
-                        state = harness,
-                        onProbe = onProbeHarness,
-                        onLogin = onLoginHarness,
-                        onLogout = { logoutTarget = it },
-                        onDetail = onOpenHarnessDetail,
-                        onInstall = onInstallHarness,
-                        onDismissNotice = onDismissHarnessNotice,
-                    )
-                } else {
-                    AgentExtrasTab(
-                        state = agentExtras,
-                        onPromptFile = onPromptFile,
-                        onLanguage = onAgentLanguage,
-                        onCoding = onCodingEnabled,
-                        onAdvisor = onAdvisorEnabled,
-                        onAdvisorFlag = onAdvisorFlag,
-                        onAdvisorNumbers = onAdvisorNumbers,
-                        onLoopCreate = onLoopCreate,
-                        onLoopEdit = onLoopEdit,
-                        onLoopDelete = onLoopDelete,
-                        onLoopDuplicate = onLoopDuplicate,
-                        onDismissNotice = onDismissAgentExtrasNotice,
-                    )
-                }
             } else {
                 AcpTab(
                     state = acp,
@@ -198,21 +148,6 @@ fun RuntimeScreen(
                     onSave = onSaveAcpAgent,
                     onDismissNotice = onDismissAcpNotice,
                 )
-                onOpenAdvanced?.let { open ->
-                    SectionHeader(stringResource(R.string.runtime_advanced_title))
-                    Card {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = stringResource(R.string.runtime_advanced_hint),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            TextButton(onClick = open) {
-                                Text(stringResource(R.string.runtime_advanced_open))
-                            }
-                        }
-                    }
-                }
             }
         }
     }
@@ -226,98 +161,6 @@ fun RuntimeScreen(
                 onSaveAcpAgent(updated)
                 editing = null
             },
-        )
-    }
-
-    harness.login?.let { login ->
-        AlertDialog(
-            onDismissRequest = onDismissHarnessLogin,
-            title = { Text(login.title) },
-            text = {
-                Column {
-                    login.fields.forEach { (key, value) ->
-                        Text(
-                            text = stringResource(R.string.runtime_login_field, key, value),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(vertical = 2.dp),
-                        )
-                    }
-                    if (harness.waitingLogin != null) {
-                        Spacer(Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(
-                                modifier = Modifier
-                                    .padding(end = 8.dp)
-                                    .width(16.dp)
-                                    .height(16.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Text(
-                                text = stringResource(R.string.runtime_waiting_login),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                login.url?.let { url ->
-                    TextButton(onClick = { confirmBrowser(url) }) {
-                        Text(stringResource(R.string.runtime_open_verify_page))
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissHarnessLogin) {
-                    Text(stringResource(R.string.action_close))
-                }
-            },
-        )
-    }
-
-    harness.detail?.let { detail ->
-        AlertDialog(
-            onDismissRequest = onDismissHarnessDetail,
-            title = { Text(detail.title) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .height(360.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    detail.lines.forEach { line ->
-                        Text(
-                            text = line,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(vertical = 2.dp),
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = onDismissHarnessDetail) {
-                    Text(stringResource(R.string.action_close))
-                }
-            },
-        )
-    }
-
-    logoutTarget?.let { provider ->
-        DestructiveActionDialog(
-            title = stringResource(
-                R.string.runtime_logout_title,
-                provider.name.ifBlank { provider.id },
-            ),
-            message = stringResource(R.string.runtime_logout_message),
-            impacts = listOf(stringResource(R.string.runtime_logout_impact)),
-            confirmLabel = stringResource(R.string.runtime_action_logout),
-            confirmDanger = false,
-            onConfirm = {
-                onLogoutHarness(provider.id)
-                logoutTarget = null
-            },
-            onDismiss = { logoutTarget = null },
         )
     }
 
@@ -718,133 +561,7 @@ private fun AcpAgentEditPage(
 }
 
 @Composable
-private fun HarnessTab(
-    state: HarnessUiState,
-    onProbe: (String) -> Unit,
-    onLogin: (String) -> Unit,
-    onLogout: (HarnessProviderDto) -> Unit,
-    onDetail: (String, String) -> Unit,
-    onInstall: (String) -> Unit,
-    onDismissNotice: () -> Unit,
-) {
-    val confirmBrowser = io.qwenpaw.node.ui.common.rememberBrowserConfirm()
-    state.error?.let { message ->
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-        )
-    }
-    state.notice?.let { message ->
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-        )
-    }
-    if (state.error != null || state.notice != null) {
-        TextButton(onClick = onDismissNotice) {
-            Text(stringResource(R.string.runtime_action_clear_notice))
-        }
-    }
-
-    SectionHeader(
-        stringResource(R.string.runtime_section_external_runtimes),
-        pluralStringResource(
-            R.plurals.runtime_item_count,
-            state.providers.size,
-            state.providers.size,
-        ),
-    )
-    state.providers.forEach { provider ->
-        Card {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = provider.displayName,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = harnessStateText(provider),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = when {
-                                !provider.isAvailable || !provider.installed -> MaterialTheme.colorScheme.onSurfaceVariant
-                                provider.authenticated -> MaterialTheme.colorScheme.secondary
-                                else -> MaterialTheme.colorScheme.onSurface
-                            },
-                        )
-                    }
-                }
-                provider.error?.takeIf { it.isNotBlank() }?.let { error ->
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = error,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    TextButton(
-                        enabled = provider.isAvailable,
-                        onClick = { onProbe(provider.id) },
-                    ) { Text(stringResource(R.string.runtime_action_probe)) }
-                    TextButton(
-                        enabled = provider.isAvailable && provider.installed && !provider.authenticated,
-                        onClick = { onLogin(provider.id) },
-                    ) { Text(stringResource(R.string.runtime_action_login)) }
-                    TextButton(
-                        enabled = provider.authenticated,
-                        onClick = { onLogout(provider) },
-                    ) { Text(stringResource(R.string.runtime_action_logout)) }
-                }
-                if (provider.isAvailable && provider.installed) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        TextButton(onClick = { onDetail(provider.id, "models") }) {
-                            Text(stringResource(R.string.runtime_tab_models))
-                        }
-                        TextButton(onClick = { onDetail(provider.id, "mcp") }) { Text("MCP") }
-                        TextButton(onClick = { onDetail(provider.id, "skills") }) {
-                            Text(stringResource(R.string.runtime_tab_skills))
-                        }
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-    }
-
-    if (state.installable.isNotEmpty()) {
-        SectionHeader(
-            stringResource(R.string.runtime_section_installable),
-            stringResource(R.string.runtime_install_hint),
-        )
-        state.installable.forEach { entry ->
-            androidx.compose.material3.Card {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = entry.name.ifBlank { entry.pluginId },
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    if (entry.description.isNotBlank()) {
-                        Text(entry.description, style = MaterialTheme.typography.bodySmall)
-                    }
-                    TextButton(onClick = { onInstall(entry.installUrl) }) {
-                        Text(stringResource(R.string.runtime_action_install))
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-    }
-}
-
-@Composable
-private fun harnessStateText(provider: HarnessProviderDto): String = when (provider.status) {
+internal fun harnessStateText(provider: HarnessProviderDto): String = when (provider.status) {
     "disabled" -> stringResource(R.string.runtime_state_plugin_disabled)
     "failed" -> stringResource(R.string.runtime_state_plugin_failed)
     else -> when {

@@ -69,8 +69,6 @@
     <string name="console_entry_browser_sub">控制链路状态</string>
     <string name="console_entry_market">扩展市场</string>
     <string name="console_entry_market_sub">技能、插件与主题</string>
-    <string name="console_entry_external_runtime">外部运行时</string>
-    <string name="console_entry_external_runtime_sub">Harness 登录与智能体附加设置</string>
     <string name="console_entry_app_center">App 中心</string>
     <string name="console_entry_app_center_sub">已安装的 PawApp</string>
 </resources>

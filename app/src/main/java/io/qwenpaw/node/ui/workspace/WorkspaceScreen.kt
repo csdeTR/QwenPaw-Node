@@ -109,6 +109,8 @@ fun WorkspaceScreen(
     onOpenRoot: (WorkspaceRoot) -> Unit,
     onOpenGit: () -> Unit = {},
     onOpenCheckpoint: () -> Unit = {},
+    /** 智能体级设置（系统提示、语言、编码与顾问模式、Loop）。 */
+    onOpenAgentSettings: () -> Unit = {},
     onLoadProjects: () -> Unit = {},
     onSetDefaultProject: (String) -> Unit = {},
     onResetProjectDirs: () -> Unit = {},
@@ -213,6 +215,7 @@ fun WorkspaceScreen(
                 onOpenRoot = onOpenRoot,
                 onOpenGit = onOpenGit,
                 onOpenCheckpoint = onOpenCheckpoint,
+                onOpenAgentSettings = onOpenAgentSettings,
                 onManageProjects = {
                     showProjects = true
                     onLoadProjects()
@@ -413,6 +416,7 @@ private fun WorkspaceTopBar(
     onOpenRoot: (WorkspaceRoot) -> Unit,
     onOpenGit: () -> Unit,
     onOpenCheckpoint: () -> Unit,
+    onOpenAgentSettings: () -> Unit,
     onManageProjects: () -> Unit,
     onMemoryStatus: () -> Unit,
     onRequestDirectoryDownload: () -> Unit,
@@ -456,6 +460,11 @@ private fun WorkspaceTopBar(
                         icon = QwenIcons.clock,
                         description = stringResource(R.string.workspace_checkpoint),
                         onClick = onOpenCheckpoint,
+                    )
+                    IconCircle(
+                        icon = QwenIcons.settings,
+                        description = stringResource(R.string.workspace_agent_settings),
+                        onClick = onOpenAgentSettings,
                     )
                 }
                 if (state.root == WorkspaceRoot.PROJECT) {

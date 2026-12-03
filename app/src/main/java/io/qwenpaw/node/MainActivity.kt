@@ -818,7 +818,6 @@ private fun QwenPawNav(
             ConsoleEntryId.BROWSER -> navigator.open(AppRoutes.CONSOLE_BROWSER)
             ConsoleEntryId.MARKET -> navigator.open(AppRoutes.CONSOLE_MARKET)
             ConsoleEntryId.APP_CENTER -> navigator.open(AppRoutes.CONSOLE_APP_CENTER)
-            ConsoleEntryId.EXTERNAL_RUNTIME -> navigator.open(AppRoutes.CONSOLE_RUNTIME_ADVANCED)
         }
     }
 
@@ -1505,6 +1504,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onBack = { navigator.back() },
                     onOpenGit = { navigator.open(AppRoutes.CONSOLE_WORKSPACE_GIT) },
                     onOpenCheckpoint = { navigator.open(AppRoutes.CONSOLE_CHECKPOINT) },
+                    onOpenAgentSettings = { navigator.open(AppRoutes.CONSOLE_RUNTIME_ADVANCED) },
                 )
             }
 
@@ -1810,20 +1810,11 @@ settingsStateHolder.SaveableStateProvider("settings") {
             AppPage.RUNTIME -> RuntimeRoute(
                 viewModel = viewModel,
                 onBack = { navigator.back() },
-                onOpenMarket = { url ->
-                    viewModel.market.openInstallUrlDialog(url)
-                    navigator.open(AppRoutes.CONSOLE_MARKET)
-                },
-                onOpenAdvanced = { navigator.open(AppRoutes.CONSOLE_RUNTIME_ADVANCED) },
             )
 
             AppPage.RUNTIME_ADVANCED -> RuntimeRoute(
                 viewModel = viewModel,
                 onBack = { navigator.back() },
-                onOpenMarket = { url ->
-                    viewModel.market.openInstallUrlDialog(url)
-                    navigator.open(AppRoutes.CONSOLE_MARKET)
-                },
                 advanced = true,
             )
 
@@ -2316,6 +2307,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
             // 智能体创建独立页在 S4 接入；在此之前路由存在但立即返回，避免不可达的空页。
             AppPage.AGENT_CREATE -> {
                 val createState by viewModel.agentCreate.state.collectAsState()
+                val harness by viewModel.runtime.harness.collectAsState()
                 val bridge = appState.bridgeStatus
                 val portabilityReady = appState.bridgeFeaturesEnabled &&
                     bridge is io.qwenpaw.node.data.plugin.BridgeStatus.Ready &&
@@ -2343,6 +2335,15 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onOpenPortability = { newId ->
                         viewModel.agentCreate.reset()
                         navigator.replace(AppRoutes.agentPortability(newId))
+                    },
+                    harness = harness,
+                    onLoadHarness = viewModel.runtime::loadHarness,
+                    onProbeHarness = viewModel.runtime::probe,
+                    onLoginHarness = viewModel.runtime::login,
+                    onDismissHarnessLogin = viewModel.runtime::dismissLogin,
+                    onOpenInstall = { url ->
+                        viewModel.market.openInstallUrlDialog(url)
+                        navigator.open(AppRoutes.CONSOLE_MARKET)
                     },
                 )
             }
@@ -3221,33 +3222,18 @@ private fun consolePageOf(screen: AppPage): ConsolePage? = when (screen) {
 private fun RuntimeRoute(
     viewModel: AppViewModel,
     onBack: () -> Unit,
-    onOpenMarket: (String) -> Unit,
     advanced: Boolean = false,
-    onOpenAdvanced: (() -> Unit)? = null,
 ) {
     val acp by viewModel.runtime.acp.collectAsState()
-    val harness by viewModel.runtime.harness.collectAsState()
     val agentExtras by viewModel.runtime.agentExtras.collectAsState()
-    LaunchedEffect(Unit) {
-        viewModel.runtime.loadAcp()
-        viewModel.runtime.loadHarness()
-    }
+    LaunchedEffect(Unit) { viewModel.runtime.loadAcp() }
     io.qwenpaw.node.ui.settings.RuntimeScreen(
         acp = acp,
-        harness = harness,
         onBack = onBack,
         onEnsureLoaded = {},
         onSaveNodePath = viewModel.runtime::saveNodePath,
         onSaveAcpAgent = viewModel.runtime::saveAcpAgent,
-        onProbeHarness = viewModel.runtime::probe,
-        onLoginHarness = viewModel.runtime::login,
-        onLogoutHarness = viewModel.runtime::logout,
-        onOpenHarnessDetail = viewModel.runtime::openDetail,
-        onInstallHarness = onOpenMarket,
-        onDismissHarnessLogin = viewModel.runtime::dismissLogin,
-        onDismissHarnessDetail = viewModel.runtime::dismissDetail,
         onDismissAcpNotice = viewModel.runtime::dismissAcpNotice,
-        onDismissHarnessNotice = viewModel.runtime::dismissHarnessNotice,
         agentExtras = agentExtras,
         onLoadAgentExtras = { viewModel.runtime.loadAgentExtras() },
         onPromptFile = viewModel.runtime::setPromptFile,
@@ -3265,7 +3251,6 @@ private fun RuntimeRoute(
         onLoopClose = viewModel.runtime::closeCustomLoopEditor,
         onDismissAgentExtrasNotice = viewModel.runtime::dismissAgentExtrasNotice,
         advancedMode = advanced,
-        onOpenAdvanced = onOpenAdvanced,
     )
 }
 
@@ -3440,6 +3425,7 @@ private fun WorkspaceRoute(
     onBack: () -> Unit,
     onOpenGit: () -> Unit,
     onOpenCheckpoint: () -> Unit,
+    onOpenAgentSettings: () -> Unit,
 ) {
     androidx.compose.runtime.DisposableEffect(state.root) {
         viewModel.workspace.startWatching()
@@ -3453,6 +3439,7 @@ private fun WorkspaceRoute(
         onOpenRoot = viewModel.workspace::openRoot,
         onOpenGit = onOpenGit,
         onOpenCheckpoint = onOpenCheckpoint,
+        onOpenAgentSettings = onOpenAgentSettings,
         onLoadProjects = viewModel.workspace::loadProjectAdmin,
         onSetDefaultProject = viewModel.workspace::setDefaultProject,
         onResetProjectDirs = viewModel.workspace::resetProjectDirs,

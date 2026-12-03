@@ -3,9 +3,7 @@
     <!-- 运行时：RuntimeScreen 与 RuntimeConfigViewModel -->
     <string name="runtime_title">运行时</string>
     <string name="runtime_title_acp">ACP</string>
-    <string name="runtime_advanced_title">外部运行时</string>
-    <string name="runtime_advanced_hint">Harness 登录、系统提示、编码与顾问模式、Loop 管理属于智能体级设置，集中在这里维护。</string>
-    <string name="runtime_advanced_open">打开外部运行时与智能体设置</string>
+    <string name="runtime_advanced_title">智能体设置</string>
     <string name="runtime_acp_subtitle">通过 ACP 协议接入工具，供当前智能体调用</string>
     <string name="runtime_login_field">%1$s：%2$s</string>
     <string name="runtime_waiting_login">等待授权完成，最长等待 2 分钟</string>

@@ -413,5 +413,7 @@
     <string name="agent_create_error_mail_provider">自定义域名需要选择企业邮箱服务商</string>
     <string name="agent_create_error_mail_auth_code">授权码需为 16 位</string>
     <string name="agent_create_backend_settings">后端设置</string>
+    <string name="agent_create_backend_runtime">运行时状态</string>
+    <string name="agent_create_backend_needs_install">尚未安装「%1$s」，安装并登录后即可使用该后端。</string>
     <string name="agents_action_import_data">导入数据</string>
 </resources>

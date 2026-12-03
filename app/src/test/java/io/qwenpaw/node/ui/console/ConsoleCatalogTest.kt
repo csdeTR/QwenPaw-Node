@@ -81,7 +81,6 @@ class ConsoleCatalogTest {
             listOf(
                 ConsoleEntryId.MARKET,
                 ConsoleEntryId.APP_CENTER,
-                ConsoleEntryId.EXTERNAL_RUNTIME,
             ),
             extensions,
         )

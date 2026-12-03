@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -47,7 +48,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.AgentBackendDto
+import io.qwenpaw.node.data.model.HarnessProviderDto
+import io.qwenpaw.node.data.model.PluginCatalogEntryDto
 import io.qwenpaw.node.data.model.PoolSkillDto
+import io.qwenpaw.node.ui.settings.HarnessUiState
+import io.qwenpaw.node.ui.settings.harnessStateText
 import io.qwenpaw.node.ui.common.SecretVisibilityTrailingIcon
 import io.qwenpaw.node.ui.common.rememberSecretVisibility
 import io.qwenpaw.node.ui.design.QwenCard
@@ -76,8 +81,18 @@ fun AgentCreateScreen(
     onEnsureOptions: () -> Unit,
     onSave: (onResult: (String?) -> Unit) -> Unit,
     onOpenPortability: (String) -> Unit,
+    /** 第三方后端对应的 Harness 运行时状态：安装与登录都在新建页完成。 */
+    harness: HarnessUiState = HarnessUiState(),
+    onLoadHarness: () -> Unit = {},
+    onProbeHarness: (String) -> Unit = {},
+    onLoginHarness: (String) -> Unit = {},
+    onDismissHarnessLogin: () -> Unit = {},
+    onOpenInstall: (String) -> Unit = {},
 ) {
     LaunchedEffect(Unit) { onEnsureOptions() }
+    LaunchedEffect(state.draft.backend) {
+        if (!state.draft.isQwenPaw) onLoadHarness()
+    }
     BackHandler { onBack() }
 
     val draft = state.draft
@@ -197,7 +212,7 @@ fun AgentCreateScreen(
                                     onValueChange = { value ->
                                         onDraftChange {
                                             it.copy(
-                                                                backendSettings = it.backendSettings + (name to value),
+                                                backendSettings = it.backendSettings + (name to value),
                                             )
                                         }
                                     },
@@ -211,6 +226,14 @@ fun AgentCreateScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
+                        HarnessBackendStatus(
+                            backend = state.backends.firstOrNull { it.id == draft.backend },
+                            harness = harness,
+                            onProbe = onProbeHarness,
+                            onLogin = onLoginHarness,
+                            onDismissLogin = onDismissHarnessLogin,
+                            onInstall = onOpenInstall,
+                        )
                     }
                 }
             }
@@ -626,6 +649,151 @@ private fun BackendRow(
                 }
             }
         }
+    }
+}
+
+/** 后端与 Harness provider 对齐用的键：插件 id 优先，旧形状退回后端 id。 */
+internal fun harnessBackendKey(backend: AgentBackendDto): String =
+    backend.pluginId?.takeIf { it.isNotBlank() } ?: backend.id
+
+internal fun harnessProviderFor(
+    backend: AgentBackendDto,
+    providers: List<HarnessProviderDto>,
+): HarnessProviderDto? {
+    val key = harnessBackendKey(backend)
+    return providers.firstOrNull { provider ->
+        // 探测接口返回的 provider 不带 plugin_id，需按后端 id 再对一次。
+        provider.id == key || (provider.pluginId.isNotBlank() && provider.pluginId == key) ||
+            provider.id == backend.id ||
+            (backend.pluginId != null && provider.pluginId == backend.pluginId)
+    }
+}
+
+internal fun harnessInstallableFor(
+    backend: AgentBackendDto,
+    installable: List<PluginCatalogEntryDto>,
+): PluginCatalogEntryDto? {
+    val key = harnessBackendKey(backend)
+    return installable.firstOrNull { it.id == key || it.pluginId == key }
+}
+
+/**
+ * 第三方后端依赖 Harness 运行时：未安装给安装入口，未登录给登录入口，
+ * 状态与运行时页共用 [harnessStateText]，不再要求用户切到 ACP 页操作。
+ */
+@Composable
+private fun HarnessBackendStatus(
+    backend: AgentBackendDto?,
+    harness: HarnessUiState,
+    onProbe: (String) -> Unit,
+    onLogin: (String) -> Unit,
+    onDismissLogin: () -> Unit,
+    onInstall: (String) -> Unit,
+) {
+    if (backend == null) return
+    val provider = harnessProviderFor(backend, harness.providers)
+    val installable = if (provider == null) {
+        harnessInstallableFor(backend, harness.installable)
+    } else {
+        null
+    }
+    if (provider == null && installable == null) return
+    val confirmBrowser = io.qwenpaw.node.ui.common.rememberBrowserConfirm()
+
+    Spacer(Modifier.height(10.dp))
+    Text(
+        text = stringResource(R.string.agent_create_backend_runtime),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(4.dp))
+
+    if (provider != null) {
+        Text(
+            text = harnessStateText(provider),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (provider.authenticated) {
+                MaterialTheme.colorScheme.secondary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+        provider.error?.takeIf { it.isNotBlank() }?.let { message ->
+            Text(
+                text = message,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            TextButton(
+                enabled = provider.isAvailable && !harness.saving,
+                onClick = { onProbe(provider.id) },
+            ) { Text(stringResource(R.string.runtime_action_probe)) }
+            TextButton(
+                enabled = provider.isAvailable && provider.installed &&
+                    !provider.authenticated && !harness.saving,
+                onClick = { onLogin(provider.id) },
+            ) { Text(stringResource(R.string.runtime_action_login)) }
+        }
+    } else if (installable != null) {
+        Text(
+            text = stringResource(
+                R.string.agent_create_backend_needs_install,
+                installable.name.ifBlank { installable.pluginId },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = { onInstall(installable.installUrl) }) {
+            Text(stringResource(R.string.runtime_action_install))
+        }
+    }
+
+    harness.login?.let { login ->
+        AlertDialog(
+            onDismissRequest = onDismissLogin,
+            title = { Text(login.title) },
+            text = {
+                Column {
+                    login.fields.forEach { (name, value) ->
+                        Text(
+                            text = stringResource(R.string.runtime_login_field, name, value),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(vertical = 2.dp),
+                        )
+                    }
+                    if (harness.waitingLogin != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .padding(end = 8.dp)
+                                    .size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Text(
+                                text = stringResource(R.string.runtime_waiting_login),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                login.url?.let { url ->
+                    TextButton(onClick = { confirmBrowser(url) }) {
+                        Text(stringResource(R.string.runtime_open_verify_page))
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissLogin) {
+                    Text(stringResource(R.string.action_close))
+                }
+            },
+        )
     }
 }
 

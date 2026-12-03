@@ -144,7 +144,8 @@ fun AgentsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             io.qwenpaw.node.ui.design.CollapsibleHeader(
-                collapsed = scrollState.value > 72,
+                // 管理页是二级页，顶栏直接收成单行，避免占掉首屏。
+                collapsed = onBack != null || scrollState.value > 72,
                 title = stringResource(
                     if (onBack != null) R.string.agents_title_manage else R.string.tab_agents,
                 ),
@@ -160,15 +161,15 @@ fun AgentsScreen(
                             label = stringResource(R.string.home_manage),
                             onClick = onOpenManage,
                         )
-                        IconButton(
-                            onClick = onOpenCreate,
-                            enabled = !state.busy,
-                        ) {
-                            Icon(
-                                imageVector = QwenIcons.plus,
-                                contentDescription = stringResource(R.string.agents_action_new),
-                            )
-                        }
+                    }
+                    IconButton(
+                        onClick = onOpenCreate,
+                        enabled = !state.busy,
+                    ) {
+                        Icon(
+                            imageVector = QwenIcons.plus,
+                            contentDescription = stringResource(R.string.agents_action_new),
+                        )
                     }
                 },
             )

@@ -9,6 +9,7 @@
     <string name="workspace_parent">上一级</string>
     <string name="workspace_git_commit">Git 提交</string>
     <string name="workspace_checkpoint">检查点</string>
+    <string name="workspace_agent_settings">智能体设置</string>
     <string name="workspace_upload">上传文件</string>
     <string name="workspace_download_directory">下载此目录</string>
     <string name="workspace_project_hint">项目目录未绑定时，这里显示服务端默认工作区。</string>
