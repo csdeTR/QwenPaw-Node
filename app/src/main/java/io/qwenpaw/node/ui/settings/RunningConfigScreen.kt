@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.ActiveModelDto
+import io.qwenpaw.node.ui.design.qwenSheetMaxHeight
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
@@ -130,6 +130,8 @@ fun RunningConfigScreen(
     onSaveModels: () -> Unit = {},
     advisorEnabled: Boolean = false,
     onSaveAdvisorEnabled: (Boolean) -> Unit = {},
+    projectOptions: List<Pair<String, String>> = emptyList(),
+    onLoadProjects: () -> Unit = {},
 ) {
     val baseline = remember(state.raw) { state.form }
     var form by remember(state.raw) { mutableStateOf(state.form) }
@@ -160,6 +162,7 @@ fun RunningConfigScreen(
         onEnsureLoaded()
         onLoadAgentExtras()
         onEnsureModels()
+        onLoadProjects()
     }
     LaunchedEffect(tab) {
         if (tab == RunningTab.MEMORY.key) onLoadMemory()
@@ -317,7 +320,12 @@ fun RunningConfigScreen(
                     selected = slot == null,
                 )
             }
-            list += modelDefaults.choices.map { choice ->
+            val eligible = if (kind == "decision") {
+                modelDefaults.choices.filter { it.modelType == "decision" }
+            } else {
+                modelDefaults.choices.filter { it.modelType != "decision" }
+            }
+            list += eligible.map { choice ->
                 ModelPickerOption(
                     key = choice.providerId + "\u0000" + choice.modelId,
                     label = choice.modelName,
@@ -436,6 +444,7 @@ fun RunningConfigScreen(
         language = envLanguage,
         timezone = envTimezone,
         projectDir = envProjectDir,
+        projectOptions = projectOptions,
         modelTitle = when ((activeSheet as? RunSheet.Model)?.kind) {
             "main" -> stringResource(R.string.runconfig_model_main)
             "thinking" -> stringResource(R.string.runconfig_model_thinking)
@@ -2288,7 +2297,7 @@ private fun CustomLoopSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.92f)
+                .qwenSheetMaxHeight(0.9f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

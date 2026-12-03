@@ -224,6 +224,7 @@
     <string name="runconfig_workspace_sheet_title">选择项目工作区</string>
     <string name="runconfig_workspace_sheet_note">绝对路径留空表示使用服务端默认工作区；切换后保存会重新加载当前 Agent。</string>
     <string name="runconfig_workspace_path">绝对目录路径</string>
+    <string name="runconfig_workspace_options">选择已有项目目录</string>
     <string name="runconfig_model_sheet_note">选择后进入页面草稿，保存时一起提交。</string>
     <string name="runconfig_model_sheet_empty">暂无可用模型。</string>
     <string name="runconfig_model_follow_global">跟随全局模型</string>

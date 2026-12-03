@@ -3308,6 +3308,32 @@ private fun RunningConfigRoute(
     }
     val agentExtras by viewModel.runtime.agentExtras.collectAsState()
     val modelDefaults by viewModel.modelDefaults.state.collectAsState()
+    val projectOptions = androidx.compose.runtime.remember(
+        workspaceState.projectDirs,
+        workspaceState.projects,
+    ) {
+        buildList {
+            val dirs = workspaceState.projectDirs
+                ?.get("project_dirs")
+                as? kotlinx.serialization.json.JsonArray
+            dirs?.forEach { element ->
+                val obj = element as? kotlinx.serialization.json.JsonObject
+                val path = (obj?.get("path")
+                    as? kotlinx.serialization.json.JsonPrimitive)?.content
+                val label = (obj?.get("label")
+                    as? kotlinx.serialization.json.JsonPrimitive)?.content
+                if (!path.isNullOrBlank()) add(path to (label ?: path))
+            }
+            workspaceState.projects.forEach { element ->
+                val obj = element as? kotlinx.serialization.json.JsonObject
+                val path = (obj?.get("path")
+                    as? kotlinx.serialization.json.JsonPrimitive)?.content
+                val name = (obj?.get("name")
+                    as? kotlinx.serialization.json.JsonPrimitive)?.content
+                if (!path.isNullOrBlank()) add(path to (name ?: path))
+            }
+        }.distinctBy { it.first }
+    }
     val unset = stringResource(io.qwenpaw.node.R.string.runconfig_model_unset)
     val modelRows = listOf(
         stringResource(io.qwenpaw.node.R.string.runconfig_model_main) to
@@ -3409,6 +3435,8 @@ private fun RunningConfigRoute(
         advisorEnabled = (agentExtras.advisor?.get("enabled")
             as? kotlinx.serialization.json.JsonPrimitive)?.content == "true",
         onSaveAdvisorEnabled = viewModel.runtime::setAdvisorEnabled,
+        projectOptions = projectOptions,
+        onLoadProjects = viewModel.workspace::loadProjectAdmin,
     )
 }
 

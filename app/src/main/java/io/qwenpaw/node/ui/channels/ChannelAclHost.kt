@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,6 +53,7 @@ import io.qwenpaw.node.data.channel.channelDisplayNameRes
 import io.qwenpaw.node.data.model.AclPendingDto
 import io.qwenpaw.node.data.model.AclUserInfoDto
 import io.qwenpaw.node.ui.acl.AclUiState
+import io.qwenpaw.node.ui.design.qwenSheetMaxHeight
 import io.qwenpaw.node.ui.design.QwenDivider
 import io.qwenpaw.node.ui.design.QwenEmptyState
 import io.qwenpaw.node.ui.design.QwenSegment
@@ -121,7 +121,7 @@ fun ChannelAclPendingContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.94f)
+            .qwenSheetMaxHeight(0.9f)
             .background(MaterialTheme.colorScheme.surface)
             .padding(horizontal = 16.dp),
     ) {
@@ -142,7 +142,7 @@ fun ChannelAclAccessContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.94f)
+            .qwenSheetMaxHeight(0.9f)
             .background(MaterialTheme.colorScheme.surface)
             .padding(horizontal = 16.dp),
     ) {

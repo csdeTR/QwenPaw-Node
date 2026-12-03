@@ -3206,6 +3206,7 @@
   "runconfig_workspace_sheet_title": "Choose project workspace",
   "runconfig_workspace_sheet_note": "Leave the absolute path empty to use the server default. Saving reloads the current agent.",
   "runconfig_workspace_path": "Absolute directory path",
+  "runconfig_workspace_options": "Choose an existing project directory",
   "runconfig_model_sheet_note": "Selections are staged and submitted with Save.",
   "runconfig_model_sheet_empty": "No models available.",
   "runconfig_model_follow_global": "Follow global model",

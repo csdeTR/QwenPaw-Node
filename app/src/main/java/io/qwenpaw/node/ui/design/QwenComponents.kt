@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -287,6 +288,12 @@ data class QwenSheetAction(
     val enabled: Boolean = true,
     val onClick: () -> Unit,
 )
+
+
+/** 底部弹层的最高位置：内容最多占屏幕 90%，避免快速上滑时越界回弹。 */
+@Composable
+fun Modifier.qwenSheetMaxHeight(fraction: Float = 0.9f): Modifier =
+    heightIn(max = (LocalConfiguration.current.screenHeightDp * fraction).dp)
 
 /** 全项目统一的动作面板；用于替代无图标的 DropdownMenu 与长按菜单。 */
 @OptIn(ExperimentalMaterial3Api::class)

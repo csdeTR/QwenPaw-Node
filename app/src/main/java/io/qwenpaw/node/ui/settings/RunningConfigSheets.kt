@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.qwenSheetMaxHeight
 import io.qwenpaw.node.ui.chat.APPROVAL_OPTIONS
 import io.qwenpaw.node.ui.chat.approvalVisual
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -79,6 +79,7 @@ internal fun RunSheetHost(
     language: String,
     timezone: String,
     projectDir: String,
+    projectOptions: List<Pair<String, String>>,
     modelTitle: String,
     modelOptions: List<ModelPickerOption>,
     approvalLevel: String,
@@ -109,6 +110,7 @@ internal fun RunSheetHost(
             )
             RunSheet.Workspace -> WorkspaceSheetContent(
                 current = projectDir,
+                options = projectOptions,
                 onApply = onWorkspace,
                 onDismiss = onDismiss,
             )
@@ -157,7 +159,7 @@ private fun SheetColumn(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.9f)
+            .qwenSheetMaxHeight(0.9f)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -288,6 +290,7 @@ internal fun TimezoneSheetContent(
 @Composable
 internal fun WorkspaceSheetContent(
     current: String,
+    options: List<Pair<String, String>> = emptyList(),
     onApply: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -299,6 +302,23 @@ internal fun WorkspaceSheetContent(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (options.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.runconfig_workspace_options),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            options.forEach { (path, label) ->
+                OptionRow(
+                    title = label.ifBlank { path },
+                    subtitle = path,
+                    selected = draft == path,
+                    icon = QwenIcons.folder,
+                    onClick = { draft = path },
+                )
+            }
+        }
         OutlinedTextField(
             value = draft,
             onValueChange = { draft = it },
