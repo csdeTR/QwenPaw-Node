@@ -68,6 +68,7 @@ import io.qwenpaw.node.ui.chat.approvalVisual
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.theme.QwenIcons
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -261,6 +262,9 @@ fun RunningConfigScreen(
                     onAdvisorDraft = { advisorDraft = it },
                     onOpenApproval = { sheet = RunSheet.Approval },
                     onLoopCreate = { customLoopOpen = true },
+                    customLoops = agentExtras.customLoops,
+                    onLoopEdit = onLoopEdit,
+                    onLoopDelete = onLoopDelete,
                 )
 
                 RunningTab.FAILURE -> FailureTab(form = form, onForm = { form = it })
@@ -656,8 +660,19 @@ private fun ExecutionTab(
     onAdvisorDraft: (Boolean) -> Unit,
     onOpenApproval: () -> Unit,
     onLoopCreate: () -> Unit,
+    customLoops: kotlinx.serialization.json.JsonArray = kotlinx.serialization.json.JsonArray(emptyList()),
+    onLoopEdit: (String) -> Unit = {},
+    onLoopDelete: (String) -> Unit = {},
 ) {
     var loopTab by rememberSaveable { mutableStateOf("default") }
+    val customModes = remember(customLoops) { customLoopInfos(customLoops) }
+    LaunchedEffect(customModes) {
+        if (loopTab.startsWith("custom:") &&
+            customModes.none { loopTab == "custom:${it.id}" }
+        ) {
+            loopTab = "default"
+        }
+    }
     QwenSectionHeader(stringResource(R.string.runconfig_loop_title)) {
         QwenTextAction(
             label = stringResource(R.string.runconfig_loop_new),
@@ -678,17 +693,25 @@ private fun ExecutionTab(
                     QwenSegment("goal", stringResource(R.string.runconfig_loop_goal)),
                     QwenSegment("mission", stringResource(R.string.runconfig_loop_mission)),
                     QwenSegment("advisor", stringResource(R.string.runconfig_loop_advisor)),
-                ),
+                ) + customModes.map { mode ->
+                    QwenSegment("custom:${mode.id}", mode.name)
+                },
                 selected = loopTab,
                 onSelect = { loopTab = it },
             )
         }
     }
 
-    when (loopTab) {
-        "default" -> StandardLoopGates(form, onForm)
-        "goal" -> GoalLoopGates(form, onForm)
-        "mission" -> MissionLoopGates(form, onForm)
+    val custom = customModes.firstOrNull { loopTab == "custom:${it.id}" }
+    when {
+        custom != null -> CustomLoopPane(
+            loop = custom,
+            onEdit = { onLoopEdit(custom.id) },
+            onDelete = { onLoopDelete(custom.id) },
+        )
+        loopTab == "default" -> StandardLoopGates(form, onForm)
+        loopTab == "goal" -> GoalLoopGates(form, onForm)
+        loopTab == "mission" -> MissionLoopGates(form, onForm)
         else -> AdvisorLoopGate(advisorDraft, onAdvisorDraft)
     }
 
@@ -2248,6 +2271,87 @@ private fun NumberField(
     )
 }
 
+
+private data class CustomLoopInfo(
+    val id: String,
+    val name: String,
+    val description: String,
+    val command: String,
+    val enabled: Boolean,
+    val gateCount: Int,
+)
+
+private fun customLoopInfos(items: kotlinx.serialization.json.JsonArray): List<CustomLoopInfo> =
+    items.mapNotNull { element ->
+        val obj = element as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
+        val id = obj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: return@mapNotNull null
+        CustomLoopInfo(
+            id = id,
+            name = obj["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: id,
+            description = obj["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            command = obj["slash_command"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            enabled = obj["enabled"]?.jsonPrimitive?.booleanOrNull == true,
+            gateCount = (obj["gates"] as? kotlinx.serialization.json.JsonArray)?.size ?: 0,
+        )
+    }
+
+@Composable
+private fun CustomLoopPane(
+    loop: CustomLoopInfo,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    QwenCard {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = loop.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    text = stringResource(R.string.runconfig_loop_custom),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            }
+            if (loop.description.isNotBlank()) {
+                Text(
+                    text = loop.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Text(
+                text = stringResource(
+                    R.string.runconfig_custom_loop_summary,
+                    loop.command,
+                    loop.gateCount,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                QwenTextAction(
+                    label = stringResource(R.string.runconfig_loop_edit),
+                    onClick = onEdit,
+                )
+                QwenTextAction(
+                    label = stringResource(R.string.runtime_loop_delete),
+                    onClick = onDelete,
+                )
+            }
+        }
+    }
+}
 
 private data class CustomGateDraft(
     val type: String,

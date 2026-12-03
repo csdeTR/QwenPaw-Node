@@ -3129,6 +3129,7 @@
   "security_allow_hosts_note": "The allowlist takes effect only when web sign-in is enabled",
   "action_apply": "Apply",
   "runconfig_custom_loop_title": "Create loop template",
+  "runconfig_custom_loop_summary": "Slash command %1$s, %2$d gates",
   "runconfig_custom_loop_name": "Template name",
   "runconfig_custom_loop_command": "Slash command",
   "runconfig_custom_loop_description": "Description",

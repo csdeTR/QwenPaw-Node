@@ -148,6 +148,7 @@
 
     <string name="action_apply">应用</string>
     <string name="runconfig_custom_loop_title">新建 Loop 模板</string>
+    <string name="runconfig_custom_loop_summary">斜杠命令 %1$s，共 %2$d 个 Gate</string>
     <string name="runconfig_custom_loop_name">模板名称</string>
     <string name="runconfig_custom_loop_command">斜杠命令</string>
     <string name="runconfig_custom_loop_description">说明</string>
