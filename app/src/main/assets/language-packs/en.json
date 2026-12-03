@@ -448,7 +448,7 @@
   "agent_create_import_switch": "Import data from another client after creation",
   "agent_create_import_hint": "Only available for the qwenpaw backend with a supporting plugin",
   "agent_create_import_unavailable": "The current backend or plugin does not support import",
-  "agent_create_action_save": "Create",
+  "agent_create_action_save": "Save",
   "agent_create_action_saving": "Creating",
   "agent_create_error_name": "Enter a name",
   "agent_create_error_id_length": "ID must be 2 to 64 characters",
@@ -4451,7 +4451,12 @@
   "channels_acl_prev": "Previous",
   "channels_acl_next": "Next",
   "channels_acl_page": "%1$d / %2$d",
-  "channels_acl_remove_confirm": "Remove %1$s from this list?"
+  "channels_acl_remove_confirm": "Remove %1$s from this list?",
+  "workspace_files_hint": "Files come from the agent workspace; profile, daily notes and knowledge are read-only.",
+  "workspace_prompt_add": "Add from workspace",
+  "workspace_prompt_empty": "No files to add",
+  "workspace_digest_graph_badge": "Graph in a later version",
+  "agent_create_section_more": "More settings"
  },
  "plurals": {
   "notification_approval_count": {

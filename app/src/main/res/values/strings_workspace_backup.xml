@@ -358,4 +358,8 @@
     <string name="backup_create_running_hint">正在收集智能体工作区与全局设置。</string>
     <string name="backup_create_done_title">备份已创建</string>
     <string name="backup_create_done_hint">备份 %1$s 已写入服务端。</string>
+    <string name="workspace_files_hint">文件来自智能体工作区；档案、日记与知识库为只读来源。</string>
+    <string name="workspace_prompt_add">从工作区添加</string>
+    <string name="workspace_prompt_empty">没有可加入的文件</string>
+    <string name="workspace_digest_graph_badge">Graph 后续版本</string>
 </resources>

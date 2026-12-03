@@ -428,7 +428,7 @@
     <string name="agent_create_import_switch">创建后导入其他客户端的数据</string>
     <string name="agent_create_import_hint">仅 qwenpaw 后端且配套插件支持导入时可用</string>
     <string name="agent_create_import_unavailable">当前后端或插件不支持导入</string>
-    <string name="agent_create_action_save">创建</string>
+    <string name="agent_create_action_save">保存</string>
     <string name="agent_create_action_saving">正在创建</string>
     <string name="agent_create_error_name">请填写名称</string>
     <string name="agent_create_error_id_length">标识需为 2–64 位</string>
@@ -475,4 +475,5 @@
     <string name="agent_create_backend_third_party_hint">通过插件接入第三方智能体运行时</string>
     <string name="mail_refresh">重新检测</string>
     <string name="agent_create_skills_row_hint">选择初始技能与单技能勾选</string>
+    <string name="agent_create_section_more">更多设置</string>
 </resources>

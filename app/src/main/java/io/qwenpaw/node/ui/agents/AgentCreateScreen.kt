@@ -61,6 +61,8 @@ import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenChip
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenSwitchRow
+import io.qwenpaw.node.ui.design.QwenDivider
+import io.qwenpaw.node.ui.design.QwenGroupCard
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.design.QwenTokens
@@ -282,12 +284,7 @@ fun AgentCreateScreen(
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                }
-            }
-
-            QwenSectionHeader(stringResource(R.string.agent_create_section_workspace))
-            QwenCard {
-                Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
+                    Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = draft.workspaceDir,
                         onValueChange = { value -> onDraftChange { it.copy(workspaceDir = value) } },
@@ -302,8 +299,8 @@ fun AgentCreateScreen(
             }
 
             if (draft.isQwenPaw) {
-                QwenSectionHeader(stringResource(R.string.agent_create_section_mail))
-                QwenCard {
+                QwenSectionHeader(stringResource(R.string.agent_create_section_more))
+                QwenGroupCard {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -324,6 +321,31 @@ fun AgentCreateScreen(
                                         AgentMailMode.DEDICATED -> R.string.agent_create_mail_dedicated
                                     },
                                 ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = QwenIcons.chevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    QwenDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { skillsPanel = true }
+                            .padding(QwenTokens.cardPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.agent_create_section_skills),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = stringResource(R.string.agent_create_skills_row_hint),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -498,53 +520,6 @@ fun AgentCreateScreen(
             }
 
             if (draft.isQwenPaw) {
-                QwenSectionHeader(
-                    title = stringResource(R.string.agent_create_section_skills),
-                    trailing = {
-                        Text(
-                            text = stringResource(
-                                R.string.agent_create_skills_selected,
-                                if (draft.selectedSkills.isEmpty()) {
-                                    when (draft.initialSkills) {
-                                        InitialSkillChoice.ALL -> state.allSkillNames.size
-                                        InitialSkillChoice.BUILTIN -> state.builtinSkillNames.size
-                                        InitialSkillChoice.NONE -> 0
-                                    }
-                                } else {
-                                    draft.selectedSkills.size
-                                },
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                )
-                QwenCard {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { skillsPanel = true }
-                            .padding(QwenTokens.cardPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.agent_create_section_skills),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                text = stringResource(R.string.agent_create_skills_row_hint),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Icon(
-                            imageVector = QwenIcons.chevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
                 val skillsContent: @Composable () -> Unit = {
                 QwenCard {
                     Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
@@ -665,37 +640,6 @@ fun AgentCreateScreen(
                             )
                             skillsContent()
                         }
-                    }
-                }
-            }
-
-            QwenSectionHeader(stringResource(R.string.agent_create_section_import))
-            QwenCard {
-                Column {
-                    QwenSwitchRow(
-                        title = stringResource(R.string.agent_create_import_switch),
-                        subtitle = if (portabilityReady && draft.isQwenPaw) {
-                            stringResource(R.string.agent_create_import_hint)
-                        } else {
-                            stringResource(R.string.agent_create_import_unavailable)
-                        },
-                        checked = draft.importAfterCreate && portabilityReady && draft.isQwenPaw,
-                        enabled = portabilityReady && draft.isQwenPaw,
-                        onCheckedChange = { value ->
-                            onDraftChange { it.copy(importAfterCreate = value) }
-                        },
-                    )
-                    if (draft.importAfterCreate && portabilityReady && draft.isQwenPaw) {
-                        Text(
-                            text = stringResource(R.string.agents_import_subtitle),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(
-                                start = QwenTokens.cardPadding,
-                                end = QwenTokens.cardPadding,
-                                bottom = 12.dp,
-                            ),
-                        )
                     }
                 }
             }

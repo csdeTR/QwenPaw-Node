@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -61,6 +62,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.remote.UploadConflictPolicy
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSegment
+import io.qwenpaw.node.ui.design.QwenTabs
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.common.GetMultipleContent
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -210,31 +215,30 @@ fun WorkspaceScreen(
         onClosePreview()
     }
 
+    val manageProjects = {
+        showProjects = true
+        onLoadProjects()
+    }
+    val openUpload = {
+        write.beginUpload()
+        uploadLauncher.launch(Unit)
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            WorkspaceTopBar(
-                state = state,
+            QwenTopBar(
+                title = stringResource(R.string.workspace_title),
+                subtitle = stringResource(R.string.workspace_subtitle),
                 onBack = onBack,
-                onUp = onUp,
-                onRefresh = onRefresh,
-                onOpenRoot = onOpenRoot,
-                onOpenGit = onOpenGit,
-                onOpenCheckpoint = onOpenCheckpoint,
-                onOpenAgentSettings = onOpenAgentSettings,
-                onManageProjects = {
-                    showProjects = true
-                    onLoadProjects()
-                },
-                onMemoryStatus = {
-                    showMemoryStatus = true
-                    onLoadMemoryStatus()
-                    onLoadMemoryTags()
-                },
-                onRequestDirectoryDownload = onRequestDirectoryDownload,
-                onUpload = {
-                    write.beginUpload()
-                    uploadLauncher.launch(Unit)
+                actions = {
+                    if (state.root == WorkspaceRoot.WORKSPACE) {
+                        IconCircle(
+                            icon = QwenIcons.settings,
+                            description = stringResource(R.string.workspace_agent_settings),
+                            onClick = onOpenAgentSettings,
+                        )
+                    }
                 },
             )
         },
@@ -291,31 +295,51 @@ fun WorkspaceScreen(
                     },
                 )
 
-                state.loading && state.entries.isEmpty() -> Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) { CircularProgressIndicator() }
+                else -> QwenPage(modifier = Modifier.fillMaxSize()) {
+                    FileNavigatorCard(
+                        state = state,
+                        onUp = onUp,
+                        onSwitchDirectory = manageProjects,
+                        onRefresh = onRefresh,
+                        onUpload = if (state.canUpload) openUpload else null,
+                    )
+                    FileSourceTabs(state = state, onOpenRoot = onOpenRoot)
+                    Box(modifier = Modifier.weight(1f)) {
+                        when {
+                            state.loading && state.entries.isEmpty() -> Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) { CircularProgressIndicator() }
 
-                state.root == WorkspaceRoot.TAGS -> TagList(
-                    tags = state.sourceTags,
-                    onOpenTag = onOpenTag,
-                    onRefresh = onRefresh,
-                )
+                            state.root == WorkspaceRoot.TAGS -> TagList(
+                                tags = state.sourceTags,
+                                onOpenTag = onOpenTag,
+                                onRefresh = onRefresh,
+                            )
 
-                state.entries.isEmpty() -> EmptyContent(state)
+                            state.entries.isEmpty() -> EmptyContent(state)
 
-                else -> WorkspaceList(
-                    state = state,
-                    promptFiles = state.promptFiles,
-                    onEnter = onEnter,
-                    onOpenFile = { entry ->
-                        openedEntry = entry
-                        onOpenFile(entry)
-                    },
-                    onDownload = onRequestDownload,
-                    onLoadMore = onLoadMore,
-                    onTogglePrompt = onTogglePrompt,
-                )
+                            else -> WorkspaceList(
+                                state = state,
+                                promptFiles = state.promptFiles,
+                                onEnter = onEnter,
+                                onOpenFile = { entry ->
+                                    openedEntry = entry
+                                    onOpenFile(entry)
+                                },
+                                onDownload = onRequestDownload,
+                                onLoadMore = onLoadMore,
+                                onTogglePrompt = onTogglePrompt,
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.workspace_files_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 10.dp),
+                    )
+                }
             }
 
             state.error?.let { message ->
@@ -419,6 +443,86 @@ fun WorkspaceScreen(
             onDismiss = onDismissDownload,
         )
     }
+}
+
+@Composable
+private fun FileNavigatorCard(
+    state: WorkspaceUiState,
+    onUp: () -> Unit,
+    onSwitchDirectory: () -> Unit,
+    onRefresh: () -> Unit,
+    onUpload: (() -> Unit)?,
+) {
+    QwenCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.workspace_navigator_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(state.root.titleRes) +
+                        state.path.takeIf { it.isNotBlank() }?.let { " / $it" }.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (state.path.isNotEmpty()) {
+                IconCircle(
+                    icon = QwenIcons.arrowUp,
+                    description = stringResource(R.string.workspace_parent),
+                    onClick = onUp,
+                )
+            }
+            IconCircle(
+                icon = QwenIcons.folder,
+                description = stringResource(R.string.workspace_navigator_switch),
+                onClick = onSwitchDirectory,
+            )
+            IconCircle(
+                icon = QwenIcons.refresh,
+                description = stringResource(R.string.action_refresh),
+                onClick = onRefresh,
+            )
+            if (onUpload != null) {
+                IconCircle(
+                    icon = QwenIcons.filePlus,
+                    description = stringResource(R.string.workspace_upload),
+                    onClick = onUpload,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileSourceTabs(
+    state: WorkspaceUiState,
+    onOpenRoot: (WorkspaceRoot) -> Unit,
+) {
+    val roots = listOf(
+        WorkspaceRoot.WORKSPACE,
+        WorkspaceRoot.PROFILE,
+        WorkspaceRoot.DAILY,
+        WorkspaceRoot.DIGEST,
+        WorkspaceRoot.TAGS,
+    )
+    QwenTabs(
+        segments = roots.map { QwenSegment(it.name, stringResource(it.titleRes)) },
+        selected = state.root.name,
+        onSelect = { name ->
+            roots.firstOrNull { it.name == name }?.let(onOpenRoot)
+        },
+        modifier = Modifier.padding(vertical = 4.dp),
+    )
 }
 
 @Composable
@@ -638,12 +742,27 @@ private fun WorkspaceList(
             }
     }
 
+    var showAddPrompt by remember { mutableStateOf(false) }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        if (state.root == WorkspaceRoot.PROFILE) {
+            item(key = "add-prompt") {
+                Text(
+                    text = stringResource(R.string.workspace_prompt_add),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .clickable { showAddPrompt = true }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
         if (state.root == WorkspaceRoot.DIGEST) {
             item {
                 Text(
@@ -679,6 +798,7 @@ private fun WorkspaceList(
                             ({ onDownload(entry) })
                         },
                         promptLabel = null,
+                        subtitlePath = entry.path,
                     )
                 }
             }
@@ -689,12 +809,20 @@ private fun WorkspaceList(
                 if (group != lastGroup) {
                     lastGroup = group
                     item(key = "digest-group:$group") {
-                        Text(
-                            text = group,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = group,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.workspace_digest_graph_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                        }
                     }
                 }
                 item(key = entry.path) {
@@ -746,6 +874,44 @@ private fun WorkspaceList(
             }
         }
     }
+
+    if (showAddPrompt) {
+        val candidates = entries.filter { !it.isDir && it.name !in promptFiles }
+        AlertDialog(
+            onDismissRequest = { showAddPrompt = false },
+            title = { Text(stringResource(R.string.workspace_prompt_add)) },
+            text = {
+                if (candidates.isEmpty()) {
+                    Text(stringResource(R.string.workspace_prompt_empty))
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 360.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        candidates.forEach { entry ->
+                            Text(
+                                text = entry.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onTogglePrompt(entry.name, true)
+                                        showAddPrompt = false
+                                    }
+                                    .padding(vertical = 10.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAddPrompt = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -756,6 +922,7 @@ private fun EntryRow(
     promptLabel: String? = null,
     promptChecked: Boolean? = null,
     onTogglePrompt: ((Boolean) -> Unit)? = null,
+    subtitlePath: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -789,6 +956,15 @@ private fun EntryRow(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+            subtitlePath?.takeIf { it.isNotBlank() }?.let { path ->
+                Text(
+                    text = path,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             val meta = listOfNotNull(
