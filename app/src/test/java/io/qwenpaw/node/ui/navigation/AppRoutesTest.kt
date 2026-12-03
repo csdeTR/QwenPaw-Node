@@ -114,7 +114,6 @@ class AppRoutesTest {
         assertTrue(destinations.contains(AppRoutes.CONSOLE_CHANNEL_CONFIG))
         assertTrue(destinations.contains(AppRoutes.CONSOLE_SECURITY))
         assertTrue(destinations.contains(AppRoutes.CONSOLE_ACL))
-        assertTrue(destinations.contains(AppRoutes.CONSOLE_ALLOW_NO_AUTH))
         assertTrue(destinations.contains(AppRoutes.CONSOLE_BACKUP))
         assertTrue(destinations.contains(AppRoutes.CONSOLE_BROWSER))
         assertTrue(destinations.contains(AppRoutes.CONSOLE_PLUGIN))

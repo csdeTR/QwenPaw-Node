@@ -110,8 +110,6 @@ fun SecurityScreen(
     onDenyPaths: (Boolean) -> Unit = {},
     onSkillScanner: (String) -> Unit,
     onDismissNotice: () -> Unit,
-    /** 进入免鉴权地址页；未接线时行仍然显示，点按没有反应。 */
-    onOpenAllowNoAuthHosts: () -> Unit = {},
     onClearBlockedHistory: () -> Unit = {},
     onRemoveBlockedEntry: (Int) -> Unit = {},
     onAddWhitelist: (String) -> Unit = {},
@@ -1788,4 +1786,46 @@ private fun DialogHeader(title: String, onDismiss: () -> Unit) {
             )
         }
     }
+}
+
+/** 保存前的确认：逐条列出保存后的名单。 */
+@Composable
+internal fun SaveConfirmDialog(
+    state: AllowNoAuthHostsUiState,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val lostLoopbacks = state.removedIpLoopbacks
+    val lostText = if (lostLoopbacks.isEmpty()) {
+        null
+    } else {
+        stringResource(
+            R.string.allow_hosts_confirm_loopback_lost,
+            lostLoopbacks.joinToString("、"),
+        )
+    }
+    val impacts = buildList {
+        state.hosts.forEach { host ->
+            if (AllowNoAuthHostsEdit.isLoopback(host)) {
+                add(stringResource(R.string.allow_hosts_impact_loopback, host))
+            } else {
+                add(stringResource(R.string.allow_hosts_impact_remote, host))
+            }
+        }
+        lostText?.let { add(it) }
+    }
+    DestructiveActionDialog(
+        title = stringResource(R.string.allow_hosts_confirm_title),
+        message = stringResource(
+            if (state.hosts.isEmpty()) {
+                R.string.allow_hosts_confirm_empty
+            } else {
+                R.string.allow_hosts_confirm_message
+            },
+        ),
+        impacts = impacts,
+        confirmLabel = stringResource(R.string.action_save),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
 }

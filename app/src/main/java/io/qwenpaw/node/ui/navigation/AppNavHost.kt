@@ -78,7 +78,6 @@ private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.CONSOLE_SECURITY, AppPage.SECURITY),
     PageDestination(AppRoutes.CONSOLE_ACL, AppPage.ACL),
     PageDestination(AppRoutes.CONSOLE_MAIL, AppPage.MAIL),
-    PageDestination(AppRoutes.CONSOLE_ALLOW_NO_AUTH, AppPage.ALLOW_NO_AUTH),
     PageDestination(AppRoutes.CONSOLE_BACKUP, AppPage.BACKUP),
     PageDestination(AppRoutes.CONSOLE_BACKUP_CREATE, AppPage.BACKUP_CREATE),
     PageDestination(AppRoutes.CONSOLE_BROWSER, AppPage.BROWSER_DIAGNOSTICS),
@@ -181,7 +180,6 @@ object AppPageRoutes {
         AppPage.SECURITY -> AppRoutes.CONSOLE_SECURITY
         AppPage.ACL -> AppRoutes.CONSOLE_ACL
         AppPage.MAIL -> AppRoutes.CONSOLE_MAIL
-        AppPage.ALLOW_NO_AUTH -> AppRoutes.CONSOLE_ALLOW_NO_AUTH
         AppPage.BACKUP -> AppRoutes.CONSOLE_BACKUP
         AppPage.BACKUP_CREATE -> AppRoutes.CONSOLE_BACKUP_CREATE
         AppPage.BROWSER_DIAGNOSTICS -> AppRoutes.CONSOLE_BROWSER

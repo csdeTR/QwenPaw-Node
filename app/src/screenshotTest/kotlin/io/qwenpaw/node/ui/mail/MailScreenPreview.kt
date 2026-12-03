@@ -6,20 +6,23 @@ import com.android.tools.screenshot.PreviewTest
 import io.qwenpaw.node.ui.theme.QwenPawTheme
 import io.qwenpaw.node.ui.theme.ThemeMode
 
-@PreviewTest
-@Preview(name = "Mail", widthDp = 360, heightDp = 800, showBackground = true)
+private val configuredState = MailUiState(
+    loaded = true,
+    mode = "personal",
+    name = "bot",
+    suffix = "163.com",
+    provider = "163",
+    hasAuthCode = true,
+    pushMode = "rules_only",
+    accessControl = true,
+    pendingCount = 2,
+)
+
 @Composable
-fun MailScreenPreview() {
+private fun PreviewMail(state: MailUiState) {
     QwenPawTheme(mode = ThemeMode.LIGHT) {
         MailScreen(
-            state = MailUiState(
-                loaded = true,
-                mode = "personal",
-                address = "bot@163.com",
-                pushMode = "rules_only",
-                accessControl = true,
-                pendingCount = 2,
-            ),
+            state = state,
             onBack = {},
             onEnsureLoaded = {},
             onRefresh = {},
@@ -27,6 +30,34 @@ fun MailScreenPreview() {
             onAccessControl = {},
             onOpenAccessControl = {},
             onDismissNotice = {},
+            onSaveConfig = { _, _, _, _, _, _, _ -> },
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Mail configured 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun MailScreenPreview() {
+    PreviewMail(configuredState)
+}
+
+@PreviewTest
+@Preview(name = "Mail empty 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun MailScreenEmptyPreview() {
+    PreviewMail(MailUiState(loaded = true))
+}
+
+@PreviewTest
+@Preview(name = "Mail manage 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun MailManagePreview() {
+    QwenPawTheme(mode = ThemeMode.LIGHT) {
+        MailManageContent(
+            state = configuredState,
+            onSave = { _, _, _, _, _, _, _ -> },
+            onDismiss = {},
         )
     }
 }

@@ -1,11 +1,13 @@
 package io.qwenpaw.node.ui.mcp
 
+import io.qwenpaw.node.TestTexts
 import io.qwenpaw.node.data.model.McpAccessRuleDto
 import io.qwenpaw.node.data.model.McpPolicyDto
 import io.qwenpaw.node.data.model.McpToolDefaultDto
 import io.qwenpaw.node.data.model.McpToolOverrideDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -16,6 +18,11 @@ import org.junit.Test
  * 而界面上完全看不出来。
  */
 class McpPolicyEditTest {
+
+    @Before
+    fun setUp() {
+        TestTexts.install()
+    }
 
     private val rule = McpAccessRuleDto(
         sourceType = "channel",

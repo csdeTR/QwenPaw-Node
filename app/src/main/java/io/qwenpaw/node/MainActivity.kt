@@ -1819,13 +1819,6 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 onOpenConsole = openConsole,
             )
 
-            AppPage.ALLOW_NO_AUTH -> AllowNoAuthPage(
-                viewModel = viewModel,
-                state = allowNoAuthHostsState,
-                onBack = { navigator.back() },
-                onOpenConsole = openConsole,
-            )
-
             AppPage.RUNTIME -> RuntimeRoute(
                 viewModel = viewModel,
                 onBack = { navigator.back() },
@@ -1913,10 +1906,6 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onAddWhitelist = viewModel.settingsConfig::addSkillWhitelist,
                     onRemoveWhitelist = viewModel.settingsConfig::removeSkillWhitelist,
                     onDismissNotice = viewModel.settingsConfig::dismissSecurityNotice,
-                    onOpenAllowNoAuthHosts = {
-                        viewModel.allowNoAuthHosts.ensureLoaded()
-                        navigator.open(AppRoutes.CONSOLE_ALLOW_NO_AUTH)
-                    },
                     noAuthHosts = allowNoAuthHostsState,
                     onEnsureHostsLoaded = viewModel.allowNoAuthHosts::ensureLoaded,
                     onHostDraftChange = viewModel.allowNoAuthHosts::onDraftChange,
@@ -2828,28 +2817,6 @@ private fun DependencyUpgradePage(
 }
 
 @Composable
-private fun AllowNoAuthPage(
-    viewModel: AppViewModel,
-    state: io.qwenpaw.node.ui.settings.AllowNoAuthHostsUiState,
-    onBack: () -> Unit,
-    onOpenConsole: (() -> Unit)?,
-) {
-    io.qwenpaw.node.ui.settings.AllowNoAuthHostsScreen(
-        state = state,
-        onBack = onBack,
-        onEnsureLoaded = viewModel.allowNoAuthHosts::ensureLoaded,
-        onDraftChange = viewModel.allowNoAuthHosts::onDraftChange,
-        onAdd = viewModel.allowNoAuthHosts::add,
-        onRemove = viewModel.allowNoAuthHosts::remove,
-        onRequestSave = viewModel.allowNoAuthHosts::requestSave,
-        onConfirmSave = viewModel.allowNoAuthHosts::confirmSave,
-        onDismissSave = viewModel.allowNoAuthHosts::dismissSave,
-        onDismissNotice = viewModel.allowNoAuthHosts::dismissNotice,
-        onOpenConsole = onOpenConsole,
-    )
-}
-
-@Composable
 private fun McpAdminPage(
     viewModel: AppViewModel,
     state: io.qwenpaw.node.ui.mcp.McpUiState,
@@ -3323,6 +3290,7 @@ private fun MailRoute(
         onAccessControl = viewModel.mail::setAccessControl,
         onOpenAccessControl = onOpenAccessControl,
         onDismissNotice = viewModel.mail::dismissNotice,
+        onSaveConfig = viewModel.mail::saveConfig,
     )
 }
 

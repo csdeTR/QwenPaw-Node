@@ -32,9 +32,10 @@ import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.channel.channelDisplayNameRes
 import io.qwenpaw.node.ui.acl.AclUiState
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTopBar
-import io.qwenpaw.node.ui.settings.Card
-import io.qwenpaw.node.ui.settings.SectionHeader
 import io.qwenpaw.node.ui.theme.QwenIcons
 
 /** 频道详情：状态、访问控制与待审批入口。 */
@@ -66,15 +67,14 @@ fun ChannelDetailScreen(
             )
         },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
-            SectionHeader(stringResource(R.string.channels_detail_status))
-            Card {
+            QwenSectionHeader(stringResource(R.string.channels_detail_status))
+            QwenCard {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -111,8 +111,8 @@ fun ChannelDetailScreen(
                 }
             }
 
-            SectionHeader(stringResource(R.string.channels_detail_access))
-            Card {
+            QwenSectionHeader(stringResource(R.string.channels_detail_access))
+            QwenCard {
                 Column {
                     Row(
                         modifier = Modifier

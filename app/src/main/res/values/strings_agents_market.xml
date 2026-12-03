@@ -454,6 +454,7 @@
     <string name="mail_section_status">邮箱状态</string>
     <string name="mail_status_configured">已配置</string>
     <string name="mail_status_unconfigured">未配置邮箱</string>
+    <string name="mail_protocol_label">协议</string>
     <string name="mail_status_protocol">IMAP，15 分钟轮询</string>
     <string name="mail_section_reply">自动回复</string>
     <string name="mail_push_label">新邮件自动响应</string>
@@ -474,6 +475,20 @@
     <string name="agent_create_backend_qwenpaw_hint">使用 QwenPaw 内置智能体框架</string>
     <string name="agent_create_backend_third_party_hint">通过插件接入第三方智能体运行时</string>
     <string name="mail_refresh">重新检测</string>
+    <string name="mail_manage_action">管理</string>
+    <string name="mail_name">邮箱名</string>
+    <string name="mail_suffix">邮箱后缀</string>
+    <string name="mail_auth_code">16 位授权码</string>
+    <string name="mail_auth_code_hint">填写在邮箱设置中生成的 16 位授权码。</string>
+    <string name="mail_auth_code_required">请填写 16 位授权码。</string>
+    <string name="mail_fill_required">请填写邮箱名与邮箱后缀。</string>
+    <string name="mail_status_unknown">状态未知</string>
+    <string name="mail_status_unknown_hint">服务端暂无独立状态接口，无法确认连接状态。</string>
+    <string name="mail_manage_note">邮箱管理沿用智能体编辑中的设置；状态与访问控制在此集中查看。</string>
+    <string name="mail_manage_sheet_note">保存后更新当前智能体的邮箱设置；授权码留空表示沿用原值。</string>
+    <string name="mail_sheet_mode_title">邮箱管理模式</string>
+    <string name="mail_sheet_push_title">新邮件自动响应</string>
+    <string name="mail_provider_hint">已知域名可留空由服务端识别；自定义域名需填写服务商。</string>
     <string name="agent_create_skills_row_hint">选择初始技能与单技能勾选</string>
     <string name="agent_create_section_more">更多设置</string>
 </resources>

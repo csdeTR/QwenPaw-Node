@@ -47,8 +47,9 @@ import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.design.QwenTopBar
-import io.qwenpaw.node.ui.settings.Card
-import io.qwenpaw.node.ui.settings.SectionHeader
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 
 /**
  * 频道列表。
@@ -70,13 +71,14 @@ fun ChannelScreen(
     acl: AclUiState = AclUiState(),
     onRefreshAcl: () -> Unit = {},
     aclActions: ChannelAclActions? = null,
+    showWebNotice: Boolean = true,
 ) {
     val context = LocalContext.current
     var filter by rememberSaveable { mutableStateOf("all") }
     var aclSheet by rememberSaveable { mutableStateOf<ChannelAclSheet?>(null) }
     var aclChannel by rememberSaveable { mutableStateOf<String?>(null) }
 
-    WebEntryDialog(pageKey = "channels", onOpenConsole = onOpenConsole)
+    if (showWebNotice) WebEntryDialog(pageKey = "channels", onOpenConsole = onOpenConsole)
     LaunchedEffect(Unit) {
         onEnsureLoaded()
         onRefreshAcl()
@@ -111,9 +113,8 @@ fun ChannelScreen(
             )
         },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
@@ -126,12 +127,12 @@ fun ChannelScreen(
                 ),
                 selected = filter,
                 onSelect = { filter = it },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                modifier = Modifier.padding(vertical = 6.dp),
             )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AclEntryButton(
@@ -170,13 +171,13 @@ fun ChannelScreen(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(vertical = 10.dp),
                 )
             }
 
             if (state.loaded && state.channels.isEmpty()) {
-                SectionHeader(stringResource(R.string.channels_title))
-                Card {
+                QwenSectionHeader(stringResource(R.string.channels_title))
+                QwenCard {
                     Text(
                         text = stringResource(R.string.channels_empty),
                         style = MaterialTheme.typography.bodyMedium,
@@ -184,10 +185,10 @@ fun ChannelScreen(
                         modifier = Modifier.padding(14.dp),
                     )
                 }
-                return@Column
+                return@QwenPage
             }
 
-            SectionHeader(stringResource(R.string.channels_active_count, active.size))
+            QwenSectionHeader(stringResource(R.string.channels_active_count, active.size))
             active.forEach { row ->
                 ChannelRowView(
                     row = row,
@@ -202,7 +203,7 @@ fun ChannelScreen(
                 EmptyRow(stringResource(R.string.channels_empty_active))
             }
 
-            SectionHeader(stringResource(R.string.channels_inactive_count, inactive.size))
+            QwenSectionHeader(stringResource(R.string.channels_inactive_count, inactive.size))
             inactive.forEach { row ->
                 ChannelRowView(
                     row = row,
@@ -270,7 +271,7 @@ private fun EmptyRow(text: String) {
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        modifier = Modifier.padding(vertical = 8.dp),
     )
 }
 
@@ -290,7 +291,7 @@ private fun ChannelRowView(
     onConfig: () -> Unit,
 ) {
     val builtin = channelDisplayNameRes(row.key) != null
-    Card {
+    QwenCard {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -352,6 +353,14 @@ private fun ChannelRowView(
             if (row.needsRepair && !busy) {
                 CompactTextButton(text = repairActionLabel(row), onClick = onRepair)
             }
+            Icon(
+                imageVector = QwenIcons.chevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(start = 4.dp)
+                    .size(18.dp),
+            )
         }
     }
 }
