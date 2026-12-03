@@ -173,6 +173,17 @@
     <string name="runconfig_effort_high">高</string>
     <string name="runconfig_retry_preview">等待时间预览：%1$s</string>
     <string name="runconfig_loop_title">Loop 模板</string>
+    <string name="runconfig_section_run">运行</string>
+    <string name="runconfig_code_mode">代码模式</string>
+    <string name="runconfig_code_mode_hint">启用后智能体按代码模式执行工具调用。</string>
+    <string name="runconfig_run_guard_title">运行保护</string>
+    <string name="runconfig_guard_iteration">迭代次数限制</string>
+    <string name="runconfig_guard_iteration_hint">限制 ReAct 的最大迭代次数。</string>
+    <string name="runconfig_guard_doom">重复行为保护</string>
+    <string name="runconfig_guard_doom_hint">检测重复工具调用并进行干预。</string>
+    <string name="runconfig_guard_rubric">定性完成度检查</string>
+    <string name="runconfig_guard_rubric_hint">仅在智能体给出不包含工具调用的文本答复时触发。</string>
+    <string name="runconfig_save_dirty">保存（未保存）</string>
     <string name="runconfig_loop_hint">选择内置模板，或创建自定义模板；流程已锁定，参数可编辑</string>
     <string name="runconfig_loop_builtin">内置</string>
     <string name="runconfig_loop_custom">自定义</string>
@@ -199,6 +210,9 @@
     <string name="runconfig_memory_center_soon">记忆中心正在接入</string>
     <string name="runconfig_agent_models_open">智能体模型设置（主模型、决策、子智能体、备用与思考强度）</string>
     <string name="runconfig_memory_runtime">运行状态</string>
+    <string name="runconfig_memory_stat_status">服务状态</string>
+    <string name="runconfig_memory_stat_jobs">后台任务</string>
+    <string name="runconfig_memory_stat_resources">资源与诊断</string>
     <string name="runconfig_memory_reindex_bm25">重建 BM25 索引</string>
     <string name="runconfig_memory_reindex_undo">撤销重建</string>
     <string name="runconfig_memory_test_embedding">验证 Embedding</string>
@@ -376,14 +390,24 @@
 
     <!-- 技能扫描拦截历史与白名单（0.7.6） -->
     <string name="security_scanner_admin">拦截历史与白名单</string>
-    <string name="security_scanner_history_title">拦截历史</string>
+    <string name="security_scanner_history_title">扫描告警</string>
+    <string name="security_scanner_history_count">共 %1$d 条</string>
     <string name="security_scanner_history_empty">没有拦截记录</string>
     <string name="security_scanner_history_clear">清空</string>
     <string name="security_scanner_history_cleared">拦截历史已清空</string>
     <string name="security_scanner_history_remove">删除</string>
     <string name="security_scanner_whitelist_title">白名单</string>
     <string name="security_scanner_whitelist_hint">填写技能名加入白名单；白名单中的技能不再被扫描拦截。</string>
-    <string name="security_scanner_whitelist_add">加入</string>
+    <string name="security_scanner_whitelist_add">加入白名单</string>
     <string name="security_scanner_whitelist_added">%1$s 已加入白名单</string>
     <string name="security_scanner_whitelist_removed">%1$s 已移出白名单</string>
+    <string name="runconfig_model_main">主模型</string>
+    <string name="runconfig_model_thinking">思考强度</string>
+    <string name="runconfig_model_subagent">子智能体模型</string>
+    <string name="runconfig_model_decision">决策模型</string>
+    <string name="runconfig_model_fallback">备用模型</string>
+    <string name="runconfig_model_unset">未设置</string>
+    <string name="runconfig_model_default">默认</string>
+    <string name="runconfig_model_fallback_off">未启用</string>
+    <string name="runconfig_tz_device">使用设备时区（%1$s）</string>
 </resources>

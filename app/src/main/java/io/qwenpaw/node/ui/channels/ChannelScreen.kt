@@ -1,6 +1,7 @@
 package io.qwenpaw.node.ui.channels
 
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -22,25 +24,34 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
-import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.data.channel.channelDisplayNameRes
+import io.qwenpaw.node.ui.acl.AclUiState
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.WebEntryDialog
+import io.qwenpaw.node.ui.design.QwenSegment
+import io.qwenpaw.node.ui.design.QwenSegmented
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.settings.Card
 import io.qwenpaw.node.ui.settings.SectionHeader
 
 /**
  * 频道列表。
  *
- * 2.3.0 起频道实现是插件：`repair.action` 分安装/启用/修复三态，列表按动作显示对应按钮。
- * 配置与二维码授权都在频道配置页（[ChannelConfigScreen]），列表只负责进入。
+ * 2.3.0 起频道实现是插件：`repair.action` 分安装/启用/修复三态。
+ * 列表按已激活/未激活分组，行内显示待审批角标；配置与二维码授权仍在频道配置页。
  */
 @Composable
 fun ChannelScreen(
@@ -50,20 +61,41 @@ fun ChannelScreen(
     onRefresh: () -> Unit,
     onRepairChannel: (String) -> Unit,
     onOpenConfig: (key: String, name: String) -> Unit,
+    onOpenDetail: (key: String, name: String) -> Unit = { _, _ -> },
     onConsumeNotice: () -> Unit,
     onOpenConsole: (() -> Unit)? = null,
-    /** 跨频道「全部待审批」；聊天渠道的 ACL 入口已从全局设置移到这里。 */
+    /** 跨频道「全部待审批」。 */
     onOpenApprovals: (() -> Unit)? = null,
+    /** 频道级访问控制入口。 */
+    onOpenAccessControl: (() -> Unit)? = null,
+    acl: AclUiState = AclUiState(),
+    onRefreshAcl: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    var filter by rememberSaveable { mutableStateOf("all") }
 
     WebEntryDialog(pageKey = "channels", onOpenConsole = onOpenConsole)
-    LaunchedEffect(Unit) { onEnsureLoaded() }
+    LaunchedEffect(Unit) {
+        onEnsureLoaded()
+        onRefreshAcl()
+    }
     LaunchedEffect(state.noticeRes) {
         val res = state.noticeRes ?: return@LaunchedEffect
         Toast.makeText(context, res, Toast.LENGTH_SHORT).show()
         onConsumeNotice()
     }
+
+    val pendingByChannel = acl.chatPending.groupingBy { it.channel }.eachCount()
+    val pendingTotal = acl.chatPending.size
+    val visible = state.channels.filter { row ->
+        when (filter) {
+            "builtin" -> channelDisplayNameRes(row.key) != null
+            "custom" -> channelDisplayNameRes(row.key) == null
+            else -> true
+        }
+    }
+    val active = visible.filter { it.enabled }
+    val inactive = visible.filterNot { it.enabled }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -84,18 +116,38 @@ fun ChannelScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
-            ConsoleHint(onOpenConsole = onOpenConsole)
-            onOpenApprovals?.let { open ->
-                Text(
-                    text = stringResource(R.string.channels_open_approvals),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .clickable(onClick = open)
-                        .padding(vertical = 4.dp),
-                )
+            QwenSegmented(
+                segments = listOf(
+                    QwenSegment("all", stringResource(R.string.channels_filter_all)),
+                    QwenSegment("builtin", stringResource(R.string.channels_filter_builtin)),
+                    QwenSegment("custom", stringResource(R.string.channels_filter_custom)),
+                ),
+                selected = filter,
+                onSelect = { filter = it },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    EntryCard(
+                        title = stringResource(R.string.channels_entry_pending),
+                        value = pendingTotal.toString(),
+                        onClick = onOpenApprovals,
+                    )
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    EntryCard(
+                        title = stringResource(R.string.channels_entry_access),
+                        value = acl.chatChannels.values.sumOf { it.whitelist.size }.toString(),
+                        onClick = onOpenAccessControl ?: onOpenApprovals,
+                    )
+                }
             }
+
             if (state.loading && !state.loaded) {
                 Row(
                     modifier = Modifier
@@ -127,20 +179,76 @@ fun ChannelScreen(
                 return@Column
             }
 
-            SectionHeader(stringResource(R.string.channels_title))
-            state.channels.forEach { row ->
+            SectionHeader(stringResource(R.string.channels_active_count, active.size))
+            active.forEach { row ->
                 ChannelRowView(
                     row = row,
+                    pending = pendingByChannel[channelName(context, row, row.key)] ?: 0,
                     busy = state.busyChannel == row.key,
                     onRepair = { onRepairChannel(row.key) },
-                    onConfig = {
-                        onOpenConfig(row.key, channelName(context, row, row.key))
-                    },
+                    onConfig = { onOpenDetail(row.key, channelName(context, row, row.key)) },
                 )
                 Spacer(Modifier.height(4.dp))
             }
+            if (active.isEmpty()) {
+                EmptyRow(stringResource(R.string.channels_empty_active))
+            }
+
+            SectionHeader(stringResource(R.string.channels_inactive_count, inactive.size))
+            inactive.forEach { row ->
+                ChannelRowView(
+                    row = row,
+                    pending = 0,
+                    busy = state.busyChannel == row.key,
+                    onRepair = { onRepairChannel(row.key) },
+                    onConfig = { onOpenDetail(row.key, channelName(context, row, row.key)) },
+                )
+                Spacer(Modifier.height(4.dp))
+            }
+            if (inactive.isEmpty()) {
+                EmptyRow(stringResource(R.string.channels_empty_inactive))
+            }
         }
     }
+}
+
+@Composable
+private fun EntryCard(
+    title: String,
+    value: String,
+    onClick: (() -> Unit)?,
+) {
+    Card {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(enabled = onClick != null) { onClick?.invoke() }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyRow(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+    )
 }
 
 /** 优先本地化名称，其次服务端显示名，最后原样显示键名。 */
@@ -153,51 +261,74 @@ private fun channelName(context: android.content.Context, row: ChannelRow?, key:
 @Composable
 private fun ChannelRowView(
     row: ChannelRow,
+    pending: Int,
     busy: Boolean,
     onRepair: () -> Unit,
     onConfig: () -> Unit,
 ) {
+    val builtin = channelDisplayNameRes(row.key) != null
     Card {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onConfig)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = channelName(LocalContext.current, row, row.key),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        text = stringResource(
+                            if (builtin) R.string.channels_badge_builtin
+                            else R.string.channels_badge_custom,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                    if (pending > 0) {
+                        Spacer(Modifier.size(6.dp))
+                        Text(
+                            text = pending.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(MaterialTheme.colorScheme.error)
+                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                        )
+                    }
+                }
                 Text(
-                    text = channelName(LocalContext.current, row, row.key),
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = statusText(row),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (busy) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .padding(horizontal = 8.dp)
-                            .size(14.dp),
-                        strokeWidth = 2.dp,
-                    )
-                }
-                if (row.needsRepair && !busy) {
-                    CompactTextButton(
-                        text = repairActionLabel(row),
-                        onClick = onRepair,
-                    )
-                }
-                CompactTextButton(
-                    text = stringResource(R.string.channels_action_config),
-                    onClick = onConfig,
                 )
             }
-            Text(
-                text = statusText(row),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(4.dp))
+            if (busy) {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .padding(horizontal = 8.dp)
+                        .size(14.dp),
+                    strokeWidth = 2.dp,
+                )
+            }
+            if (row.needsRepair && !busy) {
+                CompactTextButton(text = repairActionLabel(row), onClick = onRepair)
+            }
         }
     }
 }
@@ -219,7 +350,6 @@ private fun statusText(row: ChannelRow): String {
     val enabled = stringResource(
         if (row.enabled) R.string.channels_status_enabled else R.string.channels_status_disabled,
     )
-    // 缺插件与缺运行时的处置都是安装，但显示上要区分：后者不是「没装」。
     val plugin = when {
         row.availability == "missing_runtime" ->
             stringResource(R.string.channels_availability_missing_runtime)

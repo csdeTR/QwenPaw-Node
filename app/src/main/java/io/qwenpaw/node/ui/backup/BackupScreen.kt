@@ -117,6 +117,7 @@ fun BackupScreen(
     state: BackupUiState,
     actions: BackupActions,
     onBack: () -> Unit,
+    onOpenCreate: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -246,9 +247,13 @@ fun BackupScreen(
                         icon = QwenIcons.plus,
                         description = stringResource(R.string.backup_create_section),
                         onClick = {
-                            createBaseJobId = state.job?.jobId
-                            createSubmitted = false
-                            createOpen = true
+                            if (onOpenCreate != null) {
+                                onOpenCreate()
+                            } else {
+                                createBaseJobId = state.job?.jobId
+                                createSubmitted = false
+                                createOpen = true
+                            }
                         },
                     )
                     IconCircle(
@@ -847,12 +852,12 @@ private fun CreateBackupDialog(
                 HorizontalDivider()
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "· " + stringResource(R.string.backup_create_warning_local_models),
+                    text = stringResource(R.string.backup_create_warning_local_models),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "· " + stringResource(R.string.backup_create_warning_secrets),
+                    text = stringResource(R.string.backup_create_warning_secrets),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

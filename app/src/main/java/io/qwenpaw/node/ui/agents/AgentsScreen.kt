@@ -26,6 +26,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -290,6 +291,22 @@ fun AgentsScreen(
                     onDelete = { deleting = row.agent },
                 )
             }
+            if (onBack != null) {
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = onOpenCreate,
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        imageVector = QwenIcons.plus,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.agents_action_new))
+                }
+            }
         }
     }
 
@@ -543,6 +560,14 @@ private fun AgentCard(
                             Spacer(Modifier.width(6.dp))
                             AgentBadge(stringResource(R.string.agents_badge_current_short))
                         }
+                        if (agent.pinned) {
+                            Spacer(Modifier.width(6.dp))
+                            AgentBadge(stringResource(R.string.agents_badge_pinned))
+                        }
+                        if (agent.backend != "qwenpaw") {
+                            Spacer(Modifier.width(6.dp))
+                            AgentBadge(stringResource(R.string.agents_badge_third_party))
+                        }
                     }
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -550,6 +575,19 @@ private fun AgentCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    val meta = listOfNotNull(
+                        agent.backend.takeIf { it.isNotBlank() && it != "qwenpaw" },
+                        agent.activeModel?.model?.takeIf { it.isNotBlank() },
+                    ).joinToString("，")
+                    if (meta.isNotBlank()) {
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     if (agent.description.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
                         Text(

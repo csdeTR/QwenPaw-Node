@@ -872,6 +872,23 @@ class WorkspaceViewModel(
         }
     }
 
+    /** 档案页的 Prompt 开关：先改本地勾选集，保存失败时回滚。 */
+    fun togglePromptFile(name: String, enabled: Boolean) {
+        val conn = connection() ?: return
+        val before = _state.value.promptFiles
+        val next = if (enabled) before + name else before - name
+        _state.update { it.copy(promptFiles = next) }
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { api.setSystemPromptFiles(conn, next.toList()) }
+            }.onSuccess { saved ->
+                _state.update { it.copy(promptFiles = saved.toSet(), error = null) }
+            }.onFailure { e ->
+                _state.update { it.copy(promptFiles = before, error = workspaceError(e)) }
+            }
+        }
+    }
+
     /** 标签下的文件；[tag] 为空时回到标签列表。 */
     fun openTag(tag: String) {
         val conn = connection() ?: return

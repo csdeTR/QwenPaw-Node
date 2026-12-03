@@ -43,7 +43,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.design.QwenSegment
-import io.qwenpaw.node.ui.design.QwenSegmented
+import io.qwenpaw.node.ui.design.QwenTabs
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.chat.APPROVAL_OPTIONS
 import io.qwenpaw.node.ui.chat.approvalVisual
@@ -90,8 +90,13 @@ fun RunningConfigScreen(
     onUndoMemoryReindex: () -> Unit = {},
     onDismissMemory: () -> Unit = {},
     onOpenAgentModels: (() -> Unit)? = null,
+    onSetCodingEnabled: (Boolean) -> Unit = {},
+    /** 主模型、思考强度、子智能体、决策与备用的摘要，来自 ModelDefaults。 */
+    modelRows: List<Pair<String, String>> = emptyList(),
 ) {
+    val baseline = remember(state.raw) { state.form }
     var form by remember(state.raw) { mutableStateOf(state.form) }
+    val dirty = form != baseline
     var approvalMenu by remember { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(RunningTab.WORKSPACE.key) }
 
@@ -110,7 +115,9 @@ fun RunningConfigScreen(
             QwenTopBar(
                 title = stringResource(R.string.runconfig_title),
                 onBack = onBack,
-                action = stringResource(R.string.action_save),
+                action = stringResource(
+                    if (dirty) R.string.runconfig_save_dirty else R.string.action_save,
+                ),
                 busy = state.saving,
                 onAction = { onSave(form) },
             )
@@ -123,13 +130,13 @@ fun RunningConfigScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
-            QwenSegmented(
+            QwenTabs(
                 segments = RunningTab.entries.map {
                     QwenSegment(key = it.key, label = stringResource(it.labelRes))
                 },
                 selected = tab,
                 onSelect = { tab = it },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
             )
 
             if (state.loading && !state.loaded) {
@@ -175,6 +182,9 @@ fun RunningConfigScreen(
                     onSaveTimezone = onSaveTimezone,
                     onSaveProjectDir = onSaveProjectDir,
                     onOpenAgentModels = onOpenAgentModels,
+                    codingEnabled = agentExtras.codingEnabled,
+                    onSetCodingEnabled = onSetCodingEnabled,
+                    modelRows = modelRows,
                 )
 
                 RunningTab.EXECUTION -> ExecutionTab(
@@ -251,6 +261,9 @@ private fun ReactTab(
     onSaveTimezone: (String) -> Unit,
     onSaveProjectDir: (String) -> Unit,
     onOpenAgentModels: (() -> Unit)? = null,
+    codingEnabled: Boolean = false,
+    onSetCodingEnabled: (Boolean) -> Unit = {},
+    modelRows: List<Pair<String, String>> = emptyList(),
 ) {
     var envDialog by remember { mutableStateOf<EnvField?>(null) }
     SectionHeader(stringResource(R.string.runconfig_env_basic))
@@ -279,29 +292,86 @@ private fun ReactTab(
         }
     }
     envDialog?.let { field ->
-        EnvEditDialog(
-            title = stringResource(
-                when (field) {
-                    EnvField.LANGUAGE -> R.string.runconfig_env_language
-                    EnvField.TIMEZONE -> R.string.runconfig_env_timezone
-                    EnvField.WORKSPACE -> R.string.runconfig_env_workspace
+        if (field == EnvField.WORKSPACE) {
+            EnvEditDialog(
+                title = stringResource(R.string.runconfig_env_workspace),
+                initial = projectDir,
+                saving = envSaving,
+                onDismiss = { envDialog = null },
+                onSave = {
+                    onSaveProjectDir(it)
+                    envDialog = null
                 },
-            ),
-            initial = when (field) {
-                EnvField.LANGUAGE -> language
-                EnvField.TIMEZONE -> timezone
-                EnvField.WORKSPACE -> projectDir
-            },
-            saving = envSaving,
-            onDismiss = { envDialog = null },
-            onSave = { value ->
-                when (field) {
-                    EnvField.LANGUAGE -> onSaveLanguage(value)
-                    EnvField.TIMEZONE -> onSaveTimezone(value)
-                    EnvField.WORKSPACE -> onSaveProjectDir(value)
+            )
+        } else {
+            val options = if (field == EnvField.LANGUAGE) {
+                listOf(
+                    "zh" to stringResource(R.string.lang_name_zh),
+                    "en" to stringResource(R.string.lang_name_en),
+                )
+            } else {
+                val deviceZone = remember {
+                    java.time.ZoneId.systemDefault().id
                 }
-                envDialog = null
-            },
+                listOf(
+                    "Asia/Shanghai" to "Asia/Shanghai",
+                    deviceZone to stringResource(R.string.runconfig_tz_device, deviceZone),
+                    "UTC" to "UTC",
+                    "Asia/Tokyo" to "Asia/Tokyo",
+                    "Europe/London" to "Europe/London",
+                    "America/New_York" to "America/New_York",
+                ).distinctBy { it.first }
+            }
+            EnvChoiceDialog(
+                title = stringResource(
+                    if (field == EnvField.LANGUAGE) R.string.runconfig_env_language
+                    else R.string.runconfig_env_timezone,
+                ),
+                options = options,
+                current = if (field == EnvField.LANGUAGE) language else timezone,
+                saving = envSaving,
+                onPick = {
+                    if (field == EnvField.LANGUAGE) onSaveLanguage(it) else onSaveTimezone(it)
+                    envDialog = null
+                },
+                onDismiss = { envDialog = null },
+            )
+        }
+    }
+
+    onOpenAgentModels?.let { open ->
+        SectionHeader(stringResource(R.string.runconfig_models_title))
+        Card {
+            Column {
+                if (modelRows.isEmpty()) {
+                    EnvRow(
+                        label = stringResource(R.string.runconfig_models_title),
+                        value = stringResource(R.string.runconfig_agent_models_open),
+                        hint = stringResource(R.string.runconfig_agent_models_open),
+                        onClick = open,
+                    )
+                } else {
+                    modelRows.forEachIndexed { index, (label, value) ->
+                        if (index > 0) Divider()
+                        EnvRow(
+                            label = label,
+                            value = value,
+                            hint = "",
+                            onClick = open,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    SectionHeader(stringResource(R.string.runconfig_section_run))
+    Card {
+        SwitchRow(
+            title = stringResource(R.string.runconfig_code_mode),
+            subtitle = stringResource(R.string.runconfig_code_mode_hint),
+            checked = codingEnabled,
+            onCheckedChange = onSetCodingEnabled,
         )
     }
 
@@ -349,17 +419,7 @@ private fun ReactTab(
         }
     }
 
-    onOpenAgentModels?.let { open ->
-        SectionHeader(stringResource(R.string.runconfig_models_title))
-        Card {
-            EnvRow(
-                label = stringResource(R.string.runconfig_models_title),
-                value = stringResource(R.string.runconfig_agent_models_open),
-                hint = stringResource(R.string.runconfig_agent_models_open),
-                onClick = open,
-            )
-        }
-    }
+
 
     SectionHeader(stringResource(R.string.runconfig_section_memory))
     Card {
@@ -647,6 +707,32 @@ private fun ExecutionTab(
             }
         }
     }
+
+    SectionHeader(stringResource(R.string.runconfig_run_guard_title))
+    Card {
+        Column {
+            SwitchRow(
+                title = stringResource(R.string.runconfig_guard_iteration),
+                subtitle = stringResource(R.string.runconfig_guard_iteration_hint),
+                checked = form.iterationGuard == true,
+                onCheckedChange = { onForm(form.copy(iterationGuard = it)) },
+            )
+            Divider()
+            SwitchRow(
+                title = stringResource(R.string.runconfig_guard_doom),
+                subtitle = stringResource(R.string.runconfig_guard_doom_hint),
+                checked = form.doomLoopGuard == true,
+                onCheckedChange = { onForm(form.copy(doomLoopGuard = it)) },
+            )
+            Divider()
+            SwitchRow(
+                title = stringResource(R.string.runconfig_guard_rubric),
+                subtitle = stringResource(R.string.runconfig_guard_rubric_hint),
+                checked = form.rubricGuard == true,
+                onCheckedChange = { onForm(form.copy(rubricGuard = it)) },
+            )
+        }
+    }
 }
 
 private data class LoopOption(
@@ -905,6 +991,36 @@ private fun ContextTab(form: RunningConfigForm, onForm: (RunningConfigForm) -> U
 }
 
 @Composable
+private fun MemoryStat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+private fun kotlinx.serialization.json.JsonObject?.jsonText(vararg path: String): String? {
+    var current: kotlinx.serialization.json.JsonElement = this ?: return null
+    for (key in path) {
+        current = (current as? kotlinx.serialization.json.JsonObject)?.get(key) ?: return null
+    }
+    return (current as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+}
+
+@Composable
 private fun MemoryTab(
     form: RunningConfigForm,
     onForm: (RunningConfigForm) -> Unit,
@@ -929,33 +1045,20 @@ private fun MemoryTab(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            fun pairs(obj: kotlinx.serialization.json.JsonObject?): List<Pair<String, String>> =
-                obj?.entries.orEmpty()
-                    .mapNotNull { (key, value) ->
-                        (value as? kotlinx.serialization.json.JsonPrimitive)
-                            ?.contentOrNull
-                            ?.let { key to it }
-                    }
-                    .take(12)
-            pairs(status).forEach { (key, value) ->
-                Text(
-                    text = "$key: $value",
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-            if (runtime != null) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.runconfig_memory_runtime),
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                pairs(runtime).forEach { (key, value) ->
-                    Text(
-                        text = "$key: $value",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            val workerState = status.jsonText("runtime", "worker", "status") ?: "-"
+            val pending = status.jsonText("runtime", "worker", "queue_pending") ?: "0"
+            val running = status.jsonText("runtime", "worker", "tasks_running") ?: "0"
+            val total = status.jsonText("components_total")
+                ?: runtime.jsonText("components_total") ?: "-"
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MemoryStat(workerState, stringResource(R.string.runconfig_memory_stat_status), Modifier.weight(1f))
+                MemoryStat("$pending+$running", stringResource(R.string.runconfig_memory_stat_jobs), Modifier.weight(1f))
+                MemoryStat(total, stringResource(R.string.runconfig_memory_stat_resources), Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(enabled = !busy, onClick = onRefresh) {
@@ -1349,6 +1452,53 @@ private fun EnvRow(
             modifier = Modifier.size(18.dp),
         )
     }
+}
+
+@Composable
+private fun EnvChoiceDialog(
+    title: String,
+    options: List<Pair<String, String>>,
+    current: String,
+    saving: Boolean,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text(title) },
+        text = {
+            Column {
+                options.forEach { (value, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !saving) { onPick(value) }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (value == current) {
+                            Icon(
+                                imageVector = QwenIcons.check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, enabled = !saving) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 @Composable

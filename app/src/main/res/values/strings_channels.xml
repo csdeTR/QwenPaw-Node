@@ -299,4 +299,24 @@
     <string name="channel_qr_enabled">已启用「%1$s」</string>
 
     <!-- 不支持的频道 -->
-            </resources>
+                <string name="channels_filter_all">全部</string>
+    <string name="channels_filter_builtin">内置</string>
+    <string name="channels_filter_custom">自定义</string>
+    <string name="channels_entry_pending">全部待审批</string>
+    <string name="channels_entry_access">访问控制</string>
+    <string name="channels_active_count">已激活 %1$d 个</string>
+    <string name="channels_inactive_count">未激活 %1$d 项</string>
+    <string name="channels_badge_builtin">内置</string>
+    <string name="channels_badge_custom">自定义</string>
+    <string name="channels_empty_active">当前筛选下没有已激活频道</string>
+    <string name="channels_empty_inactive">当前筛选下没有未激活频道</string>
+    <string name="channels_detail_status">频道状态</string>
+    <string name="channels_detail_access">访问控制</string>
+    <string name="channels_detail_access_hint">白名单与黑名单按频道隔离</string>
+    <string name="channels_detail_pending">待审批</string>
+    <string name="channels_detail_pending_hint">等待处理的用户与首条消息</string>
+    <string name="channels_detail_people">%1$d 人</string>
+    <string name="channels_detail_not_configured">未配置</string>
+    <string name="channels_detail_none">暂无</string>
+    <string name="channels_detail_note">频道配置展示启用、前缀与凭据代表字段；扫码和完整凭据仍在 Web 控制台配置。</string>
+</resources>

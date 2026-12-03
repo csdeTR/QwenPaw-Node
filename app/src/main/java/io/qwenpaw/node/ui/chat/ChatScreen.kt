@@ -105,6 +105,8 @@ fun ChatScreen(
     onPickApproval: (String) -> Unit = {},
     onSetProjectDir: (String?) -> Unit = {},
     onSetSessionProjectDir: (String?) -> Unit = {},
+    /** 打开智能体文件页；为空时「+」菜单仍回落到目录设置弹窗。 */
+    onOpenFiles: (() -> Unit)? = null,
     onCreateBrowsedDir: suspend (String, String) -> Boolean = { _, _ -> false },
     onDismissError: () -> Unit = {},
     /** true 为「按住说话」，false 为「点一下」。 */
@@ -515,7 +517,9 @@ fun ChatScreen(
                     onCommandsClick = { showCommands = true },
                     // 全屏输入、工作区与魔法命令都从「+」进入，与附件、审批放在同一处。
                     onFullscreenInput = { showFullscreenInput = true },
-                    onWorkspaceClick = { showProjectDir = true },
+                    onWorkspaceClick = {
+                        if (onOpenFiles != null) onOpenFiles() else showProjectDir = true
+                    },
                     workspaceLabel = state.projectDir?.let { dir ->
                         dir.name.takeIf { it.isNotBlank() }
                             ?: dir.path.takeIf { it.isNotBlank() }?.substringAfterLast('/')

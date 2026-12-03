@@ -277,7 +277,7 @@ fun UsageScreen(
     }
 }
 
-/** 自定义起止日期（YYYY-MM-DD）；格式不合法或起止颠倒时不可提交。 */
+/** 自定义起止日期（YYYY-MM-DD）；点日期字段打开系统日历，起止颠倒时不可提交。 */
 @Composable
 private fun CustomRangeRow(onApply: (java.time.LocalDate, java.time.LocalDate) -> Unit) {
     var start by remember { androidx.compose.runtime.mutableStateOf("") }
@@ -292,19 +292,17 @@ private fun CustomRangeRow(onApply: (java.time.LocalDate, java.time.LocalDate) -
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        androidx.compose.material3.OutlinedTextField(
+        DateField(
+            label = stringResource(R.string.stats_custom_start),
             value = start,
-            onValueChange = { start = it },
-            label = { Text(stringResource(R.string.stats_custom_start)) },
-            singleLine = true,
             modifier = Modifier.weight(1f),
+            onPick = { start = it.toString() },
         )
-        androidx.compose.material3.OutlinedTextField(
+        DateField(
+            label = stringResource(R.string.stats_custom_end),
             value = end,
-            onValueChange = { end = it },
-            label = { Text(stringResource(R.string.stats_custom_end)) },
-            singleLine = true,
             modifier = Modifier.weight(1f),
+            onPick = { end = it.toString() },
         )
         Text(
             text = stringResource(R.string.stats_custom_apply),
@@ -315,6 +313,52 @@ private fun CustomRangeRow(onApply: (java.time.LocalDate, java.time.LocalDate) -
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(enabled = valid) { onApply(startDate!!, endDate!!) }
                 .padding(horizontal = 10.dp, vertical = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun DateField(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    onPick: (java.time.LocalDate) -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Box(modifier = modifier) {
+        androidx.compose.material3.OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            label = { Text(label) },
+            trailingIcon = {
+                Icon(
+                    imageVector = QwenIcons.calendarClock,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        // 透明层承接点击；readOnly 文本框自身会消费焦点，直接给它加 clickable 不稳定。
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(RoundedCornerShape(4.dp))
+                .clickable {
+                    val base = runCatching { java.time.LocalDate.parse(value) }
+                        .getOrNull() ?: java.time.LocalDate.now()
+                    android.app.DatePickerDialog(
+                        context,
+                        { _, year, month, day ->
+                            onPick(java.time.LocalDate.of(year, month + 1, day))
+                        },
+                        base.year,
+                        base.monthValue - 1,
+                        base.dayOfMonth,
+                    ).show()
+                },
         )
     }
 }

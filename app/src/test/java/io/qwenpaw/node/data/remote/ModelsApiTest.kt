@@ -55,6 +55,23 @@ class ModelsApiTest {
     }
 
     @Test
+    fun `decision default null stays null instead of falling back to active llm`() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"active_llm":{"provider_id":"dashscope","model":"qwen3.8-flash"},
+                    "default_models":{"chat":{"provider_id":"dashscope","model":"qwen3.8-flash"},
+                                      "decision":null}}""",
+            ),
+        )
+
+        val active = api.activeModels(conn, "global", modelType = "decision")
+
+        assertEquals("qwen3.8-flash", active.activeLlm?.model)
+        assertNull(active.defaultModels?.decision)
+        assertEquals("qwen3.8-flash", active.defaultModels?.chat?.model)
+    }
+
+    @Test
     fun `agent scope carries agent id`() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"active_llm":null}"""))
 

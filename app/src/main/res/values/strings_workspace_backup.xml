@@ -5,7 +5,11 @@
 -->
 <resources>
     <!-- 工作区：列表与顶栏 -->
-    <string name="workspace_title">工作区文件</string>
+    <string name="workspace_title">文件</string>
+    <string name="workspace_subtitle">Agent 工作区</string>
+    <string name="workspace_navigator_title">文件导航器</string>
+    <string name="workspace_navigator_switch">切换目录</string>
+    <string name="workspace_digest_group_other">其他</string>
     <string name="workspace_parent">上一级</string>
     <string name="workspace_git_commit">Git 提交</string>
     <string name="workspace_checkpoint">检查点</string>
@@ -349,4 +353,9 @@
     <string name="backup_error_not_found">备份不存在，可能已被删除</string>
     <string name="backup_error_server_busy">服务端正忙，请稍后重试</string>
     <string name="backup_error_bad_request">请求参数无效</string>
+    <string name="backup_create_scope_title">备份范围</string>
+    <string name="backup_create_running_title">正在创建备份</string>
+    <string name="backup_create_running_hint">正在收集智能体工作区与全局设置。</string>
+    <string name="backup_create_done_title">备份已创建</string>
+    <string name="backup_create_done_hint">备份 %1$s 已写入服务端。</string>
 </resources>

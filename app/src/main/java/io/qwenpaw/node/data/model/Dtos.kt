@@ -504,6 +504,14 @@ data class ActiveModelDto(
 data class ModelsActiveDto(
     @SerialName("active_llm") val activeLlm: ActiveModelDto? = null,
     @SerialName("effective_max_input_length") val effectiveMaxInputLength: Long? = null,
+    /** 2.3.0 起返回；`decision` 为 null 表示「未设置」，不能回落到 `active_llm`。 */
+    @SerialName("default_models") val defaultModels: DefaultModelsDto? = null,
+)
+
+@Serializable
+data class DefaultModelsDto(
+    val chat: ActiveModelDto? = null,
+    val decision: ActiveModelDto? = null,
 )
 
 @Serializable

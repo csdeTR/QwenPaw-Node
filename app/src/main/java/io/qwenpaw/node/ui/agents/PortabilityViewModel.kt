@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class ImportStep { SOURCES, SCANNING, INVENTORY, RUNNING, RESULT }
+enum class ImportStep { SOURCES, SCANNING, INVENTORY, REVIEW, RUNNING, RESULT }
 
 data class PortabilityUiState(
     val step: ImportStep = ImportStep.SOURCES,
@@ -206,6 +206,37 @@ class PortabilityViewModel(
 
     fun setAllowPluginExecution(enabled: Boolean) {
         _state.update { it.copy(allowPluginExecution = enabled) }
+    }
+
+    /** 从选择内容进入第 3 步摘要；没有勾选时留在原步并提示。 */
+    fun toReview() {
+        val current = _state.value
+        if (current.selectedAssets.isEmpty() && current.sessions.values.none { it }) {
+            _state.update { it.copy(error = Texts.get(R.string.portability_error_no_selection)) }
+            return
+        }
+        _state.update { it.copy(step = ImportStep.REVIEW, error = null) }
+    }
+
+    fun backToInventory() {
+        if (_state.value.step == ImportStep.REVIEW) {
+            _state.update { it.copy(step = ImportStep.INVENTORY, error = null) }
+        }
+    }
+
+    /** 回到第 1 步重新选应用；扫描结果一并丢弃。 */
+    fun backToSources() {
+        stopPolling()
+        _state.update {
+            it.copy(
+                step = ImportStep.SOURCES,
+                job = null,
+                selectedAssets = emptySet(),
+                sessions = emptyMap(),
+                error = null,
+                notice = null,
+            )
+        }
     }
 
     fun startImport() {

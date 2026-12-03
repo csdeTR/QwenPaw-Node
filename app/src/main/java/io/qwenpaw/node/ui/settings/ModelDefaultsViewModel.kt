@@ -252,15 +252,29 @@ class ModelDefaultsViewModel(
                     }
                     .toMap()
                 val settings = fetched.agentSettings
+                // 2.3.0 的 default_models.decision 为 null 就是「未设置」；
+                // 旧版没有这个对象，才退回 active_llm。
+                fun slot(result: Result<ModelsActiveDto>, decision: Boolean): ActiveModelDto? {
+                    val dto = result.getOrNull() ?: return null
+                    val defaults = dto.defaultModels ?: return dto.activeLlm
+                    return if (decision) defaults.decision else defaults.chat
+                }
                 current.copy(
                     choices = providers?.let { modelChoicesOf(it) } ?: current.choices,
                     slots = slots,
                     agentId = conn.agentId,
                     loading = false,
                     loaded = true,
-                    globalChat = fetched.global.getOrNull()?.activeLlm ?: current.globalChat,
-                    globalDecision = fetched.globalDecision.getOrNull()?.activeLlm
-                        ?: current.globalDecision,
+                    globalChat = if (fetched.global.isSuccess) {
+                        slot(fetched.global, decision = false)
+                    } else {
+                        current.globalChat
+                    },
+                    globalDecision = if (fetched.globalDecision.isSuccess) {
+                        slot(fetched.globalDecision, decision = true)
+                    } else {
+                        current.globalDecision
+                    },
                     agentChat = fetched.agentActive.getOrNull()?.activeLlm ?: current.agentChat,
                     primaryDirty = false,
                     agentDecision = settings?.decision ?: current.agentDecision,
@@ -311,6 +325,8 @@ class ModelDefaultsViewModel(
                     notice = Texts.get(R.string.models_rework_saved),
                 )
             }
+            // 服务端若忽略空值，刷新后会把真实状态显示回来，避免界面谎报已清除。
+            refresh()
         }
     }
 

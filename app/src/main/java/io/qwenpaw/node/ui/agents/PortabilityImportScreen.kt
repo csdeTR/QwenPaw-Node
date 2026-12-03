@@ -1,57 +1,84 @@
 package io.qwenpaw.node.ui.agents
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
-import io.qwenpaw.node.ui.design.QwenTopBar
+import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.data.model.PortabilityAssetDto
 import io.qwenpaw.node.data.model.PortabilityJobDto
 import io.qwenpaw.node.data.model.PortabilityProviderDto
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.settings.Card
 import io.qwenpaw.node.ui.settings.SectionHeader
 import io.qwenpaw.node.ui.settings.SwitchRow
 
 /**
- * 「从其他客户端导入」向导。
+ * 「导入」向导。
  *
- * 五步：选来源 → 扫描 → 选资产 → 导入 → 结果。扫描与导入都靠轮询，
- * 页面离开时停止；再次进入会通过 `jobs/current` 恢复未完成的任务。
+ * 三步：选择应用 → 选择内容 → 开始导入。扫描与导入仍靠轮询，
+ * 内部状态只在第 2、3 步之间切换；页面离开时停止轮询。
  */
 @Composable
 fun PortabilityImportScreen(
     state: PortabilityUiState,
     /** 导入目标智能体的显示名；为空表示当前实例绑定的智能体。 */
     targetAgentName: String? = null,
+    agents: List<AgentDto> = emptyList(),
     onBack: () -> Unit,
     onEnsureLoaded: () -> Unit,
+    onSelectTargetAgent: (String) -> Unit = {},
     onToggleSource: (String) -> Unit,
     onCreateJob: () -> Unit,
     onToggleAsset: (String) -> Unit,
     onSessions: (String, Boolean) -> Unit,
     onAllowPluginExecution: (Boolean) -> Unit,
+    onToReview: () -> Unit,
+    onBackToInventory: () -> Unit = {},
+    onBackToSources: () -> Unit = {},
     onStartImport: () -> Unit,
     onRetryFailed: () -> Unit,
     onCancel: () -> Unit,
@@ -62,18 +89,37 @@ fun PortabilityImportScreen(
     DisposableEffect(Unit) { onDispose { onStopPolling() } }
     BackHandler { onBack() }
 
-    // 目标智能体名优先取服务端配置：调用方只在路由带 agentId 时才有名字可用。
     val targetName = state.targetAgentName?.takeIf { it.isNotBlank() }
         ?: targetAgentName?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.import_target_agent_current)
+    val active = when (state.step) {
+        ImportStep.SOURCES -> 1
+        ImportStep.SCANNING, ImportStep.INVENTORY -> 2
+        ImportStep.REVIEW, ImportStep.RUNNING, ImportStep.RESULT -> 3
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             QwenTopBar(
-                title = stringResource(R.string.portability_title),
-                subtitle = stringResource(R.string.import_target_agent, targetName),
+                title = stringResource(R.string.import_title),
+                subtitle = targetName,
                 onBack = onBack,
+            )
+        },
+        bottomBar = {
+            ImportFooter(
+                step = state.step,
+                loading = state.loading,
+                canNext = state.selectedSources.isNotEmpty(),
+                onBackToSources = onBackToSources,
+                onBackToInventory = onBackToInventory,
+                onNext = when (state.step) {
+                    ImportStep.SOURCES -> onCreateJob
+                    ImportStep.INVENTORY -> onToReview
+                    ImportStep.REVIEW -> onStartImport
+                    else -> null
+                },
             )
         },
     ) { padding ->
@@ -82,48 +128,38 @@ fun PortabilityImportScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp),
+                .padding(bottom = 20.dp),
         ) {
+            ImportStepBar(active = active)
             state.error?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                )
+                NoticeText(message = message, error = true, onDismiss = onDismissNotice)
             }
             state.notice?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                )
-            }
-            if (state.error != null || state.notice != null) {
-                TextButton(onClick = onDismissNotice) {
-                    Text(stringResource(R.string.portability_action_dismiss_notice))
-                }
+                NoticeText(message = message, error = false, onDismiss = onDismissNotice)
             }
 
             when (state.step) {
-                ImportStep.SOURCES -> SourcesStep(
+                ImportStep.SOURCES -> AppsStep(
                     state = state,
-                    onToggle = onToggleSource,
-                    onStart = onCreateJob,
+                    targetName = targetName,
+                    agents = agents,
+                    onSelectTargetAgent = onSelectTargetAgent,
+                    onToggleSource = onToggleSource,
                 )
                 ImportStep.SCANNING -> ScanningStep(
                     state = state,
                     onRetry = onCreateJob,
                     onCancel = onCancel,
                 )
-                ImportStep.INVENTORY -> InventoryStep(
+                ImportStep.INVENTORY -> ContentStep(
                     state = state,
                     onToggleAsset = onToggleAsset,
                     onSessions = onSessions,
+                )
+                ImportStep.REVIEW -> ReviewStep(
+                    state = state,
+                    targetName = targetName,
                     onAllowPluginExecution = onAllowPluginExecution,
-                    onStart = onStartImport,
-                    onCancel = onCancel,
                 )
                 ImportStep.RUNNING -> RunningStep(state = state, onCancel = onCancel)
                 ImportStep.RESULT -> ResultStep(
@@ -138,14 +174,103 @@ fun PortabilityImportScreen(
 }
 
 @Composable
-private fun SourcesStep(
+private fun ImportStepBar(active: Int) {
+    val labels = listOf(
+        stringResource(R.string.import_step_apps),
+        stringResource(R.string.import_step_content),
+        stringResource(R.string.import_step_start),
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        labels.forEachIndexed { index, label ->
+            val step = index + 1
+            val selected = step == active
+            val done = step < active
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (selected || done) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surface,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = step.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected || done) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** 第 1 步：目标智能体与来源应用。 */
+@Composable
+private fun AppsStep(
     state: PortabilityUiState,
-    onToggle: (String) -> Unit,
-    onStart: () -> Unit,
+    targetName: String,
+    agents: List<AgentDto>,
+    onSelectTargetAgent: (String) -> Unit,
+    onToggleSource: (String) -> Unit,
 ) {
-    SectionHeader(stringResource(R.string.portability_section_sources))
+    var pickingAgent by remember { mutableStateOf(false) }
+    val candidates = agents.filter { it.backend == "qwenpaw" }
+    SectionHeader(stringResource(R.string.import_target_title))
+    QwenCard(
+        onClick = if (candidates.isNotEmpty()) {
+            { pickingAgent = true }
+        } else {
+            null
+        },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(targetName, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = stringResource(R.string.import_target_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (candidates.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.import_target_pick),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+
     if (state.backendBlocked) {
-        // 已经知道具体后端时把名字写进提示，用户能直接对照智能体设置里的选项。
+        Spacer(Modifier.height(8.dp))
         val blockedText = state.targetBackend?.takeIf { it.isNotBlank() }
             ?.let { stringResource(R.string.import_backend_blocked_current, it) }
             ?: stringResource(R.string.import_backend_blocked)
@@ -153,7 +278,7 @@ private fun SourcesStep(
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
                     text = blockedText,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                 )
                 Spacer(Modifier.height(4.dp))
@@ -164,58 +289,341 @@ private fun SourcesStep(
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
     }
-    Card {
-        Column(modifier = Modifier.padding(8.dp)) {
-            if (state.sources.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.portability_empty_sources),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(8.dp),
-                )
-            }
-            state.sources.forEach { source ->
-                val selectable = source.detected && !state.backendBlocked
-                Row(
+
+    SectionHeader(stringResource(R.string.import_apps_title))
+    if (state.sources.isEmpty()) {
+        Text(
+            text = stringResource(R.string.portability_empty_sources),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        )
+    }
+    state.sources.forEach { source ->
+        val selected = source.source in state.selectedSources
+        val selectable = source.detected && !state.backendBlocked
+        QwenCard(
+            onClick = if (selectable) {
+                { onToggleSource(source.source) }
+            } else {
+                null
+            },
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = selectable) { onToggle(source.source) }
-                        .padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Checkbox(
-                        checked = source.source in state.selectedSources,
-                        enabled = selectable,
-                        onCheckedChange = { onToggle(source.source) },
+                    Text(
+                        text = source.name.ifBlank { source.source }.take(1).uppercase(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(source.name.ifBlank { source.source }, style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            text = when {
-                                !source.detected -> stringResource(R.string.portability_source_not_detected)
-                                // 后端不匹配时不能只写「已检测到数据」：那会让用户以为下一行就能勾选。
-                                state.backendBlocked -> stringResource(R.string.import_source_needs_qwenpaw)
-                                else -> stringResource(R.string.portability_source_detected)
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (source.detected && state.backendBlocked) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
                 }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = source.name.ifBlank { source.source },
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        if (selected) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.import_app_selected),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    Text(
+                        text = when {
+                            !source.detected -> stringResource(R.string.portability_source_not_detected)
+                            state.backendBlocked -> stringResource(R.string.import_source_needs_qwenpaw)
+                            else -> stringResource(R.string.import_app_sub)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (source.detected && state.backendBlocked) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                Checkbox(
+                    checked = selected,
+                    enabled = selectable,
+                    onCheckedChange = { onToggleSource(source.source) },
+                )
             }
         }
     }
-    Row(modifier = Modifier.padding(16.dp)) {
+
+    if (pickingAgent) {
+        AlertDialog(
+            onDismissRequest = { pickingAgent = false },
+            title = { Text(stringResource(R.string.import_target_pick)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    candidates.forEach { agent ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    pickingAgent = false
+                                    onSelectTargetAgent(agent.id)
+                                }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = agent.name.ifBlank { agent.id },
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { pickingAgent = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+}
+
+/** 第 2 步：内容勾选。扫描中也停在这一步。 */
+@Composable
+private fun ContentStep(
+    state: PortabilityUiState,
+    onToggleAsset: (String) -> Unit,
+    onSessions: (String, Boolean) -> Unit,
+) {
+    val job = state.job
+    if (job == null) {
+        Text(
+            text = stringResource(R.string.portability_empty_job),
+            modifier = Modifier.padding(20.dp),
+        )
+        return
+    }
+    val selectableKeys = job.providers.flatMap { provider ->
+        provider.assets.filter(::isSelectableAsset).map { assetKey(provider.source, it) }
+    }
+    val allSelected = selectableKeys.isNotEmpty() && selectableKeys.all { it in state.selectedAssets }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.import_content_selected, state.selectedAssets.size),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
         TextButton(
-            enabled = state.selectedSources.isNotEmpty() && !state.loading,
-            onClick = onStart,
-        ) { Text(stringResource(R.string.portability_action_start_scan)) }
+            enabled = selectableKeys.isNotEmpty(),
+            onClick = {
+                if (allSelected) {
+                    selectableKeys.forEach(onToggleAsset)
+                } else {
+                    selectableKeys.filter { it !in state.selectedAssets }.forEach(onToggleAsset)
+                }
+            },
+        ) {
+            Text(
+                stringResource(
+                    if (allSelected) R.string.import_asset_invert
+                    else R.string.import_asset_select_all,
+                ),
+            )
+        }
+    }
+    job.providers.forEach { provider ->
+        ProviderInventory(
+            provider = provider,
+            selected = state.selectedAssets,
+            sessions = state.sessions[provider.source] ?: true,
+            onToggleAsset = onToggleAsset,
+            onSessions = { onSessions(provider.source, it) },
+        )
+    }
+}
+
+/** 第 3 步：摘要与写入警告。 */
+@Composable
+private fun ReviewStep(
+    state: PortabilityUiState,
+    targetName: String,
+    onAllowPluginExecution: (Boolean) -> Unit,
+) {
+    val job = state.job ?: return
+    val selectedProviders = job.providers.filter { provider ->
+        provider.assets.any { assetKey(provider.source, it) in state.selectedAssets } ||
+            (state.sessions[provider.source] ?: true)
+    }
+    val typeCounts = job.providers
+        .flatMap { provider ->
+            provider.assets.filter { assetKey(provider.source, it) in state.selectedAssets }
+        }
+        .groupingBy { selectionField(it.assetType) ?: it.assetType }
+        .eachCount()
+    val parts = buildList {
+        if (state.sessions.values.any { it }) add(stringResource(R.string.import_content_sessions))
+        typeCounts.forEach { (type, count) -> add("${assetTypeLabel(type)} $count") }
+    }
+    val hasPlugins = typeCounts.containsKey("plugins")
+
+    SectionHeader(stringResource(R.string.import_summary_title))
+    Card {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SummaryLine(
+                label = stringResource(R.string.import_summary_sources),
+                value = selectedProviders.joinToString("，") { it.source }.ifBlank {
+                    stringResource(R.string.import_summary_none)
+                },
+            )
+            SummaryLine(
+                label = stringResource(R.string.import_summary_target),
+                value = targetName,
+            )
+            SummaryLine(
+                label = stringResource(R.string.import_summary_content),
+                value = parts.joinToString("，").ifBlank {
+                    stringResource(R.string.import_summary_none)
+                },
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Card {
+        Text(
+            text = stringResource(R.string.import_summary_warning),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(14.dp),
+        )
+    }
+    if (hasPlugins) {
+        SectionHeader(stringResource(R.string.portability_section_plugin_execution))
+        Card {
+            SwitchRow(
+                title = stringResource(R.string.portability_allow_plugin_title),
+                subtitle = stringResource(R.string.portability_allow_plugin_subtitle),
+                checked = state.allowPluginExecution,
+                onCheckedChange = onAllowPluginExecution,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SummaryLine(label: String, value: String) {
+    Row(verticalAlignment = Alignment.Top) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(84.dp),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun NoticeText(message: String, error: Boolean, onDismiss: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (error) MaterialTheme.colorScheme.error
+            else MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onDismiss) {
+            Text(stringResource(R.string.portability_action_dismiss_notice))
+        }
+    }
+}
+
+@Composable
+private fun ImportFooter(
+    step: ImportStep,
+    loading: Boolean,
+    canNext: Boolean,
+    onBackToSources: () -> Unit,
+    onBackToInventory: () -> Unit,
+    onNext: (() -> Unit)?,
+) {
+    if (step != ImportStep.SOURCES && step != ImportStep.INVENTORY && step != ImportStep.REVIEW) {
+        return
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        tonalElevation = 2.dp,
+        modifier = Modifier.navigationBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            when (step) {
+                ImportStep.SOURCES -> Unit
+                ImportStep.INVENTORY -> OutlinedButton(
+                    onClick = onBackToSources,
+                    enabled = !loading,
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.import_step_back)) }
+                ImportStep.REVIEW -> OutlinedButton(
+                    onClick = onBackToInventory,
+                    enabled = !loading,
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.import_step_back)) }
+                else -> Unit
+            }
+            Button(
+                onClick = { onNext?.invoke() },
+                enabled = onNext != null && !loading && (step != ImportStep.SOURCES || canNext),
+                modifier = Modifier.weight(if (step == ImportStep.SOURCES) 1f else 1.4f),
+            ) {
+                Text(
+                    stringResource(
+                        if (step == ImportStep.REVIEW) R.string.portability_action_start_import
+                        else R.string.import_step_next,
+                    ),
+                )
+            }
+        }
     }
 }
 
@@ -232,17 +640,27 @@ private fun ScanningStep(
     onCancel: () -> Unit,
 ) {
     val job = state.job
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 24.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CircularProgressIndicator(modifier = Modifier.padding(end = 12.dp))
-        Text(
-            text = stringResource(R.string.portability_hint_scanning),
-            style = MaterialTheme.typography.bodyMedium,
-        )
+    Card {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = stringResource(R.string.import_scanning_title),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = stringResource(R.string.import_scanning_sub),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
     job?.providers?.forEach { provider ->
         Card {
@@ -284,56 +702,6 @@ private fun ScanningStep(
             TextButton(onClick = onRetry) {
                 Text(stringResource(R.string.import_action_retry_scan))
             }
-        }
-        TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
-    }
-}
-
-@Composable
-private fun InventoryStep(
-    state: PortabilityUiState,
-    onToggleAsset: (String) -> Unit,
-    onSessions: (String, Boolean) -> Unit,
-    onAllowPluginExecution: (Boolean) -> Unit,
-    onStart: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    val job = state.job
-    if (job == null) {
-        Text(
-            text = stringResource(R.string.portability_empty_job),
-            modifier = Modifier.padding(20.dp),
-        )
-        return
-    }
-    val hasPlugins = job.providers.any { provider ->
-        provider.assets.any {
-            selectionField(it.assetType) == "plugins" && assetKey(provider.source, it) in state.selectedAssets
-        }
-    }
-    job.providers.forEach { provider ->
-        ProviderInventory(
-            provider = provider,
-            selected = state.selectedAssets,
-            sessions = state.sessions[provider.source] ?: true,
-            onToggleAsset = onToggleAsset,
-            onSessions = { onSessions(provider.source, it) },
-        )
-    }
-    if (hasPlugins) {
-        SectionHeader(stringResource(R.string.portability_section_plugin_execution))
-        Card {
-            SwitchRow(
-                title = stringResource(R.string.portability_allow_plugin_title),
-                subtitle = stringResource(R.string.portability_allow_plugin_subtitle),
-                checked = state.allowPluginExecution,
-                onCheckedChange = onAllowPluginExecution,
-            )
-        }
-    }
-    Row(modifier = Modifier.padding(16.dp)) {
-        TextButton(enabled = !state.loading, onClick = onStart) {
-            Text(stringResource(R.string.portability_action_start_import))
         }
         TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
     }
@@ -382,7 +750,6 @@ private fun ProviderInventory(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    // 全选只补未勾选项，反选逐项翻转：两者都复用单项开关，不另开批量端点。
                     TextButton(
                         enabled = keys.isNotEmpty(),
                         onClick = { keys.filter { it !in selected }.forEach(onToggleAsset) },
@@ -465,7 +832,7 @@ private fun RunningStep(state: PortabilityUiState, onCancel: () -> Unit) {
                         provider.sessionsImported,
                         provider.sessionsTotal,
                         provider.state,
-                    ) + if (provider.error.isNotBlank()) " · ${provider.error}" else "",
+                    ) + if (provider.error.isNotBlank()) "，${provider.error}" else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -531,7 +898,6 @@ private fun ResultStep(
     val failures = job.providers.flatMap { provider ->
         provider.assets.filter { it.state == "failed" }.map { provider.source to it }
     }
-    // 任务级失败但没有单项失败：原因同样只在来源或日志里，给一次重试与完成。
     if (job.state == "failed" && failures.isEmpty()) {
         SectionHeader(stringResource(R.string.portability_section_failures))
         FailureReasonsCard(job)

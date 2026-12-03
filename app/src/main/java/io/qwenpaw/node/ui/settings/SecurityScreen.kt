@@ -53,6 +53,7 @@ import io.qwenpaw.node.ui.design.QwenChip
 import io.qwenpaw.node.ui.design.QwenSearchField
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
+import io.qwenpaw.node.ui.design.QwenTabs
 import io.qwenpaw.node.ui.design.QwenTextAction
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -119,7 +120,9 @@ fun SecurityScreen(
 ) {
     var pendingDisable by remember { mutableStateOf<GuardKind?>(null) }
     var showRules by remember { mutableStateOf(false) }
-    var showScannerAdmin by remember { mutableStateOf(false) }
+    var scannerTab by remember { mutableStateOf(ScannerTab.HISTORY) }
+    var scannerQuery by remember { mutableStateOf("") }
+    var scannerLimit by remember { mutableStateOf(RECORDS_PAGE) }
 
     LaunchedEffect(Unit) { onEnsureLoaded() }
 
@@ -146,17 +149,6 @@ fun SecurityScreen(
             onDismiss = { showRules = false },
         )
     }
-    if (showScannerAdmin) {
-        ScannerAdminDialog(
-            state = state,
-            onClearHistory = onClearBlockedHistory,
-            onRemoveEntry = onRemoveBlockedEntry,
-            onAddWhitelist = onAddWhitelist,
-            onRemoveWhitelist = onRemoveWhitelist,
-            onDismiss = { showScannerAdmin = false },
-        )
-    }
-
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { QwenTopBar(title = stringResource(R.string.security_title), onBack = onBack) },
@@ -197,13 +189,13 @@ fun SecurityScreen(
             }
 
             var tab by remember { mutableStateOf(SecurityTab.TOOL.key) }
-            QwenSegmented(
+            QwenTabs(
                 segments = SecurityTab.entries.map {
                     QwenSegment(it.key, stringResource(it.labelRes))
                 },
                 selected = tab,
                 onSelect = { tab = it },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
             when (tab) {
             SecurityTab.TOOL.key -> {
@@ -339,22 +331,121 @@ fun SecurityScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(10.dp))
-                    QwenSegmented(
-                        segments = listOf(
-                            QwenSegment(SKILL_SCANNER_BLOCK, stringResource(R.string.security_scanner_block)),
-                            QwenSegment(SKILL_SCANNER_WARN, stringResource(R.string.security_scanner_warn)),
-                            QwenSegment(SKILL_SCANNER_OFF, stringResource(R.string.security_scanner_off)),
-                        ),
-                        selected = state.skillScannerMode,
-                        onSelect = onSkillScanner,
-                    )
+                    var modeMenu by remember { mutableStateOf(false) }
+                    Box {
+                        val modeLabel = when (state.skillScannerMode) {
+                            SKILL_SCANNER_BLOCK -> stringResource(R.string.security_scanner_block)
+                            SKILL_SCANNER_WARN -> stringResource(R.string.security_scanner_warn)
+                            else -> stringResource(R.string.security_scanner_off)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { modeMenu = true }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = modeLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                imageVector = QwenIcons.chevronDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        androidx.compose.material3.DropdownMenu(
+                            expanded = modeMenu,
+                            onDismissRequest = { modeMenu = false },
+                        ) {
+                            listOf(
+                                SKILL_SCANNER_BLOCK to R.string.security_scanner_block,
+                                SKILL_SCANNER_WARN to R.string.security_scanner_warn,
+                                SKILL_SCANNER_OFF to R.string.security_scanner_off,
+                            ).forEach { (key, label) ->
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(stringResource(label)) },
+                                    onClick = {
+                                        modeMenu = false
+                                        onSkillScanner(key)
+                                    },
+                                )
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                     TimeoutEditor(state = state, onSave = { onEdit(SecurityEdit.ScanTimeout(it)) })
-                    Spacer(Modifier.height(8.dp))
-                    QwenTextAction(
-                        label = stringResource(R.string.security_scanner_admin),
-                        onClick = { showScannerAdmin = true },
-                    )
+                }
+            }
+
+            val keyword = scannerQuery.trim()
+            val records = remember(state.scanRecords, keyword) {
+                if (keyword.isEmpty()) state.scanRecords
+                else state.scanRecords.filter { it.skillName.contains(keyword, ignoreCase = true) }
+            }
+            val whitelist = remember(state.whitelistEntries, keyword) {
+                if (keyword.isEmpty()) state.whitelistEntries
+                else state.whitelistEntries.filter { it.skillName.contains(keyword, ignoreCase = true) }
+            }
+            Spacer(Modifier.height(10.dp))
+            QwenSegmented(
+                segments = listOf(
+                    QwenSegment(
+                        ScannerTab.HISTORY.name,
+                        stringResource(R.string.security_scanner_history_title) +
+                            " ${state.scanRecords.size}",
+                    ),
+                    QwenSegment(
+                        ScannerTab.WHITELIST.name,
+                        stringResource(R.string.security_scanner_whitelist_title),
+                    ),
+                ),
+                selected = scannerTab.name,
+                onSelect = { key ->
+                    scannerTab = ScannerTab.entries.firstOrNull { it.name == key } ?: scannerTab
+                    scannerLimit = RECORDS_PAGE
+                },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            QwenSearchField(
+                value = scannerQuery,
+                onValueChange = {
+                    scannerQuery = it
+                    scannerLimit = RECORDS_PAGE
+                },
+                placeholder = stringResource(R.string.security_scanner_search_hint),
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            Card {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    when (scannerTab) {
+                        ScannerTab.HISTORY -> HistorySection(
+                            state = state,
+                            records = records,
+                            limit = scannerLimit,
+                            onClearHistory = onClearBlockedHistory,
+                            onRemoveEntry = onRemoveBlockedEntry,
+                            onAddWhitelist = onAddWhitelist,
+                            onMore = { scannerLimit += RECORDS_PAGE },
+                        )
+                        ScannerTab.WHITELIST -> WhitelistSection(
+                            state = state,
+                            entries = whitelist,
+                            limit = scannerLimit,
+                            onRemove = onRemoveWhitelist,
+                            onMore = { scannerLimit += RECORDS_PAGE },
+                        )
+                    }
                 }
             }
 
@@ -1050,18 +1141,13 @@ private fun ScannerAdminDialog(
                         limit = limit,
                         onClearHistory = onClearHistory,
                         onRemoveEntry = onRemoveEntry,
+                        onAddWhitelist = onAddWhitelist,
                         onMore = { limit += RECORDS_PAGE },
                     )
                     ScannerTab.WHITELIST -> WhitelistSection(
                         state = state,
                         entries = whitelist,
                         limit = limit,
-                        draft = draft,
-                        onDraftChange = { draft = it },
-                        onAdd = {
-                            onAddWhitelist(draft.trim())
-                            draft = ""
-                        },
                         onRemove = onRemoveWhitelist,
                         onMore = { limit += RECORDS_PAGE },
                     )
@@ -1078,6 +1164,7 @@ private fun HistorySection(
     limit: Int,
     onClearHistory: () -> Unit,
     onRemoveEntry: (Int) -> Unit,
+    onAddWhitelist: (String) -> Unit,
     onMore: () -> Unit,
 ) {
     if (state.scanRecords.isEmpty()) {
@@ -1088,11 +1175,19 @@ private fun HistorySection(
         )
         return
     }
-    if (!state.saving) {
-        QwenTextAction(
-            label = stringResource(R.string.security_scanner_history_clear),
-            onClick = onClearHistory,
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = stringResource(R.string.security_scanner_history_count, state.scanRecords.size),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
         )
+        if (!state.saving) {
+            QwenTextAction(
+                label = stringResource(R.string.security_scanner_history_clear),
+                onClick = onClearHistory,
+            )
+        }
     }
     if (records.isEmpty()) {
         Text(
@@ -1107,6 +1202,7 @@ private fun HistorySection(
             record = record,
             enabled = !state.saving,
             onRemove = { onRemoveEntry(record.index) },
+            onAddWhitelist = { onAddWhitelist(record.skillName) },
         )
     }
     if (records.size > limit) {
@@ -1118,7 +1214,12 @@ private fun HistorySection(
 }
 
 @Composable
-private fun ScanRecordRow(record: SkillScanRecord, enabled: Boolean, onRemove: () -> Unit) {
+private fun ScanRecordRow(
+    record: SkillScanRecord,
+    enabled: Boolean,
+    onRemove: () -> Unit,
+    onAddWhitelist: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1172,6 +1273,12 @@ private fun ScanRecordRow(record: SkillScanRecord, enabled: Boolean, onRemove: (
                 )
             }
         }
+        TextButton(
+            enabled = enabled && record.skillName.isNotBlank(),
+            onClick = onAddWhitelist,
+        ) {
+            Text(stringResource(R.string.security_scanner_whitelist_add))
+        }
         TextButton(enabled = enabled, onClick = onRemove) {
             Text(stringResource(R.string.security_scanner_history_remove))
         }
@@ -1183,9 +1290,6 @@ private fun WhitelistSection(
     state: SecurityUiState,
     entries: List<SkillWhitelistEntry>,
     limit: Int,
-    draft: String,
-    onDraftChange: (String) -> Unit,
-    onAdd: () -> Unit,
     onRemove: (String) -> Unit,
     onMore: () -> Unit,
 ) {
@@ -1245,26 +1349,6 @@ private fun WhitelistSection(
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = draft,
-            onValueChange = onDraftChange,
-            singleLine = true,
-            enabled = !state.saving,
-            placeholder = {
-                Text(stringResource(R.string.security_scanner_whitelist_placeholder))
-            },
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        TextButton(
-            enabled = draft.isNotBlank() && !state.saving,
-            onClick = onAdd,
-        ) {
-            Text(stringResource(R.string.security_scanner_whitelist_add))
-        }
-    }
 }
 
 /** 全宽对话框的标题行：左侧标题、右侧关闭按钮，与项目其他全宽弹层一致。 */

@@ -338,4 +338,11 @@
         <string name="main_server_avatar_too_large">图片超过 2 MB，无法上传</string>
     <string name="settings_nav_tabbar">底栏</string>
     <string name="settings_nav_tabbar_sub">入口与顺序</string>
+    <string name="voice_capability_title">本机转写依赖</string>
+    <string name="voice_capability_ffmpeg">ffmpeg</string>
+    <string name="voice_capability_whisper">Whisper 模型</string>
+    <string name="voice_capability_ready">已安装</string>
+    <string name="voice_capability_missing">未安装</string>
+    <string name="voice_native_hint">原生音频模式由客户端直接处理音频，不依赖服务端 ffmpeg。</string>
+    <string name="voice_local_missing">本地 Whisper 依赖不完整，请先安装 ffmpeg 与 Whisper 模型，或改用其他转写方式。</string>
 </resources>

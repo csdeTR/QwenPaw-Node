@@ -2,6 +2,7 @@ package io.qwenpaw.node.ui.agents
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,7 +59,6 @@ import io.qwenpaw.node.ui.common.rememberSecretVisibility
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenChip
 import io.qwenpaw.node.ui.design.QwenSectionHeader
-import io.qwenpaw.node.ui.design.QwenStickyActionBar
 import io.qwenpaw.node.ui.design.QwenSwitchRow
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -102,6 +102,22 @@ fun AgentCreateScreen(
 
     fun invalid(text: String?): Boolean = state.fieldTouched && text != null
 
+    fun submit() {
+        onTouch()
+        if (!state.canSave || saving) return
+        saving = true
+        onSave { newId ->
+            saving = false
+            if (newId == null) {
+                // 服务端错误已写入 state.error，下方统一显示一次。
+            } else if (draft.importAfterCreate) {
+                onOpenPortability(newId)
+            } else {
+                onBack()
+            }
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = io.qwenpaw.node.ui.common.pageContentInsets(),
@@ -110,35 +126,12 @@ fun AgentCreateScreen(
                 title = stringResource(R.string.agent_create_title),
                 subtitle = stringResource(R.string.agent_create_subtitle),
                 onBack = onBack,
-            )
-        },
-        bottomBar = {
-            // 键盘弹起时保存栏跟着抬高，否则会被输入法盖住、点击落到系统手势区。
-            QwenStickyActionBar(
-                modifier = Modifier
-                    .windowInsetsPadding(io.qwenpaw.node.ui.common.bottomBarInsets()),
-                primaryLabel = if (saving) {
-                    stringResource(R.string.agent_create_action_saving)
-                } else {
-                    stringResource(R.string.agent_create_action_save)
-                },
-                onPrimary = {
-                    onTouch()
-                    if (!state.canSave) return@QwenStickyActionBar
-                    saving = true
-                    onSave { newId ->
-                        saving = false
-                        if (newId == null) {
-                            // 服务端错误已写入 state.error，下方统一显示一次。
-                        } else if (draft.importAfterCreate) {
-                            onOpenPortability(newId)
-                        } else {
-                            onBack()
-                        }
-                    }
-                },
-                // 提交中禁用，避免双击创建出两个智能体。
-                primaryEnabled = state.canSave && !saving,
+                action = stringResource(
+                    if (saving) R.string.agent_create_action_saving
+                    else R.string.agent_create_action_save,
+                ),
+                busy = saving,
+                onAction = { submit() },
             )
         },
     ) { padding ->
@@ -616,54 +609,77 @@ private fun BackendRow(
     selected: String,
     onSelect: (String) -> Unit,
 ) {
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         backends.forEach { backend ->
             val enabled = backend.isAvailable || backend.id == AgentCreateDraft.QWENPAW_BACKEND
+            val active = backend.id == selected
+            val shape = RoundedCornerShape(14.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(shape)
+                    .background(
+                        if (active) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                    )
+                    .border(
+                        1.dp,
+                        if (active) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outlineVariant,
+                        shape,
+                    )
                     .clickable(enabled = enabled) { onSelect(backend.id) }
-                    .padding(vertical = 8.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(18.dp)
-                        .background(
-                            color = if (backend.id == selected) {
-                                MaterialTheme.colorScheme.secondary
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant
-                            },
-                            shape = RoundedCornerShape(999.dp),
-                        )
-                        .then(
-                            if (backend.id == selected) {
-                                Modifier.padding(4.dp)
-                            } else {
-                                Modifier
-                            },
-                        ),
-                )
-                Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = backend.label.ifBlank { backend.id },
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (enabled) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                        if (active) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.agent_create_backend_selected),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
                     Text(
-                        text = backend.label.ifBlank { backend.id },
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (backend.id == selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (enabled) {
-                            MaterialTheme.colorScheme.onSurface
+                        text = if (backend.id == AgentCreateDraft.QWENPAW_BACKEND) {
+                            stringResource(R.string.agent_create_backend_qwenpaw_hint)
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            stringResource(R.string.agent_create_backend_third_party_hint)
                         },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (backend.status.isNotBlank() && !enabled) {
                         Text(
                             text = stringResource(R.string.agent_create_backend_unavailable),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
+                }
+                if (active) {
+                    Icon(
+                        imageVector = QwenIcons.check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }

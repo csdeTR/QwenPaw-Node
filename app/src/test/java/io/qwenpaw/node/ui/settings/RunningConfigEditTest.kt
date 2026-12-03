@@ -298,4 +298,31 @@ class RunningConfigEditTest {
         assertNull(RunningConfigEdit.validate(base.copy(llmMaxQpm = "0", llmRateLimitJitter = "0")))
         assertNull(RunningConfigEdit.validate(base.copy(llmBackoffBase = "1", llmBackoffCap = "10")))
     }
+
+    @Test
+    fun `reads and writes loop protection toggles without losing loop siblings`() {
+        val raw = obj(
+            """{"loop":{"iteration":{"enabled":true,"max_iterations":100},
+               "doom_loop":{"enabled":true,"window_size":3,"stages":[{"after":3}]},
+               "rubric":{"enabled":false,"prompt":"x"}}}""",
+        )
+        val form = RunningConfigEdit.fromJson(raw)
+        assertEquals(true, form.iterationGuard)
+        assertEquals(true, form.doomLoopGuard)
+        assertEquals(false, form.rubricGuard)
+        val out = RunningConfigEdit.apply(
+            raw,
+            form.copy(iterationGuard = false, doomLoopGuard = false, rubricGuard = true),
+        )
+        val loop = out["loop"]?.jsonObject
+        assertEquals("false", loop?.get("iteration")?.jsonObject?.get("enabled")?.jsonPrimitive?.content)
+        assertEquals(
+            "100",
+            loop?.get("iteration")?.jsonObject?.get("max_iterations")?.jsonPrimitive?.content,
+        )
+        assertEquals("false", loop?.get("doom_loop")?.jsonObject?.get("enabled")?.jsonPrimitive?.content)
+        assertNotNull(loop?.get("doom_loop")?.jsonObject?.get("stages"))
+        assertEquals("true", loop?.get("rubric")?.jsonObject?.get("enabled")?.jsonPrimitive?.content)
+        assertEquals("x", loop?.get("rubric")?.jsonObject?.get("prompt")?.jsonPrimitive?.content)
+    }
 }

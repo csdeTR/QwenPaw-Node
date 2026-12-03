@@ -5,7 +5,7 @@
 <resources>
     <string name="allow_hosts_title">免鉴权地址</string>
     <string name="allow_hosts_entry_subtitle">加入的地址可跳过登录鉴权</string>
-    <string name="allow_hosts_section_auth">登录鉴权</string>
+    <string name="allow_hosts_section_auth">免认证主机</string>
     <string name="allow_hosts_section_list">名单</string>
     <string name="allow_hosts_section_add">新增地址</string>
     <string name="allow_hosts_empty">名单为空，所有地址访问服务端时都需要登录。</string>

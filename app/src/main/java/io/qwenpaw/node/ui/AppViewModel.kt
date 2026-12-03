@@ -2505,6 +2505,15 @@ class AppViewModel(
             connection = ::activeConnection,
         ).also { aclHolder = it }
 
+    /** 邮件页：读取当前智能体的 mail 配置。 */
+    private var mailHolder: io.qwenpaw.node.ui.mail.MailViewModel? = null
+
+    val mail: io.qwenpaw.node.ui.mail.MailViewModel
+        get() = mailHolder ?: io.qwenpaw.node.ui.mail.MailViewModel(
+            api = api,
+            connection = ::activeConnection,
+        ).also { mailHolder = it }
+
     /** 扩展市场。市场数据与智能体无关，但换实例后来源配置可能不同，仍然清空。 */
     private var marketHolder: io.qwenpaw.node.ui.market.MarketViewModel? = null
 
@@ -2553,6 +2562,7 @@ class AppViewModel(
             mcpHolder?.clear()
             marketHolder?.clear()
             aclHolder?.clear()
+            mailHolder?.clear()
             agentsHolder?.clear()
             runtimeHolder?.clear()
             portabilityHolder?.clear()

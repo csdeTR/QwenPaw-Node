@@ -256,6 +256,10 @@ data class VoiceServerUiState(
     val error: String? = null,
     val notice: String? = null,
     val loaded: Boolean = false,
+    /** 本地 Whisper 依赖探测；服务端没有该端点时保持 false。 */
+    val ffmpegInstalled: Boolean = false,
+    val whisperInstalled: Boolean = false,
+    val localWhisperAvailable: Boolean = false,
 )
 
 internal const val SKILL_SCANNER_BLOCK = "block"
@@ -1130,7 +1134,8 @@ class SettingsConfigViewModel(
                     val type = api.transcriptionProviderType(conn)
                     val providers = api.transcriptionProviders(conn)
                     val model = api.transcriptionModel(conn)
-                    VoiceSnapshot(audio.audioMode, type.providerType, providers, model.model)
+                    val local = runCatching { api.localWhisperStatus(conn) }.getOrNull()
+                    VoiceSnapshot(audio.audioMode, type.providerType, providers, model.model, local)
                 }
             }.onSuccess { snap ->
                 _voice.value = VoiceServerUiState(
@@ -1140,6 +1145,9 @@ class SettingsConfigViewModel(
                     providers = snap.providers.providers,
                     model = snap.model,
                     loaded = true,
+                    ffmpegInstalled = snap.localWhisper?.ffmpegInstalled == true,
+                    whisperInstalled = snap.localWhisper?.whisperInstalled == true,
+                    localWhisperAvailable = snap.localWhisper?.available == true,
                 )
             }.onFailure { e ->
                 _voice.update { it.copy(loading = false, loaded = true, error = ErrorText.of(e)) }
@@ -1257,6 +1265,7 @@ class SettingsConfigViewModel(
         val providerType: String,
         val providers: io.qwenpaw.node.data.model.TranscriptionProvidersDto,
         val model: String,
+        val localWhisper: io.qwenpaw.node.data.model.LocalWhisperStatusDto? = null,
     )
 
     private fun SecurityUiState.withToolGuard(raw: JsonObject): SecurityUiState = copy(

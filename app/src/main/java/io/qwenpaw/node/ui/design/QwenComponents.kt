@@ -665,6 +665,54 @@ fun QwenSegmented(
     }
 }
 
+/** 下划线页签：用于控制台页面，与胶囊分段区分层级。 */
+@Composable
+fun QwenTabs(
+    segments: List<QwenSegment>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        segments.forEach { segment ->
+            val active = segment.key == selected
+            Column(
+                modifier = Modifier
+                    .clickable { onSelect(segment.key) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = segment.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (active) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .height(2.dp)
+                        .width(18.dp)
+                        .background(
+                            if (active) MaterialTheme.colorScheme.primary
+                            else androidx.compose.ui.graphics.Color.Transparent,
+                        ),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun QwenChip(
     label: String,

@@ -1593,6 +1593,16 @@ class QwenPawApi(
     fun agent(conn: Connection, agentId: String): AgentProfileDto =
         decode(request(conn, "GET", "/api/agents/$agentId"), AgentProfileDto.serializer())
 
+    /** 智能体完整配置原文；邮件页需要 `mail` 等未建模字段。 */
+    fun agentRaw(conn: Connection, agentId: String): JsonObject =
+        json.parseToJsonElement(request(conn, "GET", "/api/agents/$agentId")).jsonObject
+
+    /** 整份回写智能体配置；调用方负责在原文上只改需要的键。 */
+    fun updateAgentRaw(conn: Connection, agentId: String, raw: JsonObject): JsonObject =
+        json.parseToJsonElement(
+            request(conn, "PUT", "/api/agents/$agentId", raw),
+        ).jsonObject
+
     /**
      * 修改审批模式。
      *

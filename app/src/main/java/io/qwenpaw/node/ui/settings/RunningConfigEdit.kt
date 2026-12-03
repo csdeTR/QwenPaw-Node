@@ -40,6 +40,9 @@ data class RunningConfigForm(
     val llmRateLimitJitter: String = "",
     val llmAcquireTimeout: String = "",
     val approvalLevel: String = "AUTO",
+    val iterationGuard: Boolean? = null,
+    val doomLoopGuard: Boolean? = null,
+    val rubricGuard: Boolean? = null,
     val compactEnabled: Boolean? = null,
     val compactThresholdRatio: String = "",
     val reserveThresholdRatio: String = "",
@@ -138,6 +141,9 @@ internal object RunningConfigEdit {
         llmRateLimitJitter = raw.textAt("llm_rate_limit_jitter"),
         llmAcquireTimeout = raw.textAt("llm_acquire_timeout"),
         approvalLevel = raw["approval_level"]?.jsonPrimitive?.contentOrNull ?: "AUTO",
+        iterationGuard = raw.booleanAt(listOf("loop", "iteration", "enabled")),
+        doomLoopGuard = raw.booleanAt(listOf("loop", "doom_loop", "enabled")),
+        rubricGuard = raw.booleanAt(listOf("loop", "rubric", "enabled")),
         compactEnabled = raw.booleanAt(COMPACT + "enabled"),
         compactThresholdRatio = raw.textAt(COMPACT + "compact_threshold_ratio"),
         reserveThresholdRatio = raw.textAt(COMPACT + "reserve_threshold_ratio"),
@@ -201,6 +207,15 @@ internal object RunningConfigEdit {
             out = out.putPath(listOf("llm_acquire_timeout"), JsonPrimitive(it))
         }
         out = out.putPath(listOf("approval_level"), JsonPrimitive(form.approvalLevel))
+        form.iterationGuard?.let {
+            out = out.putPath(listOf("loop", "iteration", "enabled"), JsonPrimitive(it))
+        }
+        form.doomLoopGuard?.let {
+            out = out.putPath(listOf("loop", "doom_loop", "enabled"), JsonPrimitive(it))
+        }
+        form.rubricGuard?.let {
+            out = out.putPath(listOf("loop", "rubric", "enabled"), JsonPrimitive(it))
+        }
         form.compactEnabled?.let { out = out.putPath(COMPACT + "enabled", JsonPrimitive(it)) }
         form.compactThresholdRatio.trim().toDoubleOrNull()?.let {
             out = out.putPath(COMPACT + "compact_threshold_ratio", JsonPrimitive(it))

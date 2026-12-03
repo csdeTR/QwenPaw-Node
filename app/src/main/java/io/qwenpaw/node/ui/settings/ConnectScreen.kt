@@ -651,7 +651,10 @@ fun InstanceForm(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 8.dp),
+                // 父 Column 居中对齐，不写 fillMaxWidth 会让标题跟着居中。
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, top = 20.dp, bottom = 8.dp),
             )
             Column {
                     // 登录方式：两种身份证明，服务端只认其中之一。

@@ -801,10 +801,7 @@ private fun QwenPawNav(
             ConsoleEntryId.LOCAL_MODELS -> navigator.open(AppRoutes.CONSOLE_LOCAL_MODELS)
             ConsoleEntryId.SKILL_POOL -> navigator.open(AppRoutes.CONSOLE_SKILL_POOL)
             ConsoleEntryId.SECURITY -> navigator.open(AppRoutes.CONSOLE_SECURITY)
-            ConsoleEntryId.MAIL -> {
-                viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.MAIL)
-                navigator.open(AppRoutes.CONSOLE_ACL)
-            }
+            ConsoleEntryId.MAIL -> navigator.open(AppRoutes.CONSOLE_MAIL)
             ConsoleEntryId.ENVIRONMENTS -> navigator.open(AppRoutes.CONSOLE_ENVS)
             ConsoleEntryId.OFFLOAD -> navigator.open(AppRoutes.CONSOLE_OFFLOAD)
             ConsoleEntryId.TOKEN_USAGE -> {
@@ -1116,6 +1113,7 @@ private fun QwenPawNav(
                         }
                     },
                     onSetProjectDir = { path -> chatVm.setProjectDir(path) },
+                    onOpenFiles = { navigator.open(io.qwenpaw.node.ui.navigation.AppRoutes.CONSOLE_WORKSPACE) },
                     onSetSessionProjectDir = { path -> chatVm.setSessionProjectDir(path) },
                     onCreateBrowsedDir = { parent, name -> chatVm.createBrowsedDir(parent, name) },
                     onDismissError = chatVm::clearError,
@@ -1537,34 +1535,17 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 io.qwenpaw.node.ui.backup.BackupScreen(
                     state = backupState,
                     onBack = { navigator.back() },
-                    actions = io.qwenpaw.node.ui.backup.BackupActions(
-                        refresh = viewModel.backup::refresh,
-                        retryJob = viewModel.backup::refreshJob,
-                        cancelJob = viewModel.backup::cancelJob,
-                        setCreateName = viewModel.backup::setCreateName,
-                        setCreateDescription = viewModel.backup::setCreateDescription,
-                        toggleCreateAgent = viewModel.backup::toggleCreateAgent,
-                        setCreateScope = viewModel.backup::setCreateScope,
-                        startCreate = viewModel.backup::startCreate,
-                        openDetail = viewModel.backup::openDetail,
-                        dismissDetail = viewModel.backup::dismissDetail,
-                        requestDelete = viewModel.backup::requestDelete,
-                        dismissDelete = viewModel.backup::dismissDelete,
-                        confirmDelete = viewModel.backup::confirmDelete,
-                        export = viewModel.backup::export,
-                        beginImport = viewModel.backup::beginImport,
-                        reportImportProgress = viewModel.backup::reportImportProgress,
-                        confirmImportOverwrite = viewModel.backup::confirmImportOverwrite,
-                        trustImport = viewModel.backup::trustImportAndContinue,
-                        dismissImport = viewModel.backup::dismissImport,
-                        prepareRestore = viewModel.backup::prepareRestore,
-                        updateRestore = viewModel.backup::updateRestore,
-                        dismissRestore = viewModel.backup::dismissRestore,
-                        confirmRestore = viewModel.backup::confirmRestore,
-                        dismissNotice = viewModel.backup::dismissNotice,
-                        dismissError = viewModel.backup::dismissError,
-                        dismissExportError = viewModel.backup::dismissExportError,
-                    ),
+                    onOpenCreate = { navigator.open(AppRoutes.CONSOLE_BACKUP_CREATE) },
+                    actions = backupActions(viewModel),
+                )
+            }
+
+            AppPage.BACKUP_CREATE -> {
+                LaunchedEffect(Unit) { viewModel.backup.ensureLoaded() }
+                io.qwenpaw.node.ui.backup.BackupCreateScreen(
+                    state = backupState,
+                    actions = backupActions(viewModel),
+                    onBack = { navigator.back() },
                 )
             }
 
@@ -1682,13 +1663,18 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     state = portabilityState,
                     targetAgentName = agentsState.rows
                         .firstOrNull { it.agent.id == targetAgent }?.agent?.name,
+                    agents = agentsState.rows.map { it.agent },
                     onBack = { navigator.back() },
                     onEnsureLoaded = viewModel.portability::load,
+                    onSelectTargetAgent = viewModel.portability::setTargetAgent,
                     onToggleSource = viewModel.portability::toggleSource,
                     onCreateJob = viewModel.portability::createJob,
                     onToggleAsset = viewModel.portability::toggleAsset,
                     onSessions = viewModel.portability::setSessions,
                     onAllowPluginExecution = viewModel.portability::setAllowPluginExecution,
+                    onToReview = viewModel.portability::toReview,
+                    onBackToInventory = viewModel.portability::backToInventory,
+                    onBackToSources = viewModel.portability::backToSources,
                     onStartImport = viewModel.portability::startImport,
                     onRetryFailed = viewModel.portability::retryFailed,
                     onCancel = viewModel.portability::cancel,
@@ -1734,8 +1720,44 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         viewModel.channelConfig.open(key, name)
                         navigator.open(AppRoutes.channelConfig(key, name))
                     },
+                    onOpenDetail = { key, name ->
+                        navigator.open(AppRoutes.channelDetail(key, name))
+                    },
                     onConsumeNotice = viewModel.channels::consumeNotice,
                     onOpenConsole = openConsole,
+                    onOpenApprovals = {
+                        viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.CHAT)
+                        navigator.open(AppRoutes.CONSOLE_ACL)
+                    },
+                    onOpenAccessControl = {
+                        viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.CHAT)
+                        navigator.open(AppRoutes.CONSOLE_ACL)
+                    },
+                    acl = aclState,
+                    onRefreshAcl = viewModel.acl::refresh,
+                )
+            }
+
+            AppPage.CHANNEL_DETAIL -> {
+                val key = routeArgs?.getString("key").orEmpty()
+                val name = routeArgs?.getString("name").orEmpty().ifBlank { key }
+                val row = channelState.channels.firstOrNull { it.key == key }
+                val pending = aclState.chatPending.count { it.channel == name }
+                val aclCount = aclState.chatChannels[name]?.whitelist?.size ?: 0
+                io.qwenpaw.node.ui.channels.ChannelDetailScreen(
+                    title = name,
+                    row = row,
+                    pending = pending,
+                    aclCount = aclCount,
+                    onBack = { navigator.back() },
+                    onOpenConfig = {
+                        viewModel.channelConfig.open(key, name)
+                        navigator.open(AppRoutes.channelConfig(key, name))
+                    },
+                    onOpenAccessControl = {
+                        viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.CHAT)
+                        navigator.open(AppRoutes.CONSOLE_ACL)
+                    },
                     onOpenApprovals = {
                         viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.CHAT)
                         navigator.open(AppRoutes.CONSOLE_ACL)
@@ -2077,6 +2099,15 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onRefreshPlugins = viewModel.market::refreshPlugins,
                 )
             }
+
+            AppPage.MAIL -> MailRoute(
+                viewModel = viewModel,
+                onBack = { navigator.back() },
+                onOpenAccessControl = {
+                    viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.MAIL)
+                    navigator.open(AppRoutes.CONSOLE_ACL)
+                },
+            )
 
             AppPage.ACL -> {
                 LaunchedEffect(Unit) { viewModel.acl.refresh() }
@@ -3165,6 +3196,7 @@ private fun ModelDefaultsPage(
         onRetry = viewModel.modelDefaults::refresh,
         onGlobalChat = viewModel.modelDefaults::setGlobalChat,
         onGlobalDecision = viewModel.modelDefaults::setGlobalDecision,
+        onClearGlobalDecision = viewModel.modelDefaults::clearGlobalDecision,
         onLlmEnabled = viewModel.modelDefaults::setLlmEnabled,
         onLlmMode = viewModel.modelDefaults::setLlmMode,
         onAgentPrimary = viewModel.modelDefaults::setAgentPrimary,
@@ -3204,6 +3236,56 @@ private fun consolePageOf(screen: AppPage): ConsolePage? = when (screen) {
     else -> null
 }
 
+/** 备份动作集合；列表页与创建页共用，避免导航 lambda 内重复组装。 */
+private fun backupActions(viewModel: AppViewModel): io.qwenpaw.node.ui.backup.BackupActions =
+    io.qwenpaw.node.ui.backup.BackupActions(
+        refresh = viewModel.backup::refresh,
+        retryJob = viewModel.backup::refreshJob,
+        cancelJob = viewModel.backup::cancelJob,
+        setCreateName = viewModel.backup::setCreateName,
+        setCreateDescription = viewModel.backup::setCreateDescription,
+        toggleCreateAgent = viewModel.backup::toggleCreateAgent,
+        setCreateScope = viewModel.backup::setCreateScope,
+        startCreate = viewModel.backup::startCreate,
+        openDetail = viewModel.backup::openDetail,
+        dismissDetail = viewModel.backup::dismissDetail,
+        requestDelete = viewModel.backup::requestDelete,
+        dismissDelete = viewModel.backup::dismissDelete,
+        confirmDelete = viewModel.backup::confirmDelete,
+        export = viewModel.backup::export,
+        beginImport = viewModel.backup::beginImport,
+        reportImportProgress = viewModel.backup::reportImportProgress,
+        confirmImportOverwrite = viewModel.backup::confirmImportOverwrite,
+        trustImport = viewModel.backup::trustImportAndContinue,
+        dismissImport = viewModel.backup::dismissImport,
+        prepareRestore = viewModel.backup::prepareRestore,
+        updateRestore = viewModel.backup::updateRestore,
+        dismissRestore = viewModel.backup::dismissRestore,
+        confirmRestore = viewModel.backup::confirmRestore,
+        dismissNotice = viewModel.backup::dismissNotice,
+        dismissError = viewModel.backup::dismissError,
+        dismissExportError = viewModel.backup::dismissExportError,
+    )
+
+/** 邮件页。单独成函数，避免导航 lambda 超过 JVM 方法大小上限。 */
+@Composable
+private fun MailRoute(
+    viewModel: AppViewModel,
+    onBack: () -> Unit,
+    onOpenAccessControl: () -> Unit,
+) {
+    val state by viewModel.mail.state.collectAsState()
+    io.qwenpaw.node.ui.mail.MailScreen(
+        state = state,
+        onBack = onBack,
+        onEnsureLoaded = viewModel.mail::ensureLoaded,
+        onPushMode = viewModel.mail::setPushMode,
+        onAccessControl = viewModel.mail::setAccessControl,
+        onOpenAccessControl = onOpenAccessControl,
+        onDismissNotice = viewModel.mail::dismissNotice,
+    )
+}
+
 /** 运行配置页。单独成函数，避免导航 lambda 超过 JVM 方法大小上限。 */
 @Composable
 private fun RunningConfigRoute(
@@ -3217,6 +3299,27 @@ private fun RunningConfigRoute(
         AgentModelsDialogPage(viewModel = viewModel, onClose = { showModels = false })
     }
     val agentExtras by viewModel.runtime.agentExtras.collectAsState()
+    val modelDefaults by viewModel.modelDefaults.state.collectAsState()
+    val unset = stringResource(io.qwenpaw.node.R.string.runconfig_model_unset)
+    val modelRows = listOf(
+        stringResource(io.qwenpaw.node.R.string.runconfig_model_main) to
+            (modelDefaults.labelOf(modelDefaults.agentChat) ?: unset),
+        stringResource(io.qwenpaw.node.R.string.runconfig_model_thinking) to
+            (modelDefaults.thinkingLevel?.takeIf { it.isNotBlank() }
+                ?: stringResource(io.qwenpaw.node.R.string.runconfig_model_default)),
+        stringResource(io.qwenpaw.node.R.string.runconfig_model_subagent) to
+            (modelDefaults.labelOf(modelDefaults.agentSubagent) ?: unset),
+        stringResource(io.qwenpaw.node.R.string.runconfig_model_decision) to
+            (modelDefaults.labelOf(modelDefaults.agentDecision) ?: unset),
+        stringResource(io.qwenpaw.node.R.string.runconfig_model_fallback) to
+            if (!modelDefaults.fallbackEnabled) {
+                stringResource(io.qwenpaw.node.R.string.runconfig_model_fallback_off)
+            } else {
+                modelDefaults.fallbacks.mapNotNull { modelDefaults.labelOf(it) }
+                    .joinToString("，")
+                    .ifBlank { unset }
+            },
+    )
     io.qwenpaw.node.ui.settings.RunningConfigScreen(
         state = state,
         onBack = onBack,
@@ -3250,6 +3353,8 @@ private fun RunningConfigRoute(
             viewModel.modelDefaults.openAsAgent()
             showModels = true
         },
+        onSetCodingEnabled = viewModel.runtime::setCodingEnabled,
+        modelRows = modelRows,
     )
 }
 
@@ -3529,6 +3634,7 @@ private fun WorkspaceRoute(
         onLoadMemoryTagFiles = viewModel.workspace::loadMemoryTagFiles,
         onLoadMemoryGraph = viewModel.workspace::loadMemoryGraph,
         onOpenTag = viewModel.workspace::openTag,
+        onTogglePrompt = viewModel.workspace::togglePromptFile,
         onEnter = viewModel.workspace::enter,
         onUp = viewModel.workspace::up,
         onOpenFile = viewModel.workspace::openFile,

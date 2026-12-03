@@ -36,6 +36,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -131,6 +132,8 @@ fun WorkspaceScreen(
     onLoadMemoryGraph: () -> Unit = {},
     /** 标签来源：点标签取该标签下的文件，空串回到标签列表。 */
     onOpenTag: (String) -> Unit = {},
+    /** 档案页 Prompt 开关。 */
+    onTogglePrompt: (String, Boolean) -> Unit = { _, _ -> },
     onEnter: (WorkspaceEntry) -> Unit,
     onUp: () -> Unit,
     onOpenFile: (WorkspaceEntry) -> Unit,
@@ -311,6 +314,7 @@ fun WorkspaceScreen(
                     },
                     onDownload = onRequestDownload,
                     onLoadMore = onLoadMore,
+                    onTogglePrompt = onTogglePrompt,
                 )
             }
 
@@ -440,6 +444,7 @@ private fun WorkspaceTopBar(
     ) {
         QwenTopBar(
             title = stringResource(R.string.workspace_title),
+            subtitle = stringResource(R.string.workspace_subtitle),
             onBack = onBack,
             statusBarsPadding = false,
             showDivider = false,
@@ -510,12 +515,49 @@ private fun WorkspaceTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.workspace_navigator_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(state.root.titleRes) +
+                        state.path.takeIf { it.isNotBlank() }?.let { " / $it" }.orEmpty(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = stringResource(R.string.workspace_navigator_switch),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onManageProjects)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            WorkspaceRoot.entries.forEach { root ->
+            listOf(
+                WorkspaceRoot.WORKSPACE,
+                WorkspaceRoot.PROFILE,
+                WorkspaceRoot.DAILY,
+                WorkspaceRoot.DIGEST,
+                WorkspaceRoot.TAGS,
+            ).forEach { root ->
                 WorkspaceChip(
                     label = stringResource(root.titleRes),
                     selected = state.root == root,
@@ -579,11 +621,13 @@ private fun WorkspaceList(
     onOpenFile: (WorkspaceEntry) -> Unit,
     onDownload: (WorkspaceEntry) -> Unit,
     onLoadMore: () -> Unit,
+    onTogglePrompt: (String, Boolean) -> Unit,
 ) {
     val listState = rememberLazyListState()
     val entries = remember(state.entries) {
         state.entries.sortedWith(compareBy({ !it.isDir }, { it.name.lowercase() }))
     }
+    val digestOtherGroup = stringResource(R.string.workspace_digest_group_other)
 
     // 触底前两屏开始取下一页；用可见项而不是 entries.size 直接触发，
     // 否则首屏渲染完就会一页接一页地把整个目录拉完。
@@ -638,8 +682,33 @@ private fun WorkspaceList(
                     )
                 }
             }
+        } else if (state.root == WorkspaceRoot.DIGEST) {
+            var lastGroup = ""
+            entries.forEach { entry ->
+                val group = entry.path.substringBefore('/', "").ifBlank { digestOtherGroup }
+                if (group != lastGroup) {
+                    lastGroup = group
+                    item(key = "digest-group:$group") {
+                        Text(
+                            text = group,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                        )
+                    }
+                }
+                item(key = entry.path) {
+                    EntryRow(
+                        entry = entry,
+                        onClick = { if (entry.isDir) onEnter(entry) else onOpenFile(entry) },
+                        onDownload = null,
+                        promptLabel = null,
+                    )
+                }
+            }
         } else {
             items(entries, key = { it.path }) { entry ->
+                val isProfile = state.root == WorkspaceRoot.PROFILE
                 EntryRow(
                     entry = entry,
                     onClick = { if (entry.isDir) onEnter(entry) else onOpenFile(entry) },
@@ -648,12 +717,18 @@ private fun WorkspaceList(
                     } else {
                         ({ onDownload(entry) })
                     },
-                    promptLabel = if (state.root == WorkspaceRoot.PROFILE) {
+                    promptLabel = if (isProfile) {
                         if (entry.name in promptFiles) {
                             stringResource(R.string.workspace_prompt_on)
                         } else {
                             stringResource(R.string.workspace_prompt_off)
                         }
+                    } else {
+                        null
+                    },
+                    promptChecked = if (isProfile) entry.name in promptFiles else null,
+                    onTogglePrompt = if (isProfile) {
+                        { enabled -> onTogglePrompt(entry.name, enabled) }
                     } else {
                         null
                     },
@@ -679,6 +754,8 @@ private fun EntryRow(
     onClick: () -> Unit,
     onDownload: (() -> Unit)?,
     promptLabel: String? = null,
+    promptChecked: Boolean? = null,
+    onTogglePrompt: ((Boolean) -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -727,6 +804,13 @@ private fun EntryRow(
                 )
             }
         }
+        if (promptChecked != null && onTogglePrompt != null) {
+            Switch(
+                checked = promptChecked,
+                onCheckedChange = onTogglePrompt,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
         if (onDownload != null) {
             IconCircle(
                 icon = QwenIcons.download,
@@ -755,9 +839,10 @@ private fun TagList(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surface)
                     .clickable(onClick = onRefresh)
-                    .padding(8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
         if (tags.isEmpty()) {

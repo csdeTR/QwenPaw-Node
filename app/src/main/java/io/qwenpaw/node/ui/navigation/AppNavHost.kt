@@ -74,10 +74,13 @@ private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.CONSOLE_CHECKPOINT_CHAT, AppPage.CHECKPOINT_CHAT),
     PageDestination(AppRoutes.CONSOLE_CHANNELS, AppPage.CHANNEL),
     PageDestination(AppRoutes.CONSOLE_CHANNEL_CONFIG, AppPage.CHANNEL_CONFIG, listOf("key", "name")),
+    PageDestination(AppRoutes.CONSOLE_CHANNEL_DETAIL, AppPage.CHANNEL_DETAIL, listOf("key", "name")),
     PageDestination(AppRoutes.CONSOLE_SECURITY, AppPage.SECURITY),
     PageDestination(AppRoutes.CONSOLE_ACL, AppPage.ACL),
+    PageDestination(AppRoutes.CONSOLE_MAIL, AppPage.MAIL),
     PageDestination(AppRoutes.CONSOLE_ALLOW_NO_AUTH, AppPage.ALLOW_NO_AUTH),
     PageDestination(AppRoutes.CONSOLE_BACKUP, AppPage.BACKUP),
+    PageDestination(AppRoutes.CONSOLE_BACKUP_CREATE, AppPage.BACKUP_CREATE),
     PageDestination(AppRoutes.CONSOLE_BROWSER, AppPage.BROWSER_DIAGNOSTICS),
     PageDestination(AppRoutes.CONSOLE_PLUGIN, AppPage.PLUGIN_MANAGE, listOf("id")),
     PageDestination(AppRoutes.CONSOLE_DEPENDENCY, AppPage.DEPENDENCY_UPGRADE),
@@ -174,10 +177,13 @@ object AppPageRoutes {
         AppPage.CHECKPOINT -> AppRoutes.CONSOLE_CHECKPOINT
         AppPage.CHECKPOINT_CHAT -> AppRoutes.CONSOLE_CHECKPOINT_CHAT
         AppPage.CHANNEL -> AppRoutes.CONSOLE_CHANNELS
+        AppPage.CHANNEL_DETAIL -> AppRoutes.CONSOLE_CHANNEL_DETAIL
         AppPage.SECURITY -> AppRoutes.CONSOLE_SECURITY
         AppPage.ACL -> AppRoutes.CONSOLE_ACL
+        AppPage.MAIL -> AppRoutes.CONSOLE_MAIL
         AppPage.ALLOW_NO_AUTH -> AppRoutes.CONSOLE_ALLOW_NO_AUTH
         AppPage.BACKUP -> AppRoutes.CONSOLE_BACKUP
+        AppPage.BACKUP_CREATE -> AppRoutes.CONSOLE_BACKUP_CREATE
         AppPage.BROWSER_DIAGNOSTICS -> AppRoutes.CONSOLE_BROWSER
         AppPage.DEPENDENCY_UPGRADE -> AppRoutes.CONSOLE_DEPENDENCY
         AppPage.MARKET -> AppRoutes.CONSOLE_MARKET
