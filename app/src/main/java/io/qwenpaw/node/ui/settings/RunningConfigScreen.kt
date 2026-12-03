@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,12 +40,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenTabs
+import io.qwenpaw.node.ui.design.QwenTextAction
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.chat.APPROVAL_OPTIONS
 import io.qwenpaw.node.ui.chat.approvalVisual
@@ -51,6 +58,7 @@ import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.theme.QwenIcons
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import java.util.Locale
 
 /**
  * 运行配置。
@@ -95,12 +103,13 @@ fun RunningConfigScreen(
     modelRows: List<Pair<String, String>> = emptyList(),
     fallbackEnabled: Boolean = false,
     onFallbackEnabled: (Boolean) -> Unit = {},
+    initialTab: String = RunningTab.WORKSPACE.key,
 ) {
     val baseline = remember(state.raw) { state.form }
     var form by remember(state.raw) { mutableStateOf(state.form) }
     val dirty = form != baseline
     var approvalMenu by remember { mutableStateOf(false) }
-    var tab by rememberSaveable { mutableStateOf(RunningTab.WORKSPACE.key) }
+    var tab by rememberSaveable { mutableStateOf(initialTab) }
 
     LaunchedEffect(Unit) {
         onEnsureLoaded()
@@ -125,9 +134,8 @@ fun RunningConfigScreen(
             )
         },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
@@ -138,7 +146,7 @@ fun RunningConfigScreen(
                 },
                 selected = tab,
                 onSelect = { tab = it },
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                modifier = Modifier.padding(vertical = 2.dp),
             )
 
             if (state.loading && !state.loaded) {
@@ -272,13 +280,14 @@ private fun ReactTab(
     onFallbackEnabled: (Boolean) -> Unit = {},
 ) {
     var envDialog by remember { mutableStateOf<EnvField?>(null) }
-    SectionHeader(stringResource(R.string.runconfig_env_basic))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runconfig_env_basic))
+    QwenCard {
         Column {
             EnvRow(
                 label = stringResource(R.string.runconfig_env_language),
                 value = language,
                 hint = stringResource(R.string.runconfig_env_language_hint),
+                icon = QwenIcons.languages,
                 onClick = { envDialog = EnvField.LANGUAGE },
             )
             Divider()
@@ -286,6 +295,7 @@ private fun ReactTab(
                 label = stringResource(R.string.runconfig_env_timezone),
                 value = timezone,
                 hint = stringResource(R.string.runconfig_env_timezone_hint),
+                icon = QwenIcons.clock,
                 onClick = { envDialog = EnvField.TIMEZONE },
             )
             Divider()
@@ -293,6 +303,7 @@ private fun ReactTab(
                 label = stringResource(R.string.runconfig_env_workspace),
                 value = projectDir,
                 hint = stringResource(R.string.runconfig_env_workspace_hint),
+                icon = QwenIcons.folder,
                 onClick = { envDialog = EnvField.WORKSPACE },
             )
         }
@@ -346,8 +357,8 @@ private fun ReactTab(
     }
 
     onOpenAgentModels?.let { open ->
-        SectionHeader(stringResource(R.string.runconfig_models_title))
-        Card {
+        QwenSectionHeader(stringResource(R.string.runconfig_models_title))
+        QwenCard {
             Column {
                 if (modelRows.isEmpty()) {
                     EnvRow(
@@ -365,50 +376,43 @@ private fun ReactTab(
                             hint = "",
                             onClick = open,
                         )
+                        if (index == modelRows.lastIndex - 1) {
+                            Divider()
+                            SwitchRow(
+                                title = stringResource(R.string.models_rework_agent_fallback),
+                                subtitle = stringResource(R.string.models_rework_agent_fallback_hint),
+                                checked = fallbackEnabled,
+                                onCheckedChange = onFallbackEnabled,
+                            )
+                        }
                     }
-                    Divider()
-                    SwitchRow(
-                        title = stringResource(R.string.models_rework_agent_fallback),
-                        subtitle = stringResource(R.string.models_rework_agent_fallback_hint),
-                        checked = fallbackEnabled,
-                        onCheckedChange = onFallbackEnabled,
-                    )
                 }
             }
         }
     }
 
-    SectionHeader(stringResource(R.string.runconfig_section_run))
-    Card {
-        SwitchRow(
-            title = stringResource(R.string.runconfig_code_mode),
-            subtitle = stringResource(R.string.runconfig_code_mode_hint),
-            checked = codingEnabled,
-            onCheckedChange = onSetCodingEnabled,
-        )
+    QwenSectionHeader(stringResource(R.string.runconfig_section_run))
+    QwenCard {
+        Column {
+            SwitchRow(
+                title = stringResource(R.string.runconfig_code_mode),
+                subtitle = stringResource(R.string.runconfig_code_mode_hint),
+                checked = codingEnabled,
+                onCheckedChange = onSetCodingEnabled,
+            )
+            Divider()
+            SwitchRow(
+                title = stringResource(R.string.runconfig_auto_title),
+                subtitle = stringResource(R.string.runconfig_auto_title_hint),
+                checked = form.autoTitleEnabled,
+                onCheckedChange = { onForm(form.copy(autoTitleEnabled = it)) },
+            )
+        }
     }
 
-    SectionHeader(stringResource(R.string.runconfig_section_react))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runconfig_section_react))
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
-            NumberField(
-                label = stringResource(R.string.runconfig_max_iters),
-                hint = stringResource(R.string.runconfig_max_iters_hint),
-                value = form.maxIters,
-                onValueChange = { onForm(form.copy(maxIters = it)) },
-            )
-            NumberField(
-                label = stringResource(R.string.runconfig_max_input_length),
-                hint = stringResource(R.string.runconfig_max_input_length_hint),
-                value = form.maxInputLength,
-                onValueChange = { onForm(form.copy(maxInputLength = it)) },
-            )
-            NumberField(
-                label = stringResource(R.string.runconfig_history_length),
-                hint = stringResource(R.string.runconfig_history_length_hint),
-                value = form.historyMaxLength,
-                onValueChange = { onForm(form.copy(historyMaxLength = it)) },
-            )
             NumberField(
                 label = stringResource(R.string.runconfig_shell_timeout),
                 hint = stringResource(R.string.runconfig_shell_timeout_hint),
@@ -422,20 +426,13 @@ private fun ReactTab(
                 value = form.shellCommandExecutable,
                 onValueChange = { onForm(form.copy(shellCommandExecutable = it)) },
             )
-            Spacer(Modifier.size(4.dp))
-            SwitchRow(
-                title = stringResource(R.string.runconfig_auto_title),
-                subtitle = stringResource(R.string.runconfig_auto_title_hint),
-                checked = form.autoTitleEnabled,
-                onCheckedChange = { onForm(form.copy(autoTitleEnabled = it)) },
-            )
         }
     }
 
 
 
-    SectionHeader(stringResource(R.string.runconfig_section_memory))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runconfig_section_memory))
+    QwenCard {
         Box {
             var menu by remember { mutableStateOf(false) }
             Row(
@@ -510,105 +507,8 @@ private fun ExecutionTab(
     onLoopDuplicate: (String) -> Unit,
     onLoopDelete: (String) -> Unit,
 ) {
-    SectionHeader(stringResource(R.string.runconfig_section_approval))
-    Card {
-        Box {
-            val current = APPROVAL_OPTIONS.firstOrNull { it.code == form.approvalLevel }
-            val visual = approvalVisual(current?.code)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onApprovalMenu(true) }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(visual.tint.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = visual.icon,
-                        contentDescription = null,
-                        tint = visual.tint,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                Spacer(Modifier.size(11.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = current?.label
-                            ?: stringResource(R.string.runconfig_approval_unknown),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = current?.hint
-                            ?: stringResource(R.string.runconfig_approval_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Icon(
-                    imageVector = QwenIcons.chevronDown,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            DropdownMenu(
-                expanded = approvalMenu,
-                onDismissRequest = { onApprovalMenu(false) },
-                modifier = Modifier.widthIn(max = 360.dp),
-            ) {
-                APPROVAL_OPTIONS.forEach { option ->
-                    val itemVisual = approvalVisual(option.code)
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(
-                                    text = option.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                Text(
-                                    text = option.hint,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = itemVisual.icon,
-                                contentDescription = null,
-                                tint = itemVisual.tint,
-                            )
-                        },
-                        trailingIcon = if (form.approvalLevel == option.code) {
-                            {
-                                Icon(
-                                    imageVector = QwenIcons.check,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            onForm(form.copy(approvalLevel = option.code))
-                            onApprovalMenu(false)
-                        },
-                    )
-                }
-            }
-        }
-    }
-
-    SectionHeader(stringResource(R.string.runconfig_loop_title))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runconfig_loop_title))
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = stringResource(R.string.runconfig_loop_hint),
@@ -721,8 +621,8 @@ private fun ExecutionTab(
         }
     }
 
-    SectionHeader(stringResource(R.string.runconfig_run_guard_title))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runconfig_run_guard_title))
+    QwenCard {
         Column {
             SwitchRow(
                 title = stringResource(R.string.runconfig_guard_iteration),
@@ -746,6 +646,104 @@ private fun ExecutionTab(
             )
         }
     }
+
+    QwenSectionHeader(stringResource(R.string.runconfig_section_approval))
+    QwenCard {
+        Box {
+            val current = APPROVAL_OPTIONS.firstOrNull { it.code == form.approvalLevel }
+            val visual = approvalVisual(current?.code)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onApprovalMenu(true) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(visual.tint.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = visual.icon,
+                        contentDescription = null,
+                        tint = visual.tint,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                Spacer(Modifier.size(11.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = current?.label
+                            ?: stringResource(R.string.runconfig_approval_unknown),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = current?.hint
+                            ?: stringResource(R.string.runconfig_approval_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = QwenIcons.chevronDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            DropdownMenu(
+                expanded = approvalMenu,
+                onDismissRequest = { onApprovalMenu(false) },
+                modifier = Modifier.widthIn(max = 360.dp),
+            ) {
+                APPROVAL_OPTIONS.forEach { option ->
+                    val itemVisual = approvalVisual(option.code)
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(
+                                    text = option.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    text = option.hint,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = itemVisual.icon,
+                                contentDescription = null,
+                                tint = itemVisual.tint,
+                            )
+                        },
+                        trailingIcon = if (form.approvalLevel == option.code) {
+                            {
+                                Icon(
+                                    imageVector = QwenIcons.check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            onForm(form.copy(approvalLevel = option.code))
+                            onApprovalMenu(false)
+                        },
+                    )
+                }
+            }
+        }
+    }
+
 }
 
 private data class LoopOption(
@@ -777,8 +775,8 @@ private fun loopOptions(
 
 @Composable
 private fun FailureTab(form: RunningConfigForm, onForm: (RunningConfigForm) -> Unit) {
-    SectionHeader(stringResource(R.string.runconfig_section_model))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runconfig_section_model))
+    QwenCard {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
             SwitchRow(
                 title = stringResource(R.string.runconfig_retry_title),
@@ -831,8 +829,8 @@ private fun FailureTab(form: RunningConfigForm, onForm: (RunningConfigForm) -> U
             }
         }
     }
-    SectionHeader(stringResource(R.string.runconfig_section_rate))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runconfig_section_rate))
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             NumberField(
                 label = stringResource(R.string.runconfig_rate_concurrent),
@@ -873,66 +871,103 @@ private fun FailureTab(form: RunningConfigForm, onForm: (RunningConfigForm) -> U
 
 @Composable
 private fun ContextTab(form: RunningConfigForm, onForm: (RunningConfigForm) -> Unit) {
-    SectionHeader(stringResource(R.string.runconfig_section_compact))
-    Card {
-        Column(modifier = Modifier.padding(14.dp)) {
+    val budget = form.maxInputLength.trim().toLongOrNull()?.takeIf { it > 0 }
+    val thresholdRatio = form.compactThresholdRatio.trim().toDoubleOrNull() ?: 0.8
+    val reserveRatio = form.reserveThresholdRatio.trim().toDoubleOrNull() ?: 0.1
+    val budgetText = budget?.let { String.format(Locale.US, "%,d tokens", it) }
+        ?: stringResource(R.string.runconfig_context_capacity_auto)
+
+    QwenSectionHeader(stringResource(R.string.runconfig_section_compact))
+    QwenCard {
+        Column {
             SwitchRow(
                 title = stringResource(R.string.runconfig_context_enabled),
                 subtitle = stringResource(R.string.runconfig_context_enabled_hint),
                 checked = form.compactEnabled == true,
                 onCheckedChange = { onForm(form.copy(compactEnabled = it)) },
             )
-            NumberField(
-                label = stringResource(R.string.runconfig_compact_threshold),
-                hint = stringResource(R.string.runconfig_compact_threshold_hint),
-                value = form.compactThresholdRatio,
-                decimal = true,
-                onValueChange = { onForm(form.copy(compactThresholdRatio = it)) },
+            InfoRow(stringResource(R.string.runconfig_context_budget), budgetText)
+            InfoRow(
+                stringResource(R.string.runconfig_reserve),
+                budget?.let { String.format(Locale.US, "%,d tokens", (it * reserveRatio).toLong()) } ?: "—",
             )
-            NumberField(
-                label = stringResource(R.string.runconfig_reserve),
-                hint = stringResource(R.string.runconfig_reserve_hint),
-                value = form.reserveThresholdRatio,
-                decimal = true,
-                onValueChange = { onForm(form.copy(reserveThresholdRatio = it)) },
-            )
-            NumberField(
-                label = stringResource(R.string.runconfig_divisor),
-                hint = stringResource(R.string.runconfig_divisor_hint),
-                value = form.tokenEstimateDivisor,
-                decimal = true,
-                onValueChange = { onForm(form.copy(tokenEstimateDivisor = it)) },
+            InfoRow(
+                stringResource(R.string.runconfig_context_trigger),
+                budget?.let { String.format(Locale.US, "%,d tokens", (it * thresholdRatio).toLong()) } ?: "—",
             )
         }
     }
+    Text(
+        text = stringResource(R.string.runconfig_context_capacity_hint),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+    )
 
-    SectionHeader(stringResource(R.string.runconfig_section_retention))
-    Card {
-        Column(modifier = Modifier.padding(14.dp)) {
-            NumberField(
-                label = stringResource(R.string.runconfig_retention_days),
-                hint = stringResource(R.string.runconfig_retention_days_hint),
-                value = form.historyRetentionDays,
-                onValueChange = { onForm(form.copy(historyRetentionDays = it)) },
+    QwenSectionHeader(stringResource(R.string.runconfig_compact_threshold))
+    QwenCard {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(
+                text = stringResource(R.string.runconfig_compact_threshold),
+                style = MaterialTheme.typography.labelMedium,
             )
+            Row(
+                modifier = Modifier.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf("0.1", "0.5", "0.9").forEach { ratio ->
+                    io.qwenpaw.node.ui.design.QwenChip(
+                        label = ratio,
+                        selected = form.compactThresholdRatio == ratio,
+                        onClick = { onForm(form.copy(compactThresholdRatio = ratio)) },
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.runconfig_reserve),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            Row(
+                modifier = Modifier.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf("0.01", "0.15", "0.3").forEach { ratio ->
+                    io.qwenpaw.node.ui.design.QwenChip(
+                        label = stringResource(R.string.runconfig_context_reserve_chip, ratio),
+                        selected = form.reserveThresholdRatio == ratio,
+                        onClick = { onForm(form.copy(reserveThresholdRatio = ratio)) },
+                    )
+                }
+            }
+        }
+    }
+
+    QwenSectionHeader(stringResource(R.string.runconfig_section_retention))
+    QwenCard {
+        Column {
+            Column(modifier = Modifier.padding(horizontal = 14.dp)) {
+                NumberField(
+                    label = stringResource(R.string.runconfig_retention_days),
+                    hint = stringResource(R.string.runconfig_retention_days_hint),
+                    value = form.historyRetentionDays,
+                    onValueChange = { onForm(form.copy(historyRetentionDays = it)) },
+                )
+            }
             SwitchRow(
                 title = stringResource(R.string.runconfig_pruning_enabled),
                 subtitle = stringResource(R.string.runconfig_pruning_enabled_hint),
                 checked = form.pruningEnabled == true,
                 onCheckedChange = { onForm(form.copy(pruningEnabled = it)) },
             )
-            NumberField(
-                label = stringResource(R.string.runconfig_pruning_bytes),
-                hint = stringResource(R.string.runconfig_pruning_bytes_hint),
-                value = form.pruningOldMaxBytes,
-                onValueChange = { onForm(form.copy(pruningOldMaxBytes = it)) },
-            )
-        }
-    }
-
-    SectionHeader(stringResource(R.string.runconfig_section_decision_compact))
-    Card {
-        Column(modifier = Modifier.padding(14.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp)) {
+                NumberField(
+                    label = stringResource(R.string.runconfig_pruning_bytes),
+                    hint = stringResource(R.string.runconfig_pruning_bytes_hint),
+                    value = form.pruningOldMaxBytes,
+                    onValueChange = { onForm(form.copy(pruningOldMaxBytes = it)) },
+                )
+            }
             SwitchRow(
                 title = stringResource(R.string.runconfig_decision_compact),
                 subtitle = stringResource(R.string.runconfig_decision_compact_hint),
@@ -940,39 +975,35 @@ private fun ContextTab(form: RunningConfigForm, onForm: (RunningConfigForm) -> U
                 onCheckedChange = { onForm(form.copy(decisionCompactEnabled = it)) },
             )
             if (form.decisionCompactEnabled == true) {
-                NumberField(
-                    label = stringResource(R.string.runconfig_decision_threshold),
-                    hint = stringResource(R.string.runconfig_compact_threshold_hint),
-                    value = form.decisionDropThreshold,
-                    decimal = true,
-                    onValueChange = { onForm(form.copy(decisionDropThreshold = it)) },
-                )
-                NumberField(
-                    label = stringResource(R.string.runconfig_decision_recent),
-                    hint = stringResource(R.string.runconfig_decision_recent),
-                    value = form.decisionPreserveRecent,
-                    onValueChange = { onForm(form.copy(decisionPreserveRecent = it)) },
-                )
-                NumberField(
-                    label = stringResource(R.string.runconfig_decision_preview),
-                    hint = stringResource(R.string.runconfig_decision_preview),
-                    value = form.decisionPreviewChars,
-                    onValueChange = { onForm(form.copy(decisionPreviewChars = it)) },
-                )
-                NumberField(
-                    label = stringResource(R.string.runconfig_decision_timeout),
-                    hint = stringResource(R.string.runconfig_decision_timeout),
-                    value = form.decisionTimeout,
-                    decimal = true,
-                    onValueChange = { onForm(form.copy(decisionTimeout = it)) },
-                )
+                Column(modifier = Modifier.padding(horizontal = 14.dp)) {
+                    NumberField(
+                        label = stringResource(R.string.runconfig_decision_threshold),
+                        hint = stringResource(R.string.runconfig_compact_threshold_hint),
+                        value = form.decisionDropThreshold,
+                        decimal = true,
+                        onValueChange = { onForm(form.copy(decisionDropThreshold = it)) },
+                    )
+                    NumberField(
+                        label = stringResource(R.string.runconfig_decision_recent),
+                        hint = stringResource(R.string.runconfig_decision_recent),
+                        value = form.decisionPreserveRecent,
+                        onValueChange = { onForm(form.copy(decisionPreserveRecent = it)) },
+                    )
+                    NumberField(
+                        label = stringResource(R.string.runconfig_decision_preview),
+                        hint = stringResource(R.string.runconfig_decision_preview),
+                        value = form.decisionPreviewChars,
+                        onValueChange = { onForm(form.copy(decisionPreviewChars = it)) },
+                    )
+                    NumberField(
+                        label = stringResource(R.string.runconfig_decision_timeout),
+                        hint = stringResource(R.string.runconfig_decision_timeout),
+                        value = form.decisionTimeout,
+                        decimal = true,
+                        onValueChange = { onForm(form.copy(decisionTimeout = it)) },
+                    )
+                }
             }
-        }
-    }
-
-    SectionHeader(stringResource(R.string.runconfig_section_visual_compact))
-    Card {
-        Column(modifier = Modifier.padding(14.dp)) {
             SwitchRow(
                 title = stringResource(R.string.runconfig_visual_compact),
                 subtitle = stringResource(R.string.runconfig_visual_compact_hint),
@@ -980,24 +1011,60 @@ private fun ContextTab(form: RunningConfigForm, onForm: (RunningConfigForm) -> U
                 onCheckedChange = { onForm(form.copy(visualCompactEnabled = it)) },
             )
             if (form.visualCompactEnabled == true) {
-                Text(
-                    text = stringResource(R.string.runconfig_visual_effort),
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(top = 6.dp),
+                Column(modifier = Modifier.padding(horizontal = 14.dp)) {
+                    Text(
+                        text = stringResource(R.string.runconfig_visual_effort),
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    Row(
+                        modifier = Modifier.padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(
+                            "low" to R.string.runconfig_effort_low,
+                            "medium" to R.string.runconfig_effort_medium,
+                            "high" to R.string.runconfig_effort_high,
+                        ).forEach { (code, labelRes) ->
+                            io.qwenpaw.node.ui.design.QwenChip(
+                                label = stringResource(labelRes),
+                                selected = form.visualEffort == code,
+                                onClick = { onForm(form.copy(visualEffort = code)) },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+            }
+            if (form.dialogPath.isNotBlank()) {
+                InfoRow(
+                    stringResource(R.string.runconfig_context_store_path),
+                    form.dialogPath,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        "low" to R.string.runconfig_effort_low,
-                        "medium" to R.string.runconfig_effort_medium,
-                        "high" to R.string.runconfig_effort_high,
-                    ).forEach { (code, labelRes) ->
+            }
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Text(
+                    text = stringResource(R.string.runconfig_divisor),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Row(
+                    modifier = Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf("2", "3", "4", "5").forEach { divisor ->
                         io.qwenpaw.node.ui.design.QwenChip(
-                            label = stringResource(labelRes),
-                            selected = form.visualEffort == code,
-                            onClick = { onForm(form.copy(visualEffort = code)) },
+                            label = divisor,
+                            selected = form.tokenEstimateDivisor == divisor,
+                            onClick = { onForm(form.copy(tokenEstimateDivisor = divisor)) },
                         )
                     }
                 }
+                Text(
+                    text = stringResource(R.string.runconfig_divisor_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
         }
     }
@@ -1033,6 +1100,7 @@ private fun kotlinx.serialization.json.JsonObject?.jsonText(vararg path: String)
     return (current as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MemoryTab(
     form: RunningConfigForm,
@@ -1049,8 +1117,8 @@ private fun MemoryTab(
     onUndo: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    SectionHeader(stringResource(R.string.runconfig_section_memory))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runconfig_section_memory))
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = stringResource(R.string.runconfig_memory_hint),
@@ -1073,18 +1141,37 @@ private fun MemoryTab(
                 MemoryStat("$pending+$running", stringResource(R.string.runconfig_memory_stat_jobs), Modifier.weight(1f))
                 MemoryStat(total, stringResource(R.string.runconfig_memory_stat_resources), Modifier.weight(1f))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = !busy, onClick = onRefresh) {
-                    Text(stringResource(R.string.debug_refresh))
-                }
-                TextButton(enabled = !busy, onClick = { onReindex("bm25") }) {
-                    Text(stringResource(R.string.runconfig_memory_reindex_bm25))
-                }
-                TextButton(enabled = !busy, onClick = onUndo) {
-                    Text(stringResource(R.string.runconfig_memory_reindex_undo))
-                }
-                TextButton(enabled = !busy, onClick = onTestEmbedding) {
-                    Text(stringResource(R.string.runconfig_memory_test_embedding))
+            FlowRow(
+                modifier = Modifier.padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (!busy) {
+                    QwenTextAction(
+                        label = stringResource(R.string.debug_refresh),
+                        onClick = onRefresh,
+                    )
+                    QwenTextAction(
+                        label = stringResource(R.string.runconfig_memory_reindex_bm25),
+                        onClick = { onReindex("bm25") },
+                    )
+                    QwenTextAction(
+                        label = stringResource(R.string.runconfig_memory_reindex_undo),
+                        onClick = onUndo,
+                    )
+                    QwenTextAction(
+                        label = stringResource(R.string.runconfig_memory_test_embedding),
+                        onClick = onTestEmbedding,
+                    )
+                    QwenTextAction(
+                        label = stringResource(R.string.runconfig_memory_reindex_embedding),
+                        onClick = { onReindex("embedding") },
+                    )
+                    if (status != null || error != null || notice != null) {
+                        QwenTextAction(
+                            label = stringResource(R.string.runconfig_action_clear_notice),
+                            onClick = onDismiss,
+                        )
+                    }
                 }
             }
             error?.let {
@@ -1096,14 +1183,6 @@ private fun MemoryTab(
             embeddingTestResult?.let {
                 Text(it, style = MaterialTheme.typography.labelSmall)
             }
-            if (status != null || error != null || notice != null) {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.runconfig_action_clear_notice))
-                }
-            }
-            TextButton(enabled = !busy, onClick = { onReindex("embedding") }) {
-                Text(stringResource(R.string.runconfig_memory_reindex_embedding))
-            }
         }
     }
 
@@ -1111,14 +1190,37 @@ private fun MemoryTab(
     fun update(block: (MemoryConfigForm) -> MemoryConfigForm) {
         onForm(form.copy(memory = block(mem)))
     }
+    val autoMemoryEnabled = (mem.autoMemoryInterval.trim().toIntOrNull() ?: 0) > 0
+    var lastEnabledInterval by rememberSaveable { mutableStateOf("5") }
+    LaunchedEffect(mem.autoMemoryInterval) {
+        val interval = mem.autoMemoryInterval.trim().toIntOrNull() ?: 0
+        if (interval > 0) lastEnabledInterval = mem.autoMemoryInterval
+    }
 
-    SectionHeader(stringResource(R.string.runconfig_memory_auto_title))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runconfig_memory_auto_title))
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
+            SwitchRow(
+                title = stringResource(R.string.runconfig_memory_auto_enabled),
+                subtitle = stringResource(R.string.runconfig_memory_auto_enabled_hint),
+                checked = autoMemoryEnabled,
+                onCheckedChange = { enabled ->
+                    update {
+                        it.copy(
+                            autoMemoryInterval = if (enabled) {
+                                lastEnabledInterval.ifBlank { "5" }
+                            } else {
+                                "0"
+                            },
+                        )
+                    }
+                },
+            )
             NumberField(
                 label = stringResource(R.string.runconfig_memory_auto_interval),
                 hint = stringResource(R.string.runconfig_memory_auto_interval_hint),
                 value = mem.autoMemoryInterval,
+                enabled = autoMemoryEnabled,
                 onValueChange = { value -> update { it.copy(autoMemoryInterval = value) } },
             )
             SwitchRow(
@@ -1142,8 +1244,8 @@ private fun MemoryTab(
         }
     }
 
-    SectionHeader(stringResource(R.string.runconfig_memory_search_title))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runconfig_memory_search_title))
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = stringResource(R.string.runconfig_memory_search_hint),
@@ -1171,8 +1273,8 @@ private fun MemoryTab(
         }
     }
 
-    SectionHeader(stringResource(R.string.runconfig_memory_reranker_title))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runconfig_memory_reranker_title))
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             SwitchRow(
                 title = stringResource(R.string.runconfig_memory_reranker_enabled),
@@ -1225,8 +1327,8 @@ private fun MemoryTab(
         }
     }
 
-    SectionHeader(stringResource(R.string.runconfig_memory_embedding_title))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runconfig_memory_embedding_title))
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = stringResource(R.string.runconfig_memory_embedding_hint),
@@ -1318,8 +1420,8 @@ private fun MemoryTab(
         }
     }
 
-    SectionHeader(stringResource(R.string.runconfig_memory_external_title))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runconfig_memory_external_title))
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             SwitchRow(
                 title = stringResource(R.string.runconfig_memory_daily_paper),
@@ -1400,8 +1502,8 @@ private fun MemoryTab(
         }
     }
 
-    SectionHeader(stringResource(R.string.runconfig_memory_dream_title))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runconfig_memory_dream_title))
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = stringResource(R.string.runconfig_memory_dream_hint),
@@ -1437,10 +1539,32 @@ private fun MemoryTab(
 private enum class EnvField { LANGUAGE, TIMEZONE, WORKSPACE }
 
 @Composable
+private fun InfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
 private fun EnvRow(
     label: String,
     value: String,
     hint: String,
+    icon: ImageVector? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -1450,6 +1574,16 @@ private fun EnvRow(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        icon?.let {
+            Icon(
+                imageVector = it,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(end = 10.dp)
+                    .size(18.dp),
+            )
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(text = label, style = MaterialTheme.typography.bodyMedium)
             Text(
@@ -1561,6 +1695,7 @@ private fun NumberField(
     hint: String,
     value: String,
     decimal: Boolean = false,
+    enabled: Boolean = true,
     onValueChange: (String) -> Unit,
 ) {
     OutlinedTextField(
@@ -1569,6 +1704,7 @@ private fun NumberField(
         label = { Text(label) },
         supportingText = { Text(hint) },
         singleLine = true,
+        enabled = enabled,
         keyboardOptions = KeyboardOptions(
             keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number,
         ),

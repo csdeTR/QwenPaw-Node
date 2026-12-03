@@ -44,6 +44,8 @@ data class RunningConfigForm(
     val doomLoopGuard: Boolean? = null,
     val rubricGuard: Boolean? = null,
     val compactEnabled: Boolean? = null,
+    /** 只读展示：对话记录相对工作区的存储目录。 */
+    val dialogPath: String = "",
     val compactThresholdRatio: String = "",
     val reserveThresholdRatio: String = "",
     val tokenEstimateDivisor: String = "",
@@ -145,6 +147,7 @@ internal object RunningConfigEdit {
         doomLoopGuard = raw.booleanAt(listOf("loop", "doom_loop", "enabled")),
         rubricGuard = raw.booleanAt(listOf("loop", "rubric", "enabled")),
         compactEnabled = raw.booleanAt(COMPACT + "enabled"),
+        dialogPath = raw.textAt(CTX + "dialog_path"),
         compactThresholdRatio = raw.textAt(COMPACT + "compact_threshold_ratio"),
         reserveThresholdRatio = raw.textAt(COMPACT + "reserve_threshold_ratio"),
         tokenEstimateDivisor = raw.textAt(CTX + "token_count_estimate_divisor"),

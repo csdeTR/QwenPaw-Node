@@ -1917,6 +1917,15 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         viewModel.allowNoAuthHosts.ensureLoaded()
                         navigator.open(AppRoutes.CONSOLE_ALLOW_NO_AUTH)
                     },
+                    noAuthHosts = allowNoAuthHostsState,
+                    onEnsureHostsLoaded = viewModel.allowNoAuthHosts::ensureLoaded,
+                    onHostDraftChange = viewModel.allowNoAuthHosts::onDraftChange,
+                    onAddHost = viewModel.allowNoAuthHosts::add,
+                    onRemoveHost = viewModel.allowNoAuthHosts::remove,
+                    onRequestSaveHosts = viewModel.allowNoAuthHosts::requestSave,
+                    onConfirmSaveHosts = viewModel.allowNoAuthHosts::confirmSave,
+                    onDismissSaveHosts = viewModel.allowNoAuthHosts::dismissSave,
+                    onDismissHostsNotice = viewModel.allowNoAuthHosts::dismissNotice,
                 )
             }
 

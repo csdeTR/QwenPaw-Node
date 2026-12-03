@@ -266,7 +266,7 @@ private fun HostsCard(hosts: List<String>, enabled: Boolean, onRemove: (String) 
  * `127.0.0.1` 或 `::1`，再补一行说明本机回环也会失去免鉴权。
  */
 @Composable
-private fun SaveConfirmDialog(
+internal fun SaveConfirmDialog(
     state: AllowNoAuthHostsUiState,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,

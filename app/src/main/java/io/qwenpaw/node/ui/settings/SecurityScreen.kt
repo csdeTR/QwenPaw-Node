@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,8 +50,11 @@ import androidx.compose.ui.window.DialogProperties
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.TimeLabels
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
+import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenChip
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSearchField
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.design.QwenTabs
@@ -117,14 +121,33 @@ fun SecurityScreen(
     /** 受保护路径的增删；重复与空值由 ViewModel 先行拦下。 */
     onAddFileGuardPath: (String) -> Unit = {},
     onRemoveFileGuardPath: (String) -> Unit = {},
+    /** 免认证主机白名单；名单在页内编辑，保存时整份提交。 */
+    noAuthHosts: AllowNoAuthHostsUiState = AllowNoAuthHostsUiState(),
+    onEnsureHostsLoaded: () -> Unit = {},
+    onHostDraftChange: (String) -> Unit = {},
+    onAddHost: () -> Unit = {},
+    onRemoveHost: (String) -> Unit = {},
+    onRequestSaveHosts: () -> Unit = {},
+    onConfirmSaveHosts: () -> Unit = {},
+    onDismissSaveHosts: () -> Unit = {},
+    onDismissHostsNotice: () -> Unit = {},
+    initialTab: String = SecurityTab.TOOL.key,
 ) {
     var pendingDisable by remember { mutableStateOf<GuardKind?>(null) }
     var showRules by remember { mutableStateOf(false) }
+    var rulesCategory by remember { mutableStateOf<String?>(null) }
+    var rulesAdding by remember { mutableStateOf(false) }
+    var scopeKind by remember { mutableStateOf<Boolean?>(null) }
+    var addingHost by remember { mutableStateOf(false) }
+    var addingPath by remember { mutableStateOf(false) }
     var scannerTab by remember { mutableStateOf(ScannerTab.HISTORY) }
-    var scannerQuery by remember { mutableStateOf("") }
     var scannerLimit by remember { mutableStateOf(RECORDS_PAGE) }
+    var tab by remember { mutableStateOf(initialTab) }
 
     LaunchedEffect(Unit) { onEnsureLoaded() }
+    LaunchedEffect(tab) {
+        if (tab == SecurityTab.AUTH.key) onEnsureHostsLoaded()
+    }
 
     val confirmText = when (pendingDisable) {
         GuardKind.TOOL -> stringResource(R.string.security_confirm_tool_guard)
@@ -136,6 +159,8 @@ fun SecurityScreen(
     if (showRules) {
         RulesDialog(
             rules = state.rules,
+            category = rulesCategory,
+            startAdding = rulesAdding,
             onToggle = { id, enabled -> onEdit(SecurityEdit.RuleEnabled(id, enabled)) },
             onAdd = { id, pattern, description ->
                 onEdit(
@@ -146,16 +171,60 @@ fun SecurityScreen(
                     ),
                 )
             },
-            onDismiss = { showRules = false },
+            onDismiss = {
+                showRules = false
+                rulesCategory = null
+                rulesAdding = false
+            },
+        )
+    }
+    scopeKind?.let { guarded ->
+        ToolScopeDialog(
+            guarded = guarded,
+            state = state,
+            onEdit = onEdit,
+            onDismiss = { scopeKind = null },
+        )
+    }
+    if (addingHost) {
+        AddHostDialog(
+            saving = noAuthHosts.saving,
+            onAdd = { value ->
+                onHostDraftChange(value)
+                onAddHost()
+                addingHost = false
+            },
+            onDismiss = { addingHost = false },
+        )
+    }
+    if (addingPath) {
+        AddPathDialog(
+            saving = state.saving,
+            onAdd = {
+                onAddFileGuardPath(it)
+                addingPath = false
+            },
+            onDismiss = { addingPath = false },
         )
     }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { QwenTopBar(title = stringResource(R.string.security_title), onBack = onBack) },
+        topBar = {
+            QwenTopBar(
+                title = stringResource(R.string.security_title),
+                onBack = onBack,
+                action = if (tab == SecurityTab.AUTH.key && noAuthHosts.loaded) {
+                    stringResource(R.string.action_save)
+                } else {
+                    null
+                },
+                busy = noAuthHosts.saving,
+                onAction = onRequestSaveHosts,
+            )
+        },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
@@ -188,142 +257,219 @@ fun SecurityScreen(
                 )
             }
 
-            var tab by remember { mutableStateOf(SecurityTab.TOOL.key) }
             QwenTabs(
                 segments = SecurityTab.entries.map {
                     QwenSegment(it.key, stringResource(it.labelRes))
                 },
                 selected = tab,
                 onSelect = { tab = it },
-                modifier = Modifier.padding(horizontal = 4.dp),
+                modifier = Modifier.padding(vertical = 2.dp),
             )
             when (tab) {
             SecurityTab.TOOL.key -> {
-            SectionHeader(stringResource(R.string.security_section_tool_guard))
-            Card {
-                SwitchRow(
-                    title = stringResource(R.string.security_tool_guard_title),
-                    subtitle = stringResource(R.string.security_tool_guard_hint),
-                    checked = state.toolGuardEnabled,
-                    enabled = !state.saving,
-                    onCheckedChange = { enabled ->
-                        if (enabled) onToolGuard(true) else pendingDisable = GuardKind.TOOL
-                    },
-                )
-                Divider()
-                RuleSummary(state = state, onOpenRules = { showRules = true })
-                Divider()
-                ToolScopeSection(state = state, onEdit = onEdit)
-                Divider()
-                ShellEvasionSection(state = state, onEdit = onEdit)
-                Divider()
-                // 沙箱与拒绝路径保护也作用在工具调用上，收进同一张卡片的高级分组，
-                // 与 Web 控制台的分组一致；enabled 与 effective 仍分开显示。
-                SubsectionHeader(stringResource(R.string.security_advanced_title))
-                SwitchRow(
-                    title = stringResource(R.string.security_sandbox_title),
-                    subtitle = stringResource(R.string.security_sandbox_hint),
-                    checked = state.sandbox?.enabled == true,
-                    enabled = !state.saving,
-                    onCheckedChange = { enabled ->
-                        if (enabled) onSandbox(true) else pendingDisable = GuardKind.SANDBOX
-                    },
-                )
-                Divider()
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    val sandbox = state.sandbox
-                    val effectiveText = when {
-                        sandbox == null -> stringResource(R.string.security_sandbox_unread)
-                        sandbox.effective -> stringResource(R.string.security_sandbox_effective)
-                        else -> stringResource(R.string.security_sandbox_ineffective)
-                    }
-                    Text(
-                        text = effectiveText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (sandbox?.effective == true) {
-                            MaterialTheme.colorScheme.secondary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                    sandbox?.reason?.takeIf { it.isNotBlank() }?.let { reason ->
-                        Text(
-                            text = reason,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Divider()
-                val deny = state.denyPaths
-                if (deny?.platformSupported == true) {
+            QwenCard {
+                Column {
                     SwitchRow(
-                        title = stringResource(R.string.security_deny_paths_title),
-                        subtitle = if (deny.active) {
-                            stringResource(
-                                R.string.security_deny_paths_protected,
-                                deny.protectedPaths.size,
-                            )
-                        } else {
-                            stringResource(R.string.security_deny_paths_hint)
-                        },
-                        checked = deny.active,
+                        title = stringResource(R.string.security_tool_guard_title),
+                        subtitle = stringResource(R.string.security_tool_guard_hint),
+                        checked = state.toolGuardEnabled,
                         enabled = !state.saving,
-                        onCheckedChange = onDenyPaths,
+                        onCheckedChange = { enabled ->
+                            if (enabled) onToolGuard(true) else pendingDisable = GuardKind.TOOL
+                        },
                     )
-                } else {
+                    Divider()
+                    SwitchRow(
+                        title = stringResource(R.string.security_sandbox_title),
+                        subtitle = stringResource(R.string.security_sandbox_hint),
+                        checked = state.sandbox?.enabled == true,
+                        enabled = !state.saving,
+                        onCheckedChange = { enabled ->
+                            if (enabled) onSandbox(true) else pendingDisable = GuardKind.SANDBOX
+                        },
+                    )
+                    Divider()
                     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        val sandbox = state.sandbox
+                        val effectiveText = when {
+                            sandbox == null -> stringResource(R.string.security_sandbox_unread)
+                            sandbox.effective -> stringResource(R.string.security_sandbox_effective)
+                            else -> stringResource(R.string.security_sandbox_ineffective)
+                        }
                         Text(
-                            text = stringResource(R.string.security_deny_paths_title),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Text(
-                            text = if (deny == null) {
-                                stringResource(R.string.security_deny_paths_unread)
+                            text = effectiveText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (sandbox?.effective == true) {
+                                MaterialTheme.colorScheme.secondary
                             } else {
-                                deny.message?.takeIf { it.isNotBlank() }
-                                    ?: stringResource(R.string.security_deny_paths_unsupported)
+                                MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        sandbox?.reason?.takeIf { it.isNotBlank() }?.let { reason ->
+                            Text(
+                                text = reason,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Divider()
+                    val deny = state.denyPaths
+                    if (deny?.platformSupported == true) {
+                        SwitchRow(
+                            title = stringResource(R.string.security_deny_paths_title),
+                            subtitle = if (deny.active) {
+                                stringResource(
+                                    R.string.security_deny_paths_protected,
+                                    deny.protectedPaths.size,
+                                )
+                            } else {
+                                stringResource(R.string.security_deny_paths_hint)
+                            },
+                            checked = deny.active,
+                            enabled = !state.saving,
+                            onCheckedChange = onDenyPaths,
+                        )
+                    } else {
+                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text(
+                                text = stringResource(R.string.security_deny_paths_title),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                text = if (deny == null) {
+                                    stringResource(R.string.security_deny_paths_unread)
+                                } else {
+                                    deny.message?.takeIf { it.isNotBlank() }
+                                        ?: stringResource(R.string.security_deny_paths_unsupported)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
+
+            QwenSectionHeader(stringResource(R.string.security_section_scope))
+            QwenCard {
+                Column {
+                    ScopeRow(
+                        icon = QwenIcons.shieldCheck,
+                        title = stringResource(R.string.security_scope_guarded),
+                        hint = stringResource(R.string.security_scope_guarded_hint),
+                        count = state.guardedTools.size,
+                        onClick = { scopeKind = true },
+                    )
+                    Divider()
+                    ScopeRow(
+                        icon = QwenIcons.ban,
+                        title = stringResource(R.string.security_scope_denied),
+                        hint = stringResource(R.string.security_scope_denied_hint),
+                        count = state.deniedTools.size,
+                        onClick = { scopeKind = false },
+                    )
+                }
+            }
+
+            QwenSectionHeader(stringResource(R.string.security_section_rules)) {
+                QwenTextAction(
+                    label = stringResource(R.string.security_rules_add),
+                    onClick = {
+                        rulesCategory = null
+                        rulesAdding = true
+                        showRules = true
+                    },
+                )
+            }
+            QwenCard {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (state.rules.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.security_rules_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        ruleGroups(state.rules).forEach { (category, rules) ->
+                            RuleGroupCard(
+                                label = ruleCategoryLabel(category),
+                                count = rules.size,
+                                enabled = rules.any { it.enabled },
+                                onClick = {
+                                    rulesCategory = category
+                                    rulesAdding = false
+                                    showRules = true
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            QwenSectionHeader(stringResource(R.string.security_shell_evasion_title))
+            QwenCard {
+                Column {
+                    ShellEvasionSection(state = state, onEdit = onEdit)
+                }
+            }
+            Text(
+                text = stringResource(R.string.security_shell_evasion_note),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            )
 
             }
             SecurityTab.FILE.key -> {
-            SectionHeader(stringResource(R.string.security_section_file_guard))
-            Card {
-                SwitchRow(
-                    title = stringResource(R.string.security_file_guard_title),
-                    subtitle = stringResource(R.string.security_file_guard_hint),
-                    checked = state.fileGuard?.enabled == true,
-                    enabled = !state.saving,
-                    onCheckedChange = { enabled ->
-                        if (enabled) onFileGuard(true) else pendingDisable = GuardKind.FILE
-                    },
+            QwenCard {
+                Column {
+                    SwitchRow(
+                        title = stringResource(R.string.security_file_guard_title),
+                        subtitle = stringResource(R.string.security_file_guard_hint),
+                        checked = state.fileGuard?.enabled == true,
+                        enabled = !state.saving,
+                        onCheckedChange = { enabled ->
+                            if (enabled) onFileGuard(true) else pendingDisable = GuardKind.FILE
+                        },
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = stringResource(R.string.security_file_guard_preview_title),
+                        subtitle = stringResource(R.string.security_file_guard_preview_hint),
+                        checked = state.fileGuard?.allowPreviewOutsideWorkspace == true,
+                        enabled = !state.saving,
+                        onCheckedChange = { onEdit(SecurityEdit.FileGuardPreview(it)) },
+                    )
+                }
+            }
+
+            QwenSectionHeader(stringResource(R.string.security_protected_paths)) {
+                QwenTextAction(
+                    label = stringResource(R.string.action_add),
+                    onClick = { addingPath = true },
                 )
-                Divider()
-                SwitchRow(
-                    title = stringResource(R.string.security_file_guard_preview_title),
-                    subtitle = stringResource(R.string.security_file_guard_preview_hint),
-                    checked = state.fileGuard?.allowPreviewOutsideWorkspace == true,
-                    enabled = !state.saving,
-                    onCheckedChange = { onEdit(SecurityEdit.FileGuardPreview(it)) },
-                )
-                Divider()
-                FileGuardPathsEditor(
-                    state = state,
-                    onAdd = onAddFileGuardPath,
+            }
+            QwenCard {
+                FileGuardPathsList(
+                    paths = state.fileGuard?.paths.orEmpty(),
+                    saving = state.saving,
                     onRemove = onRemoveFileGuardPath,
                 )
             }
+            Text(
+                text = stringResource(R.string.security_file_guard_path_add_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            )
 
             }
             SecurityTab.SCANNER.key -> {
-            SectionHeader(stringResource(R.string.security_section_skill_scanner))
-            Card {
+            QwenCard {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                     Text(
                         text = stringResource(R.string.security_skill_scanner_hint),
@@ -379,21 +525,18 @@ fun SecurityScreen(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    TimeoutEditor(state = state, onSave = { onEdit(SecurityEdit.ScanTimeout(it)) })
+                    TimeoutEditor(
+                        state = state,
+                        enabled = state.skillScannerMode != SKILL_SCANNER_OFF,
+                        onSave = { onEdit(SecurityEdit.ScanTimeout(it)) },
+                    )
                 }
             }
 
-            val keyword = scannerQuery.trim()
-            val records = remember(state.scanRecords, keyword) {
-                if (keyword.isEmpty()) state.scanRecords
-                else state.scanRecords.filter { it.skillName.contains(keyword, ignoreCase = true) }
-            }
-            val whitelist = remember(state.whitelistEntries, keyword) {
-                if (keyword.isEmpty()) state.whitelistEntries
-                else state.whitelistEntries.filter { it.skillName.contains(keyword, ignoreCase = true) }
-            }
+            val records = state.scanRecords
+            val whitelist = state.whitelistEntries
             Spacer(Modifier.height(10.dp))
-            QwenSegmented(
+            QwenTabs(
                 segments = listOf(
                     QwenSegment(
                         ScannerTab.HISTORY.name,
@@ -410,20 +553,10 @@ fun SecurityScreen(
                     scannerTab = ScannerTab.entries.firstOrNull { it.name == key } ?: scannerTab
                     scannerLimit = RECORDS_PAGE
                 },
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.padding(vertical = 2.dp),
             )
             Spacer(Modifier.height(8.dp))
-            QwenSearchField(
-                value = scannerQuery,
-                onValueChange = {
-                    scannerQuery = it
-                    scannerLimit = RECORDS_PAGE
-                },
-                placeholder = stringResource(R.string.security_scanner_search_hint),
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-            Spacer(Modifier.height(8.dp))
-            Card {
+            QwenCard {
                 Column(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -448,24 +581,101 @@ fun SecurityScreen(
                     }
                 }
             }
+            Text(
+                text = stringResource(R.string.security_scanner_whitelist_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            )
 
             }
             SecurityTab.AUTH.key -> {
-            SectionHeader(stringResource(R.string.allow_hosts_section_auth))
-            Card {
-                NavRow(
-                    icon = QwenIcons.shieldCheck,
-                    title = stringResource(R.string.allow_hosts_title),
-                    subtitle = stringResource(R.string.allow_hosts_entry_subtitle),
-                    onClick = onOpenAllowNoAuthHosts,
-                )
-                Divider()
-                Text(
-                    text = stringResource(R.string.security_allow_hosts_note),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                )
+            if (!noAuthHosts.loaded) {
+                if (noAuthHosts.loading) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                } else {
+                    Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)) {
+                        Text(
+                            text = noAuthHosts.error
+                                ?: stringResource(R.string.security_hosts_not_loaded),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        TextButton(onClick = onEnsureHostsLoaded) {
+                            Text(stringResource(R.string.security_hosts_retry))
+                        }
+                    }
+                }
+            } else {
+                if (noAuthHosts.authEnabled == false) {
+                    Text(
+                        text = stringResource(R.string.allow_hosts_auth_disabled),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                    )
+                }
+                noAuthHosts.error?.let { message ->
+                    HostMessageBanner(text = message, danger = true, onDismiss = onDismissHostsNotice)
+                }
+                noAuthHosts.notice?.let { message ->
+                    HostMessageBanner(text = message, danger = false, onDismiss = onDismissHostsNotice)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(12.dp),
+                ) {
+                    Icon(
+                        imageVector = QwenIcons.alertTriangle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.security_hosts_warning),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                QwenSectionHeader(stringResource(R.string.security_hosts_section_ip)) {
+                    QwenTextAction(
+                        label = stringResource(R.string.security_hosts_add),
+                        onClick = { addingHost = true },
+                    )
+                }
+                QwenCard {
+                    if (noAuthHosts.hosts.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.security_hosts_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                        )
+                    } else {
+                        Column {
+                            noAuthHosts.hosts.forEachIndexed { index, host ->
+                                if (index > 0) Divider()
+                                HostRow(
+                                    host = host,
+                                    enabled = !noAuthHosts.saving,
+                                    onRemove = { onRemoveHost(host) },
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             }
@@ -501,91 +711,148 @@ fun SecurityScreen(
             onDismiss = { pendingDisable = null },
         )
     }
-}
 
-/** 卡片内的小节标题，比页面级 [SectionHeader] 低一级，不占据整行缩进。 */
-@Composable
-private fun SubsectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-    )
-}
-
-/** 规则概览：总数、按严重程度的分组计数，以及打开全文浏览的入口。 */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun RuleSummary(state: SecurityUiState, onOpenRules: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.security_rules_summary),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    text = stringResource(R.string.security_rules_total, state.rules.size),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            QwenTextAction(
-                label = stringResource(R.string.security_rules_open),
-                onClick = onOpenRules,
-            )
-        }
-        if (state.rules.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                severityCounts(state.rules).forEach { (severity, count) ->
-                    CountPill(
-                        stringResource(
-                            R.string.security_rule_group_count,
-                            severityLabel(severity),
-                            count,
-                        ),
-                    )
-                }
-            }
-        }
+    if (noAuthHosts.confirming) {
+        SaveConfirmDialog(
+            state = noAuthHosts,
+            onConfirm = onConfirmSaveHosts,
+            onDismiss = onDismissSaveHosts,
+        )
     }
 }
 
 @Composable
-private fun CountPill(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+private fun ScopeRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    hint: String,
+    count: Int,
+    onClick: () -> Unit,
+) {
+    Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(horizontal = 9.dp, vertical = 3.dp),
-    )
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(end = 10.dp)
+                .size(18.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            text = stringResource(R.string.security_scope_count, count),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Icon(
+            imageVector = QwenIcons.chevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
 }
 
-/**
- * 按严重程度统计规则条数。
- *
- * 未知与空值统一归入「其他」，避免一条 `severity` 拼错的规则在概览里消失；
- * 顺序固定为严重、高危、中危、低危，与规则表里的严重程度定义一致。
- */
-private fun severityCounts(rules: List<ToolGuardRuleItem>): List<Pair<String, Int>> {
-    val order = listOf("critical", "high", "medium", "low")
-    val grouped = rules.groupingBy { it.rule.severity.lowercase() }.eachCount()
-    val known = order.mapNotNull { key -> grouped[key]?.takeIf { it > 0 }?.let { key to it } }
-    val other = grouped.filterKeys { it !in order }.values.sum()
-    return known + if (other > 0) listOf("other" to other) else emptyList()
+/** 规则分组卡：标题、条数、占比条与「点击查看规则」。 */
+@Composable
+private fun RuleGroupCard(
+    label: String,
+    count: Int,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = stringResource(R.string.security_rule_group_count_plain, count),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth((count / 10f).coerceIn(0.05f, 1f))
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.secondary),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(
+                    if (enabled) {
+                        R.string.security_rule_group_enabled
+                    } else {
+                        R.string.security_rule_disabled
+                    },
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.secondary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = stringResource(R.string.security_rule_group_meta),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private fun ruleGroups(
+    rules: List<ToolGuardRuleItem>,
+): List<Pair<String, List<ToolGuardRuleItem>>> = rules
+    .groupBy { it.rule.category.ifBlank { "other" } }
+    .toList()
+
+@Composable
+private fun ruleCategoryLabel(category: String): String = when (category) {
+    "command_injection" -> stringResource(R.string.security_rule_category_command_injection)
+    "resource_abuse" -> stringResource(R.string.security_rule_category_resource_abuse)
+    "code_execution" -> stringResource(R.string.security_rule_category_code_execution)
+    "network_abuse" -> stringResource(R.string.security_rule_category_network_abuse)
+    "sensitive_file_access" -> stringResource(R.string.security_rule_category_sensitive_file_access)
+    "other" -> stringResource(R.string.security_rule_category_other)
+    else -> category
 }
 
 /** 规则的严重程度标签；未知值原样显示，空值回落到「规则」。 */
@@ -607,85 +874,92 @@ private fun severityLabel(raw: String): String = when (raw.lowercase()) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ToolScopeSection(state: SecurityUiState, onEdit: (SecurityEdit) -> Unit) {
-    var guardedTab by remember { mutableStateOf(true) }
+private fun ToolScopeDialog(
+    guarded: Boolean,
+    state: SecurityUiState,
+    onEdit: (SecurityEdit) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var guardedTab by remember { mutableStateOf(guarded) }
     val current = if (guardedTab) state.guardedTools else state.deniedTools
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.security_tools_title),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Spacer(Modifier.height(8.dp))
-        QwenSegmented(
-            segments = listOf(
-                QwenSegment("guarded", stringResource(R.string.security_tools_tab_guarded)),
-                QwenSegment("denied", stringResource(R.string.security_tools_tab_denied)),
-            ),
-            selected = if (guardedTab) "guarded" else "denied",
-            onSelect = { guardedTab = it == "guarded" },
-        )
-        Spacer(Modifier.height(8.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            TOOL_GUARD_TOOL_OPTIONS.forEach { option ->
-                QwenChip(
-                    label = option,
-                    selected = option in current,
-                    onClick = {
-                        if (!state.saving) {
-                            val next = if (option in current) current - option else current + option
-                            onEdit(
-                                if (guardedTab) {
-                                    SecurityEdit.GuardedTools(next)
-                                } else {
-                                    SecurityEdit.DeniedTools(next)
-                                },
-                            )
-                        }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(
+                    if (guardedTab) {
+                        R.string.security_scope_guarded
+                    } else {
+                        R.string.security_scope_denied
                     },
+                ),
+            )
+        },
+        text = {
+            Column {
+                QwenSegmented(
+                    segments = listOf(
+                        QwenSegment("guarded", stringResource(R.string.security_tools_tab_guarded)),
+                        QwenSegment("denied", stringResource(R.string.security_tools_tab_denied)),
+                    ),
+                    selected = if (guardedTab) "guarded" else "denied",
+                    onSelect = { guardedTab = it == "guarded" },
+                )
+                Spacer(Modifier.height(10.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TOOL_GUARD_TOOL_OPTIONS.forEach { option ->
+                        QwenChip(
+                            label = option,
+                            selected = option in current,
+                            onClick = {
+                                if (!state.saving) {
+                                    val next = if (option in current) {
+                                        current - option
+                                    } else {
+                                        current + option
+                                    }
+                                    onEdit(
+                                        if (guardedTab) {
+                                            SecurityEdit.GuardedTools(next)
+                                        } else {
+                                            SecurityEdit.DeniedTools(next)
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(
+                        if (guardedTab) {
+                            R.string.security_guarded_tools_hint
+                        } else {
+                            R.string.security_denied_tools_hint
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = stringResource(
-                if (guardedTab) {
-                    R.string.security_guarded_tools_hint
-                } else {
-                    R.string.security_denied_tools_hint
-                },
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_close))
+            }
+        },
+    )
 }
 
 /** Shell 逃逸检测的逐项开关。键名与服务端 `shell_evasion_checks` 一致。 */
 @Composable
 private fun ShellEvasionSection(state: SecurityUiState, onEdit: (SecurityEdit) -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.security_shell_evasion_title),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            text = stringResource(R.string.security_shell_evasion_hint),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    SHELL_EVASION_CHECKS.forEach { key ->
+    SHELL_EVASION_CHECKS.forEachIndexed { index, key ->
+        if (index > 0) Divider()
         CompactSwitchRow(
             title = shellEvasionLabel(key),
             checked = state.shellEvasion[key] == true,
@@ -742,82 +1016,210 @@ private fun shellEvasionLabel(key: String): String = when (key) {
     else -> key
 }
 
-/** 受保护路径的查看与增删。规范化交给服务端，这里只去首尾空白。 */
+/** 受保护路径列表；增删由标题行的「添加」与每行的移除动作完成。 */
 @Composable
-private fun FileGuardPathsEditor(
-    state: SecurityUiState,
-    onAdd: (String) -> Unit,
+private fun FileGuardPathsList(
+    paths: List<String>,
+    saving: Boolean,
     onRemove: (String) -> Unit,
 ) {
-    var draft by remember { mutableStateOf("") }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-    ) {
+    if (paths.isEmpty()) {
         Text(
-            text = stringResource(R.string.security_protected_paths),
+            text = stringResource(R.string.security_no_extra_paths),
             style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
         )
-        val paths = state.fileGuard?.paths.orEmpty()
-        Spacer(Modifier.height(4.dp))
-        if (paths.isEmpty()) {
-            Text(
-                text = stringResource(R.string.security_no_extra_paths),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            paths.forEach { path ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
+        return
+    }
+    Column {
+        paths.forEachIndexed { index, path ->
+            if (index > 0) Divider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = QwenIcons.folder,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .size(18.dp),
+                )
+                Text(
+                    text = path,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    enabled = !saving,
+                    onClick = { onRemove(path) },
+                ) {
                     Text(
-                        text = path,
+                        text = stringResource(R.string.security_file_guard_path_remove),
                         style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
                     )
-                    TextButton(
-                        enabled = !state.saving,
-                        onClick = { onRemove(path) },
-                    ) {
-                        Text(
-                            text = stringResource(R.string.security_file_guard_path_remove),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    }
+}
+
+@Composable
+private fun AddPathDialog(
+    saving: Boolean,
+    onAdd: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var draft by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.security_protected_paths)) },
+        text = {
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it },
                 singleLine = true,
-                enabled = !state.saving,
+                enabled = !saving,
                 placeholder = {
                     Text(stringResource(R.string.security_file_guard_path_placeholder))
                 },
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.width(8.dp))
+        },
+        confirmButton = {
             TextButton(
-                enabled = draft.isNotBlank() && !state.saving,
-                onClick = {
-                    onAdd(draft.trim())
-                    draft = ""
-                },
+                enabled = draft.isNotBlank() && !saving,
+                onClick = { onAdd(draft.trim()) },
             ) {
                 Text(stringResource(R.string.action_add))
             }
-        }
-        Text(
-            text = stringResource(R.string.security_file_guard_path_add_hint),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun AddHostDialog(
+    saving: Boolean,
+    onAdd: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var draft by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.allow_hosts_section_auth)) },
+        text = {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                singleLine = true,
+                enabled = !saving,
+                placeholder = { Text(stringResource(R.string.allow_hosts_add_placeholder)) },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = draft.isNotBlank() && !saving,
+                onClick = { onAdd(draft.trim()) },
+            ) {
+                Text(stringResource(R.string.security_hosts_add))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun HostRow(
+    host: String,
+    enabled: Boolean,
+    onRemove: () -> Unit,
+) {
+    val isLoopback = AllowNoAuthHostsEdit.isLoopback(host)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = QwenIcons.server,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier
+                .padding(end = 10.dp)
+                .size(18.dp),
         )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = host,
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = FontFamily.Monospace,
+            )
+            Text(
+                text = stringResource(
+                    if (isLoopback) {
+                        R.string.security_hosts_badge_default
+                    } else {
+                        R.string.security_hosts_badge_custom
+                    },
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (!isLoopback) {
+            TextButton(enabled = enabled, onClick = onRemove) {
+                Text(stringResource(R.string.security_scanner_history_remove))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HostMessageBanner(text: String, danger: Boolean, onDismiss: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(start = 12.dp, top = 2.dp, bottom = 2.dp, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (danger) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onDismiss) {
+            Text(
+                text = stringResource(R.string.action_close),
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
     }
 }
 
@@ -828,7 +1230,11 @@ private fun FileGuardPathsEditor(
  * 返回的错误对用户没有意义。草稿在服务端值变化时重置，保存后立即回到新值。
  */
 @Composable
-private fun TimeoutEditor(state: SecurityUiState, onSave: (Int) -> Unit) {
+private fun TimeoutEditor(
+    state: SecurityUiState,
+    enabled: Boolean = true,
+    onSave: (Int) -> Unit,
+) {
     var draft by remember(state.skillScannerTimeout) {
         mutableStateOf(state.skillScannerTimeout.toString())
     }
@@ -836,6 +1242,7 @@ private fun TimeoutEditor(state: SecurityUiState, onSave: (Int) -> Unit) {
     val canSave = parsed != null &&
         parsed in SKILL_SCAN_TIMEOUT_MIN..SKILL_SCAN_TIMEOUT_MAX &&
         parsed != state.skillScannerTimeout &&
+        enabled &&
         !state.saving
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -847,7 +1254,7 @@ private fun TimeoutEditor(state: SecurityUiState, onSave: (Int) -> Unit) {
                 value = draft,
                 onValueChange = { draft = it },
                 singleLine = true,
-                enabled = !state.saving,
+                enabled = enabled && !state.saving,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.weight(1f),
@@ -872,22 +1279,27 @@ private fun TimeoutEditor(state: SecurityUiState, onSave: (Int) -> Unit) {
 @Composable
 private fun RulesDialog(
     rules: List<ToolGuardRuleItem>,
+    category: String? = null,
+    startAdding: Boolean = false,
     onToggle: (String, Boolean) -> Unit,
     onAdd: (String, String, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     var limit by remember { mutableStateOf(RULES_PAGE) }
-    var adding by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(startAdding) }
     var addId by remember { mutableStateOf("") }
     var addPattern by remember { mutableStateOf("") }
     var addDescription by remember { mutableStateOf("") }
-    val filtered = remember(rules, query) {
+    val scoped = remember(rules, category) {
+        if (category == null) rules else rules.filter { it.rule.category == category }
+    }
+    val filtered = remember(scoped, query) {
         val keyword = query.trim()
         if (keyword.isEmpty()) {
-            rules
+            scoped
         } else {
-            rules.filter { item ->
+            scoped.filter { item ->
                 listOf(
                     item.rule.id,
                     item.rule.description,
