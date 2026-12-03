@@ -1872,31 +1872,12 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     if (parent == null || !navigator.popTo(parent)) navigator.back()
                 },
             )
-            AppPage.RUNNING_CONFIG -> {
-                io.qwenpaw.node.ui.settings.RunningConfigScreen(
-                    state = runningConfigState,
-                    onBack = { navigator.back() },
-                    onEnsureLoaded = { viewModel.settingsConfig.loadRunningConfig() },
-                    onSave = viewModel.settingsConfig::saveRunningConfig,
-                    onOpenLoops = { navigator.open(AppRoutes.CONSOLE_RUNTIME) },
-                    onDismissNotice = viewModel.settingsConfig::dismissRunningNotice,
-                    memoryStatus = workspaceState.memoryStatus,
-                    memoryRuntime = workspaceState.memoryRuntime,
-                    memoryBusy = workspaceState.memoryStatusBusy,
-                    memoryError = workspaceState.memoryStatusError,
-                    memoryNotice = workspaceState.memoryNotice,
-                    embeddingTestResult = workspaceState.embeddingTestResult,
-                    onLoadMemory = viewModel.workspace::loadMemoryStatus,
-                    onTestEmbedding = viewModel.workspace::testMemoryEmbedding,
-                    onReindexMemory = { kind -> viewModel.workspace.reindexMemory(kind) },
-                    onUndoMemoryReindex = viewModel.workspace::undoMemoryReindex,
-                    onDismissMemory = viewModel.workspace::dismissMemoryStatusMessage,
-                    onOpenAgentModels = {
-                        viewModel.modelDefaults.openAsAgent()
-                        navigator.open(AppRoutes.CONSOLE_MODEL_DEFAULTS)
-                    },
-                )
-            }
+            AppPage.RUNNING_CONFIG -> RunningConfigRoute(
+                viewModel = viewModel,
+                state = runningConfigState,
+                workspaceState = workspaceState,
+                onBack = { navigator.back() },
+            )
 
             AppPage.SECURITY -> {
                 io.qwenpaw.node.ui.settings.SecurityScreen(
@@ -3217,7 +3198,91 @@ private fun consolePageOf(screen: AppPage): ConsolePage? = when (screen) {
     else -> null
 }
 
-/** 运行时页签：ACP、Harness 与智能体扩展。单独成函数，避免导航 lambda 超过 JVM 方法大小上限。 */
+/** 运行配置页。单独成函数，避免导航 lambda 超过 JVM 方法大小上限。 */
+@Composable
+private fun RunningConfigRoute(
+    viewModel: AppViewModel,
+    state: io.qwenpaw.node.ui.settings.RunningConfigUiState,
+    workspaceState: io.qwenpaw.node.ui.workspace.WorkspaceUiState,
+    onBack: () -> Unit,
+) {
+    var showModels by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (showModels) {
+        AgentModelsDialogPage(viewModel = viewModel, onClose = { showModels = false })
+    }
+    val agentExtras by viewModel.runtime.agentExtras.collectAsState()
+    io.qwenpaw.node.ui.settings.RunningConfigScreen(
+        state = state,
+        onBack = onBack,
+        onEnsureLoaded = { viewModel.settingsConfig.loadRunningConfig() },
+        onSave = viewModel.settingsConfig::saveRunningConfig,
+        onDismissNotice = viewModel.settingsConfig::dismissRunningNotice,
+        agentExtras = agentExtras,
+        onLoadAgentExtras = { viewModel.runtime.loadAgentExtras() },
+        onLoopCreate = viewModel.runtime::openCreateCustomLoop,
+        onLoopEdit = viewModel.runtime::openEditCustomLoop,
+        onLoopDuplicate = viewModel.runtime::duplicateCustomLoop,
+        onLoopDelete = viewModel.runtime::deleteCustomLoop,
+        onLoopDraft = viewModel.runtime::setCustomLoopDraft,
+        onLoopSave = viewModel.runtime::saveCustomLoop,
+        onLoopClose = viewModel.runtime::closeCustomLoopEditor,
+        onSaveLanguage = viewModel.settingsConfig::saveWorkspaceLanguage,
+        onSaveTimezone = viewModel.settingsConfig::saveUserTimezone,
+        onSaveProjectDir = viewModel.settingsConfig::saveProjectDirectory,
+        memoryStatus = workspaceState.memoryStatus,
+        memoryRuntime = workspaceState.memoryRuntime,
+        memoryBusy = workspaceState.memoryStatusBusy,
+        memoryError = workspaceState.memoryStatusError,
+        memoryNotice = workspaceState.memoryNotice,
+        embeddingTestResult = workspaceState.embeddingTestResult,
+        onLoadMemory = viewModel.workspace::loadMemoryStatus,
+        onTestEmbedding = viewModel.workspace::testMemoryEmbedding,
+        onReindexMemory = { kind -> viewModel.workspace.reindexMemory(kind) },
+        onUndoMemoryReindex = viewModel.workspace::undoMemoryReindex,
+        onDismissMemory = viewModel.workspace::dismissMemoryStatusMessage,
+        onOpenAgentModels = {
+            viewModel.modelDefaults.openAsAgent()
+            showModels = true
+        },
+    )
+}
+
+@Composable
+private fun AgentModelsDialogPage(viewModel: AppViewModel, onClose: () -> Unit) {
+    val state by viewModel.modelDefaults.state.collectAsState()
+    LaunchedEffect(Unit) { viewModel.modelDefaults.ensureLoaded() }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        androidx.compose.foundation.layout.Box(
+            modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+        ) {
+            io.qwenpaw.node.ui.settings.ModelDefaultsScreen(
+                state = state,
+                onBack = onClose,
+                onSelectTab = viewModel.modelDefaults::selectTab,
+                onRetry = viewModel.modelDefaults::refresh,
+                onGlobalChat = viewModel.modelDefaults::setGlobalChat,
+                onGlobalDecision = viewModel.modelDefaults::setGlobalDecision,
+                onClearGlobalDecision = viewModel.modelDefaults::clearGlobalDecision,
+                onLlmEnabled = viewModel.modelDefaults::setLlmEnabled,
+                onLlmMode = viewModel.modelDefaults::setLlmMode,
+                onAgentPrimary = viewModel.modelDefaults::setAgentPrimary,
+                onAgentDecision = viewModel.modelDefaults::setAgentDecision,
+                onAgentSubagent = viewModel.modelDefaults::setAgentSubagent,
+                onFallbackEnabled = viewModel.modelDefaults::setFallbackEnabled,
+                onAddFallback = viewModel.modelDefaults::addFallback,
+                onRemoveFallback = viewModel.modelDefaults::removeFallback,
+                onThinking = viewModel.modelDefaults::setThinking,
+                onSave = viewModel.modelDefaults::saveAgent,
+                onDismissNotice = viewModel.modelDefaults::dismissNotice,
+            )
+        }
+    }
+}
+
+/** 运行时页签：ACP 与智能体扩展。单独成函数，避免导航 lambda 超过 JVM 方法大小上限。 */
 @Composable
 private fun RuntimeRoute(
     viewModel: AppViewModel,

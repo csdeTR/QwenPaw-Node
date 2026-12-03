@@ -92,6 +92,10 @@ data class RunningConfigUiState(
     val loaded: Boolean = false,
     /** 可选的长期记忆后端；取不到时界面退化为只读展示当前值。 */
     val memoryBackends: List<MemoryBackendOption> = emptyList(),
+    val language: String = "",
+    val timezone: String = "",
+    val projectDir: String = "",
+    val envSaving: Boolean = false,
 )
 
 data class MemoryBackendOption(val id: String, val label: String)
@@ -549,11 +553,23 @@ class SettingsConfigViewModel(
                     val backends = runCatching {
                         withContext(Dispatchers.IO) { api.memoryBackends(conn) }
                     }.getOrNull()?.mapNotNull(::memoryBackendOption).orEmpty()
+                    val language = runCatching {
+                        withContext(Dispatchers.IO) { api.workspaceLanguage(conn) }
+                    }.getOrDefault("")
+                    val timezone = runCatching {
+                        withContext(Dispatchers.IO) { api.userTimezone(conn) }
+                    }.getOrNull().orEmpty()
+                    val projectDir = runCatching {
+                        withContext(Dispatchers.IO) { api.projectDirectory(conn) }
+                    }.getOrNull()?.path.orEmpty()
                     _runningConfig.value = RunningConfigUiState(
                         raw = raw,
                         form = RunningConfigEdit.fromJson(raw),
                         loaded = true,
                         memoryBackends = backends,
+                        language = language,
+                        timezone = timezone,
+                        projectDir = projectDir,
                     )
                 }
                 .onFailure { e ->
@@ -594,6 +610,44 @@ class SettingsConfigViewModel(
 
     fun dismissRunningNotice() {
         _runningConfig.update { it.copy(notice = null, error = null) }
+    }
+
+    fun saveWorkspaceLanguage(language: String) {
+        saveRunningEnv({ api.setWorkspaceLanguage(it, language); Unit }) {
+            it.copy(language = language)
+        }
+    }
+
+    fun saveUserTimezone(timezone: String) {
+        saveRunningEnv({ api.setUserTimezone(it, timezone); Unit }) {
+            it.copy(timezone = timezone)
+        }
+    }
+
+    fun saveProjectDirectory(path: String) {
+        val target = path.trim().ifBlank { null }
+        saveRunningEnv({ api.setProjectDirectory(it, target); Unit }) {
+            it.copy(projectDir = target.orEmpty())
+        }
+    }
+
+    private fun saveRunningEnv(
+        request: suspend (io.qwenpaw.node.data.remote.Connection) -> Unit,
+        apply: (RunningConfigUiState) -> RunningConfigUiState,
+    ) {
+        val conn = connection() ?: return
+        _runningConfig.update { it.copy(envSaving = true, error = null, notice = null) }
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { request(conn) } }
+                .onSuccess {
+                    _runningConfig.update {
+                        apply(it).copy(envSaving = false, notice = Texts.get(R.string.cfgvm_saved))
+                    }
+                }
+                .onFailure { e ->
+                    _runningConfig.update { it.copy(envSaving = false, error = ErrorText.of(e)) }
+                }
+        }
     }
 
     // ---------------- 安全 ----------------

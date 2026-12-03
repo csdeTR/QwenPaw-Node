@@ -73,6 +73,7 @@ fun ModelDefaultsScreen(
     onRetry: () -> Unit,
     onGlobalChat: (String, String) -> Unit,
     onGlobalDecision: (String, String) -> Unit,
+    onClearGlobalDecision: () -> Unit = {},
     onLlmEnabled: (Boolean) -> Unit = {},
     onLlmMode: (String) -> Unit = {},
     onAgentPrimary: (String, String) -> Unit,
@@ -167,6 +168,7 @@ fun ModelDefaultsScreen(
                 }
 
                 state.tab == DefaultsTab.GLOBAL -> GlobalTab(
+                    onClearDecision = onClearGlobalDecision,
                     state = state,
                     onPickChat = { picker = PickerKind.GLOBAL_CHAT },
                     onPickDecision = { picker = PickerKind.GLOBAL_DECISION },
@@ -228,6 +230,7 @@ private fun GlobalTab(
     state: ModelDefaultsUiState,
     onPickChat: () -> Unit,
     onPickDecision: () -> Unit,
+    onClearDecision: () -> Unit,
     onDismissNotice: () -> Unit,
     onLlmEnabled: (Boolean) -> Unit,
     onLlmMode: (String) -> Unit,
@@ -254,6 +257,16 @@ private fun GlobalTab(
                     ?: stringResource(R.string.models_rework_defaults_decision_unset),
                 onClick = onPickDecision,
             )
+            if (state.globalDecision != null) {
+                Text(
+                    text = stringResource(R.string.models_rework_decision_clear),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier
+                        .clickable(enabled = !state.saving, onClick = onClearDecision)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
         }
         state.llmRouting?.let { routing ->
             val enabled = routing["enabled"]?.jsonPrimitive?.booleanOrNull ?: false

@@ -99,6 +99,18 @@ class ModelsApiTest {
     }
 
     @Test
+    fun `clearing global decision sends nulls`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"active_llm":null}"""))
+
+        api.setActiveModel(conn, null, null, "global", modelType = "decision")
+
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"provider_id\":null"))
+        assertTrue(body.contains("\"model\":null"))
+        assertTrue(body.contains("\"model_type\":\"decision\""))
+    }
+
+    @Test
     fun `model test failure is 200 with success false`() = runBlocking {
         server.enqueue(
             MockResponse().setBody(

@@ -283,6 +283,37 @@ class ModelDefaultsViewModel(
     fun setGlobalDecision(providerId: String, model: String) =
         saveGlobal(providerId, model, decision = true)
 
+    /** 清除全局决策模型：服务端接受 provider_id 与 model 同时为 null。 */
+    fun clearGlobalDecision() {
+        val conn = connection() ?: return
+        if (_state.value.saving) return
+        _state.update { it.copy(saving = true, error = null, notice = null) }
+        uiScope.launch {
+            val saved = runCatching {
+                withContext(Dispatchers.IO) {
+                    api.setActiveModel(
+                        conn = conn,
+                        providerId = null,
+                        model = null,
+                        scope = ModelScope.GLOBAL.wire,
+                        modelType = "decision",
+                    )
+                }
+            }
+            saved.exceptionOrNull()?.let { failure ->
+                _state.update { it.copy(saving = false, error = ErrorText.of(failure)) }
+                return@launch
+            }
+            _state.update {
+                it.copy(
+                    saving = false,
+                    globalDecision = null,
+                    notice = Texts.get(R.string.models_rework_saved),
+                )
+            }
+        }
+    }
+
     /** 本地/云端双槽路由开与关；只改 enabled，其余字段原样回写。 */
     fun setLlmEnabled(enabled: Boolean) = saveLlmRouting {
         JsonObject(it + ("enabled" to JsonPrimitive(enabled)))

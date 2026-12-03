@@ -177,7 +177,7 @@ fun RuntimeScreen(
 }
 
 @Composable
-private fun LoopEditorDialog(
+internal fun LoopEditorDialog(
     draft: String,
     saving: Boolean,
     error: String?,

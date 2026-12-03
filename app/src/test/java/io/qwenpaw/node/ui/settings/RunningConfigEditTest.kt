@@ -237,6 +237,58 @@ class RunningConfigEditTest {
     }
 
     @Test
+    fun `context capacity fields round trip without dropping siblings`() {
+        val raw = obj(
+            """{"light_context_config":{
+                 "token_count_estimate_divisor":4.0,
+                 "context_compact_config":{"enabled":true,"compact_threshold_ratio":0.8,
+                   "reserve_threshold_ratio":0.1,"future":1},
+                 "tool_result_pruning_config":{"enabled":true,"pruning_old_msg_max_bytes":3000},
+                 "scroll_config":{"history_retention_days":30},
+                 "decision_compact_config":{"enabled":false,"drop_threshold":0.1,
+                   "preserve_recent_messages":6,"preview_chars":300,"total_timeout_seconds":30.0},
+                 "visual_compact_config":{"enabled":false,"effort":"low"}}}""",
+        )
+        val form = RunningConfigEdit.fromJson(raw)
+        assertEquals(true, form.compactEnabled)
+        assertEquals("0.8", form.compactThresholdRatio)
+        assertEquals("0.1", form.reserveThresholdRatio)
+        assertEquals("4.0", form.tokenEstimateDivisor)
+        assertEquals("30", form.historyRetentionDays)
+        assertEquals("3000", form.pruningOldMaxBytes)
+        assertEquals(false, form.decisionCompactEnabled)
+        assertEquals("6", form.decisionPreserveRecent)
+        assertEquals("300", form.decisionPreviewChars)
+        assertEquals("30.0", form.decisionTimeout)
+        assertEquals("low", form.visualEffort)
+
+        val out = RunningConfigEdit.apply(
+            raw,
+            form.copy(
+                reserveThresholdRatio = "0.2",
+                visualEffort = "high",
+                decisionCompactEnabled = true,
+            ),
+        )
+        val ctx = out["light_context_config"]!!.jsonObject
+        assertEquals(
+            "0.2",
+            ctx["context_compact_config"]!!.jsonObject["reserve_threshold_ratio"]!!.jsonPrimitive.content,
+        )
+        assertEquals("1", ctx["context_compact_config"]!!.jsonObject["future"]!!.jsonPrimitive.content)
+        assertEquals("high", ctx["visual_compact_config"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
+        assertEquals("true", ctx["decision_compact_config"]!!.jsonObject["enabled"]!!.jsonPrimitive.content)
+        assertEquals("3000", ctx["tool_result_pruning_config"]!!.jsonObject["pruning_old_msg_max_bytes"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `retry preview caps at max retries and backoff ceiling`() {
+        assertEquals(listOf(1.0, 2.0, 4.0), RunningConfigEdit.retryWaitPreview("3", "1", "10"))
+        assertEquals(listOf(1.0, 2.0, 2.0), RunningConfigEdit.retryWaitPreview("3", "1", "2"))
+        assertEquals(emptyList<Double>(), RunningConfigEdit.retryWaitPreview("", "1", "10"))
+    }
+
+    @Test
     fun `validate enforces retry and rate bounds`() {
         val base = RunningConfigForm()
         assertNotNull(RunningConfigEdit.validate(base.copy(llmBackoffBase = "2", llmBackoffCap = "1")))

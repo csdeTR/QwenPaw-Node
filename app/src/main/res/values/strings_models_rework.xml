@@ -59,6 +59,7 @@
     <string name="models_rework_defaults_chat">默认对话模型</string>
     <string name="models_rework_defaults_decision">默认决策模型</string>
     <string name="models_rework_defaults_decision_unset">未设置，沿用对话模型</string>
+    <string name="models_rework_decision_clear">重置为未设置</string>
     <string name="models_rework_saved">已保存</string>
     <string name="models_rework_agent_primary">主模型</string>
     <string name="models_rework_agent_primary_hint">主模型在保存时写入智能体设置</string>

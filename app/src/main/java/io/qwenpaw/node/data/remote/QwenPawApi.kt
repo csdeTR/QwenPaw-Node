@@ -1325,15 +1325,23 @@ class QwenPawApi(
      */
     fun setActiveModel(
         conn: Connection,
-        providerId: String,
-        model: String,
+        providerId: String?,
+        model: String?,
         scope: String,
         agentId: String? = null,
         modelType: String = "chat",
     ): ModelsActiveDto {
         val body = buildJsonObject {
-            put("provider_id", providerId)
-            put("model", model)
+            if (providerId == null) {
+                put("provider_id", kotlinx.serialization.json.JsonNull)
+            } else {
+                put("provider_id", providerId)
+            }
+            if (model == null) {
+                put("model", kotlinx.serialization.json.JsonNull)
+            } else {
+                put("model", model)
+            }
             put("scope", scope)
             put("model_type", modelType)
             if (scope == "agent" && agentId != null) put("agent_id", agentId)

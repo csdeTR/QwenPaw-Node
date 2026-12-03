@@ -40,7 +40,20 @@ data class RunningConfigForm(
     val llmRateLimitJitter: String = "",
     val llmAcquireTimeout: String = "",
     val approvalLevel: String = "AUTO",
+    val compactEnabled: Boolean? = null,
     val compactThresholdRatio: String = "",
+    val reserveThresholdRatio: String = "",
+    val tokenEstimateDivisor: String = "",
+    val pruningEnabled: Boolean? = null,
+    val pruningOldMaxBytes: String = "",
+    val historyRetentionDays: String = "",
+    val decisionCompactEnabled: Boolean? = null,
+    val decisionDropThreshold: String = "",
+    val decisionPreserveRecent: String = "",
+    val decisionPreviewChars: String = "",
+    val decisionTimeout: String = "",
+    val visualCompactEnabled: Boolean? = null,
+    val visualEffort: String = "",
     val memory: MemoryConfigForm = MemoryConfigForm(),
 )
 
@@ -98,13 +111,14 @@ data class MemoryConfigForm(
  */
 internal object RunningConfigEdit {
 
-    private val COMPACT_PATH = listOf(
-        "light_context_config",
-        "context_compact_config",
-        "compact_threshold_ratio",
-    )
     private val AUTO_TITLE_PATH = listOf("auto_title_config", "enabled")
     private val MEM = listOf("reme_light_memory_config")
+    private val CTX = listOf("light_context_config")
+    private val COMPACT = CTX + listOf("context_compact_config")
+    private val PRUNING = CTX + listOf("tool_result_pruning_config")
+    private val SCROLL = CTX + listOf("scroll_config")
+    private val DECISION = CTX + listOf("decision_compact_config")
+    private val VISUAL = CTX + listOf("visual_compact_config")
 
     fun fromJson(raw: JsonObject): RunningConfigForm = RunningConfigForm(
         maxIters = raw.textAt("max_iters"),
@@ -124,7 +138,20 @@ internal object RunningConfigEdit {
         llmRateLimitJitter = raw.textAt("llm_rate_limit_jitter"),
         llmAcquireTimeout = raw.textAt("llm_acquire_timeout"),
         approvalLevel = raw["approval_level"]?.jsonPrimitive?.contentOrNull ?: "AUTO",
-        compactThresholdRatio = raw.textAt(COMPACT_PATH),
+        compactEnabled = raw.booleanAt(COMPACT + "enabled"),
+        compactThresholdRatio = raw.textAt(COMPACT + "compact_threshold_ratio"),
+        reserveThresholdRatio = raw.textAt(COMPACT + "reserve_threshold_ratio"),
+        tokenEstimateDivisor = raw.textAt(CTX + "token_count_estimate_divisor"),
+        pruningEnabled = raw.booleanAt(PRUNING + "enabled"),
+        pruningOldMaxBytes = raw.textAt(PRUNING + "pruning_old_msg_max_bytes"),
+        historyRetentionDays = raw.textAt(SCROLL + "history_retention_days"),
+        decisionCompactEnabled = raw.booleanAt(DECISION + "enabled"),
+        decisionDropThreshold = raw.textAt(DECISION + "drop_threshold"),
+        decisionPreserveRecent = raw.textAt(DECISION + "preserve_recent_messages"),
+        decisionPreviewChars = raw.textAt(DECISION + "preview_chars"),
+        decisionTimeout = raw.textAt(DECISION + "total_timeout_seconds"),
+        visualCompactEnabled = raw.booleanAt(VISUAL + "enabled"),
+        visualEffort = raw.textAt(VISUAL + "effort"),
         memory = raw.memoryConfig(),
     )
 
@@ -174,8 +201,43 @@ internal object RunningConfigEdit {
             out = out.putPath(listOf("llm_acquire_timeout"), JsonPrimitive(it))
         }
         out = out.putPath(listOf("approval_level"), JsonPrimitive(form.approvalLevel))
+        form.compactEnabled?.let { out = out.putPath(COMPACT + "enabled", JsonPrimitive(it)) }
         form.compactThresholdRatio.trim().toDoubleOrNull()?.let {
-            out = out.putPath(COMPACT_PATH, JsonPrimitive(it))
+            out = out.putPath(COMPACT + "compact_threshold_ratio", JsonPrimitive(it))
+        }
+        form.reserveThresholdRatio.trim().toDoubleOrNull()?.let {
+            out = out.putPath(COMPACT + "reserve_threshold_ratio", JsonPrimitive(it))
+        }
+        form.tokenEstimateDivisor.trim().toDoubleOrNull()?.let {
+            out = out.putPath(CTX + "token_count_estimate_divisor", JsonPrimitive(it))
+        }
+        form.pruningEnabled?.let { out = out.putPath(PRUNING + "enabled", JsonPrimitive(it)) }
+        form.pruningOldMaxBytes.trim().toIntOrNull()?.let {
+            out = out.putPath(PRUNING + "pruning_old_msg_max_bytes", JsonPrimitive(it))
+        }
+        form.historyRetentionDays.trim().toIntOrNull()?.let {
+            out = out.putPath(SCROLL + "history_retention_days", JsonPrimitive(it))
+        }
+        form.decisionCompactEnabled?.let {
+            out = out.putPath(DECISION + "enabled", JsonPrimitive(it))
+        }
+        form.decisionDropThreshold.trim().toDoubleOrNull()?.let {
+            out = out.putPath(DECISION + "drop_threshold", JsonPrimitive(it))
+        }
+        form.decisionPreserveRecent.trim().toIntOrNull()?.let {
+            out = out.putPath(DECISION + "preserve_recent_messages", JsonPrimitive(it))
+        }
+        form.decisionPreviewChars.trim().toIntOrNull()?.let {
+            out = out.putPath(DECISION + "preview_chars", JsonPrimitive(it))
+        }
+        form.decisionTimeout.trim().toDoubleOrNull()?.let {
+            out = out.putPath(DECISION + "total_timeout_seconds", JsonPrimitive(it))
+        }
+        form.visualCompactEnabled?.let {
+            out = out.putPath(VISUAL + "enabled", JsonPrimitive(it))
+        }
+        form.visualEffort.trim().takeIf { it.isNotEmpty() }?.let {
+            out = out.putPath(VISUAL + "effort", JsonPrimitive(it))
         }
         return out.applyMemory(form.memory)
     }
@@ -318,12 +380,36 @@ internal object RunningConfigEdit {
         if (APPROVAL_OPTIONS.none { it.code == form.approvalLevel }) {
             return Texts.get(R.string.runconfig_error_approval_invalid)
         }
-        val ratio = form.compactThresholdRatio.trim()
-        if (ratio.isNotEmpty()) {
-            val value = ratio.toDoubleOrNull()
-                ?: return Texts.get(R.string.runconfig_error_ratio_nan)
-            if (value < 0 || value > 1) return Texts.get(R.string.runconfig_error_ratio_range)
+        ratioError(form.compactThresholdRatio)?.let { return it }
+        ratioError(form.reserveThresholdRatio)?.let { return it }
+        ratioError(form.decisionDropThreshold)?.let { return it }
+        val divisor = form.tokenEstimateDivisor.trim()
+        if (divisor.isNotEmpty()) {
+            val value = divisor.toDoubleOrNull()
+                ?: return Texts.get(R.string.runconfig_error_number, Texts.get(R.string.runconfig_divisor))
+            if (value < 1 || value > 32) return Texts.get(R.string.runconfig_error_ratio_range)
         }
+        nonNegativeInt(
+            form.decisionPreserveRecent,
+            R.string.runconfig_decision_recent,
+            allowZero = true,
+        )?.let { return it }
+        nonNegativeInt(
+            form.decisionPreviewChars,
+            R.string.runconfig_decision_preview,
+            allowZero = true,
+        )?.let { return it }
+        doubleAtLeast(form.decisionTimeout, R.string.runconfig_decision_timeout, 1.0)?.let { return it }
+        nonNegativeInt(
+            form.historyRetentionDays,
+            R.string.runconfig_retention_days,
+            allowZero = true,
+        )?.let { return it }
+        nonNegativeInt(
+            form.pruningOldMaxBytes,
+            R.string.runconfig_pruning_bytes,
+            allowZero = true,
+        )?.let { return it }
         memoryError(form.memory)?.let { return it }
         return null
     }
@@ -386,6 +472,25 @@ internal object RunningConfigEdit {
             allowZero = false,
         )?.let { return it }
         return null
+    }
+
+    private fun ratioError(text: String): String? {
+        val value = text.trim()
+        if (value.isEmpty()) return null
+        val parsed = value.toDoubleOrNull()
+            ?: return Texts.get(R.string.runconfig_error_ratio_nan)
+        if (parsed < 0 || parsed > 1) return Texts.get(R.string.runconfig_error_ratio_range)
+        return null
+    }
+
+    /** 重试等待预览：第 n 次等待 = min(基础 × 2^(n-1), 上限)。 */
+    fun retryWaitPreview(maxRetries: String, base: String, cap: String): List<Double> {
+        val max = maxRetries.trim().toIntOrNull()?.coerceIn(1, 3) ?: return emptyList()
+        val baseValue = base.trim().toDoubleOrNull() ?: 1.0
+        val capValue = cap.trim().toDoubleOrNull() ?: 10.0
+        return (1..max).map { attempt ->
+            (baseValue * Math.pow(2.0, (attempt - 1).toDouble())).coerceAtMost(capValue)
+        }
     }
 
     private fun nonNegativeInt(text: String, @StringRes labelRes: Int, allowZero: Boolean): String? {
