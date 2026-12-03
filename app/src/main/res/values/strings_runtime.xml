@@ -333,6 +333,15 @@
     <string name="runconfig_memory_service_line">运行正常，空闲 %1$s 项，等待 %2$s 项</string>
     <string name="runconfig_memory_service_ok">运行正常</string>
     <string name="runconfig_memory_service_unknown">状态未知</string>
+    <string name="runconfig_memory_processing">处理中</string>
+    <string name="runconfig_memory_waiting">等待</string>
+    <string name="runconfig_memory_recent_task">最近任务</string>
+    <string name="runconfig_memory_recent_error">最近错误</string>
+    <string name="runconfig_memory_none">无</string>
+    <string name="runconfig_memory_component_estimate">ReMe 组件估算</string>
+    <string name="runconfig_memory_process_rss">QwenPaw 进程 RSS</string>
+    <string name="runconfig_memory_note">说明</string>
+    <string name="runconfig_memory_note_hint">组件大小与进程内存不是同一指标</string>
     <string name="runconfig_memory_powered">Powered by ReMe</string>
     <string name="runconfig_memory_maintain_title">维护与修复</string>
     <string name="runconfig_memory_reindex_bm25_hint">从当前记忆分块重建关键词索引</string>

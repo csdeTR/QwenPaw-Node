@@ -33,6 +33,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.chat.APPROVAL_OPTIONS
 import io.qwenpaw.node.ui.chat.approvalVisual
@@ -383,6 +385,22 @@ internal fun MemoryOverviewSheetContent(
     statusJson: String,
     onDismiss: () -> Unit,
 ) {
+    val root = remember(statusJson) {
+        runCatching {
+            kotlinx.serialization.json.Json.parseToJsonElement(statusJson)
+                .jsonObject
+        }.getOrNull()
+    }
+    fun JsonObject?.obj(key: String): JsonObject? = this?.get(key) as? JsonObject
+    fun JsonObject?.text(key: String): String? =
+        (this?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.content
+    val worker = root.obj("runtime").obj("worker")
+    val recent = root.obj("runtime").obj("recent")
+    val auto = root.obj("runtime").obj("auto_memory")
+    val status = worker.text("status") ?: "-"
+    val pending = worker.text("queue_pending") ?: "0"
+    val running = worker.text("tasks_running") ?: "0"
+    val interval = auto.text("interval") ?: "-"
     SheetColumn {
         SheetTitle(
             when (kind) {
@@ -392,10 +410,60 @@ internal fun MemoryOverviewSheetContent(
             },
             onDismiss,
         )
+        when (kind) {
+            "jobs" -> {
+                MemoryKv(stringResource(R.string.runconfig_memory_auto_title), interval)
+                MemoryKv(stringResource(R.string.runconfig_memory_processing), running)
+                MemoryKv(stringResource(R.string.runconfig_memory_waiting), pending)
+                MemoryKv(
+                    stringResource(R.string.runconfig_memory_recent_task),
+                    stringResource(R.string.runconfig_memory_none),
+                )
+            }
+            "resources" -> {
+                MemoryKv(
+                    stringResource(R.string.runconfig_memory_component_estimate),
+                    root.text("components_total") ?: "-",
+                )
+                MemoryKv(
+                    stringResource(R.string.runconfig_memory_process_rss),
+                    root.text("process_rss") ?: "-",
+                )
+                MemoryKv(
+                    stringResource(R.string.runconfig_memory_note),
+                    stringResource(R.string.runconfig_memory_note_hint),
+                )
+            }
+            else -> {
+                MemoryKv(stringResource(R.string.runconfig_memory_service_title), status)
+                MemoryKv(stringResource(R.string.runconfig_memory_processing), running)
+                MemoryKv(stringResource(R.string.runconfig_memory_waiting), pending)
+                MemoryKv(
+                    stringResource(R.string.runconfig_memory_recent_error),
+                    recent.text("last_error") ?: stringResource(R.string.runconfig_memory_none),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryKv(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+    ) {
         Text(
-            text = statusJson,
-            style = MaterialTheme.typography.bodySmall,
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
         )
     }
 }
