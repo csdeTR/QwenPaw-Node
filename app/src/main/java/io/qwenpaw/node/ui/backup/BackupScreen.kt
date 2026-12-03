@@ -641,7 +641,7 @@ private fun BackupRow(
     }
 }
 
-/** 创建备份表单。字段与 console 的「创建备份」一致，完整与部分二选一。 */
+/** 创建备份页。以全屏对话框承载，字段与 console 的「创建备份」一致。 */
 @Composable
 private fun CreateBackupDialog(
     state: BackupUiState,
@@ -663,6 +663,10 @@ private fun CreateBackupDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp, vertical = 24.dp),
         title = {
             Text(
                 stringResource(R.string.backup_create_section),
@@ -672,7 +676,7 @@ private fun CreateBackupDialog(
         text = {
             Column(
                 modifier = Modifier
-                    .heightIn(max = 460.dp)
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState()),
             ) {
                 OutlinedTextField(
