@@ -1771,7 +1771,10 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     title = name,
                     state = aclState,
                     onBack = { navigator.back() },
-                    onRefresh = viewModel.acl::refresh,
+                    onRefresh = {
+                        viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.CHAT)
+                        viewModel.acl.refresh()
+                    },
                     onApprove = viewModel.acl::actSingle,
                     onRemove = viewModel.acl::removeMember,
                     onAdd = { userId, remark, blacklist ->
