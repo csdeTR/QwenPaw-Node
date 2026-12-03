@@ -1,8 +1,12 @@
 package io.qwenpaw.node.ui.settings
 
+import io.qwenpaw.node.data.model.ActiveModelDto
+import io.qwenpaw.node.data.model.DefaultModelsDto
 import io.qwenpaw.node.data.model.ModelSlotDto
+import io.qwenpaw.node.data.model.ModelsActiveDto
 import io.qwenpaw.node.data.model.ProviderDto
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -125,5 +129,35 @@ class ModelCatalogTest {
         )
 
         assertTrue(decisionChoices(choices).isEmpty())
+    }
+
+    @Test
+    fun `decision slot treats null decision as unset even with chat fallback`() {
+        val dto = ModelsActiveDto(
+            activeLlm = ActiveModelDto("p1", "chat"),
+            defaultModels = DefaultModelsDto(chat = ActiveModelDto("p1", "chat"), decision = null),
+        )
+
+        assertNull(decisionSlot(dto))
+    }
+
+    @Test
+    fun `decision slot falls back to active llm only for legacy dto`() {
+        val legacy = ModelsActiveDto(activeLlm = ActiveModelDto("p1", "chat"))
+
+        assertEquals("chat", decisionSlot(legacy)?.model)
+    }
+
+    @Test
+    fun `decision slot reads explicit decision`() {
+        val dto = ModelsActiveDto(
+            activeLlm = ActiveModelDto("p1", "chat"),
+            defaultModels = DefaultModelsDto(
+                chat = ActiveModelDto("p1", "chat"),
+                decision = ActiveModelDto("p2", "judge"),
+            ),
+        )
+
+        assertEquals("judge", decisionSlot(dto)?.model)
     }
 }

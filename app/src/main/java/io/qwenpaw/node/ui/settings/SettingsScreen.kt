@@ -1429,149 +1429,13 @@ fun SettingsScreen(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    Card {
-                        SettingLabel(
-                            stringResource(R.string.settings_audio_mode_title),
-                            stringResource(R.string.settings_audio_mode_hint),
-                        )
-                        ChipRow {
-                            listOf(
-                                "auto" to R.string.settings_audio_mode_auto,
-                                "native" to R.string.settings_audio_mode_native,
-                            ).forEach { (code, label) ->
-                                Chip(
-                                    text = stringResource(label),
-                                    selected = voiceServer.audioMode == code,
-                                    onClick = { onAudioMode(code) },
-                                )
-                            }
-                        }
-                        Divider()
-                        SettingLabel(
-                            stringResource(R.string.settings_transcription_type_title),
-                            stringResource(R.string.settings_transcription_type_hint),
-                        )
-                        ChipRow {
-                            listOf(
-                                "disabled" to R.string.settings_transcription_type_disabled,
-                                "whisper_api" to R.string.settings_transcription_type_whisper_api,
-                                "local_whisper" to R.string.settings_transcription_type_local_whisper,
-                            ).forEach { (code, label) ->
-                                Chip(
-                                    text = stringResource(label),
-                                    selected = voiceServer.providerType == code,
-                                    onClick = { onTranscriptionProviderType(code) },
-                                )
-                            }
-                        }
-                        if (voiceServer.providerType == "whisper_api") {
-                            Divider()
-                            SettingLabel(
-                                stringResource(R.string.settings_transcription_provider_title),
-                                stringResource(R.string.settings_transcription_provider_hint),
-                            )
-                            var providerMenu by remember { mutableStateOf(false) }
-                            val providerLabel = voiceServer.providers
-                                .firstOrNull { it.id == voiceServer.configuredProviderId }
-                                ?.let { it.name.ifBlank { it.id } }
-                                ?: stringResource(R.string.settings_transcription_provider_none)
-                            Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .clickable { providerMenu = true }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = providerLabel,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Icon(
-                                        imageVector = QwenIcons.chevronDown,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = providerMenu,
-                                    onDismissRequest = { providerMenu = false },
-                                ) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(stringResource(R.string.settings_transcription_provider_none))
-                                        },
-                                        onClick = {
-                                            providerMenu = false
-                                            onTranscriptionProvider("")
-                                        },
-                                    )
-                                    voiceServer.providers.forEach { provider ->
-                                        DropdownMenuItem(
-                                            text = { Text(provider.name.ifBlank { provider.id }) },
-                                            onClick = {
-                                                providerMenu = false
-                                                onTranscriptionProvider(provider.id)
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                            Divider()
-                            var modelDraft by remember(voiceServer.model) {
-                                mutableStateOf(voiceServer.model)
-                            }
-                            Row(
-                                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                OutlinedTextField(
-                                    value = modelDraft,
-                                    onValueChange = { modelDraft = it },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true,
-                                    label = {
-                                        Text(stringResource(R.string.settings_transcription_model_title))
-                                    },
-                                    placeholder = {
-                                        Text(stringResource(R.string.settings_transcription_model_placeholder))
-                                    },
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                MiniButton(
-                                    stringResource(R.string.settings_transcription_model_save),
-                                    onClick = { onTranscriptionModel(modelDraft.trim()) },
-                                )
-                            }
-                            Text(
-                                text = stringResource(R.string.settings_transcription_model_hint),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
-                                modifier = Modifier.padding(
-                                    start = 14.dp,
-                                    end = 14.dp,
-                                    top = 6.dp,
-                                    bottom = 10.dp,
-                                ),
-                            )
-                        }
-                        voiceServer.error?.takeIf { it.isNotBlank() }?.let { message ->
-                            Text(
-                                text = message,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(
-                                    start = 14.dp,
-                                    end = 14.dp,
-                                    bottom = 10.dp,
-                                ),
-                            )
-                        }
-                    }
+                    VoiceServerSettingsCard(
+                        voiceServer = voiceServer,
+                        onAudioMode = onAudioMode,
+                        onTranscriptionProviderType = onTranscriptionProviderType,
+                        onTranscriptionProvider = onTranscriptionProvider,
+                        onTranscriptionModel = onTranscriptionModel,
+                    )
                 }
 
                 SettingsPage.LOGS -> {
@@ -3585,6 +3449,29 @@ internal fun VoiceServerSettingsCard(
                 )
             }
         }
+        if (voiceServer.audioMode == "native") {
+            Divider()
+            SettingLabel(
+                stringResource(R.string.settings_audio_native_title),
+                stringResource(R.string.settings_audio_native_hint),
+            )
+            Text(
+                text = stringResource(
+                    if (voiceServer.ffmpegInstalled) {
+                        R.string.settings_audio_ffmpeg_installed
+                    } else {
+                        R.string.settings_audio_ffmpeg_missing
+                    },
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (voiceServer.ffmpegInstalled) {
+                    io.qwenpaw.node.ui.theme.LocalCaptionColor.current
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+            )
+        } else {
         Divider()
         SettingLabel(
             stringResource(R.string.settings_transcription_type_title),
@@ -3695,6 +3582,7 @@ internal fun VoiceServerSettingsCard(
                     bottom = 10.dp,
                 ),
             )
+        }
         }
         voiceServer.error?.takeIf { it.isNotBlank() }?.let { message ->
             Text(

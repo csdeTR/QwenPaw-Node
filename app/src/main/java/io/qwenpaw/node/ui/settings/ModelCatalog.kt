@@ -1,5 +1,7 @@
 package io.qwenpaw.node.ui.settings
 
+import io.qwenpaw.node.data.model.ActiveModelDto
+import io.qwenpaw.node.data.model.ModelsActiveDto
 import io.qwenpaw.node.data.model.ProviderDto
 import io.qwenpaw.node.ui.chat.ModelChoice
 
@@ -35,3 +37,13 @@ fun modelChoicesOf(providers: List<ProviderDto>): List<ModelChoice> = providers
  */
 internal fun decisionChoices(choices: List<ModelChoice>): List<ModelChoice> =
     choices.filter { it.modelType == "decision" }
+
+/**
+ * `default_models` 存在时只认 `decision`：null 就是未设置，不能回落到 `active_llm`。
+ * 旧版服务端没有这个对象，才退回 `active_llm`。
+ */
+internal fun decisionSlot(dto: ModelsActiveDto?): ActiveModelDto? {
+    if (dto == null) return null
+    val defaults = dto.defaultModels ?: return dto.activeLlm
+    return defaults.decision
+}

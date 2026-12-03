@@ -252,13 +252,6 @@ class ModelDefaultsViewModel(
                     }
                     .toMap()
                 val settings = fetched.agentSettings
-                // 2.3.0 的 default_models.decision 为 null 就是「未设置」；
-                // 旧版没有这个对象，才退回 active_llm。
-                fun slot(result: Result<ModelsActiveDto>, decision: Boolean): ActiveModelDto? {
-                    val dto = result.getOrNull() ?: return null
-                    val defaults = dto.defaultModels ?: return dto.activeLlm
-                    return if (decision) defaults.decision else defaults.chat
-                }
                 current.copy(
                     choices = providers?.let { modelChoicesOf(it) } ?: current.choices,
                     slots = slots,
@@ -266,12 +259,12 @@ class ModelDefaultsViewModel(
                     loading = false,
                     loaded = true,
                     globalChat = if (fetched.global.isSuccess) {
-                        slot(fetched.global, decision = false)
+                        fetched.global.getOrNull()?.let { it.defaultModels?.chat ?: it.activeLlm }
                     } else {
                         current.globalChat
                     },
                     globalDecision = if (fetched.globalDecision.isSuccess) {
-                        slot(fetched.globalDecision, decision = true)
+                        decisionSlot(fetched.globalDecision.getOrNull())
                     } else {
                         current.globalDecision
                     },
@@ -498,6 +491,16 @@ class ModelDefaultsViewModel(
                     globalDecision = if (decision) slot else it.globalDecision,
                     notice = Texts.get(R.string.models_rework_saved),
                 )
+            }
+            if (decision) {
+                val fresh = withContext(Dispatchers.IO) {
+                    runCatching {
+                        api.activeModels(conn, ModelScope.GLOBAL.wire, modelType = "decision")
+                    }
+                }
+                fresh.getOrNull()?.let { dto ->
+                    _state.update { it.copy(globalDecision = decisionSlot(dto)) }
+                }
             }
         }
     }

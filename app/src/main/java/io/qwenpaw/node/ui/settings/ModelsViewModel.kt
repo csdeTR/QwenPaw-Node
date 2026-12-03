@@ -262,7 +262,11 @@ class ModelsViewModel(
                     providers = providers,
                     choices = modelChoicesOf(providers),
                     globalDefault = fetched.global.getOrNull()?.activeLlm,
-                    globalDecision = fetched.globalDecision.getOrNull()?.activeLlm,
+                    globalDecision = if (fetched.globalDecision.isSuccess) {
+                        decisionSlot(fetched.globalDecision.getOrNull())
+                    } else {
+                        current.globalDecision
+                    },
                     agentDefault = fetched.agent.getOrNull()?.activeLlm,
                     effective = fetched.effective.getOrNull()?.activeLlm,
                     loading = false,
@@ -308,15 +312,30 @@ class ModelsViewModel(
                         runCatching { api.activeModels(conn, ModelScope.AGENT.wire, conn.agentId) }
                     }
                     val effective = async { runCatching { api.activeModels(conn, "effective") } }
-                    Triple(global.await(), agent.await(), effective.await())
+                    val decision = async {
+                        runCatching {
+                            api.activeModels(conn, ModelScope.GLOBAL.wire, modelType = "decision")
+                        }
+                    }
+                    RefreshedDefaults(
+                        global = global.await(),
+                        agent = agent.await(),
+                        effective = effective.await(),
+                        decision = decision.await(),
+                    )
                 }
             }
             _state.update { current ->
                 current.copy(
                     saving = false,
-                    globalDefault = fresh.first.getOrNull()?.activeLlm ?: current.globalDefault,
-                    agentDefault = fresh.second.getOrNull()?.activeLlm ?: current.agentDefault,
-                    effective = fresh.third.getOrNull()?.activeLlm ?: current.effective,
+                    globalDefault = fresh.global.getOrNull()?.activeLlm ?: current.globalDefault,
+                    globalDecision = if (fresh.decision.isSuccess) {
+                        decisionSlot(fresh.decision.getOrNull())
+                    } else {
+                        current.globalDecision
+                    },
+                    agentDefault = fresh.agent.getOrNull()?.activeLlm ?: current.agentDefault,
+                    effective = fresh.effective.getOrNull()?.activeLlm ?: current.effective,
                     notice = Texts.get(R.string.models_rework_saved),
                 )
             }
@@ -337,5 +356,12 @@ class ModelsViewModel(
         val globalDecision: Result<ModelsActiveDto>,
         val agent: Result<ModelsActiveDto>,
         val effective: Result<ModelsActiveDto>,
+    )
+
+    private data class RefreshedDefaults(
+        val global: Result<ModelsActiveDto>,
+        val agent: Result<ModelsActiveDto>,
+        val effective: Result<ModelsActiveDto>,
+        val decision: Result<ModelsActiveDto>,
     )
 }

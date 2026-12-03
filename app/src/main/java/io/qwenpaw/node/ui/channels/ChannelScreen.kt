@@ -192,7 +192,7 @@ fun ChannelScreen(
             active.forEach { row ->
                 ChannelRowView(
                     row = row,
-                    pending = pendingByChannel[channelName(context, row, row.key)] ?: 0,
+                    pending = pendingByChannel[row.key] ?: 0,
                     busy = state.busyChannel == row.key,
                     onRepair = { onRepairChannel(row.key) },
                     onConfig = { onOpenDetail(row.key, channelName(context, row, row.key)) },
