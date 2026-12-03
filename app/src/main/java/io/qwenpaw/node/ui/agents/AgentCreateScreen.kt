@@ -26,6 +26,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -71,6 +72,7 @@ import io.qwenpaw.node.ui.design.QwenTokens
  * 工作目录、邮箱、初始技能，以及「创建后导入其他客户端数据」。
  * 邮箱只在 qwenpaw 后端出现；第三方后端改为显示其 config_fields。
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun AgentCreateScreen(
     state: AgentCreateUiState,
@@ -99,6 +101,8 @@ fun AgentCreateScreen(
     val validation = state.validation
     var saving by remember { mutableStateOf(false) }
     var skillQuery by remember { mutableStateOf("") }
+    var mailPanel by remember { mutableStateOf(false) }
+    var skillsPanel by remember { mutableStateOf(false) }
 
     fun invalid(text: String?): Boolean = state.fieldTouched && text != null
 
@@ -300,6 +304,39 @@ fun AgentCreateScreen(
             if (draft.isQwenPaw) {
                 QwenSectionHeader(stringResource(R.string.agent_create_section_mail))
                 QwenCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { mailPanel = true }
+                            .padding(QwenTokens.cardPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.agent_create_section_mail),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = stringResource(
+                                    when (draft.mailMode) {
+                                        AgentMailMode.NONE -> R.string.agent_create_mail_none
+                                        AgentMailMode.PERSONAL -> R.string.agent_create_mail_personal
+                                        AgentMailMode.DEDICATED -> R.string.agent_create_mail_dedicated
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = QwenIcons.chevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                val mailContent: @Composable () -> Unit = {
+                QwenCard {
                     Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             QwenChip(
@@ -439,6 +476,25 @@ fun AgentCreateScreen(
                         }
                     }
                 }
+                }
+                if (mailPanel) {
+                    ModalBottomSheet(onDismissRequest = { mailPanel = false }) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(16.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.agent_create_section_mail),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(bottom = 10.dp),
+                            )
+                            mailContent()
+                        }
+                    }
+                }
             }
 
             if (draft.isQwenPaw) {
@@ -463,6 +519,33 @@ fun AgentCreateScreen(
                         )
                     },
                 )
+                QwenCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { skillsPanel = true }
+                            .padding(QwenTokens.cardPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.agent_create_section_skills),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = stringResource(R.string.agent_create_skills_row_hint),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = QwenIcons.chevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                val skillsContent: @Composable () -> Unit = {
                 QwenCard {
                     Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -562,6 +645,25 @@ fun AgentCreateScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+                }
+                if (skillsPanel) {
+                    ModalBottomSheet(onDismissRequest = { skillsPanel = false }) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(16.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.agent_create_section_skills),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(bottom = 10.dp),
+                            )
+                            skillsContent()
                         }
                     }
                 }
