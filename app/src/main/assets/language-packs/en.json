@@ -4434,7 +4434,24 @@
   "acl_whitelist_empty": "Allowlist is empty",
   "acl_blacklist_empty": "Blocklist is empty",
   "acl_add_confirm": "Add",
-  "agent_create_skills_row_hint": "Choose initial skills and individual skills"
+  "agent_create_skills_row_hint": "Choose initial skills and individual skills",
+  "channels_acl_filter_all": "All channels",
+  "channels_acl_batch_approve": "Approve selected",
+  "channels_acl_batch_deny": "Block selected",
+  "channels_acl_batch_dismiss": "Dismiss selected",
+  "channels_acl_column_channel": "Channel",
+  "channels_acl_column_username": "Username",
+  "channels_acl_column_user_id": "User ID",
+  "channels_acl_column_message": "First message",
+  "channels_acl_column_remark": "Remark",
+  "channels_acl_column_action": "Actions",
+  "channels_acl_empty_pending": "No pending approvals",
+  "channels_acl_empty_list": "No list entries",
+  "channels_acl_add_user": "Add user",
+  "channels_acl_prev": "Previous",
+  "channels_acl_next": "Next",
+  "channels_acl_page": "%1$d / %2$d",
+  "channels_acl_remove_confirm": "Remove %1$s from this list?"
  },
  "plurals": {
   "notification_approval_count": {

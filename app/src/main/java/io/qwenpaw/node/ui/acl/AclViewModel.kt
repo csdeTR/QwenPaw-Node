@@ -114,9 +114,9 @@ class AclViewModel(
         blacklist: Boolean,
         moveToOther: Boolean,
         displayName: String = "",
+        mail: Boolean = _state.value.tab == AclTab.MAIL,
     ) {
         val conn = connection() ?: return
-        val mail = _state.value.tab == AclTab.MAIL
         _state.update { it.copy(busy = true, error = null, notice = null) }
         scope.launch {
             val result = runCatching {
@@ -169,10 +169,10 @@ class AclViewModel(
         username: String,
         blacklist: Boolean,
         broadcast: Boolean,
+        mail: Boolean = _state.value.tab == AclTab.MAIL,
     ) {
         val conn = connection() ?: return
         if (userId.isBlank()) return
-        val mail = _state.value.tab == AclTab.MAIL
         _state.update { it.copy(busy = true, error = null, notice = null) }
         scope.launch {
             val result = runCatching {
@@ -239,14 +239,22 @@ class AclViewModel(
     }
 
     /** 单条审批：先选中再复用批量动作，避免另开一套请求。 */
-    fun actSingle(key: String, action: String) {
+    fun actSingle(
+        key: String,
+        action: String,
+        mail: Boolean = _state.value.tab == AclTab.MAIL,
+    ) {
         if (_state.value.pending.none { it.key == key }) return
         _state.update { it.copy(selected = setOf(key)) }
-        act(action)
+        act(action, mail = mail)
     }
 
     /** action 取 `pending/approve`、`pending/deny`、`pending/dismiss`。 */
-    fun act(action: String, remark: String = "") {
+    fun act(
+        action: String,
+        remark: String = "",
+        mail: Boolean = _state.value.tab == AclTab.MAIL,
+    ) {
         val conn = connection() ?: return
         val current = _state.value
         val entries = current.pending.filter { it.key in current.selected }
@@ -255,7 +263,7 @@ class AclViewModel(
         scope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    if (current.tab == AclTab.CHAT) {
+                    if (!mail) {
                         api.aclAction(
                             conn,
                             action,
@@ -290,7 +298,11 @@ class AclViewModel(
         }
     }
 
-    fun remark(key: String, remark: String) {
+    fun remark(
+        key: String,
+        remark: String,
+        mail: Boolean = _state.value.tab == AclTab.MAIL,
+    ) {
         val conn = connection() ?: return
         val current = _state.value
         val entry = current.pending.firstOrNull { it.key == key } ?: return
@@ -298,7 +310,7 @@ class AclViewModel(
         scope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    if (current.tab == AclTab.CHAT) {
+                    if (!mail) {
                         api.aclRemark(conn, entry.channel, entry.userId, remark)
                     } else {
                         api.mailAclRemark(conn, entry.agentId, entry.effectiveAddress, remark)
@@ -312,27 +324,53 @@ class AclViewModel(
     }
 
     /** 单条名单增删。[group] 在聊天里是 channel，在邮件里是 agent_id。 */
-    fun addMember(group: String, userId: String, remark: String) {
-        mutateList("whitelist/add", group, userId, remark)
+    fun addMember(
+        group: String,
+        userId: String,
+        remark: String,
+        mail: Boolean = _state.value.tab == AclTab.MAIL,
+    ) {
+        mutateList("whitelist/add", group, userId, remark, mail)
     }
 
-    fun addBlacklist(group: String, userId: String, remark: String) {
-        mutateList("blacklist/add", group, userId, remark)
+    fun addBlacklist(
+        group: String,
+        userId: String,
+        remark: String,
+        mail: Boolean = _state.value.tab == AclTab.MAIL,
+    ) {
+        mutateList("blacklist/add", group, userId, remark, mail)
     }
 
-    fun removeMember(group: String, userId: String, blacklist: Boolean) {
-        mutateList(if (blacklist) "blacklist/remove" else "whitelist/remove", group, userId, "")
+    fun removeMember(
+        group: String,
+        userId: String,
+        blacklist: Boolean,
+        mail: Boolean = _state.value.tab == AclTab.MAIL,
+    ) {
+        mutateList(
+            if (blacklist) "blacklist/remove" else "whitelist/remove",
+            group,
+            userId,
+            "",
+            mail,
+        )
     }
 
-    private fun mutateList(action: String, group: String, userId: String, remark: String) {
+    private fun mutateList(
+        action: String,
+        group: String,
+        userId: String,
+        remark: String,
+        mail: Boolean = _state.value.tab == AclTab.MAIL,
+    ) {
         val conn = connection() ?: return
-        val tab = _state.value.tab
         if (userId.isBlank()) return
         _state.update { it.copy(busy = true, error = null, notice = null) }
         scope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    if (tab == AclTab.CHAT) {
+                    if (!mail) {
                         api.aclAction(
                             conn,
                             action,

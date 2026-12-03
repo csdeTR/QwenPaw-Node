@@ -75,7 +75,6 @@ private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.CONSOLE_CHANNELS, AppPage.CHANNEL),
     PageDestination(AppRoutes.CONSOLE_CHANNEL_CONFIG, AppPage.CHANNEL_CONFIG, listOf("key", "name")),
     PageDestination(AppRoutes.CONSOLE_CHANNEL_DETAIL, AppPage.CHANNEL_DETAIL, listOf("key", "name")),
-    PageDestination(AppRoutes.CONSOLE_CHANNEL_ACL, AppPage.CHANNEL_ACL, listOf("key", "name")),
     PageDestination(AppRoutes.CONSOLE_SECURITY, AppPage.SECURITY),
     PageDestination(AppRoutes.CONSOLE_ACL, AppPage.ACL),
     PageDestination(AppRoutes.CONSOLE_MAIL, AppPage.MAIL),
@@ -179,7 +178,6 @@ object AppPageRoutes {
         AppPage.CHECKPOINT_CHAT -> AppRoutes.CONSOLE_CHECKPOINT_CHAT
         AppPage.CHANNEL -> AppRoutes.CONSOLE_CHANNELS
         AppPage.CHANNEL_DETAIL -> AppRoutes.CONSOLE_CHANNEL_DETAIL
-        AppPage.CHANNEL_ACL -> AppRoutes.CONSOLE_CHANNEL_ACL
         AppPage.SECURITY -> AppRoutes.CONSOLE_SECURITY
         AppPage.ACL -> AppRoutes.CONSOLE_ACL
         AppPage.MAIL -> AppRoutes.CONSOLE_MAIL

@@ -332,4 +332,21 @@
     <string name="acl_whitelist_empty">白名单为空</string>
     <string name="acl_blacklist_empty">黑名单为空</string>
     <string name="acl_add_confirm">添加</string>
+    <string name="channels_acl_filter_all">全部渠道</string>
+    <string name="channels_acl_batch_approve">批量通过</string>
+    <string name="channels_acl_batch_deny">批量拉黑</string>
+    <string name="channels_acl_batch_dismiss">批量忽略</string>
+    <string name="channels_acl_column_channel">频道</string>
+    <string name="channels_acl_column_username">用户名</string>
+    <string name="channels_acl_column_user_id">用户 ID</string>
+    <string name="channels_acl_column_message">首条消息</string>
+    <string name="channels_acl_column_remark">备注</string>
+    <string name="channels_acl_column_action">操作</string>
+    <string name="channels_acl_empty_pending">暂无待审批</string>
+    <string name="channels_acl_empty_list">暂无名单条目</string>
+    <string name="channels_acl_add_user">添加用户</string>
+    <string name="channels_acl_prev">上一页</string>
+    <string name="channels_acl_next">下一页</string>
+    <string name="channels_acl_page">%1$d / %2$d</string>
+    <string name="channels_acl_remove_confirm">确定把 %1$s 从名单中移除吗？</string>
 </resources>

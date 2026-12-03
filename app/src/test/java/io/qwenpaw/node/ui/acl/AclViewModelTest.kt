@@ -1,0 +1,80 @@
+package io.qwenpaw.node.ui.acl
+
+import io.qwenpaw.node.data.remote.Connection
+import io.qwenpaw.node.data.remote.QwenPawApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.delay
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.util.Collections
+
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class AclViewModelTest {
+
+    private lateinit var server: MockWebServer
+    private lateinit var viewModel: AclViewModel
+    private val paths = Collections.synchronizedList(mutableListOf<String>())
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                paths += path
+                return when {
+                    path.startsWith("/api/access-control/pending/all") ->
+                        MockResponse().setBody("[]")
+                    path.startsWith("/api/access-control") ->
+                        MockResponse().setBody("{}")
+                    path.startsWith("/api/mail-access-control/pending/count") ->
+                        MockResponse().setBody("{\"count\":0}")
+                    path.startsWith("/api/mail-access-control/pending/all") ->
+                        MockResponse().setBody("[]")
+                    path.startsWith("/api/mail-access-control/agents") ->
+                        MockResponse().setBody("{\"agents\":[]}")
+                    path.startsWith("/api/mail-access-control/processing-pauses") ->
+                        MockResponse().setBody("[]")
+                    path.startsWith("/api/mail-access-control") ->
+                        MockResponse().setBody("{}")
+                    else -> MockResponse().setBody("{}")
+                }
+            }
+        }
+        server.start()
+        val conn = Connection(server.url("/").toString().trimEnd('/'), null, "agent-1")
+        viewModel = AclViewModel(QwenPawApi(), { conn })
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+        server.shutdown()
+    }
+
+    @Test
+    fun `channel scoped add ignores mail tab and posts chat endpoint`() = runBlocking {
+        viewModel.addMember("console", "user-1", "", mail = false)
+
+        val posted = withTimeoutOrNull(5_000) {
+            while (paths.none { it.startsWith("/api/access-control/whitelist/add") }) {
+                delay(20)
+            }
+            true
+        }
+        assertTrue("应请求聊天频道白名单端点", posted == true)
+        assertFalse(paths.any { it.startsWith("/api/mail-access-control/whitelist/add") })
+    }
+}

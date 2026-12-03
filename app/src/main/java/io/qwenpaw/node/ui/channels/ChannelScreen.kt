@@ -18,7 +18,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.channel.channelDisplayNameRes
 import io.qwenpaw.node.ui.acl.AclUiState
+import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.design.QwenSegment
@@ -64,15 +67,14 @@ fun ChannelScreen(
     onOpenDetail: (key: String, name: String) -> Unit = { _, _ -> },
     onConsumeNotice: () -> Unit,
     onOpenConsole: (() -> Unit)? = null,
-    /** 跨频道「全部待审批」。 */
-    onOpenApprovals: (() -> Unit)? = null,
-    /** 频道级访问控制入口。 */
-    onOpenAccessControl: (() -> Unit)? = null,
     acl: AclUiState = AclUiState(),
     onRefreshAcl: () -> Unit = {},
+    aclActions: ChannelAclActions? = null,
 ) {
     val context = LocalContext.current
     var filter by rememberSaveable { mutableStateOf("all") }
+    var aclSheet by rememberSaveable { mutableStateOf<ChannelAclSheet?>(null) }
+    var aclChannel by rememberSaveable { mutableStateOf<String?>(null) }
 
     WebEntryDialog(pageKey = "channels", onOpenConsole = onOpenConsole)
     LaunchedEffect(Unit) {
@@ -132,19 +134,25 @@ fun ChannelScreen(
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    EntryCard(
-                        title = stringResource(R.string.channels_entry_pending),
-                        value = pendingTotal.toString(),
-                        onClick = onOpenApprovals,
-                    )
+                AclEntryButton(
+                    icon = QwenIcons.clipboardList,
+                    label = stringResource(R.string.channels_entry_pending),
+                    count = pendingTotal,
+                    enabled = aclActions != null,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    aclChannel = null
+                    aclSheet = ChannelAclSheet.PENDING
                 }
-                Box(modifier = Modifier.weight(1f)) {
-                    EntryCard(
-                        title = stringResource(R.string.channels_entry_access),
-                        value = acl.chatChannels.values.sumOf { it.whitelist.size }.toString(),
-                        onClick = onOpenAccessControl ?: onOpenApprovals,
-                    )
+                AclEntryButton(
+                    icon = QwenIcons.shield,
+                    label = stringResource(R.string.channels_entry_access),
+                    count = acl.chatChannels.values.sumOf { it.whitelist.size },
+                    enabled = aclActions != null,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    aclChannel = null
+                    aclSheet = ChannelAclSheet.ACCESS
                 }
             }
 
@@ -210,34 +218,49 @@ fun ChannelScreen(
             }
         }
     }
+
+    if (aclActions != null) {
+        ChannelAclHost(
+            sheet = aclSheet,
+            initialChannel = aclChannel,
+            channels = state.channels,
+            state = acl,
+            actions = aclActions,
+            onDismiss = { aclSheet = null },
+        )
+    }
 }
 
 @Composable
-private fun EntryCard(
-    title: String,
-    value: String,
-    onClick: (() -> Unit)?,
+private fun AclEntryButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    count: Int,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
 ) {
-    Card {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(enabled = onClick != null) { onClick?.invoke() }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.size(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Spacer(Modifier.size(6.dp))
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.secondary,
+        )
     }
 }
 

@@ -1725,16 +1725,12 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     },
                     onConsumeNotice = viewModel.channels::consumeNotice,
                     onOpenConsole = openConsole,
-                    onOpenApprovals = {
-                        viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.CHAT)
-                        navigator.open(AppRoutes.CONSOLE_ACL)
-                    },
-                    onOpenAccessControl = {
-                        viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.CHAT)
-                        navigator.open(AppRoutes.CONSOLE_ACL)
-                    },
                     acl = aclState,
-                    onRefreshAcl = viewModel.acl::refresh,
+                    onRefreshAcl = {
+                        viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.CHAT)
+                        viewModel.acl.refresh()
+                    },
+                    aclActions = channelAclActions(viewModel),
                 )
             }
 
@@ -1754,37 +1750,9 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         viewModel.channelConfig.open(key, name)
                         navigator.open(AppRoutes.channelConfig(key, name))
                     },
-                    onOpenAccessControl = {
-                        navigator.open(AppRoutes.channelAcl(key, name))
-                    },
-                    onOpenApprovals = {
-                        navigator.open(AppRoutes.channelAcl(key, name))
-                    },
-                )
-            }
-
-            AppPage.CHANNEL_ACL -> {
-                val key = routeArgs?.getString("key").orEmpty()
-                val name = routeArgs?.getString("name").orEmpty().ifBlank { key }
-                io.qwenpaw.node.ui.channels.ChannelAclScreen(
-                    channelKey = key,
-                    title = name,
-                    state = aclState,
-                    onBack = { navigator.back() },
-                    onRefresh = {
-                        viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.CHAT)
-                        viewModel.acl.refresh()
-                    },
-                    onApprove = viewModel.acl::actSingle,
-                    onRemove = viewModel.acl::removeMember,
-                    onAdd = { userId, remark, blacklist ->
-                        if (blacklist) {
-                            viewModel.acl.addBlacklist(key, userId, remark)
-                        } else {
-                            viewModel.acl.addMember(key, userId, remark)
-                        }
-                    },
-                    onDismissNotice = viewModel.acl::dismissNotice,
+                    acl = aclState,
+                    aclActions = channelAclActions(viewModel),
+                    channels = channelState.channels,
                 )
             }
 
@@ -3288,6 +3256,45 @@ private fun backupActions(viewModel: AppViewModel): io.qwenpaw.node.ui.backup.Ba
         dismissNotice = viewModel.backup::dismissNotice,
         dismissError = viewModel.backup::dismissError,
         dismissExportError = viewModel.backup::dismissExportError,
+    )
+
+/** 频道 ACL 动作：显式按聊天渠道路由，不依赖 AclViewModel 当前 tab。 */
+private fun channelAclActions(viewModel: AppViewModel): io.qwenpaw.node.ui.channels.ChannelAclActions =
+    io.qwenpaw.node.ui.channels.ChannelAclActions(
+        refresh = {
+            viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.CHAT)
+            viewModel.acl.refresh()
+        },
+        clearSelection = viewModel.acl::clearSelection,
+        toggleSelected = viewModel.acl::toggleSelected,
+        act = { action -> viewModel.acl.act(action, mail = false) },
+        actSingle = { key, action -> viewModel.acl.actSingle(key, action, mail = false) },
+        remark = { key, remark -> viewModel.acl.remark(key, remark, mail = false) },
+        addMember = { channel, userId, remark, username, blacklist ->
+            viewModel.acl.addMemberFull(
+                group = channel,
+                userId = userId,
+                remark = remark,
+                username = username,
+                blacklist = blacklist,
+                broadcast = false,
+                mail = false,
+            )
+        },
+        removeMember = { channel, userId, blacklist ->
+            viewModel.acl.removeMember(channel, userId, blacklist, mail = false)
+        },
+        editEntry = { channel, userId, remark, username, blacklist ->
+            viewModel.acl.editEntry(
+                group = channel,
+                userId = userId,
+                remark = remark,
+                username = username,
+                blacklist = blacklist,
+                moveToOther = false,
+                mail = false,
+            )
+        },
     )
 
 /** 邮件页。单独成函数，避免导航 lambda 超过 JVM 方法大小上限。 */
