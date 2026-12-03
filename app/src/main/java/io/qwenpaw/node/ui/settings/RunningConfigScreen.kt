@@ -911,11 +911,11 @@ private fun ContextTab(form: RunningConfigForm, onForm: (RunningConfigForm) -> U
                 text = stringResource(R.string.runconfig_compact_threshold),
                 style = MaterialTheme.typography.labelMedium,
             )
-            Row(
+            FlowRow(
                 modifier = Modifier.padding(top = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                listOf("0.1", "0.5", "0.9").forEach { ratio ->
+                listOf("0.1", "0.5", "0.8", "0.9").forEach { ratio ->
                     io.qwenpaw.node.ui.design.QwenChip(
                         label = ratio,
                         selected = form.compactThresholdRatio == ratio,
@@ -928,11 +928,11 @@ private fun ContextTab(form: RunningConfigForm, onForm: (RunningConfigForm) -> U
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.padding(top = 12.dp),
             )
-            Row(
+            FlowRow(
                 modifier = Modifier.padding(top = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                listOf("0.01", "0.15", "0.3").forEach { ratio ->
+                listOf("0.01", "0.1", "0.15", "0.3").forEach { ratio ->
                     io.qwenpaw.node.ui.design.QwenChip(
                         label = stringResource(R.string.runconfig_context_reserve_chip, ratio),
                         selected = form.reserveThresholdRatio == ratio,

@@ -56,7 +56,9 @@ fun VoiceTranscriptionScreen(
                 onTranscriptionProvider = onProvider,
                 onTranscriptionModel = onModel,
             )
-            VoiceCapabilityCard(state)
+            if (state.audioMode != "native") {
+                VoiceCapabilityCard(state)
+            }
         }
     }
 }
@@ -74,13 +76,6 @@ private fun VoiceCapabilityCard(state: VoiceServerUiState) {
                 label = stringResource(R.string.voice_capability_whisper),
                 ok = state.whisperInstalled,
             )
-            if (state.audioMode == "native") {
-                Text(
-                    text = stringResource(R.string.voice_native_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
             if (state.providerType == "local_whisper" && !state.localWhisperAvailable) {
                 Text(
                     text = stringResource(R.string.voice_local_missing),

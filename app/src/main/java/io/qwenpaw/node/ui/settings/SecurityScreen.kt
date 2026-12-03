@@ -338,8 +338,7 @@ fun SecurityScreen(
                                 text = if (deny == null) {
                                     stringResource(R.string.security_deny_paths_unread)
                                 } else {
-                                    deny.message?.takeIf { it.isNotBlank() }
-                                        ?: stringResource(R.string.security_deny_paths_unsupported)
+                                    stringResource(R.string.security_deny_paths_unsupported)
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1327,7 +1326,8 @@ private fun RulesDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 DialogHeader(
-                    title = stringResource(R.string.security_rules_open),
+                    title = category?.let { ruleCategoryLabel(it) }
+                        ?: stringResource(R.string.security_rules_open),
                     onDismiss = onDismiss,
                 )
                 QwenSearchField(
