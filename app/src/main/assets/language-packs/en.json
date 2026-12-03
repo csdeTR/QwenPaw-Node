@@ -4419,7 +4419,8 @@
   "channels_detail_not_configured": "Not configured",
   "channels_detail_none": "None",
   "channels_detail_note": "Channel settings show enabled state, prefix and representative credential fields; QR sign-in and full credentials remain in the Web console.",
-  "runconfig_tz_device": "Use device time zone (%1$s)"
+  "runconfig_tz_device": "Use device time zone (%1$s)",
+  "mail_refresh": "Check again"
  },
  "plurals": {
   "notification_approval_count": {

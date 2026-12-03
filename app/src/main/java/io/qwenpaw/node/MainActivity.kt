@@ -3279,6 +3279,7 @@ private fun MailRoute(
         state = state,
         onBack = onBack,
         onEnsureLoaded = viewModel.mail::ensureLoaded,
+        onRefresh = viewModel.mail::load,
         onPushMode = viewModel.mail::setPushMode,
         onAccessControl = viewModel.mail::setAccessControl,
         onOpenAccessControl = onOpenAccessControl,

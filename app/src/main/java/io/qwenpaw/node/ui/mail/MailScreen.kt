@@ -47,6 +47,7 @@ fun MailScreen(
     state: MailUiState,
     onBack: () -> Unit,
     onEnsureLoaded: () -> Unit,
+    onRefresh: () -> Unit = {},
     onPushMode: (String) -> Unit,
     onAccessControl: (Boolean) -> Unit,
     onOpenAccessControl: () -> Unit,
@@ -156,6 +157,31 @@ fun MailScreen(
             SectionHeader(stringResource(R.string.mail_section_status))
             Card {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = if (state.configured) {
+                                stringResource(R.string.mail_status_configured)
+                            } else {
+                                stringResource(R.string.mail_status_unconfigured)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (state.configured) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = stringResource(R.string.mail_refresh),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(onClick = onRefresh)
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                        )
+                    }
                     Text(
                         text = if (state.configured) {
                             stringResource(R.string.mail_status_configured)
