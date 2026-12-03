@@ -298,11 +298,11 @@
 
     <!-- 语音页的服务端设置（0.7.6） -->
     <string name="settings_audio_mode_title">入站音频模式</string>
-    <string name="settings_audio_mode_hint">「自动」在配置了转写时先把语音转成文字；「原生」把音频直接交给模型，服务端可能需要 ffmpeg。</string>
+    <string name="settings_audio_mode_hint">「自动」在配置了转写时先把语音转成文字；「原生」把音频直接交给模型，需要服务端安装 ffmpeg，未安装时请改用自动模式。</string>
     <string name="settings_audio_mode_auto">自动</string>
     <string name="settings_audio_mode_native">原生</string>
     <string name="settings_transcription_type_title">转写档位</string>
-    <string name="settings_transcription_type_hint">关闭后不再转写语音消息；本地 Whisper 需要服务端装齐依赖。</string>
+    <string name="settings_transcription_type_hint">关闭后不再转写语音消息；本地 Whisper 需要服务端安装 ffmpeg 与 openai-whisper，缺依赖时转写会失败。</string>
     <string name="settings_transcription_type_disabled">关闭</string>
     <string name="settings_transcription_type_whisper_api">Whisper API</string>
     <string name="settings_transcription_type_local_whisper">本地 Whisper</string>

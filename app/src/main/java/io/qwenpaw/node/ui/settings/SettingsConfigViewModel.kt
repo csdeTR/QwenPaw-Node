@@ -185,6 +185,37 @@ data class SecurityUiState(
  * 由 ViewModel 在原始 JSON 上就地替换后整份提交；文件防护的 PUT 允许只提交
  * 改动字段，直接传字段即可。
  */
+/** 单条规则启停只改 `disabled_rules`，其余字段原样保留。 */
+internal fun applyRuleEnabled(
+    raw: JsonObject,
+    id: String,
+    enabled: Boolean,
+): JsonObject {
+    val disabled = raw.stringSet("disabled_rules").toMutableSet()
+    if (enabled) disabled.remove(id) else disabled.add(id)
+    return JsonObject(
+        raw + ("disabled_rules" to JsonArray(disabled.sorted().map(::JsonPrimitive))),
+    )
+}
+
+/** 追加一条自建规则到 `custom_rules`。 */
+internal fun appendCustomRule(
+    raw: JsonObject,
+    id: String,
+    patterns: List<String>,
+    description: String,
+): JsonObject {
+    val rules = raw["custom_rules"] as? JsonArray ?: JsonArray(emptyList())
+    val rule = JsonObject(
+        mapOf(
+            "id" to JsonPrimitive(id),
+            "patterns" to JsonArray(patterns.map(::JsonPrimitive)),
+            "description" to JsonPrimitive(description),
+        ),
+    )
+    return JsonObject(raw + ("custom_rules" to JsonArray(rules + rule)))
+}
+
 sealed interface SecurityEdit {
     /** 受保护的工具集合；空集在提交时转成 `null`，表示使用内置默认集合。 */
     data class GuardedTools(val tools: Set<String>) : SecurityEdit
@@ -194,6 +225,14 @@ sealed interface SecurityEdit {
     /** 文件防护的完整路径列表。 */
     data class FileGuardPaths(val paths: List<String>) : SecurityEdit
     data class ScanTimeout(val seconds: Int) : SecurityEdit
+    /** 单条规则的启停，写入 `disabled_rules`。 */
+    data class RuleEnabled(val id: String, val enabled: Boolean) : SecurityEdit
+    /** 新增自定义规则，追加到 `custom_rules`。 */
+    data class AddCustomRule(
+        val id: String,
+        val patterns: List<String>,
+        val description: String,
+    ) : SecurityEdit
 }
 
 /** 服务端级设置：Web 控制台语言与上传上限。 */
@@ -850,6 +889,12 @@ class SettingsConfigViewModel(
             )
             is SecurityEdit.FileGuardPaths -> saveFileGuard(paths = edit.paths)
             is SecurityEdit.ScanTimeout -> saveSkillScannerTimeout(edit.seconds)
+            is SecurityEdit.RuleEnabled -> writeToolGuard { raw ->
+                applyRuleEnabled(raw, edit.id, edit.enabled)
+            }
+            is SecurityEdit.AddCustomRule -> writeToolGuard { raw ->
+                appendCustomRule(raw, edit.id, edit.patterns, edit.description)
+            }
         }
     }
 

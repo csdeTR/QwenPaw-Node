@@ -17,6 +17,10 @@
     <string name="security_rule_severity_low">低危</string>
     <string name="security_rule_severity_other">其他</string>
     <string name="security_rule_disabled">已停用</string>
+    <string name="security_rule_add">添加规则</string>
+    <string name="security_rule_id">规则 ID</string>
+    <string name="security_rule_pattern">匹配正则</string>
+    <string name="security_rule_description">说明</string>
     <string name="security_rule_auto_deny">自动拒绝</string>
 
     <string name="security_tools_title">防护范围</string>

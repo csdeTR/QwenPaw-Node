@@ -62,6 +62,16 @@ import io.qwenpaw.node.ui.theme.qwenSwitchColors
 private enum class GuardKind { TOOL, FILE, SANDBOX }
 
 /** 技能扫描器子页的两段：拦截历史与白名单。 */
+private enum class SecurityTab(
+    val key: String,
+    @androidx.annotation.StringRes val labelRes: Int,
+) {
+    TOOL("tool", R.string.security_section_tool_guard),
+    FILE("file", R.string.security_section_file_guard),
+    SCANNER("scanner", R.string.security_section_skill_scanner),
+    AUTH("auth", R.string.allow_hosts_section_auth),
+}
+
 private enum class ScannerTab { HISTORY, WHITELIST }
 
 /** 规则与记录的分页步长；一屏放不下时先给这一段，避免一次性铺开上百行。 */
@@ -121,7 +131,20 @@ fun SecurityScreen(
     }
 
     if (showRules) {
-        RulesDialog(rules = state.rules, onDismiss = { showRules = false })
+        RulesDialog(
+            rules = state.rules,
+            onToggle = { id, enabled -> onEdit(SecurityEdit.RuleEnabled(id, enabled)) },
+            onAdd = { id, pattern, description ->
+                onEdit(
+                    SecurityEdit.AddCustomRule(
+                        id = id,
+                        patterns = listOf(pattern),
+                        description = description,
+                    ),
+                )
+            },
+            onDismiss = { showRules = false },
+        )
     }
     if (showScannerAdmin) {
         ScannerAdminDialog(
@@ -173,6 +196,17 @@ fun SecurityScreen(
                 )
             }
 
+            var tab by remember { mutableStateOf(SecurityTab.TOOL.key) }
+            QwenSegmented(
+                segments = SecurityTab.entries.map {
+                    QwenSegment(it.key, stringResource(it.labelRes))
+                },
+                selected = tab,
+                onSelect = { tab = it },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            when (tab) {
+            SecurityTab.TOOL.key -> {
             SectionHeader(stringResource(R.string.security_section_tool_guard))
             Card {
                 SwitchRow(
@@ -265,6 +299,8 @@ fun SecurityScreen(
                 }
             }
 
+            }
+            SecurityTab.FILE.key -> {
             SectionHeader(stringResource(R.string.security_section_file_guard))
             Card {
                 SwitchRow(
@@ -292,6 +328,8 @@ fun SecurityScreen(
                 )
             }
 
+            }
+            SecurityTab.SCANNER.key -> {
             SectionHeader(stringResource(R.string.security_section_skill_scanner))
             Card {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -320,6 +358,8 @@ fun SecurityScreen(
                 }
             }
 
+            }
+            SecurityTab.AUTH.key -> {
             SectionHeader(stringResource(R.string.allow_hosts_section_auth))
             Card {
                 NavRow(
@@ -337,6 +377,8 @@ fun SecurityScreen(
                 )
             }
 
+            }
+            }
             if (state.notice != null || state.error != null) {
                 TextButton(
                     onClick = onDismissNotice,
@@ -737,9 +779,18 @@ private fun TimeoutEditor(state: SecurityUiState, onSave: (Int) -> Unit) {
 
 /** 全文规则浏览：搜索规则名称、类别与说明，按固定步长分页。 */
 @Composable
-private fun RulesDialog(rules: List<ToolGuardRuleItem>, onDismiss: () -> Unit) {
+private fun RulesDialog(
+    rules: List<ToolGuardRuleItem>,
+    onToggle: (String, Boolean) -> Unit,
+    onAdd: (String, String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     var query by remember { mutableStateOf("") }
     var limit by remember { mutableStateOf(RULES_PAGE) }
+    var adding by remember { mutableStateOf(false) }
+    var addId by remember { mutableStateOf("") }
+    var addPattern by remember { mutableStateOf("") }
+    var addDescription by remember { mutableStateOf("") }
     val filtered = remember(rules, query) {
         val keyword = query.trim()
         if (keyword.isEmpty()) {
@@ -793,7 +844,12 @@ private fun RulesDialog(rules: List<ToolGuardRuleItem>, onDismiss: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    filtered.take(limit).forEach { item -> RuleRow(item) }
+                    filtered.take(limit).forEach { item ->
+                        RuleRow(
+                            item = item,
+                            onToggle = { enabled -> onToggle(item.rule.id, enabled) },
+                        )
+                    }
                     if (filtered.size > limit) {
                         QwenTextAction(
                             label = stringResource(
@@ -804,13 +860,53 @@ private fun RulesDialog(rules: List<ToolGuardRuleItem>, onDismiss: () -> Unit) {
                         )
                     }
                 }
+                if (adding) {
+                    OutlinedTextField(
+                        value = addId,
+                        onValueChange = { addId = it },
+                        label = { Text(stringResource(R.string.security_rule_id)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = addPattern,
+                        onValueChange = { addPattern = it },
+                        label = { Text(stringResource(R.string.security_rule_pattern)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = addDescription,
+                        onValueChange = { addDescription = it },
+                        label = { Text(stringResource(R.string.security_rule_description)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { adding = false }) {
+                            Text(stringResource(R.string.action_cancel))
+                        }
+                        TextButton(
+                            enabled = addId.isNotBlank() && addPattern.isNotBlank(),
+                            onClick = {
+                                onAdd(addId.trim(), addPattern.trim(), addDescription.trim())
+                                adding = false
+                            },
+                        ) { Text(stringResource(R.string.action_save)) }
+                    }
+                } else {
+                    QwenTextAction(
+                        label = stringResource(R.string.security_rule_add),
+                        onClick = { adding = true },
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun RuleRow(item: ToolGuardRuleItem) {
+private fun RuleRow(item: ToolGuardRuleItem, onToggle: (Boolean) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -847,6 +943,8 @@ private fun RuleRow(item: ToolGuardRuleItem) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            Spacer(Modifier.width(4.dp))
+            Switch(checked = item.enabled, onCheckedChange = onToggle)
         }
         if (item.rule.category.isNotBlank()) {
             Text(

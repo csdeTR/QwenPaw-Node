@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -3570,18 +3572,53 @@ internal fun VoiceServerSettingsCard(
                 stringResource(R.string.settings_transcription_provider_title),
                 stringResource(R.string.settings_transcription_provider_hint),
             )
-            ChipRow {
-                Chip(
-                    text = stringResource(R.string.settings_transcription_provider_none),
-                    selected = voiceServer.configuredProviderId.isBlank(),
-                    onClick = { onTranscriptionProvider("") },
-                )
-                voiceServer.providers.forEach { provider ->
-                    Chip(
-                        text = provider.name.ifBlank { provider.id },
-                        selected = voiceServer.configuredProviderId == provider.id,
-                        onClick = { onTranscriptionProvider(provider.id) },
+            var providerMenu by remember { mutableStateOf(false) }
+            val providerLabel = voiceServer.providers
+                .firstOrNull { it.id == voiceServer.configuredProviderId }
+                ?.let { it.name.ifBlank { it.id } }
+                ?: stringResource(R.string.settings_transcription_provider_none)
+            Box(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { providerMenu = true }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = providerLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
                     )
+                    Icon(
+                        imageVector = QwenIcons.chevronDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                DropdownMenu(
+                    expanded = providerMenu,
+                    onDismissRequest = { providerMenu = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.settings_transcription_provider_none)) },
+                        onClick = {
+                            onTranscriptionProvider("")
+                            providerMenu = false
+                        },
+                    )
+                    voiceServer.providers.forEach { provider ->
+                        DropdownMenuItem(
+                            text = { Text(provider.name.ifBlank { provider.id }) },
+                            onClick = {
+                                onTranscriptionProvider(provider.id)
+                                providerMenu = false
+                            },
+                        )
+                    }
                 }
             }
             Divider()
