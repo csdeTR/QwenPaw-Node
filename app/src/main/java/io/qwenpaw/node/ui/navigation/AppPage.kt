@@ -32,6 +32,7 @@ enum class AppPage {
     ACL,
     MAIL,
     CHANNEL_DETAIL,
+    CHANNEL_ACL,
     SEARCH,
     WORKSPACE,
     BACKUP,

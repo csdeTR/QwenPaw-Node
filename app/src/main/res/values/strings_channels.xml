@@ -319,4 +319,17 @@
     <string name="channels_detail_not_configured">未配置</string>
     <string name="channels_detail_none">暂无</string>
     <string name="channels_detail_note">频道配置展示启用、前缀与凭据代表字段；扫码和完整凭据仍在 Web 控制台配置。</string>
+    <string name="channels_acl_title">访问控制</string>
+    <string name="channels_acl_pending">待审批 %1$d</string>
+    <string name="channels_acl_whitelist">白名单 %1$d</string>
+    <string name="channels_acl_blacklist">黑名单 %1$d</string>
+    <string name="channels_acl_pending_title">待审批</string>
+    <string name="channels_acl_whitelist_title">白名单</string>
+    <string name="channels_acl_blacklist_title">黑名单</string>
+    <string name="channels_acl_add">添加</string>
+    <string name="channels_acl_add_whitelist">加入白名单</string>
+    <string name="channels_acl_add_blacklist">加入黑名单</string>
+    <string name="acl_whitelist_empty">白名单为空</string>
+    <string name="acl_blacklist_empty">黑名单为空</string>
+    <string name="acl_add_confirm">添加</string>
 </resources>

@@ -1742,8 +1742,8 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 val key = routeArgs?.getString("key").orEmpty()
                 val name = routeArgs?.getString("name").orEmpty().ifBlank { key }
                 val row = channelState.channels.firstOrNull { it.key == key }
-                val pending = aclState.chatPending.count { it.channel == name }
-                val aclCount = aclState.chatChannels[name]?.whitelist?.size ?: 0
+                val pending = aclState.chatPending.count { it.channel == key }
+                val aclCount = aclState.chatChannels[key]?.whitelist?.size ?: 0
                 io.qwenpaw.node.ui.channels.ChannelDetailScreen(
                     title = name,
                     row = row,
@@ -1755,13 +1755,33 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         navigator.open(AppRoutes.channelConfig(key, name))
                     },
                     onOpenAccessControl = {
-                        viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.CHAT)
-                        navigator.open(AppRoutes.CONSOLE_ACL)
+                        navigator.open(AppRoutes.channelAcl(key, name))
                     },
                     onOpenApprovals = {
-                        viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.CHAT)
-                        navigator.open(AppRoutes.CONSOLE_ACL)
+                        navigator.open(AppRoutes.channelAcl(key, name))
                     },
+                )
+            }
+
+            AppPage.CHANNEL_ACL -> {
+                val key = routeArgs?.getString("key").orEmpty()
+                val name = routeArgs?.getString("name").orEmpty().ifBlank { key }
+                io.qwenpaw.node.ui.channels.ChannelAclScreen(
+                    channelKey = key,
+                    title = name,
+                    state = aclState,
+                    onBack = { navigator.back() },
+                    onRefresh = viewModel.acl::refresh,
+                    onApprove = viewModel.acl::actSingle,
+                    onRemove = viewModel.acl::removeMember,
+                    onAdd = { userId, remark, blacklist ->
+                        if (blacklist) {
+                            viewModel.acl.addBlacklist(key, userId, remark)
+                        } else {
+                            viewModel.acl.addMember(key, userId, remark)
+                        }
+                    },
+                    onDismissNotice = viewModel.acl::dismissNotice,
                 )
             }
 
@@ -3356,6 +3376,11 @@ private fun RunningConfigRoute(
         },
         onSetCodingEnabled = viewModel.runtime::setCodingEnabled,
         modelRows = modelRows,
+        fallbackEnabled = modelDefaults.fallbackEnabled,
+        onFallbackEnabled = { enabled ->
+            viewModel.modelDefaults.setFallbackEnabled(enabled)
+            viewModel.modelDefaults.saveAgent()
+        },
     )
 }
 

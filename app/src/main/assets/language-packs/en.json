@@ -4420,7 +4420,20 @@
   "channels_detail_none": "None",
   "channels_detail_note": "Channel settings show enabled state, prefix and representative credential fields; QR sign-in and full credentials remain in the Web console.",
   "runconfig_tz_device": "Use device time zone (%1$s)",
-  "mail_refresh": "Check again"
+  "mail_refresh": "Check again",
+  "channels_acl_title": "Access control",
+  "channels_acl_pending": "Pending %1$d",
+  "channels_acl_whitelist": "Allowlist %1$d",
+  "channels_acl_blacklist": "Blocklist %1$d",
+  "channels_acl_pending_title": "Pending approvals",
+  "channels_acl_whitelist_title": "Allowlist",
+  "channels_acl_blacklist_title": "Blocklist",
+  "channels_acl_add": "Add",
+  "channels_acl_add_whitelist": "Add to allowlist",
+  "channels_acl_add_blacklist": "Add to blocklist",
+  "acl_whitelist_empty": "Allowlist is empty",
+  "acl_blacklist_empty": "Blocklist is empty",
+  "acl_add_confirm": "Add"
  },
  "plurals": {
   "notification_approval_count": {

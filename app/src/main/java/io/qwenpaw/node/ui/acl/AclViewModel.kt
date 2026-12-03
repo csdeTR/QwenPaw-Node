@@ -238,6 +238,13 @@ class AclViewModel(
         _state.update { it.copy(selected = emptySet()) }
     }
 
+    /** 单条审批：先选中再复用批量动作，避免另开一套请求。 */
+    fun actSingle(key: String, action: String) {
+        if (_state.value.pending.none { it.key == key }) return
+        _state.update { it.copy(selected = setOf(key)) }
+        act(action)
+    }
+
     /** action 取 `pending/approve`、`pending/deny`、`pending/dismiss`。 */
     fun act(action: String, remark: String = "") {
         val conn = connection() ?: return

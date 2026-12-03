@@ -93,6 +93,8 @@ fun RunningConfigScreen(
     onSetCodingEnabled: (Boolean) -> Unit = {},
     /** 主模型、思考强度、子智能体、决策与备用的摘要，来自 ModelDefaults。 */
     modelRows: List<Pair<String, String>> = emptyList(),
+    fallbackEnabled: Boolean = false,
+    onFallbackEnabled: (Boolean) -> Unit = {},
 ) {
     val baseline = remember(state.raw) { state.form }
     var form by remember(state.raw) { mutableStateOf(state.form) }
@@ -185,6 +187,8 @@ fun RunningConfigScreen(
                     codingEnabled = agentExtras.codingEnabled,
                     onSetCodingEnabled = onSetCodingEnabled,
                     modelRows = modelRows,
+                    fallbackEnabled = fallbackEnabled,
+                    onFallbackEnabled = onFallbackEnabled,
                 )
 
                 RunningTab.EXECUTION -> ExecutionTab(
@@ -264,6 +268,8 @@ private fun ReactTab(
     codingEnabled: Boolean = false,
     onSetCodingEnabled: (Boolean) -> Unit = {},
     modelRows: List<Pair<String, String>> = emptyList(),
+    fallbackEnabled: Boolean = false,
+    onFallbackEnabled: (Boolean) -> Unit = {},
 ) {
     var envDialog by remember { mutableStateOf<EnvField?>(null) }
     SectionHeader(stringResource(R.string.runconfig_env_basic))
@@ -360,6 +366,13 @@ private fun ReactTab(
                             onClick = open,
                         )
                     }
+                    Divider()
+                    SwitchRow(
+                        title = stringResource(R.string.models_rework_agent_fallback),
+                        subtitle = stringResource(R.string.models_rework_agent_fallback_hint),
+                        checked = fallbackEnabled,
+                        onCheckedChange = onFallbackEnabled,
+                    )
                 }
             }
         }
