@@ -160,4 +160,27 @@ class ModelCatalogTest {
 
         assertEquals("judge", decisionSlot(dto)?.model)
     }
+
+    @Test
+    fun `running config slots keep decision models separate`() {
+        val choices = modelChoicesOf(
+            listOf(
+                provider(
+                    models = listOf(
+                        ModelSlotDto(id = "chat", modelType = "chat"),
+                        ModelSlotDto(id = "judge", modelType = "decision"),
+                    ),
+                ),
+            ),
+        )
+
+        assertEquals(
+            listOf("chat"),
+            modelChoicesForSlot(choices, decision = false).map { it.modelId },
+        )
+        assertEquals(
+            listOf("judge"),
+            modelChoicesForSlot(choices, decision = true).map { it.modelId },
+        )
+    }
 }

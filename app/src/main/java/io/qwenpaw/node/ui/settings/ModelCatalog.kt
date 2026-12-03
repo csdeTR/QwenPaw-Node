@@ -47,3 +47,12 @@ internal fun decisionSlot(dto: ModelsActiveDto?): ActiveModelDto? {
     val defaults = dto.defaultModels ?: return dto.activeLlm
     return defaults.decision
 }
+
+
+/** 运行配置按槽过滤：决策模型只列 decision 类型，其余槽排除 decision。 */
+internal fun modelChoicesForSlot(
+    choices: List<ModelChoice>,
+    decision: Boolean,
+): List<ModelChoice> = choices.filter {
+    if (decision) it.modelType == "decision" else it.modelType != "decision"
+}

@@ -324,11 +324,10 @@ fun RunningConfigScreen(
                     selected = slot == null,
                 )
             }
-            val eligible = if (kind == "decision") {
-                modelDefaults.choices.filter { it.modelType == "decision" }
-            } else {
-                modelDefaults.choices.filter { it.modelType != "decision" }
-            }
+            val eligible = modelChoicesForSlot(
+                modelDefaults.choices,
+                decision = kind == "decision",
+            )
             list += eligible.map { choice ->
                 ModelPickerOption(
                     key = choice.providerId + "\u0000" + choice.modelId,
