@@ -86,12 +86,12 @@ private val previewMemoryStatus = buildJsonObject {
 }
 
 @Composable
-private fun PreviewRunning(initialTab: String) {
+private fun PreviewRunning(initialTab: String, dark: Boolean = false) {
     val resources = LocalContext.current.resources
     Texts.installResolver { id, args ->
         if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
     }
-    QwenPawTheme(mode = ThemeMode.LIGHT) {
+    QwenPawTheme(mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
         RunningConfigScreen(
             state = previewState,
             onBack = {},
@@ -139,4 +139,25 @@ fun RunningConfigContextPreview() {
 @Composable
 fun RunningConfigMemoryPreview() {
     PreviewRunning("memory")
+}
+
+@PreviewTest
+@Preview(name = "Runconfig workspace dark 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun RunningConfigWorkspaceDarkPreview() {
+    PreviewRunning("workspace", dark = true)
+}
+
+@PreviewTest
+@Preview(name = "Runconfig execution dark 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun RunningConfigExecutionDarkPreview() {
+    PreviewRunning("execution", dark = true)
+}
+
+@PreviewTest
+@Preview(name = "Runconfig memory dark 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun RunningConfigMemoryDarkPreview() {
+    PreviewRunning("memory", dark = true)
 }

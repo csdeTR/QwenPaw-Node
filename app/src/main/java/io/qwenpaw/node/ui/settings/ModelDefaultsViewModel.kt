@@ -359,6 +359,11 @@ class ModelDefaultsViewModel(
         it.copy(agentChat = ActiveModelDto(providerId, model), primaryDirty = true)
     }
 
+    /** 清空智能体主模型，保存时写回 active_model=null，表示跟随全局。 */
+    fun clearAgentPrimary() = _state.update {
+        it.copy(agentChat = null, primaryDirty = true)
+    }
+
     fun setAgentDecision(slot: ActiveModelDto?) = _state.update { it.copy(agentDecision = slot) }
 
     fun setAgentSubagent(slot: ActiveModelDto?) = _state.update { it.copy(agentSubagent = slot) }
@@ -431,7 +436,13 @@ class ModelDefaultsViewModel(
                 fallbackEnabled = current.fallbackEnabled,
                 thinkingLevel = current.thinkingLevel,
                 thinkingBudget = current.thinkingBudget,
-            )
+            ).let { base ->
+                if (current.primaryDirty && current.agentChat == null) {
+                    JsonObject(base + ("active_model" to kotlinx.serialization.json.JsonNull))
+                } else {
+                    base
+                }
+            }
             val patched = runCatching {
                 withContext(Dispatchers.IO) { api.updateAgentModelSettings(conn, agentId, body) }
             }

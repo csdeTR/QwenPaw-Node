@@ -43,6 +43,19 @@ data class RunningConfigForm(
     val iterationGuard: Boolean? = null,
     val doomLoopGuard: Boolean? = null,
     val rubricGuard: Boolean? = null,
+    val iterationMax: String = "",
+    val doomWindowSize: String = "",
+    val doomThreshold: String = "",
+    val doomStages: List<DoomStageForm> = emptyList(),
+    val rubricUseDecisionModel: Boolean? = null,
+    val rubricPrompt: String = "",
+    val rubricMaxInterventions: String = "",
+    val goalMaxIterations: String = "",
+    val goalMaxTokens: String = "",
+    val missionMaxIterations: String = "",
+    val missionMaxRetries: String = "",
+    val missionVerificationInstructions: String = "",
+    val missionVerifyCommand: String = "",
     val compactEnabled: Boolean? = null,
     /** 只读展示：对话记录相对工作区的存储目录。 */
     val dialogPath: String = "",
@@ -51,6 +64,7 @@ data class RunningConfigForm(
     val tokenEstimateDivisor: String = "",
     val pruningEnabled: Boolean? = null,
     val pruningOldMaxBytes: String = "",
+    val pruningRetentionDays: String = "",
     val historyRetentionDays: String = "",
     val decisionCompactEnabled: Boolean? = null,
     val decisionDropThreshold: String = "",
@@ -60,6 +74,13 @@ data class RunningConfigForm(
     val visualCompactEnabled: Boolean? = null,
     val visualEffort: String = "",
     val memory: MemoryConfigForm = MemoryConfigForm(),
+)
+
+/** 一条重复行为干预规则；[action] 为 modify_prompt 或 stop。 */
+data class DoomStageForm(
+    val after: String = "",
+    val action: String = "modify_prompt",
+    val prompt: String = "",
 )
 
 /**
@@ -146,6 +167,36 @@ internal object RunningConfigEdit {
         iterationGuard = raw.booleanAt(listOf("loop", "iteration", "enabled")),
         doomLoopGuard = raw.booleanAt(listOf("loop", "doom_loop", "enabled")),
         rubricGuard = raw.booleanAt(listOf("loop", "rubric", "enabled")),
+        iterationMax = raw.textAt(listOf("loop", "iteration", "max_iterations")),
+        doomWindowSize = raw.textAt(listOf("loop", "doom_loop", "window_size")),
+        doomThreshold = raw.textAt(listOf("loop", "doom_loop", "similarity_threshold")),
+        doomStages = raw.arrayAt(listOf("loop", "doom_loop", "stages")).mapNotNull { element ->
+            val stage = element as? JsonObject ?: return@mapNotNull null
+            DoomStageForm(
+                after = stage.textAt("after"),
+                action = stage.textAt("action").ifBlank { "modify_prompt" },
+                prompt = stage.textAt("prompt"),
+            )
+        },
+        rubricUseDecisionModel = raw.booleanAt(
+            listOf("loop", "rubric", "use_decision_model"),
+        ),
+        rubricPrompt = raw.textAt(listOf("loop", "rubric", "prompt")),
+        rubricMaxInterventions = raw.textAt(
+            listOf("loop", "rubric", "max_interventions"),
+        ),
+        goalMaxIterations = raw.textAt(listOf("loop", "goal", "max_iterations")),
+        goalMaxTokens = raw.textAt(listOf("loop", "goal", "max_tokens")),
+        missionMaxIterations = raw.textAt(listOf("loop", "mission", "max_iterations")),
+        missionMaxRetries = raw.textAt(
+            listOf("loop", "mission", "max_retries_per_story"),
+        ),
+        missionVerificationInstructions = raw.textAt(
+            listOf("loop", "mission", "default_verification_instructions"),
+        ),
+        missionVerifyCommand = raw.textAt(
+            listOf("loop", "mission", "default_verify_command"),
+        ),
         compactEnabled = raw.booleanAt(COMPACT + "enabled"),
         dialogPath = raw.textAt(CTX + "dialog_path"),
         compactThresholdRatio = raw.textAt(COMPACT + "compact_threshold_ratio"),
@@ -153,6 +204,7 @@ internal object RunningConfigEdit {
         tokenEstimateDivisor = raw.textAt(CTX + "token_count_estimate_divisor"),
         pruningEnabled = raw.booleanAt(PRUNING + "enabled"),
         pruningOldMaxBytes = raw.textAt(PRUNING + "pruning_old_msg_max_bytes"),
+        pruningRetentionDays = raw.textAt(PRUNING + "offload_retention_days"),
         historyRetentionDays = raw.textAt(SCROLL + "history_retention_days"),
         decisionCompactEnabled = raw.booleanAt(DECISION + "enabled"),
         decisionDropThreshold = raw.textAt(DECISION + "drop_threshold"),
@@ -219,6 +271,78 @@ internal object RunningConfigEdit {
         form.rubricGuard?.let {
             out = out.putPath(listOf("loop", "rubric", "enabled"), JsonPrimitive(it))
         }
+        form.iterationMax.trim().toIntOrNull()?.let {
+            out = out.putPath(listOf("loop", "iteration", "max_iterations"), JsonPrimitive(it))
+        }
+        form.doomWindowSize.trim().toIntOrNull()?.let {
+            out = out.putPath(listOf("loop", "doom_loop", "window_size"), JsonPrimitive(it))
+        }
+        form.doomThreshold.trim().toDoubleOrNull()?.let {
+            out = out.putPath(
+                listOf("loop", "doom_loop", "similarity_threshold"),
+                JsonPrimitive(it),
+            )
+        }
+        if (form.doomStages.isNotEmpty()) {
+            val stages = form.doomStages.map { stage ->
+                JsonObject(
+                    mapOf(
+                        "after" to JsonPrimitive(stage.after.trim().toIntOrNull() ?: 1),
+                        "action" to JsonPrimitive(stage.action),
+                        "prompt" to JsonPrimitive(stage.prompt),
+                    ),
+                )
+            }
+            out = out.putPath(
+                listOf("loop", "doom_loop", "stages"),
+                kotlinx.serialization.json.JsonArray(stages),
+            )
+        }
+        form.rubricUseDecisionModel?.let {
+            out = out.putPath(
+                listOf("loop", "rubric", "use_decision_model"),
+                JsonPrimitive(it),
+            )
+        }
+        form.rubricPrompt.takeIf { it.isNotEmpty() }?.let {
+            out = out.putPath(listOf("loop", "rubric", "prompt"), JsonPrimitive(it))
+        }
+        form.rubricMaxInterventions.trim().toIntOrNull()?.let {
+            out = out.putPath(
+                listOf("loop", "rubric", "max_interventions"),
+                JsonPrimitive(it),
+            )
+        }
+        form.goalMaxIterations.trim().toIntOrNull()?.let {
+            out = out.putPath(listOf("loop", "goal", "max_iterations"), JsonPrimitive(it))
+        }
+        form.goalMaxTokens.trim().toIntOrNull()?.let {
+            out = out.putPath(listOf("loop", "goal", "max_tokens"), JsonPrimitive(it))
+        }
+        form.missionMaxIterations.trim().toIntOrNull()?.let {
+            out = out.putPath(
+                listOf("loop", "mission", "max_iterations"),
+                JsonPrimitive(it),
+            )
+        }
+        form.missionMaxRetries.trim().toIntOrNull()?.let {
+            out = out.putPath(
+                listOf("loop", "mission", "max_retries_per_story"),
+                JsonPrimitive(it),
+            )
+        }
+        form.missionVerificationInstructions.takeIf { it.isNotEmpty() }?.let {
+            out = out.putPath(
+                listOf("loop", "mission", "default_verification_instructions"),
+                JsonPrimitive(it),
+            )
+        }
+        form.missionVerifyCommand.takeIf { it.isNotEmpty() }?.let {
+            out = out.putPath(
+                listOf("loop", "mission", "default_verify_command"),
+                JsonPrimitive(it),
+            )
+        }
         form.compactEnabled?.let { out = out.putPath(COMPACT + "enabled", JsonPrimitive(it)) }
         form.compactThresholdRatio.trim().toDoubleOrNull()?.let {
             out = out.putPath(COMPACT + "compact_threshold_ratio", JsonPrimitive(it))
@@ -232,6 +356,9 @@ internal object RunningConfigEdit {
         form.pruningEnabled?.let { out = out.putPath(PRUNING + "enabled", JsonPrimitive(it)) }
         form.pruningOldMaxBytes.trim().toIntOrNull()?.let {
             out = out.putPath(PRUNING + "pruning_old_msg_max_bytes", JsonPrimitive(it))
+        }
+        form.pruningRetentionDays.trim().toIntOrNull()?.let {
+            out = out.putPath(PRUNING + "offload_retention_days", JsonPrimitive(it))
         }
         form.historyRetentionDays.trim().toIntOrNull()?.let {
             out = out.putPath(SCROLL + "history_retention_days", JsonPrimitive(it))
@@ -584,6 +711,14 @@ internal object RunningConfigEdit {
             current = (current as? JsonObject)?.get(key) ?: return ""
         }
         return current.jsonPrimitiveOrNull()?.contentOrNull.orEmpty()
+    }
+
+    private fun JsonObject.arrayAt(path: List<String>): List<JsonElement> {
+        var current: JsonElement = this
+        for (key in path) {
+            current = (current as? JsonObject)?.get(key) ?: return emptyList()
+        }
+        return (current as? kotlinx.serialization.json.JsonArray)?.toList().orEmpty()
     }
 
     private fun JsonObject.booleanAt(path: List<String>): Boolean? {

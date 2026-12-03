@@ -3364,10 +3364,51 @@ private fun RunningConfigRoute(
         onSetCodingEnabled = viewModel.runtime::setCodingEnabled,
         modelRows = modelRows,
         fallbackEnabled = modelDefaults.fallbackEnabled,
-        onFallbackEnabled = { enabled ->
-            viewModel.modelDefaults.setFallbackEnabled(enabled)
-            viewModel.modelDefaults.saveAgent()
+        onFallbackEnabled = viewModel.modelDefaults::setFallbackEnabled,
+        modelDefaults = modelDefaults,
+        onEnsureModels = { viewModel.modelDefaults.ensureLoaded() },
+        onSetAgentPrimary = viewModel.modelDefaults::setAgentPrimary,
+        onClearAgentPrimary = viewModel.modelDefaults::clearAgentPrimary,
+        onSetAgentDecision = { provider, model ->
+            viewModel.modelDefaults.setAgentDecision(
+                if (provider == null || model == null) null else
+                    io.qwenpaw.node.data.model.ActiveModelDto(provider, model),
+            )
         },
+        onSetAgentSubagent = { provider, model ->
+            viewModel.modelDefaults.setAgentSubagent(
+                if (provider == null || model == null) null else
+                    io.qwenpaw.node.data.model.ActiveModelDto(provider, model),
+            )
+        },
+        onSetAgentFallback = { provider, model ->
+            val current = viewModel.modelDefaults.state.value
+            if (provider == null || model == null) {
+                current.fallbacks.indices.forEach { _ ->
+                    viewModel.modelDefaults.removeFallback(0)
+                }
+            } else {
+                val others = current.fallbacks.filterNot {
+                    it.providerId == provider && it.model == model
+                }
+                current.fallbacks.indices.forEach { _ ->
+                    viewModel.modelDefaults.removeFallback(0)
+                }
+                viewModel.modelDefaults.addFallback(provider, model)
+                others.forEach { slot ->
+                    slot.providerId?.let { pid ->
+                        slot.model?.let { mid ->
+                            viewModel.modelDefaults.addFallback(pid, mid)
+                        }
+                    }
+                }
+            }
+        },
+        onSetThinkingLevel = { level -> viewModel.modelDefaults.setThinking(level, null) },
+        onSaveModels = viewModel.modelDefaults::saveAgent,
+        advisorEnabled = (agentExtras.advisor?.get("enabled")
+            as? kotlinx.serialization.json.JsonPrimitive)?.content == "true",
+        onSaveAdvisorEnabled = viewModel.runtime::setAdvisorEnabled,
     )
 }
 
