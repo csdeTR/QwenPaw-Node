@@ -432,16 +432,7 @@ fun RunningConfigScreen(
                                         put("id", gate.type)
                                         put("type", gate.type)
                                         put("enabled", gate.enabled)
-                                        put(
-                                            "params",
-                                            buildJsonObject {
-                                                customGateSpecs.firstOrNull {
-                                                    it.type == gate.type
-                                                }?.paramKey?.let { key ->
-                                                    gate.param.toIntOrNull()?.let { put(key, it) }
-                                                }
-                                            },
-                                        )
+                                        put("params", customGateParamsJson(gate))
                                     },
                                 )
                             }
@@ -2388,25 +2379,60 @@ private fun CustomLoopPane(
 private data class CustomGateDraft(
     val type: String,
     val enabled: Boolean = false,
-    val param: String = "",
+    val params: Map<String, String> = emptyMap(),
+    val stages: List<DoomStageForm> = emptyList(),
 )
 
 private data class CustomGateSpec(
     val type: String,
     @androidx.annotation.StringRes val labelRes: Int,
-    val paramKey: String? = null,
-    val defaultParam: String = "",
+    val defaultParams: Map<String, String> = emptyMap(),
     val exclusiveGroup: String? = null,
 )
 
 private val customGateSpecs = listOf(
-    CustomGateSpec("iteration", R.string.runconfig_guard_iteration, "max_iterations", "40", "limits"),
-    CustomGateSpec("doom_loop", R.string.runconfig_guard_doom, "window_size", "3", "safety"),
-    CustomGateSpec("token_budget", R.string.runconfig_custom_gate_tokens, "max_total_tokens", "120000", "limits"),
-    CustomGateSpec("timeout", R.string.runconfig_custom_gate_timeout, "max_seconds", "1800", "limits"),
-    CustomGateSpec("tool_call_budget", R.string.runconfig_custom_gate_tools, "max_calls", "100", "limits"),
-    CustomGateSpec("qualitative_rubric", R.string.runconfig_guard_rubric, null, "", "quality"),
-    CustomGateSpec("completion_rubric", R.string.runconfig_custom_gate_completion, null, "", "quality"),
+    CustomGateSpec(
+        "iteration",
+        R.string.runconfig_guard_iteration,
+        mapOf("max_iterations" to "40"),
+        "limits",
+    ),
+    CustomGateSpec(
+        "doom_loop",
+        R.string.runconfig_guard_doom,
+        mapOf("window_size" to "3", "similarity_threshold" to "1.0"),
+        "safety",
+    ),
+    CustomGateSpec(
+        "token_budget",
+        R.string.runconfig_custom_gate_tokens,
+        mapOf("max_total_tokens" to "120000"),
+        "limits",
+    ),
+    CustomGateSpec(
+        "timeout",
+        R.string.runconfig_custom_gate_timeout,
+        mapOf("max_seconds" to "1800"),
+        "limits",
+    ),
+    CustomGateSpec(
+        "tool_call_budget",
+        R.string.runconfig_custom_gate_tools,
+        mapOf("max_calls" to "30"),
+        "limits",
+    ),
+    CustomGateSpec(
+        "qualitative_rubric",
+        R.string.runconfig_guard_rubric,
+        emptyMap(),
+        "quality",
+    ),
+    CustomGateSpec(
+        "completion_rubric",
+        R.string.runconfig_custom_gate_completion,
+        emptyMap(),
+        "quality",
+    ),
 )
 
 private fun kotlinx.serialization.json.JsonObject?.text(key: String): String =
@@ -2425,22 +2451,220 @@ private fun customGateDrafts(
             val spec = customGateSpecs.firstOrNull { it.type == type }
                 ?: return@mapNotNull null
             val params = obj["params"] as? kotlinx.serialization.json.JsonObject
-            val param = spec.paramKey?.let { key ->
-                (params?.get(key)
-                    as? kotlinx.serialization.json.JsonPrimitive)?.content
-            }.orEmpty().ifBlank { spec.defaultParam }
+            val values = params?.mapNotNull { (key, value) ->
+                val text = (value as? kotlinx.serialization.json.JsonPrimitive)?.content
+                if (text != null) key to text else null
+            }?.toMap().orEmpty()
+            val stages = (params?.get("stages") as? kotlinx.serialization.json.JsonArray)
+                ?.mapNotNull { stage ->
+                    val stageObj = stage as? kotlinx.serialization.json.JsonObject
+                        ?: return@mapNotNull null
+                    DoomStageForm(
+                        after = stageObj.text("after"),
+                        action = stageObj.text("action").ifBlank { "modify_prompt" },
+                        prompt = stageObj.text("prompt"),
+                    )
+                }.orEmpty()
             CustomGateDraft(
                 type = type,
                 enabled = obj.boolean("enabled") == true,
-                param = param,
+                params = spec.defaultParams + values - "stages",
+                stages = stages,
             )
         }
         .orEmpty()
     val byType = existing.associateBy { it.type }
     return customGateSpecs.map { spec ->
-        byType[spec.type] ?: CustomGateDraft(spec.type, param = spec.defaultParam)
+        byType[spec.type] ?: CustomGateDraft(
+            spec.type,
+            params = spec.defaultParams,
+        )
     }
 }
+
+@Composable
+private fun CustomGateParamsEditor(
+    gate: CustomGateDraft,
+    onChange: (CustomGateDraft) -> Unit,
+) {
+    fun set(key: String, value: String) {
+        onChange(gate.copy(params = gate.params + (key to value)))
+    }
+    Column(modifier = Modifier.padding(top = 4.dp)) {
+        when (gate.type) {
+            "iteration" -> NumberField(
+                label = stringResource(R.string.runconfig_custom_param_max_iterations),
+                hint = "",
+                value = gate.params["max_iterations"].orEmpty(),
+                onValueChange = { set("max_iterations", it) },
+            )
+            "doom_loop" -> {
+                NumberField(
+                    label = stringResource(R.string.runconfig_doom_window),
+                    hint = stringResource(R.string.runconfig_doom_window_hint),
+                    value = gate.params["window_size"].orEmpty(),
+                    onValueChange = { set("window_size", it) },
+                )
+                NumberField(
+                    label = stringResource(R.string.runconfig_doom_threshold),
+                    hint = stringResource(R.string.runconfig_doom_threshold_hint),
+                    value = gate.params["similarity_threshold"].orEmpty(),
+                    decimal = true,
+                    onValueChange = { set("similarity_threshold", it) },
+                )
+                Text(
+                    text = stringResource(R.string.runconfig_doom_stages),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                gate.stages.forEachIndexed { stageIndex, stage ->
+                    DoomStageEditor(
+                        stage = stage,
+                        onChange = { next ->
+                            onChange(
+                                gate.copy(
+                                    stages = gate.stages.toMutableList().also {
+                                        it[stageIndex] = next
+                                    },
+                                ),
+                            )
+                        },
+                        onRemove = {
+                            onChange(
+                                gate.copy(
+                                    stages = gate.stages.filterIndexed { i, _ ->
+                                        i != stageIndex
+                                    },
+                                ),
+                            )
+                        },
+                    )
+                }
+                QwenTextAction(
+                    label = stringResource(R.string.runconfig_doom_add_rule),
+                    onClick = {
+                        onChange(
+                            gate.copy(
+                                stages = gate.stages + DoomStageForm(
+                                    after = "3",
+                                    action = "modify_prompt",
+                                ),
+                            ),
+                        )
+                    },
+                )
+            }
+            "token_budget" -> {
+                NumberField(
+                    label = stringResource(R.string.runconfig_custom_param_total_tokens),
+                    hint = "",
+                    value = gate.params["max_total_tokens"].orEmpty(),
+                    onValueChange = { set("max_total_tokens", it) },
+                )
+                NumberField(
+                    label = stringResource(R.string.runconfig_custom_param_prompt_tokens),
+                    hint = stringResource(R.string.runconfig_custom_param_optional),
+                    value = gate.params["max_prompt_tokens"].orEmpty(),
+                    onValueChange = { set("max_prompt_tokens", it) },
+                )
+                NumberField(
+                    label = stringResource(R.string.runconfig_custom_param_completion_tokens),
+                    hint = stringResource(R.string.runconfig_custom_param_optional),
+                    value = gate.params["max_completion_tokens"].orEmpty(),
+                    onValueChange = { set("max_completion_tokens", it) },
+                )
+            }
+            "timeout" -> NumberField(
+                label = stringResource(R.string.runconfig_custom_param_seconds),
+                hint = "",
+                value = gate.params["max_seconds"].orEmpty(),
+                decimal = true,
+                onValueChange = { set("max_seconds", it) },
+            )
+            "tool_call_budget" -> NumberField(
+                label = stringResource(R.string.runconfig_custom_param_max_calls),
+                hint = "",
+                value = gate.params["max_calls"].orEmpty(),
+                onValueChange = { set("max_calls", it) },
+            )
+            "qualitative_rubric" -> {
+                SwitchRow(
+                    title = stringResource(R.string.runconfig_rubric_decision_model),
+                    subtitle = stringResource(R.string.runconfig_rubric_decision_hint),
+                    checked = gate.params["use_decision_model"] == "true",
+                    onCheckedChange = { set("use_decision_model", it.toString()) },
+                )
+                OutlinedTextField(
+                    value = gate.params["rubric"].orEmpty(),
+                    onValueChange = { set("rubric", it) },
+                    label = { Text(stringResource(R.string.runconfig_custom_param_rubric)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                NumberField(
+                    label = stringResource(R.string.runconfig_custom_param_max_evaluations),
+                    hint = "",
+                    value = gate.params["max_evaluations"].orEmpty(),
+                    onValueChange = { set("max_evaluations", it) },
+                )
+            }
+            "completion_rubric" -> {
+                OutlinedTextField(
+                    value = gate.params["prompt"].orEmpty(),
+                    onValueChange = { set("prompt", it) },
+                    label = { Text(stringResource(R.string.runconfig_custom_param_prompt)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = gate.params["completion_signal"]
+                        .orEmpty()
+                        .ifBlank { "COMPLETED" },
+                    onValueChange = { set("completion_signal", it) },
+                    label = { Text(stringResource(R.string.runconfig_custom_param_signal)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                NumberField(
+                    label = stringResource(R.string.runconfig_custom_param_max_evaluations),
+                    hint = "",
+                    value = gate.params["max_evaluations"].orEmpty(),
+                    onValueChange = { set("max_evaluations", it) },
+                )
+            }
+        }
+    }
+}
+
+private fun customGateParamsJson(gate: CustomGateDraft): kotlinx.serialization.json.JsonObject =
+    buildJsonObject {
+        gate.params.forEach { (key, value) ->
+            if (value.isBlank()) return@forEach
+            when (key) {
+                "use_decision_model" ->
+                    value.toBooleanStrictOrNull()?.let { put(key, it) }
+                "similarity_threshold", "max_seconds" ->
+                    value.toDoubleOrNull()?.let { put(key, it) }
+                "rubric", "prompt", "completion_signal" ->
+                    put(key, value)
+                else -> value.toIntOrNull()?.let { put(key, it) }
+            }
+        }
+        if (gate.stages.isNotEmpty()) {
+            put(
+                "stages",
+                buildJsonArray {
+                    gate.stages.forEach { stage ->
+                        add(
+                            buildJsonObject {
+                                put("after", stage.after.trim().toIntOrNull() ?: 1)
+                                put("action", stage.action)
+                                put("prompt", stage.prompt)
+                            },
+                        )
+                    }
+                },
+            )
+        }
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2576,19 +2800,14 @@ private fun CustomLoopSheet(
                             colors = io.qwenpaw.node.ui.theme.qwenSwitchColors(),
                         )
                     }
-                    if (gate.enabled && spec.paramKey != null) {
-                        OutlinedTextField(
-                            value = gate.param,
-                            onValueChange = { value ->
+                    if (gate.enabled) {
+                        CustomGateParamsEditor(
+                            gate = gate,
+                            onChange = { next ->
                                 gates = gates.mapIndexed { i, item ->
-                                    if (i == index) item.copy(param = value) else item
+                                    if (i == index) next else item
                                 }
                             },
-                            label = { Text(stringResource(R.string.runconfig_custom_loop_param)) },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp),
                         )
                     }
                 }
