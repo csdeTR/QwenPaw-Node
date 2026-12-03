@@ -2992,6 +2992,22 @@ class QwenPawApi(
         ListSerializer(WorkspaceMemoryFileDto.serializer()),
     )
 
+    /** `GET /api/workspace/memory?section=daily|digest`。 */
+    fun workspaceMemorySection(conn: Connection, section: String): List<WorkspaceMemoryFileDto> =
+        decode(
+            execute(
+                baseBuilder(
+                    conn,
+                    workspaceUrl(
+                        conn,
+                        "/api/workspace/memory",
+                        mapOf("section" to section),
+                    ),
+                ).get().build(),
+            ),
+            ListSerializer(WorkspaceMemoryFileDto.serializer()),
+        )
+
     /** `GET /api/workspace/files`，工作区 Markdown 文件清单；只读，用于系统提示文件候选。 */
     fun workspaceWorkingFiles(conn: Connection): List<WorkspaceMemoryFileDto> = decode(
         request(conn, "GET", "/api/workspace/files"),

@@ -41,6 +41,15 @@ enum class WorkspaceRoot(val param: String, @StringRes val titleRes: Int) {
     WORKSPACE("workspace", R.string.workspace_root_workspace),
     PROJECT("project", R.string.workspace_root_project),
     MEMORY("memory", R.string.workspace_root_memory),
+    PROFILE("workspace", R.string.workspace_root_profile),
+    DAILY("daily", R.string.workspace_root_daily),
+    DIGEST("digest", R.string.workspace_root_digest),
+    TAGS("tags", R.string.workspace_root_tags),
+    ;
+
+    /** 只读来源：不参与目录树、上传、下载与编辑。 */
+    val isReadOnlyList: Boolean
+        get() = this == PROFILE || this == DAILY || this == DIGEST || this == TAGS
 }
 
 /** 列表项。`previewKind` 来自服务端，取值为 `directory` / `text` / `binary` / `image`。 */
@@ -182,10 +191,12 @@ data class WorkspaceUiState(
     val memoryTagFiles: kotlinx.serialization.json.JsonObject? = null,
     val memoryGraph: kotlinx.serialization.json.JsonObject? = null,
     val memoryNotice: String? = null,
+    val promptFiles: Set<String> = emptySet(),
+    val sourceTags: List<Pair<String, Int>> = emptyList(),
 ) {
     /** 记忆根是平铺的 Markdown 列表，没有子目录，也没有下载。 */
     val canDownloadDirectory: Boolean
-        get() = root != WorkspaceRoot.MEMORY && preview == null &&
+        get() = root != WorkspaceRoot.MEMORY && !root.isReadOnlyList && preview == null &&
             download?.phase != DownloadPhase.RUNNING &&
             upload?.phase != UploadPhase.RUNNING &&
             upload?.phase != UploadPhase.WAITING_CONFLICT
@@ -206,7 +217,7 @@ data class WorkspaceUiState(
         }
 
     /** 上传只在列表页可用；记忆根没有整文件上传，编辑走记忆写入端点。 */
-    val canUpload: Boolean        get() = root != WorkspaceRoot.MEMORY && preview == null && !preparing &&
+    val canUpload: Boolean        get() = root != WorkspaceRoot.MEMORY && !root.isReadOnlyList && preview == null && !preparing &&
             download?.phase != DownloadPhase.RUNNING &&
             upload?.phase != UploadPhase.RUNNING &&
             upload?.phase != UploadPhase.WAITING_CONFLICT
@@ -753,6 +764,10 @@ class WorkspaceViewModel(
             loadMemory(conn, gen)
             return
         }
+        if (_state.value.root.isReadOnlyList) {
+            loadSource(conn, gen)
+            return
+        }
         val root = _state.value.root
         val path = _state.value.path
         val list = PagedList.ofCursor<WorkspaceEntry> { cursor ->
@@ -780,6 +795,139 @@ class WorkspaceViewModel(
                 if (gen != generation) return@launch
                 _state.update { it.copy(loading = false, loaded = true, error = workspaceError(e)) }
             }
+        }
+    }
+
+    /** 档案、日记、知识库与标签：只读列表，打开走各自的文本端点。 */
+    private fun loadSource(conn: Connection, gen: Int) {
+        val root = _state.value.root
+        scope.launch {
+            try {
+                if (root == WorkspaceRoot.TAGS) {
+                    val tags = withContext(Dispatchers.IO) {
+                        api.memoryTags(conn, page = 1, pageSize = 100)
+                    }
+                    if (gen != generation) return@launch
+                    _state.update {
+                        it.copy(
+                            entries = emptyList(),
+                            sourceTags = parseTags(tags),
+                            loading = false,
+                            loaded = true,
+                            hasMore = false,
+                        )
+                    }
+                    return@launch
+                }
+                if (root == WorkspaceRoot.PROFILE) {
+                    val files = withContext(Dispatchers.IO) { api.workspaceWorkingFiles(conn) }
+                    val prompts = withContext(Dispatchers.IO) { api.systemPromptFiles(conn) }
+                    if (gen != generation) return@launch
+                    _state.update {
+                        it.copy(
+                            entries = files.map { file ->
+                                WorkspaceEntry(
+                                    name = file.filename,
+                                    path = file.filename,
+                                    isDir = false,
+                                    previewKind = "text",
+                                    size = file.size,
+                                    modifiedAt = file.modifiedTime,
+                                )
+                            },
+                            promptFiles = prompts.toSet(),
+                            loading = false,
+                            loaded = true,
+                            hasMore = false,
+                        )
+                    }
+                    return@launch
+                }
+                val section = if (root == WorkspaceRoot.DAILY) "daily" else "digest"
+                val files = withContext(Dispatchers.IO) { api.workspaceMemorySection(conn, section) }
+                if (gen != generation) return@launch
+                _state.update {
+                    it.copy(
+                        entries = files.map { file ->
+                            WorkspaceEntry(
+                                name = file.filename,
+                                path = file.filename,
+                                isDir = false,
+                                previewKind = "text",
+                                size = file.size,
+                                modifiedAt = file.modifiedTime,
+                            )
+                        },
+                        loading = false,
+                        loaded = true,
+                        hasMore = false,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (gen != generation) return@launch
+                _state.update { it.copy(loading = false, loaded = true, error = workspaceError(e)) }
+            }
+        }
+    }
+
+    /** 标签下的文件；[tag] 为空时回到标签列表。 */
+    fun openTag(tag: String) {
+        val conn = connection() ?: return
+        generation += 1
+        val gen = generation
+        if (tag.isBlank()) {
+            refresh()
+            return
+        }
+        _state.update { it.copy(loading = true, loaded = false, error = null) }
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { api.memoryTagFiles(conn, tag, page = 1, pageSize = 100) }
+            }.onSuccess { payload ->
+                if (gen != generation) return@onSuccess
+                val items = payload["items"] as? kotlinx.serialization.json.JsonArray
+                    ?: kotlinx.serialization.json.JsonArray(emptyList())
+                val entries = items.mapNotNull { element ->
+                    val obj = element as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
+                    val name = listOf("filename", "md_path", "name", "path")
+                        .firstNotNullOfOrNull { key ->
+                            (obj[key] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+                        } ?: return@mapNotNull null
+                    WorkspaceEntry(
+                        name = name,
+                        path = name,
+                        isDir = false,
+                        previewKind = "text",
+                        size = (obj["size"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+                            ?.toLongOrNull(),
+                        modifiedAt = (obj["modified_time"] as? kotlinx.serialization.json.JsonPrimitive)
+                            ?.contentOrNull,
+                    )
+                }
+                _state.update {
+                    it.copy(entries = entries, loading = false, loaded = true, hasMore = false)
+                }
+            }.onFailure { e ->
+                if (gen != generation) return@onFailure
+                _state.update { it.copy(loading = false, loaded = true, error = workspaceError(e)) }
+            }
+        }
+    }
+
+    private fun parseTags(payload: kotlinx.serialization.json.JsonObject): List<Pair<String, Int>> {
+        val items = payload["items"] as? kotlinx.serialization.json.JsonArray
+            ?: return emptyList()
+        return items.mapNotNull { element ->
+            val obj = element as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
+            val name = (obj["tag"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+                ?: return@mapNotNull null
+            val count = listOf("count", "file_count", "files")
+                .firstNotNullOfOrNull { key ->
+                    (obj[key] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.toIntOrNull()
+                } ?: 0
+            name to count
         }
     }
 
@@ -818,7 +966,11 @@ class WorkspaceViewModel(
     fun loadMore() {
         val list = paged ?: return
         val current = _state.value
-        if (current.root == WorkspaceRoot.MEMORY || !current.hasMore || current.loadingMore) return
+        if (current.root == WorkspaceRoot.MEMORY || current.root.isReadOnlyList ||
+            !current.hasMore || current.loadingMore
+        ) {
+            return
+        }
         val gen = generation
         _state.update { it.copy(loadingMore = true) }
         scope.launch {
@@ -941,7 +1093,34 @@ class WorkspaceViewModel(
                 }
             }
             try {
-                if (_state.value.root == WorkspaceRoot.MEMORY) {
+                if (_state.value.root == WorkspaceRoot.PROFILE ||
+                    _state.value.root == WorkspaceRoot.DIGEST
+                ) {
+                    // 档案在工作区根目录，知识库在 digest/ 子目录，都走工作区文件端点。
+                    val path = if (_state.value.root == WorkspaceRoot.DIGEST) {
+                        "digest/${entry.path}"
+                    } else {
+                        entry.path
+                    }
+                    val page = withContext(Dispatchers.IO) {
+                        api.workspaceFileContent(conn, "workspace", path, 0)
+                    }
+                    if (gen != generation) return@launch
+                    _state.update {
+                        it.copy(
+                            preview = WorkspacePreview.Text(
+                                title = entry.name,
+                                content = page.content,
+                                nextOffset = page.nextOffset,
+                                eof = page.eof,
+                                etag = page.etag,
+                                loading = false,
+                            ),
+                        )
+                    }
+                    return@launch
+                }
+                if (_state.value.root == WorkspaceRoot.MEMORY || _state.value.root.isReadOnlyList) {
                     val text = withContext(Dispatchers.IO) { api.workspaceMemoryFile(conn, entry.path) }
                     if (gen != generation) return@launch
                     _state.update {

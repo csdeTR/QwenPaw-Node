@@ -99,8 +99,8 @@ fun ChatListScreen(
      */
     showArchiveTip: Boolean = true,
     onSuppressArchiveTip: () -> Unit = {},
-    /** 对话列表是附加页，左上角留一个回聊天页的入口。 */
-    onBack: () -> Unit = {},
+    /** 对话是顶层页签，不再显示返回键；附加页传入回调时仍可显示。 */
+    onBack: (() -> Unit)? = null,
     /**
      * 下拉刷新。断网恢复后列表可能是空的，用户的第一反应是往下拉一把；
      * 有了它就不必退回聊天页或重启应用。
@@ -226,7 +226,6 @@ fun ChatListScreen(
                 count = chats.size,
                 query = query,
                 onQueryChange = { query = it },
-                onBack = onBack,
                 onOpenSettings = onOpenSettings,
                 onCreate = onCreate,
                 onOpenTerminal = onOpenTerminal,
@@ -1159,7 +1158,6 @@ private fun ListHeader(
     count: Int,
     query: String,
     onQueryChange: (String) -> Unit,
-    onBack: () -> Unit,
     onCreate: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenTerminal: () -> Unit = {},

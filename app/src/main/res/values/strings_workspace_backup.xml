@@ -20,6 +20,17 @@
     <string name="workspace_root_workspace">工作区</string>
     <string name="workspace_root_project">项目目录</string>
     <string name="workspace_root_memory">记忆</string>
+    <string name="workspace_root_profile">档案</string>
+    <string name="workspace_root_daily">日记</string>
+    <string name="workspace_root_digest">知识库</string>
+    <string name="workspace_root_tags">标签</string>
+    <string name="workspace_prompt_on">已加入系统 Prompt</string>
+    <string name="workspace_prompt_off">未加入系统 Prompt</string>
+    <string name="workspace_digest_graph_later">记忆图谱可视化排在后续版本，当前先浏览知识库文本文件。</string>
+    <string name="workspace_tags_empty">还没有记忆标签。</string>
+    <string name="workspace_tag_files">%1$d 个文件</string>
+    <string name="workspace_tags_refresh">刷新记忆标签</string>
+    <string name="workspace_daily_empty">这个日期还没有日记。</string>
 
     <!-- 工作区：预览 -->
     <string name="workspace_back_to_directory">返回目录</string>

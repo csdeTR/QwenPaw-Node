@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -128,6 +129,8 @@ fun WorkspaceScreen(
     onLoadMemoryTags: () -> Unit = {},
     onLoadMemoryTagFiles: (String) -> Unit = {},
     onLoadMemoryGraph: () -> Unit = {},
+    /** 标签来源：点标签取该标签下的文件，空串回到标签列表。 */
+    onOpenTag: (String) -> Unit = {},
     onEnter: (WorkspaceEntry) -> Unit,
     onUp: () -> Unit,
     onOpenFile: (WorkspaceEntry) -> Unit,
@@ -290,10 +293,17 @@ fun WorkspaceScreen(
                     contentAlignment = Alignment.Center,
                 ) { CircularProgressIndicator() }
 
+                state.root == WorkspaceRoot.TAGS -> TagList(
+                    tags = state.sourceTags,
+                    onOpenTag = onOpenTag,
+                    onRefresh = onRefresh,
+                )
+
                 state.entries.isEmpty() -> EmptyContent(state)
 
                 else -> WorkspaceList(
                     state = state,
+                    promptFiles = state.promptFiles,
                     onEnter = onEnter,
                     onOpenFile = { entry ->
                         openedEntry = entry
@@ -500,6 +510,7 @@ private fun WorkspaceTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -563,6 +574,7 @@ private fun WorkspaceChip(label: String, selected: Boolean, onClick: () -> Unit)
 @Composable
 private fun WorkspaceList(
     state: WorkspaceUiState,
+    promptFiles: Set<String>,
     onEnter: (WorkspaceEntry) -> Unit,
     onOpenFile: (WorkspaceEntry) -> Unit,
     onDownload: (WorkspaceEntry) -> Unit,
@@ -588,12 +600,65 @@ private fun WorkspaceList(
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        items(entries, key = { it.path }) { entry ->
-            EntryRow(
-                entry = entry,
-                onClick = { if (entry.isDir) onEnter(entry) else onOpenFile(entry) },
-                onDownload = if (entry.isDir) null else ({ onDownload(entry) }),
-            )
+        if (state.root == WorkspaceRoot.DIGEST) {
+            item {
+                Text(
+                    text = stringResource(R.string.workspace_digest_graph_later),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
+            }
+        }
+        if (state.root == WorkspaceRoot.DAILY) {
+            var lastDate = ""
+            entries.forEach { entry ->
+                val date = entry.name.substringBefore('/').removeSuffix(".md")
+                if (date != lastDate) {
+                    lastDate = date
+                    item(key = "date:$date") {
+                        Text(
+                            text = date,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                        )
+                    }
+                }
+                item(key = entry.path) {
+                    EntryRow(
+                        entry = entry,
+                        onClick = { if (entry.isDir) onEnter(entry) else onOpenFile(entry) },
+                        onDownload = if (entry.isDir || state.root.isReadOnlyList) {
+                            null
+                        } else {
+                            ({ onDownload(entry) })
+                        },
+                        promptLabel = null,
+                    )
+                }
+            }
+        } else {
+            items(entries, key = { it.path }) { entry ->
+                EntryRow(
+                    entry = entry,
+                    onClick = { if (entry.isDir) onEnter(entry) else onOpenFile(entry) },
+                    onDownload = if (entry.isDir || state.root.isReadOnlyList) {
+                        null
+                    } else {
+                        ({ onDownload(entry) })
+                    },
+                    promptLabel = if (state.root == WorkspaceRoot.PROFILE) {
+                        if (entry.name in promptFiles) {
+                            stringResource(R.string.workspace_prompt_on)
+                        } else {
+                            stringResource(R.string.workspace_prompt_off)
+                        }
+                    } else {
+                        null
+                    },
+                )
+            }
         }
         if (state.loadingMore) {
             item {
@@ -613,6 +678,7 @@ private fun EntryRow(
     entry: WorkspaceEntry,
     onClick: () -> Unit,
     onDownload: (() -> Unit)?,
+    promptLabel: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -641,6 +707,13 @@ private fun EntryRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            promptLabel?.let { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
             val meta = listOfNotNull(
                 entry.size?.takeIf { !entry.isDir }?.let { DownloadPolicy.formatBytes(it) },
                 entry.modifiedAt?.let { prettyTime(it) },
@@ -660,6 +733,74 @@ private fun EntryRow(
                 description = stringResource(R.string.workspace_entry_download, entry.name),
                 onClick = onDownload,
             )
+        }
+    }
+}
+
+@Composable
+private fun TagList(
+    tags: List<Pair<String, Int>>,
+    onOpenTag: (String) -> Unit,
+    onRefresh: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.workspace_tags_refresh),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onRefresh)
+                    .padding(8.dp),
+            )
+        }
+        if (tags.isEmpty()) {
+            Text(
+                text = stringResource(R.string.workspace_tags_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(tags, key = { it.first }) { (tag, count) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onOpenTag(tag) }
+                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = tag,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = stringResource(R.string.workspace_tag_files, count),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Icon(
+                            imageVector = QwenIcons.chevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }

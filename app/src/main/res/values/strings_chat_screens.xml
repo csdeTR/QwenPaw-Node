@@ -208,7 +208,7 @@
     <string name="chatinput_magic_commands">魔法命令</string>
     <string name="chatinput_approval_mode">审批模式</string>
     <string name="chatinput_fullscreen">全屏输入</string>
-    <string name="chatinput_workspace">智能体工作区</string>
+    <string name="chatinput_workspace">文件</string>
     <string name="chatinput_send">发送</string>
     <string name="chatinput_remove_attachment">移除附件</string>
 

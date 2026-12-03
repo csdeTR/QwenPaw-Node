@@ -1398,7 +1398,6 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     compact = appState.compactList,
                     previews = chatVmState.previews,
                     archivedCount = chatVmState.archivedChats.size,
-                    onBack = { if (!navigator.back()) navigator.openTab(AppTab.HOME) },
                     onOpen = { chatId ->
                         chatVm.openChat(chatId)
                         navigator.open(AppRoutes.CHAT)
@@ -3522,6 +3521,7 @@ private fun WorkspaceRoute(
         onLoadMemoryTags = viewModel.workspace::loadMemoryTags,
         onLoadMemoryTagFiles = viewModel.workspace::loadMemoryTagFiles,
         onLoadMemoryGraph = viewModel.workspace::loadMemoryGraph,
+        onOpenTag = viewModel.workspace::openTag,
         onEnter = viewModel.workspace::enter,
         onUp = viewModel.workspace::up,
         onOpenFile = viewModel.workspace::openFile,

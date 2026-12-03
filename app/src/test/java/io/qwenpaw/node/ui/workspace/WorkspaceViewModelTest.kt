@@ -17,6 +17,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -237,6 +238,86 @@ class WorkspaceViewModelTest {
         }.preview as WorkspacePreview.Text
         assertEquals("# 记忆", preview.content)
         assertEquals("不支持下载的根不提供目录下载", false, vm.state.value.canDownloadDirectory)
+    }
+
+    @Test
+    fun `profile source marks system prompt files`() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody(
+                """[{"filename":"AGENTS.md","path":"/w/AGENTS.md","size":10,"modified_time":"2026-12-01T00:00:00Z"},
+                    {"filename":"MEMORY.md","path":"/w/MEMORY.md","size":20,"modified_time":null}]""",
+            ),
+        )
+        server.enqueue(MockResponse().setBody("""["AGENTS.md"]"""))
+        vm.openRoot(WorkspaceRoot.PROFILE)
+        val state = await { it.loaded && it.root == WorkspaceRoot.PROFILE }
+        assertEquals(listOf("AGENTS.md", "MEMORY.md"), state.entries.map { it.name })
+        assertEquals(setOf("AGENTS.md"), state.promptFiles)
+        assertFalse("档案来源不能上传", state.canUpload)
+    }
+
+    @Test
+    fun `daily source lists memory section`() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody(
+                """[{"filename":"2026-12-01.md","path":"/m/2026-12-01.md","size":10,"modified_time":null},
+                    {"filename":"2026-12-01/probe.md","path":"/m/2026-12-01/probe.md","size":20,"modified_time":null}]""",
+            ),
+        )
+        vm.openRoot(WorkspaceRoot.DAILY)
+        val state = await { it.loaded && it.root == WorkspaceRoot.DAILY }
+        assertEquals(listOf("2026-12-01.md", "2026-12-01/probe.md"), state.entries.map { it.name })
+        val request = server.takeRequest()
+        assertEquals("/api/workspace/memory?section=daily", request.path)
+    }
+
+    @Test
+    fun `digest preview reads under digest directory`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""[]"""))
+        vm.openRoot(WorkspaceRoot.DIGEST)
+        await { it.loaded && it.root == WorkspaceRoot.DIGEST }
+        server.takeRequest()
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"content":"# wiki","etag":"W/\"d\"","eof":true,"next_offset":6,"offset":0,"truncated":false}""",
+            ),
+        )
+        vm.openFile(
+            WorkspaceEntry("wiki/a.md", "wiki/a.md", isDir = false, previewKind = "text", size = 6, modifiedAt = null),
+        )
+        val preview = await { (it.preview as? WorkspacePreview.Text)?.eof == true }
+            .preview as WorkspacePreview.Text
+        assertEquals("# wiki", preview.content)
+        val request = server.takeRequest().requestUrl!!
+        assertEquals("workspace", request.queryParameter("root"))
+        assertEquals("digest/wiki/a.md", request.queryParameter("path"))
+    }
+
+    @Test
+    fun `tag source loads tags then files`() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"items":[{"tag":"memory","count":2}],"total_tags":1,"page":1,"page_size":100}""",
+            ),
+        )
+        vm.openRoot(WorkspaceRoot.TAGS)
+        val tags = await { it.root == WorkspaceRoot.TAGS && it.sourceTags.isNotEmpty() }
+        assertEquals(listOf("memory" to 2), tags.sourceTags)
+        assertEquals(
+            "/api/agents/default/memory/tags?page=1&page_size=100",
+            server.takeRequest().path,
+        )
+
+        server.enqueue(
+            MockResponse().setBody(
+                """{"tag":"memory","items":[{"filename":"wiki/a.md","size":5}],"total_files":1}""",
+            ),
+        )
+        vm.openTag("memory")
+        val files = await { it.entries.size == 1 }
+        assertEquals("wiki/a.md", files.entries[0].path)
+        assertEquals("/api/agents/default/memory/tag-files?tag=memory&page=1&page_size=100", server.takeRequest().path)
     }
 
     private class FakeSink : DownloadSink {
