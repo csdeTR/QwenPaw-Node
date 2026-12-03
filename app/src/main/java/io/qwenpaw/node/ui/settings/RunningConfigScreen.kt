@@ -2039,7 +2039,10 @@ private fun MemoryTab(
                 checked = mem.dailyPaperInboxPush == true,
                 onCheckedChange = { value -> update { it.copy(dailyPaperInboxPush = value) } },
             )
-            Divider()
+        }
+    }
+    QwenCard {
+        Column(modifier = Modifier.padding(14.dp)) {
             SwitchRow(
                 title = stringResource(R.string.runconfig_memory_auto_fin),
                 subtitle = stringResource(R.string.runconfig_memory_auto_fin_hint),
@@ -2080,6 +2083,13 @@ private fun MemoryTab(
             )
         }
     }
+
+    Text(
+        text = stringResource(R.string.runconfig_memory_fin_disclaimer),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+    )
 
     QwenSectionHeader(stringResource(R.string.runconfig_memory_dream_title))
     QwenCard {

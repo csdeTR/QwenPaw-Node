@@ -3424,6 +3424,7 @@
   "runconfig_memory_fin_window": "Time window (hours)",
   "runconfig_memory_fin_window_hint": "How many recent hours of news to include",
   "runconfig_memory_fin_inbox_hint": "Notify only when finance research produces results or fails",
+  "runconfig_memory_fin_disclaimer": "Finance research does not provide quotes, returns, target prices, trading signals, or investment advice.",
   "runconfig_memory_dream_title": "Memory organization",
   "runconfig_memory_dream_hint": "Use Auto-Dream to consolidate daily notes into long-term digests",
   "runconfig_memory_dream_enabled": "Enable scheduled organization",

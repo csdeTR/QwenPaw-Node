@@ -431,6 +431,7 @@
     <string name="runconfig_memory_fin_window">时间窗口（小时）</string>
     <string name="runconfig_memory_fin_window_hint">统计最近多少小时内的资讯</string>
     <string name="runconfig_memory_fin_inbox_hint">仅在财经研究生成结果或失败时通知</string>
+    <string name="runconfig_memory_fin_disclaimer">财经研究不提供行情、收益、目标价、交易信号或投资建议。</string>
     <string name="runconfig_memory_dream_title">记忆整理</string>
     <string name="runconfig_memory_dream_hint">用 Auto-Dream 按日程把每日笔记整理为长期记忆摘要</string>
     <string name="runconfig_memory_dream_enabled">启用定时整理</string>
