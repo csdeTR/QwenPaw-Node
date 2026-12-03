@@ -1200,7 +1200,12 @@ fun ConnectScreen(
                 SectionHeader(stringResource(R.string.connect_section_choose))
                 val choosing = entryStage ==
                     io.qwenpaw.node.ui.settings.ConnectEntryStage.CHOOSER
-                io.qwenpaw.node.ui.design.QwenCard(
+                ConnectEntryCard(
+                    icon = QwenIcons.scanSearch,
+                    tint = MaterialTheme.colorScheme.primary,
+                    title = stringResource(R.string.connect_entry_scan_title),
+                    badge = null,
+                    subtitle = stringResource(R.string.connect_entry_scan_sub),
                     onClick = if (choosing) {
                         {
                             entryStage =
@@ -1210,35 +1215,7 @@ fun ConnectScreen(
                     } else {
                         null
                     },
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = QwenIcons.scanSearch,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f).padding(end = 4.dp)) {
-                            Text(
-                                text = stringResource(R.string.connect_entry_scan_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = stringResource(R.string.connect_entry_scan_sub),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Icon(
-                            imageVector = QwenIcons.chevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                )
                 if (entryStage == io.qwenpaw.node.ui.settings.ConnectEntryStage.SCANNING) {
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -1248,7 +1225,12 @@ fun ConnectScreen(
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                io.qwenpaw.node.ui.design.QwenCard(
+                ConnectEntryCard(
+                    icon = QwenIcons.sparkles,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    title = stringResource(R.string.connect_entry_wizard_title),
+                    badge = stringResource(R.string.connect_recommended),
+                    subtitle = stringResource(R.string.connect_entry_wizard_sub),
                     onClick = if (choosing) {
                         {
                             entryStage =
@@ -1257,43 +1239,7 @@ fun ConnectScreen(
                     } else {
                         null
                     },
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = QwenIcons.sparkles,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f).padding(end = 4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = stringResource(R.string.connect_entry_wizard_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.connect_recommended),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                )
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = stringResource(R.string.connect_entry_wizard_sub),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Icon(
-                            imageVector = QwenIcons.chevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                )
             }
 
             else -> InstanceWizard(
@@ -1341,6 +1287,73 @@ internal fun bridgeLabel(status: io.qwenpaw.node.data.plugin.BridgeStatus): Stri
         Texts.get(R.string.connect_bridge_ready, status.info.pluginVersion)
     io.qwenpaw.node.data.plugin.BridgeStatus.Absent -> Texts.get(R.string.connect_bridge_absent)
     io.qwenpaw.node.data.plugin.BridgeStatus.Unknown -> Texts.get(R.string.connect_bridge_unknown)
+}
+
+/** 首启连接方式卡：40dp 图标底、两行副标题，窄屏与大字不溢出。 */
+@Composable
+private fun ConnectEntryCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: androidx.compose.ui.graphics.Color,
+    title: String,
+    badge: String?,
+    subtitle: String,
+    onClick: (() -> Unit)?,
+) {
+    io.qwenpaw.node.ui.design.QwenCard(onClick = onClick) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(tint.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f).padding(end = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                    if (badge != null) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = QwenIcons.chevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 /**

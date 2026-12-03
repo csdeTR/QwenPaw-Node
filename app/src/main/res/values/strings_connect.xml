@@ -10,7 +10,7 @@
     <string name="connect_scan_waiting">正在等待扫码，关闭取景框后回到这里</string>
     <string name="connect_recommended">推荐</string>
     <string name="connect_entry_scan_title">扫码配对</string>
-    <string name="connect_entry_scan_sub">支持扫码后快速填入地址与令牌，需要先在QwenPaw安装配套插件QwenPaw Node Bridge</string>
+    <string name="connect_entry_scan_sub">扫码后填入地址与令牌，需先安装 Bridge</string>
     <string name="connect_entry_wizard_title">交互式配置</string>
     <string name="connect_entry_wizard_sub">按步骤填写服务器地址与登录方式</string>
     <string name="connect_entry_back">返回选择</string>

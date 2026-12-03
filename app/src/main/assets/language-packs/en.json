@@ -1430,7 +1430,7 @@
   "connect_scan_waiting": "Waiting for a scan. Close the viewfinder to return here.",
   "connect_recommended": "Recommended",
   "connect_entry_scan_title": "Scan to pair",
-  "connect_entry_scan_sub": "Scan to fill the address and token quickly; install the QwenPaw Node Bridge plugin in QwenPaw first",
+  "connect_entry_scan_sub": "Scan to fill address and token; Bridge is required",
   "connect_entry_wizard_title": "Guided setup",
   "connect_entry_wizard_sub": "Fill in the server address and sign-in method step by step",
   "connect_entry_back": "Back to choices",
