@@ -584,7 +584,7 @@ private fun BackupRow(
             )
             Text(
                 text = listOf(scopeLabel(backup.scope), scopeSummary(backup.scope))
-                    .joinToString(" · "),
+                    .joinToString("，"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -604,7 +604,7 @@ private fun BackupRow(
                     } else {
                         null
                     },
-                ).joinToString(" · "),
+                ).joinToString("，"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -903,7 +903,7 @@ private fun DetailDialog(state: BackupUiState, actions: BackupActions) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = listOf(scopeLabel(detail.scope), scopeSummary(detail.scope))
-                        .joinToString(" · "),
+                        .joinToString("，"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -925,7 +925,7 @@ private fun DetailDialog(state: BackupUiState, actions: BackupActions) {
                         } else {
                             null
                         },
-                    ).joinToString(" · "),
+                    ).joinToString("，"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

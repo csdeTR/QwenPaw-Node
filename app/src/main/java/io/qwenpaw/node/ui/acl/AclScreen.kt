@@ -570,7 +570,7 @@ private fun PendingCard(
                 val time = timeLabel(entry.timestamp)
                 if (group.isNotBlank() || time.isNotBlank()) {
                     Text(
-                        text = listOf(group, time).filter { it.isNotBlank() }.joinToString(" · "),
+                        text = listOf(group, time).filter { it.isNotBlank() }.joinToString("，"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

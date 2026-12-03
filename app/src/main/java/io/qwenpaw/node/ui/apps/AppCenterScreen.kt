@@ -133,7 +133,7 @@ private fun AppRow(app: PawAppDto, enabled: Boolean, onOpen: () -> Unit) {
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 Text(
-                    text = listOf(app.version, app.author).filter { it.isNotBlank() }.joinToString(" · "),
+                    text = listOf(app.version, app.author).filter { it.isNotBlank() }.joinToString("，"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

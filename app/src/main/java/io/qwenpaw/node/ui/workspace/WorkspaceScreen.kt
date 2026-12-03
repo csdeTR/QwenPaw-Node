@@ -717,7 +717,7 @@ private fun EntryRow(
             val meta = listOfNotNull(
                 entry.size?.takeIf { !entry.isDir }?.let { DownloadPolicy.formatBytes(it) },
                 entry.modifiedAt?.let { prettyTime(it) },
-            ).joinToString(" · ")
+            ).joinToString("，")
             if (meta.isNotEmpty()) {
                 Text(
                     text = meta,
