@@ -148,6 +148,10 @@ fun RunningConfigScreen(
     var advisorDraft by remember(advisorEnabled) { mutableStateOf(advisorEnabled) }
     var sheet by remember { mutableStateOf<RunSheet?>(null) }
     var customLoopOpen by remember { mutableStateOf(false) }
+    var customEditId by remember { mutableStateOf<String?>(null) }
+    var customEditJson by remember {
+        mutableStateOf<kotlinx.serialization.json.JsonObject?>(null)
+    }
     var memoryOverview by remember { mutableStateOf<String?>(null) }
     val dirty = form != baseline ||
         envLanguage != state.language ||
@@ -265,6 +269,16 @@ fun RunningConfigScreen(
                     customLoops = agentExtras.customLoops,
                     onLoopEdit = onLoopEdit,
                     onLoopDelete = onLoopDelete,
+                    onEditCustom = { id ->
+                        customEditId = id
+                        customEditJson = agentExtras.customLoops.firstOrNull { element ->
+                            (element as? kotlinx.serialization.json.JsonObject)
+                                ?.get("id")
+                                ?.jsonPrimitive
+                                ?.contentOrNull == id
+                        } as? kotlinx.serialization.json.JsonObject
+                        customLoopOpen = true
+                    },
                 )
 
                 RunningTab.FAILURE -> FailureTab(form = form, onForm = { form = it })
@@ -401,6 +415,7 @@ fun RunningConfigScreen(
     if (customLoopOpen) {
         CustomLoopSheet(
             saving = agentExtras.customLoopSaving,
+            initialJson = customEditJson,
             onSave = { name, command, description, enabled, gates ->
                 val mode = buildJsonObject {
                     put("id", command)
@@ -433,11 +448,18 @@ fun RunningConfigScreen(
                         },
                     )
                 }
+                customEditId?.let(onLoopEdit)
                 onLoopDraft(mode.toString())
                 onLoopSave()
                 customLoopOpen = false
+                customEditId = null
+                customEditJson = null
             },
-            onDismiss = { customLoopOpen = false },
+            onDismiss = {
+                customLoopOpen = false
+                customEditId = null
+                customEditJson = null
+            },
         )
     }
 
@@ -662,6 +684,7 @@ private fun ExecutionTab(
     customLoops: kotlinx.serialization.json.JsonArray = kotlinx.serialization.json.JsonArray(emptyList()),
     onLoopEdit: (String) -> Unit = {},
     onLoopDelete: (String) -> Unit = {},
+    onEditCustom: (String) -> Unit = {},
 ) {
     var loopTab by rememberSaveable { mutableStateOf("default") }
     val customModes = remember(customLoops) { customLoopInfos(customLoops) }
@@ -705,7 +728,7 @@ private fun ExecutionTab(
     when {
         custom != null -> CustomLoopPane(
             loop = custom,
-            onEdit = { onLoopEdit(custom.id) },
+            onEdit = { onEditCustom(custom.id) },
             onDelete = { onLoopDelete(custom.id) },
         )
         loopTab == "default" -> StandardLoopGates(form, onForm)
@@ -2376,19 +2399,61 @@ private val customGateSpecs = listOf(
     CustomGateSpec("completion_rubric", R.string.runconfig_custom_gate_completion, null, "", "quality"),
 )
 
+private fun kotlinx.serialization.json.JsonObject?.text(key: String): String =
+    (this?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty()
+
+private fun kotlinx.serialization.json.JsonObject?.boolean(key: String): Boolean? =
+    (this?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.booleanOrNull
+
+private fun customGateDrafts(
+    json: kotlinx.serialization.json.JsonObject?,
+): List<CustomGateDraft> {
+    val existing = (json?.get("gates") as? kotlinx.serialization.json.JsonArray)
+        ?.mapNotNull { element ->
+            val obj = element as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
+            val type = obj.text("type").ifBlank { return@mapNotNull null }
+            val spec = customGateSpecs.firstOrNull { it.type == type }
+                ?: return@mapNotNull null
+            val params = obj["params"] as? kotlinx.serialization.json.JsonObject
+            val param = spec.paramKey?.let { key ->
+                (params?.get(key)
+                    as? kotlinx.serialization.json.JsonPrimitive)?.content
+            }.orEmpty().ifBlank { spec.defaultParam }
+            CustomGateDraft(
+                type = type,
+                enabled = obj.boolean("enabled") == true,
+                param = param,
+            )
+        }
+        .orEmpty()
+    val byType = existing.associateBy { it.type }
+    return customGateSpecs.map { spec ->
+        byType[spec.type] ?: CustomGateDraft(spec.type, param = spec.defaultParam)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CustomLoopSheet(
     saving: Boolean,
+    initialJson: kotlinx.serialization.json.JsonObject? = null,
     onSave: (String, String, String, Boolean, List<CustomGateDraft>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var name by remember { mutableStateOf("") }
-    var command by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var enabled by remember { mutableStateOf(true) }
-    var gates by remember {
-        mutableStateOf(customGateSpecs.map { CustomGateDraft(it.type, param = it.defaultParam) })
+    var name by remember(initialJson) {
+        mutableStateOf(initialJson.text("name"))
+    }
+    var command by remember(initialJson) {
+        mutableStateOf(initialJson.text("slash_command").ifBlank { initialJson.text("id") })
+    }
+    var description by remember(initialJson) {
+        mutableStateOf(initialJson.text("description"))
+    }
+    var enabled by remember(initialJson) {
+        mutableStateOf(initialJson.boolean("enabled") ?: true)
+    }
+    var gates by remember(initialJson) {
+        mutableStateOf(customGateDrafts(initialJson))
     }
     val canSave = name.isNotBlank() && command.isNotBlank() &&
         gates.any { it.enabled } && !saving
