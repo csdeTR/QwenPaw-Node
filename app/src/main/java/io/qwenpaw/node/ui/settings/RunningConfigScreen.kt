@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,12 +24,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -59,7 +67,11 @@ import io.qwenpaw.node.ui.chat.APPROVAL_OPTIONS
 import io.qwenpaw.node.ui.chat.approvalVisual
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.theme.QwenIcons
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.Locale
 
@@ -132,6 +144,7 @@ fun RunningConfigScreen(
     }
     var advisorDraft by remember(advisorEnabled) { mutableStateOf(advisorEnabled) }
     var sheet by remember { mutableStateOf<RunSheet?>(null) }
+    var customLoopOpen by remember { mutableStateOf(false) }
     var memoryOverview by remember { mutableStateOf<String?>(null) }
     val dirty = form != baseline ||
         envLanguage != state.language ||
@@ -244,7 +257,7 @@ fun RunningConfigScreen(
                     advisorDraft = advisorDraft,
                     onAdvisorDraft = { advisorDraft = it },
                     onOpenApproval = { sheet = RunSheet.Approval },
-                    onLoopCreate = onLoopCreate,
+                    onLoopCreate = { customLoopOpen = true },
                 )
 
                 RunningTab.FAILURE -> FailureTab(form = form, onForm = { form = it })
@@ -372,6 +385,49 @@ fun RunningConfigScreen(
             "fallback" -> onSetAgentFallback(provider, model)
         }
         sheet = null
+    }
+
+    if (customLoopOpen) {
+        CustomLoopSheet(
+            saving = agentExtras.customLoopSaving,
+            onSave = { name, command, description, enabled, gates ->
+                val mode = buildJsonObject {
+                    put("id", command)
+                    put("name", name)
+                    put("slash_command", command)
+                    put("description", description)
+                    put("enabled", enabled)
+                    put(
+                        "gates",
+                        buildJsonArray {
+                            gates.forEach { gate ->
+                                add(
+                                    buildJsonObject {
+                                        put("id", gate.type)
+                                        put("type", gate.type)
+                                        put("enabled", gate.enabled)
+                                        put(
+                                            "params",
+                                            buildJsonObject {
+                                                customGateSpecs.firstOrNull {
+                                                    it.type == gate.type
+                                                }?.paramKey?.let { key ->
+                                                    gate.param.toIntOrNull()?.let { put(key, it) }
+                                                }
+                                            },
+                                        )
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
+                onLoopDraft(mode.toString())
+                onLoopSave()
+                customLoopOpen = false
+            },
+            onDismiss = { customLoopOpen = false },
+        )
     }
 
     val activeSheet = sheet
@@ -1248,42 +1304,65 @@ private fun ContextTab(form: RunningConfigForm, onForm: (RunningConfigForm) -> U
     QwenSectionHeader(stringResource(R.string.runconfig_compact_threshold))
     QwenCard {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            val threshold = form.compactThresholdRatio.trim().toDoubleOrNull() ?: 0.8
             Text(
                 text = stringResource(R.string.runconfig_compact_threshold),
                 style = MaterialTheme.typography.labelMedium,
             )
-            FlowRow(
-                modifier = Modifier.padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf("0.1", "0.5", "0.8", "0.9").forEach { ratio ->
-                    io.qwenpaw.node.ui.design.QwenChip(
-                        label = ratio,
-                        selected = form.compactThresholdRatio == ratio,
-                        onClick = { onForm(form.copy(compactThresholdRatio = ratio)) },
-                    )
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Slider(
+                    value = threshold.toFloat().coerceIn(0.1f, 0.9f),
+                    onValueChange = {
+                        onForm(
+                            form.copy(
+                                compactThresholdRatio = String.format(
+                                    java.util.Locale.ROOT,
+                                    "%.2f",
+                                    it,
+                                ),
+                            ),
+                        )
+                    },
+                    valueRange = 0.1f..0.9f,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = String.format(java.util.Locale.ROOT, "%.2f", threshold),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
             }
             Text(
                 text = stringResource(R.string.runconfig_reserve),
                 style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(top = 12.dp),
+                modifier = Modifier.padding(top = 10.dp),
             )
-            FlowRow(
-                modifier = Modifier.padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf("0.01", "0.1", "0.15", "0.3").forEach { ratio ->
-                    io.qwenpaw.node.ui.design.QwenChip(
-                        label = stringResource(R.string.runconfig_context_reserve_chip, ratio),
-                        selected = form.reserveThresholdRatio == ratio,
-                        onClick = { onForm(form.copy(reserveThresholdRatio = ratio)) },
-                    )
-                }
+            val reserve = form.reserveThresholdRatio.trim().toDoubleOrNull() ?: 0.1
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Slider(
+                    value = reserve.toFloat().coerceIn(0.01f, 0.3f),
+                    onValueChange = {
+                        onForm(
+                            form.copy(
+                                reserveThresholdRatio = String.format(
+                                    java.util.Locale.ROOT,
+                                    "%.2f",
+                                    it,
+                                ),
+                            ),
+                        )
+                    },
+                    valueRange = 0.01f..0.3f,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = String.format(java.util.Locale.ROOT, "%.2f", reserve),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
             }
         }
     }
-
     QwenSectionHeader(stringResource(R.string.runconfig_section_retention))
     QwenCard {
         Column {
@@ -1471,6 +1550,7 @@ private fun MemoryTab(
     onDismiss: () -> Unit,
     onOpenOverview: (String) -> Unit,
 ) {
+    val uriHandler = LocalUriHandler.current
     QwenSectionHeader(stringResource(R.string.runconfig_section_memory))
     QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -1545,6 +1625,12 @@ private fun MemoryTab(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
+                )
+                QwenTextAction(
+                    label = stringResource(R.string.runconfig_memory_docs),
+                    onClick = {
+                        uriHandler.openUri("https://qwenpaw.agentscope.io/docs/memory/")
+                    },
                 )
             }
             error?.let {
@@ -2151,4 +2237,151 @@ private fun NumberField(
             .fillMaxWidth()
             .padding(vertical = 4.dp),
     )
+}
+
+
+private data class CustomGateDraft(
+    val type: String,
+    val enabled: Boolean = false,
+    val param: String = "",
+)
+
+private data class CustomGateSpec(
+    val type: String,
+    @androidx.annotation.StringRes val labelRes: Int,
+    val paramKey: String? = null,
+    val defaultParam: String = "",
+    val exclusiveGroup: String? = null,
+)
+
+private val customGateSpecs = listOf(
+    CustomGateSpec("iteration", R.string.runconfig_guard_iteration, "max_iterations", "40", "limits"),
+    CustomGateSpec("doom_loop", R.string.runconfig_guard_doom, "window_size", "3", "safety"),
+    CustomGateSpec("token_budget", R.string.runconfig_custom_gate_tokens, "max_total_tokens", "120000", "limits"),
+    CustomGateSpec("timeout", R.string.runconfig_custom_gate_timeout, "max_seconds", "1800", "limits"),
+    CustomGateSpec("tool_call_budget", R.string.runconfig_custom_gate_tools, "max_calls", "100", "limits"),
+    CustomGateSpec("qualitative_rubric", R.string.runconfig_guard_rubric, null, "", "quality"),
+    CustomGateSpec("completion_rubric", R.string.runconfig_custom_gate_completion, null, "", "quality"),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CustomLoopSheet(
+    saving: Boolean,
+    onSave: (String, String, String, Boolean, List<CustomGateDraft>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var command by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var enabled by remember { mutableStateOf(true) }
+    var gates by remember {
+        mutableStateOf(customGateSpecs.map { CustomGateDraft(it.type, param = it.defaultParam) })
+    }
+    val canSave = name.isNotBlank() && command.isNotBlank() &&
+        gates.any { it.enabled } && !saving
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SheetTitle(stringResource(R.string.runconfig_custom_loop_title), onDismiss)
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.runconfig_custom_loop_name)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = command,
+                onValueChange = { command = it },
+                label = { Text(stringResource(R.string.runconfig_custom_loop_command)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                label = { Text(stringResource(R.string.runconfig_custom_loop_description)) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            SwitchRow(
+                title = stringResource(R.string.runconfig_custom_loop_enabled),
+                subtitle = stringResource(R.string.runconfig_custom_loop_enabled_hint),
+                checked = enabled,
+                onCheckedChange = { enabled = it },
+            )
+            Text(
+                text = stringResource(R.string.runconfig_custom_loop_gates),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            customGateSpecs.forEach { spec ->
+                val index = gates.indexOfFirst { it.type == spec.type }
+                val gate = gates[index]
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(spec.labelRes),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = gate.enabled,
+                            onCheckedChange = { checked ->
+                                gates = gates.mapIndexed { i, item ->
+                                    when {
+                                        i == index -> item.copy(enabled = checked)
+                                        checked && spec.exclusiveGroup != null &&
+                                            customGateSpecs.firstOrNull { it.type == item.type }
+                                                ?.exclusiveGroup == spec.exclusiveGroup ->
+                                            item.copy(enabled = false)
+                                        else -> item
+                                    }
+                                }
+                            },
+                            colors = io.qwenpaw.node.ui.theme.qwenSwitchColors(),
+                        )
+                    }
+                    if (gate.enabled && spec.paramKey != null) {
+                        OutlinedTextField(
+                            value = gate.param,
+                            onValueChange = { value ->
+                                gates = gates.mapIndexed { i, item ->
+                                    if (i == index) item.copy(param = value) else item
+                                }
+                            },
+                            label = { Text(stringResource(R.string.runconfig_custom_loop_param)) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
+            Button(
+                enabled = canSave,
+                onClick = { onSave(name.trim(), command.trim(), description.trim(), enabled, gates) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
 }

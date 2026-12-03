@@ -147,6 +147,18 @@
     <string name="security_disable_impact_reopen">可在本页重新开启。</string>
 
     <string name="action_apply">应用</string>
+    <string name="runconfig_custom_loop_title">新建 Loop 模板</string>
+    <string name="runconfig_custom_loop_name">模板名称</string>
+    <string name="runconfig_custom_loop_command">斜杠命令</string>
+    <string name="runconfig_custom_loop_description">说明</string>
+    <string name="runconfig_custom_loop_enabled">启用模板</string>
+    <string name="runconfig_custom_loop_enabled_hint">保存后可在会话中输入斜杠命令启用</string>
+    <string name="runconfig_custom_loop_gates">Gate 流程</string>
+    <string name="runconfig_custom_loop_param">参数值</string>
+    <string name="runconfig_custom_gate_tokens">Token 预算</string>
+    <string name="runconfig_custom_gate_timeout">时间上限</string>
+    <string name="runconfig_custom_gate_tools">工具调用预算</string>
+    <string name="runconfig_custom_gate_completion">完成信号检查</string>
     <string name="runconfig_loop_section_hint">选择内置模板，或添加自己的模板。</string>
     <string name="runconfig_loop_standard">标准</string>
     <string name="runconfig_loop_goal">目标</string>
@@ -343,6 +355,7 @@
     <string name="runconfig_memory_note">说明</string>
     <string name="runconfig_memory_note_hint">组件大小与进程内存不是同一指标</string>
     <string name="runconfig_memory_powered">Powered by ReMe</string>
+    <string name="runconfig_memory_docs">使用文档</string>
     <string name="runconfig_memory_maintain_title">维护与修复</string>
     <string name="runconfig_memory_reindex_bm25_hint">从当前记忆分块重建关键词索引</string>
     <string name="runconfig_memory_rebuild">重建</string>
