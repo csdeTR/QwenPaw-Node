@@ -321,6 +321,56 @@ object QwenIcons {
         icon("sparkles", "M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z", "M20 3v4", "M22 5h-4", "M4 17v2", "M5 18H3")
     }
 
+    /** lucide `repeat`。 */
+    val repeat: ImageVector by lazy {
+        icon(
+            "repeat",
+            "m17 2 4 4-4 4",
+            "M3 11v-1a4 4 0 0 1 4-4h14",
+            "m7 22-4-4 4-4",
+            "M21 13v1a4 4 0 0 1-4 4H3",
+        )
+    }
+
+    /** lucide `circle-check-big`。 */
+    val circleCheckBig: ImageVector by lazy {
+        icon(
+            "circleCheckBig",
+            "M21.801 10A10 10 0 1 1 17 3.335",
+            "m9 11 3 3L22 4",
+        )
+    }
+
+    /** lucide `target`。 */
+    val target: ImageVector by lazy {
+        icon(
+            "target",
+            "M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12Z",
+            "M6 12A6 6 0 1 0 18 12A6 6 0 1 0 6 12Z",
+            "M10 12A2 2 0 1 0 14 12A2 2 0 1 0 10 12Z",
+        )
+    }
+
+    /** lucide `wallet`。 */
+    val wallet: ImageVector by lazy {
+        icon(
+            "wallet",
+            "M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1",
+            "M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4",
+        )
+    }
+
+    /** lucide `rocket`。 */
+    val rocket: ImageVector by lazy {
+        icon(
+            "rocket",
+            "M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z",
+            "m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z",
+            "M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0",
+            "M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5",
+        )
+    }
+
     /** lucide `arrow-up`。 */
     val arrowUp: ImageVector by lazy {
         icon("arrowUp", "m5 12 7-7 7 7", "M12 19V5")

@@ -3442,6 +3442,7 @@ private fun RunningConfigRoute(
         onSaveAdvisorEnabled = viewModel.runtime::setAdvisorEnabled,
         projectOptions = projectOptions,
         onLoadProjects = viewModel.workspace::loadProjectAdmin,
+        memoryBackends = state.memoryBackends,
     )
 }
 
