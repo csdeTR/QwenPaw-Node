@@ -35,6 +35,7 @@ private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.CHAT_SEARCH, AppPage.SEARCH),
     PageDestination(AppRoutes.CHAT_ARCHIVED, AppPage.ARCHIVED),
     PageDestination(AppRoutes.CHAT_SOURCE, AppPage.MESSAGE_SOURCE),
+    PageDestination(AppRoutes.CHAT_FILES, AppPage.CHAT_FILES),
     PageDestination(AppRoutes.SETTINGS, AppPage.SETTINGS, listOf("open")),
     PageDestination(AppRoutes.SETTINGS_TABBAR, AppPage.TABBAR_SETTINGS),
     PageDestination(AppRoutes.HOME_SETTINGS, AppPage.HOME_SETTINGS),
@@ -142,6 +143,7 @@ object AppPageRoutes {
         AppPage.SEARCH -> AppRoutes.CHAT_SEARCH
         AppPage.ARCHIVED -> AppRoutes.CHAT_ARCHIVED
         AppPage.MESSAGE_SOURCE -> AppRoutes.CHAT_SOURCE
+        AppPage.CHAT_FILES -> AppRoutes.CHAT_FILES
         AppPage.SETTINGS -> AppRoutes.settings()
         AppPage.TABBAR_SETTINGS -> AppRoutes.SETTINGS_TABBAR
         AppPage.HOME_SETTINGS -> AppRoutes.HOME_SETTINGS

@@ -91,3 +91,54 @@ fun WorkspaceProfilePreview() {
         )
     }
 }
+
+@PreviewTest
+@Preview(name = "Files from chat 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun WorkspaceChatPreview() {
+    QwenPawTheme(mode = ThemeMode.LIGHT) {
+        WorkspaceScreen(
+            state = WorkspaceUiState(
+                fromChat = true,
+                scopeChatId = "chat-1",
+                scopePath = "/home/csdetr/test",
+                scopeName = "test",
+                loaded = true,
+                entries = previewEntries,
+                uploadLimitMb = 20,
+            ),
+            onBack = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onOpenRoot = {},
+            onEnter = {},
+            onUp = {},
+            onOpenFile = {},
+            onClosePreview = {},
+            onLoadMoreContent = {},
+            onRequestDownload = {},
+            onRequestDirectoryDownload = {},
+            onPlanCancel = {},
+            onStartDownload = {},
+            onStartDirectoryDownload = {},
+            onCancelDownload = {},
+            onDismissDownload = {},
+            write = previewWrite,
+            chatWorkspace = ChatWorkspaceUi(
+                hasChat = true,
+                sessionDirs = listOf(io.qwenpaw.node.ui.chat.ChatWorkspaceDir("/home/csdetr/test")),
+                agentDirs = listOf(io.qwenpaw.node.ui.chat.ChatWorkspaceDir("/home/csdetr/agent")),
+                pendingDirs = emptyList(),
+                projects = emptyList(),
+                loading = false,
+                loaded = true,
+                busy = false,
+                error = null,
+                onLoad = {},
+                onBrowse = { _, _ -> null },
+                onApply = { _, _ -> true },
+                onClear = { true },
+            ),
+        )
+    }
+}

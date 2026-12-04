@@ -331,4 +331,43 @@ class WorkspaceViewModelTest {
             bytes.reset()
         }
     }
+
+    @Test
+    fun `chat scope uses project root and chat header`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"upload_max_size_mb":20}"""))
+        server.enqueue(tree(""))
+        server.enqueue(MockResponse().setBody("""{"project_dirs":[],"source":"agent"}"""))
+        server.enqueue(
+            MockResponse().setBody(
+                """{"path":"/home/u/project","workspace_dir":"/home/u/workspace"}""",
+            ),
+        )
+        vm.enterChatScope("chat-1", null)
+        await { it.loaded }
+
+        var request = server.takeRequest()
+        while (!request.path.orEmpty().contains("/api/workspace/tree")) {
+            request = server.takeRequest()
+        }
+        assertTrue(request.path.orEmpty().contains("root=project"))
+        assertEquals("chat-1", request.getHeader("X-Chat-Id"))
+        assertNull(request.getHeader("X-Session-Project-Dir"))
+    }
+
+    @Test
+    fun `pending chat scope uses session directory header`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"upload_max_size_mb":20}"""))
+        server.enqueue(tree(""))
+        vm.enterChatScope(null, "/home/u/pending")
+        await { it.loaded }
+
+        var request = server.takeRequest()
+        while (!request.path.orEmpty().contains("/api/workspace/tree")) {
+            request = server.takeRequest()
+        }
+        assertTrue(request.path.orEmpty().contains("root=project"))
+        assertNull(request.getHeader("X-Chat-Id"))
+        assertEquals("/home/u/pending", request.getHeader("X-Session-Project-Dir"))
+    }
+
 }

@@ -7,7 +7,29 @@
     <!-- 工作区：列表与顶栏 -->
     <string name="workspace_title">文件</string>
     <string name="workspace_subtitle">Agent 工作区</string>
+    <string name="workspace_subtitle_from_chat">来自对话</string>
     <string name="workspace_navigator_title">文件导航器</string>
+    <string name="workspace_navigator_project">项目目录 / %1$s</string>
+
+    <!-- 聊天文件：智能体工作区弹层 -->
+    <string name="chat_workspace_title">智能体工作区</string>
+    <string name="chat_workspace_subtitle">工具调用与命令默认在主工作目录中执行。</string>
+    <string name="chat_workspace_path_placeholder">输入绝对目录路径</string>
+    <string name="chat_workspace_pending_hint">当前还没有对话，选择将在发送首条消息后生效。</string>
+    <string name="chat_workspace_add">添加</string>
+    <string name="chat_workspace_dirs_empty">尚未选择工作区目录</string>
+    <string name="chat_workspace_primary">主要目录</string>
+    <string name="chat_workspace_set_primary">设为主要</string>
+    <string name="chat_workspace_projects">工作区项目</string>
+    <string name="chat_workspace_projects_empty">暂无工作区项目</string>
+    <string name="chat_workspace_use_project">设为工作区</string>
+    <string name="chat_workspace_browse">浏览目录</string>
+    <string name="chat_workspace_toggle_hidden">显示隐藏目录</string>
+    <string name="chat_workspace_use_current">使用此目录</string>
+    <string name="chat_workspace_sync_default">以后新任务默认使用此工作区配置</string>
+    <string name="chat_workspace_reset">恢复默认</string>
+    <string name="chat_workspace_apply">应用</string>
+    <string name="chatdir_partial_sync_error">智能体默认已更新，但会话未生效，请重试。</string>
     <string name="workspace_navigator_switch">切换目录</string>
     <string name="workspace_digest_group_other">其他</string>
     <string name="workspace_parent">上一级</string>

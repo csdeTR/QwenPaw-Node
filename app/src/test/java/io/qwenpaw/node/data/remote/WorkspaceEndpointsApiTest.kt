@@ -161,4 +161,43 @@ class WorkspaceEndpointsApiTest {
         assertNull(page.parent)
         assertTrue(page.dirs.isEmpty())
     }
+
+    @Test
+    fun `tree uses chat header when chat id is present`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"entries":[],"has_more":false}"""))
+        api.workspaceTree(
+            conn,
+            root = "project",
+            scope = WorkspaceRequestScope(chatId = "chat-1", sessionDir = "/tmp/pending"),
+        )
+        val request = server.takeRequest()
+        assertEquals("chat-1", request.getHeader("X-Chat-Id"))
+        assertNull(request.getHeader("X-Session-Project-Dir"))
+    }
+
+    @Test
+    fun `tree uses pending directory header when chat id is absent`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"entries":[],"has_more":false}"""))
+        api.workspaceTree(
+            conn,
+            root = "project",
+            scope = WorkspaceRequestScope(chatId = null, sessionDir = "/tmp/pending"),
+        )
+        val request = server.takeRequest()
+        assertNull(request.getHeader("X-Chat-Id"))
+        assertEquals("/tmp/pending", request.getHeader("X-Session-Project-Dir"))
+    }
+
+    @Test
+    fun `download request carries workspace scope`() {
+        val request = api.workspaceFileDownloadRequest(
+            conn,
+            root = "project",
+            path = "a.txt",
+            scope = WorkspaceRequestScope(chatId = "chat-1"),
+        )
+        assertEquals("chat-1", request.header("X-Chat-Id"))
+        assertNull(request.header("X-Session-Project-Dir"))
+    }
+
 }

@@ -4655,7 +4655,27 @@
   "runconfig_memory_embedding_base_hint": "Base URL of the embedding API. For OpenAI-compatible backends this custom endpoint is optional; API key and model name are required.",
   "runconfig_memory_reranker_url_hint": "Base URL for the reranker API. Recommended: SiliconFlow (https://api.siliconflow.cn/v1)",
   "runconfig_memory_reranker_model_hint": "Reranker model, e.g. BAAI/bge-reranker-v2-m3",
-  "runconfig_memory_reranker_key_hint": "Authentication key for the reranker API"
+  "runconfig_memory_reranker_key_hint": "Authentication key for the reranker API",
+  "workspace_subtitle_from_chat": "From conversation",
+  "workspace_navigator_project": "Project directory / %1$s",
+  "chat_workspace_title": "Agent workspace",
+  "chat_workspace_subtitle": "Tool calls and commands run in this working directory by default.",
+  "chat_workspace_path_placeholder": "Enter an absolute directory path",
+  "chat_workspace_pending_hint": "No conversation yet. The selection takes effect after you send the first message.",
+  "chat_workspace_add": "Add",
+  "chat_workspace_dirs_empty": "No workspace directories selected",
+  "chat_workspace_primary": "Primary",
+  "chat_workspace_set_primary": "Set as primary",
+  "chat_workspace_projects": "Workspace projects",
+  "chat_workspace_projects_empty": "No workspace projects",
+  "chat_workspace_use_project": "Use as workspace",
+  "chat_workspace_browse": "Browse directories",
+  "chat_workspace_toggle_hidden": "Show hidden directories",
+  "chat_workspace_use_current": "Use this directory",
+  "chat_workspace_sync_default": "Use this workspace configuration as the default for new tasks",
+  "chat_workspace_reset": "Restore default",
+  "chat_workspace_apply": "Apply",
+  "chatdir_partial_sync_error": "The agent default was updated, but the conversation change did not apply. Please retry."
  },
  "plurals": {
   "notification_approval_count": {

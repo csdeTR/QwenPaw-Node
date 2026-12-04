@@ -1113,7 +1113,7 @@ private fun QwenPawNav(
                         }
                     },
                     onSetProjectDir = { path -> chatVm.setProjectDir(path) },
-                    onOpenFiles = { navigator.open(io.qwenpaw.node.ui.navigation.AppRoutes.CONSOLE_WORKSPACE) },
+                    onOpenFiles = { navigator.open(io.qwenpaw.node.ui.navigation.AppRoutes.CHAT_FILES) },
                     onSetSessionProjectDir = { path -> chatVm.setSessionProjectDir(path) },
                     onCreateBrowsedDir = { parent, name -> chatVm.createBrowsedDir(parent, name) },
                     onDismissError = chatVm::clearError,
@@ -1501,10 +1501,24 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 WorkspaceRoute(
                     viewModel = viewModel,
                     state = workspaceState,
+                    fromChat = false,
                     onBack = { navigator.back() },
                     onOpenGit = { navigator.open(AppRoutes.CONSOLE_WORKSPACE_GIT) },
                     onOpenCheckpoint = { navigator.open(AppRoutes.CONSOLE_CHECKPOINT) },
                     onOpenAgentSettings = { navigator.open(AppRoutes.CONSOLE_RUNTIME_ADVANCED) },
+                )
+            }
+
+            AppPage.CHAT_FILES -> {
+                WorkspaceRoute(
+                    viewModel = viewModel,
+                    state = workspaceState,
+                    fromChat = true,
+                    chatState = chatVmState,
+                    onBack = { navigator.back() },
+                    onOpenGit = {},
+                    onOpenCheckpoint = {},
+                    onOpenAgentSettings = {},
                 )
             }
 
@@ -3690,10 +3704,69 @@ private fun WorkspaceRoute(
     onOpenGit: () -> Unit,
     onOpenCheckpoint: () -> Unit,
     onOpenAgentSettings: () -> Unit,
+    fromChat: Boolean = false,
+    chatState: io.qwenpaw.node.ui.chat.ChatUiState? = null,
 ) {
-    androidx.compose.runtime.DisposableEffect(state.root) {
-        viewModel.workspace.startWatching()
-        onDispose { viewModel.workspace.stopWatching() }
+    val workspaceVm = viewModel.workspace
+    val chatVm = viewModel.chat()
+    androidx.compose.runtime.LaunchedEffect(
+        fromChat,
+        chatState?.currentChatId,
+        chatState?.pendingProjectDirs,
+    ) {
+        if (fromChat) {
+            workspaceVm.enterChatScope(
+                chatState?.currentChatId,
+                chatState?.pendingProjectDirs?.firstOrNull()?.path,
+            )
+        } else {
+            workspaceVm.enterAgentScope()
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(state.root, state.scopeKey) {
+        workspaceVm.startWatching()
+        onDispose { workspaceVm.stopWatching() }
+    }
+    val chatWorkspace = if (fromChat && chatState != null) {
+        io.qwenpaw.node.ui.workspace.ChatWorkspaceUi(
+            hasChat = !chatState.currentChatId.isNullOrBlank(),
+            sessionDirs = chatState.sessionProjectDirs,
+            agentDirs = chatState.agentProjectDirs,
+            pendingDirs = chatState.pendingProjectDirs,
+            projects = chatState.workspaceProjects,
+            loading = chatState.workspacePickerLoading,
+            loaded = chatState.workspacePickerLoaded,
+            busy = chatState.workspacePickerBusy,
+            error = chatState.workspacePickerError,
+            onLoad = { chatVm.loadWorkspacePicker() },
+            onBrowse = { path, showHidden -> chatVm.browseProjectDirs(path, showHidden) },
+            onApply = { dirs, sync ->
+                val ok = chatVm.applyWorkspaceSelection(dirs, sync)
+                if (ok) {
+                    val s = chatVm.state.value
+                    workspaceVm.enterChatScope(
+                        s.currentChatId,
+                        s.pendingProjectDirs.firstOrNull()?.path,
+                        force = true,
+                    )
+                }
+                ok
+            },
+            onClear = {
+                val ok = chatVm.clearWorkspaceOverride()
+                if (ok) {
+                    val s = chatVm.state.value
+                    workspaceVm.enterChatScope(
+                        s.currentChatId,
+                        s.pendingProjectDirs.firstOrNull()?.path,
+                        force = true,
+                    )
+                }
+                ok
+            },
+        )
+    } else {
+        null
     }
     io.qwenpaw.node.ui.workspace.WorkspaceScreen(
         state = state,
@@ -3749,5 +3822,6 @@ private fun WorkspaceRoute(
             cancelUpload = viewModel.workspace::cancelUpload,
             dismissUpload = viewModel.workspace::dismissUpload,
         ),
+        chatWorkspace = chatWorkspace,
     )
 }

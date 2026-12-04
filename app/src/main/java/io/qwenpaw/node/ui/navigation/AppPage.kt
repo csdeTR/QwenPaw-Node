@@ -34,6 +34,7 @@ enum class AppPage {
     CHANNEL_DETAIL,
     SEARCH,
     WORKSPACE,
+    CHAT_FILES,
     BACKUP,
     BACKUP_CREATE,
     CHECKPOINT,

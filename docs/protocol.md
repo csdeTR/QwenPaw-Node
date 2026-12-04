@@ -1412,7 +1412,24 @@ webp 这种没有内联字节，客户端要自己把 `file://` 绝对路径换�
 - 200：`{"files":[{name,path,size,status}]}`，`status` 为 `uploaded` 或 `skipped`；`conflict=skip` 时同名文件计入 `skipped`。
 - 目录不存在：404 `Upload directory not found`。
 
-### 26.8 上传上限
+### 26.8 会话工作区与请求作用域
+
+聊天入口的文件页会按当前对话的项目目录解析 `root=project`。服务端通过请求头区分作用域，二者互斥：
+
+- `X-Chat-Id: <chatId>`：使用该对话的项目目录；没有会话覆盖时回落到智能体默认。
+- `X-Session-Project-Dir: <绝对路径>`：尚未创建对话时的暂存目录。
+
+`tree`、`file-content`、`file-download`、`file-upload`、`file-metadata` 与 `watch` 都接受这两个头；客户端在聊天入口统一附带，智能体配置入口不带。
+
+会话目录端点：
+
+- `GET /api/chats/{id}/project-dirs` → `{project_dirs:[{path,label}], source, agent_project_dir}`；`source` 为 `session` 时表示当前对话有独立目录，否则回落智能体/工作区。
+- `PUT /api/chats/{id}/project-dirs`，body `{project_dirs:[{path,label?}]}`，第一项为主目录。
+- `DELETE /api/chats/{id}/project-dirs`，删除会话覆盖，恢复跟随智能体默认。
+
+智能体默认目录仍用 `/api/workspace/project-directory/dirs`。控制台的同步语义是：勾选「以后新任务默认使用此工作区配置」时先写智能体默认，再写会话；第二步失败不回滚第一步。
+
+### 26.9 上传上限
 
 `GET /api/settings/upload-limit` → `{"upload_max_size_mb": null|number}`。
 

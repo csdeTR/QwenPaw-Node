@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -44,6 +45,22 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.UUID
+
+private const val WORKSPACE_DIR_LIMIT = 10
+
+/** 工作区选择弹层里的一个目录。 */
+data class ChatWorkspaceDir(
+    val path: String,
+    val label: String? = null,
+) {
+    val name: String get() = path.substringAfterLast('/').ifBlank { path }
+}
+
+/** 「工作区项目」列表项。 */
+data class ChatWorkspaceProject(
+    val name: String,
+    val path: String,
+)
 
 /** 聊天页的可变状态。 */
 data class ChatUiState(
@@ -89,6 +106,18 @@ data class ChatUiState(
     val projectDir: ProjectDirDto? = null,
     /** 当前对话是否设置了独立项目目录；true 时界面显示「仅本会话」。 */
     val sessionProjectDirOverride: Boolean = false,
+    /** 当前会话的项目目录列表；空表示跟随智能体默认。 */
+    val sessionProjectDirs: List<ChatWorkspaceDir> = emptyList(),
+    /** 智能体默认项目目录列表。 */
+    val agentProjectDirs: List<ChatWorkspaceDir> = emptyList(),
+    /** 还没有 chat id 时暂存的项目目录；创建首个对话后写入会话。 */
+    val pendingProjectDirs: List<ChatWorkspaceDir> = emptyList(),
+    /** `/project-directory/list` 返回的可选项目。 */
+    val workspaceProjects: List<ChatWorkspaceProject> = emptyList(),
+    val workspacePickerLoading: Boolean = false,
+    val workspacePickerLoaded: Boolean = false,
+    val workspacePickerBusy: Boolean = false,
+    val workspacePickerError: String? = null,
     /**
      * 与服务端之间的链路状态。
      *
@@ -237,6 +266,31 @@ internal fun resolveChatId(chats: List<io.qwenpaw.node.data.model.ChatSpecDto>, 
     chats.firstOrNull { it.id == sessionId }?.id
         ?: chats.firstOrNull { it.sessionId == sessionId }?.id
         ?: sessionId
+
+/** 从 `/project-directory/dirs` 或 `/chats/{id}/project-dirs` 的响应里取目录列表。 */
+internal fun parseWorkspaceDirs(obj: JsonObject?): List<ChatWorkspaceDir> {
+    val items = obj?.get("project_dirs") as? JsonArray ?: return emptyList()
+    return items.mapNotNull { element ->
+        val item = element as? JsonObject ?: return@mapNotNull null
+        val path = (item["path"] as? kotlinx.serialization.json.JsonPrimitive)
+            ?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        val label = (item["label"] as? kotlinx.serialization.json.JsonPrimitive)
+            ?.contentOrNull?.takeIf { it.isNotBlank() }
+        ChatWorkspaceDir(path, label)
+    }
+}
+
+/** 从 `/project-directory/list` 的裸数组里取项目列表。 */
+internal fun parseWorkspaceProjects(items: JsonArray): List<ChatWorkspaceProject> =
+    items.mapNotNull { element ->
+        val item = element as? JsonObject ?: return@mapNotNull null
+        val path = (item["path"] as? kotlinx.serialization.json.JsonPrimitive)
+            ?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        val name = (item["name"] as? kotlinx.serialization.json.JsonPrimitive)
+            ?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: path.substringAfterLast('/')
+        ChatWorkspaceProject(name = name, path = path)
+    }
 
 /**
  * 重新进入对话时用哪一份历史。
@@ -1386,6 +1440,22 @@ class ChatViewModel(
         val conn = currentConnection ?: return
         val chatId = _state.value.currentChatId
         scope.launch {
+            if (chatId.isNullOrBlank()) {
+                val pending = _state.value.pendingProjectDirs.firstOrNull()
+                if (pending != null) {
+                    _state.update {
+                        it.copy(
+                            projectDir = ProjectDirDto(
+                                path = pending.path,
+                                name = pending.name,
+                                exists = true,
+                            ),
+                            sessionProjectDirOverride = true,
+                        )
+                    }
+                    return@launch
+                }
+            }
             val session = if (!chatId.isNullOrBlank()) {
                 withContext(Dispatchers.IO) {
                     runCatching { api.chatProjectDirs(conn, chatId) }.getOrNull()
@@ -1393,10 +1463,15 @@ class ChatViewModel(
             } else {
                 null
             }
-            val override = session?.get("source")?.jsonPrimitive?.contentOrNull == "session"
-            val primary = session?.get("project_dirs")?.jsonArray?.firstOrNull()
-                ?.jsonObject?.get("path")?.jsonPrimitive?.contentOrNull
-            val dir = if (override && !primary.isNullOrBlank()) {
+            val sessionDirs = if (
+                session?.get("source")?.jsonPrimitive?.contentOrNull == "session"
+            ) {
+                parseWorkspaceDirs(session)
+            } else {
+                emptyList()
+            }
+            val primary = sessionDirs.firstOrNull()?.path
+            val dir = if (primary != null) {
                 ProjectDirDto(
                     path = primary,
                     name = primary.substringAfterLast('/'),
@@ -1408,9 +1483,205 @@ class ChatViewModel(
                 }
             }
             _state.update {
-                it.copy(projectDir = dir, sessionProjectDirOverride = override)
+                it.copy(
+                    projectDir = dir,
+                    sessionProjectDirOverride = sessionDirs.isNotEmpty(),
+                    sessionProjectDirs = sessionDirs,
+                )
             }
         }
+    }
+
+    /** 打开工作区选择弹层时读取会话、智能体目录与可选项目。 */
+    suspend fun loadWorkspacePicker() {
+        val conn = currentConnection ?: return
+        _state.update {
+            it.copy(
+                workspacePickerLoading = true,
+                workspacePickerLoaded = false,
+                workspacePickerError = null,
+            )
+        }
+        val chatId = _state.value.currentChatId
+        val result = runCatching {
+            withContext(Dispatchers.IO) {
+                val agent = runCatching {
+                    parseWorkspaceDirs(api.projectDirs(conn))
+                }.getOrDefault(emptyList())
+                val projects = runCatching {
+                    parseWorkspaceProjects(api.listProjects(conn))
+                }.getOrDefault(emptyList())
+                val session = if (!chatId.isNullOrBlank()) {
+                    runCatching { api.chatProjectDirs(conn, chatId) }.getOrNull()
+                } else {
+                    null
+                }
+                Triple(agent, projects, session)
+            }
+        }
+        result.onSuccess { (agent, projects, session) ->
+            val sessionDirs = if (
+                session?.get("source")?.jsonPrimitive?.contentOrNull == "session"
+            ) {
+                parseWorkspaceDirs(session)
+            } else {
+                emptyList()
+            }
+            _state.update {
+                it.copy(
+                    agentProjectDirs = agent,
+                    workspaceProjects = projects,
+                    sessionProjectDirs = sessionDirs,
+                    sessionProjectDirOverride = sessionDirs.isNotEmpty(),
+                    workspacePickerLoading = false,
+                    workspacePickerLoaded = true,
+                )
+            }
+        }.onFailure { e ->
+            _state.update {
+                it.copy(
+                    workspacePickerLoading = false,
+                    workspacePickerLoaded = true,
+                    workspacePickerError = friendly(e),
+                )
+            }
+        }
+    }
+
+    /**
+     * 保存工作区选择。
+     *
+     * 勾选同步时先写智能体默认，再写会话；第二步失败不回滚第一步，
+     * 与 console 一致，错误文案会明确说明是部分成功。
+     */
+    suspend fun applyWorkspaceSelection(
+        dirs: List<ChatWorkspaceDir>,
+        syncToAgent: Boolean,
+    ): Boolean {
+        val conn = currentConnection ?: return false
+        val normalized = dirs
+            .filter { it.path.isNotBlank() }
+            .distinctBy { it.path }
+            .take(WORKSPACE_DIR_LIMIT)
+        val chatId = _state.value.currentChatId
+        _state.update { it.copy(workspacePickerBusy = true, workspacePickerError = null) }
+        var agentSynced = false
+        return try {
+            withContext(Dispatchers.IO) {
+                if (syncToAgent) {
+                    if (normalized.isEmpty()) {
+                        api.resetProjectDirs(conn)
+                    } else {
+                        api.setProjectDirs(conn, normalized.map { it.path to it.label })
+                    }
+                    agentSynced = true
+                }
+                if (chatId.isNullOrBlank()) {
+                    _state.update {
+                        it.copy(
+                            pendingProjectDirs = normalized,
+                            sessionProjectDirs = emptyList(),
+                            sessionProjectDirOverride = normalized.isNotEmpty(),
+                        )
+                    }
+                } else if (normalized.isEmpty()) {
+                    api.clearChatProjectDirs(conn, chatId)
+                    _state.update {
+                        it.copy(
+                            sessionProjectDirs = emptyList(),
+                            sessionProjectDirOverride = false,
+                            pendingProjectDirs = emptyList(),
+                        )
+                    }
+                } else {
+                    api.setChatProjectDirs(conn, chatId, normalized.map { it.path to it.label })
+                    _state.update {
+                        it.copy(
+                            sessionProjectDirs = normalized,
+                            sessionProjectDirOverride = true,
+                            pendingProjectDirs = emptyList(),
+                        )
+                    }
+                }
+            }
+            if (agentSynced) {
+                _state.update { it.copy(agentProjectDirs = normalized) }
+            }
+            _state.update { it.copy(workspacePickerBusy = false) }
+            refreshProjectDir()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update {
+                it.copy(
+                    agentProjectDirs = if (agentSynced) normalized else it.agentProjectDirs,
+                    workspacePickerBusy = false,
+                    workspacePickerError = if (agentSynced) {
+                        Texts.get(R.string.chatdir_partial_sync_error)
+                    } else {
+                        friendly(e)
+                    },
+                )
+            }
+            false
+        }
+    }
+
+    /** 清除会话覆盖，恢复跟随智能体默认；不修改智能体默认目录。 */
+    suspend fun clearWorkspaceOverride(): Boolean {
+        val conn = currentConnection ?: return false
+        val chatId = _state.value.currentChatId
+        _state.update { it.copy(workspacePickerBusy = true, workspacePickerError = null) }
+        return try {
+            withContext(Dispatchers.IO) {
+                if (!chatId.isNullOrBlank()) api.clearChatProjectDirs(conn, chatId)
+            }
+            _state.update {
+                it.copy(
+                    sessionProjectDirs = emptyList(),
+                    sessionProjectDirOverride = false,
+                    pendingProjectDirs = emptyList(),
+                    workspacePickerBusy = false,
+                )
+            }
+            refreshProjectDir()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update {
+                it.copy(workspacePickerBusy = false, workspacePickerError = friendly(e))
+            }
+            false
+        }
+    }
+
+    /** 新建对话时把暂存目录写入该对话；失败时保留暂存，不阻塞发消息。 */
+    private suspend fun flushPendingWorkspace(conn: Connection, chatId: String): Boolean {
+        val pending = _state.value.pendingProjectDirs
+        if (pending.isEmpty()) return true
+        return runCatching {
+            withContext(Dispatchers.IO) {
+                api.setChatProjectDirs(conn, chatId, pending.map { it.path to it.label })
+            }
+        }.onSuccess {
+            val primary = pending.first()
+            _state.update {
+                it.copy(
+                    sessionProjectDirs = pending,
+                    sessionProjectDirOverride = true,
+                    pendingProjectDirs = emptyList(),
+                    projectDir = ProjectDirDto(
+                        path = primary.path,
+                        name = primary.name,
+                        exists = true,
+                    ),
+                )
+            }
+        }.onFailure { e ->
+            _state.update { it.copy(workspacePickerError = friendly(e)) }
+        }.isSuccess
     }
 
     /** 为当前会话单独指定项目目录；传 null 恢复跟随智能体默认。 */
@@ -1445,10 +1716,13 @@ class ChatViewModel(
      * 失败返回 null 而不是写全局错误：这里的调用发生在弹窗里，
      * 提示放在弹窗内更合适，也不该把输入条上方的错误条拉出来。
      */
-    suspend fun browseProjectDirs(path: String): io.qwenpaw.node.data.model.BrowseDirsDto? {
+    suspend fun browseProjectDirs(
+        path: String,
+        showHidden: Boolean = true,
+    ): io.qwenpaw.node.data.model.BrowseDirsDto? {
         val conn = currentConnection ?: return null
         return runCatching {
-            withContext(Dispatchers.IO) { api.browseDirs(conn, path) }
+            withContext(Dispatchers.IO) { api.browseDirs(conn, path, showHidden) }
         }.getOrNull()
     }
 
@@ -1664,8 +1938,15 @@ class ChatViewModel(
      * [reloadHistory] 为 false 时只同步标题与运行状态，不再重复拉历史，
      * 避免刷新列表时把消息列表清空重建。
      */
-    fun openChat(chatId: String, reloadHistory: Boolean = true) {
+    fun openChat(
+        chatId: String,
+        reloadHistory: Boolean = true,
+        preservePending: Boolean = false,
+    ) {
         val conn = currentConnection ?: return
+        if (!preservePending) {
+            _state.update { it.copy(pendingProjectDirs = emptyList()) }
+        }
         if (!reloadHistory && chatId == _state.value.currentChatId) {
             _state.update {
                 val chat = it.chats.firstOrNull { c -> c.id == chatId }
@@ -1814,22 +2095,24 @@ class ChatViewModel(
             val sessionId = "mobile-" + UUID.randomUUID().toString().take(8)
             // 手动新建同样写入占位名：首条消息发出后服务端才会生成标题，
             // 而它的判断起点正是这个占位名。
-            runCatching {
+            val chat = runCatching {
                 withContext(Dispatchers.IO) {
                     api.createChat(conn, NEW_CHAT_NAME, sessionId, userId, placeholder = true)
                 }
+            }.getOrElse { e ->
+                _state.update { it.copy(error = friendly(e)) }
+                return@launch
             }
-                .onSuccess { chat ->
-                    placeholderNames[chat.id] = NEW_CHAT_NAME
-                    // 不要在这里先把 currentChatId 改成新 id：openChat 靠它判断
-                    // 「上一份视图属于哪个对话」。提前改掉会让上一个对话的内容
-                    // 被当成新对话的本地视图，界面停在原对话上，缓存也被写脏。
-                    _state.update {
-                        it.copy(chats = listOf(chat) + it.chats, pendingEmptyChatId = chat.id)
-                    }
-                    openChat(chat.id)
-                }
-                .onFailure { e -> _state.update { it.copy(error = friendly(e)) } }
+            // 暂存工作区必须在对话对用户可见前写入，否则文件页会用旧目录。
+            flushPendingWorkspace(conn, chat.id)
+            placeholderNames[chat.id] = NEW_CHAT_NAME
+            // 不要在这里先把 currentChatId 改成新 id：openChat 靠它判断
+            // 「上一份视图属于哪个对话」。提前改掉会让上一个对话的内容
+            // 被当成新对话的本地视图，界面停在原对话上，缓存也被写脏。
+            _state.update {
+                it.copy(chats = listOf(chat) + it.chats, pendingEmptyChatId = chat.id)
+            }
+            openChat(chat.id, preservePending = true)
         }
     }
 
@@ -1982,6 +2265,7 @@ class ChatViewModel(
                 }
                 chatId = created.id
                 placeholderNames[created.id] = placeholder
+                flushPendingWorkspace(conn, created.id)
                 _state.update { it.copy(chats = listOf(created) + it.chats, currentChatId = created.id) }
                 io.qwenpaw.node.log.RunLog.d(
                     io.qwenpaw.node.log.LogKind.STREAM,

@@ -152,12 +152,15 @@ fun WorkspaceScreen(
     onCancelDownload: () -> Unit,
     onDismissDownload: () -> Unit,
     write: WorkspaceWriteActions,
+    /** 聊天入口的工作区弹层；null 表示智能体配置入口。 */
+    chatWorkspace: ChatWorkspaceUi? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // 预览页需要「下载当前文件」，而预览模型只带标题与体积，因此记住打开它的条目。
     var openedEntry by remember { mutableStateOf<WorkspaceEntry?>(null) }
     var showProjects by remember { mutableStateOf(false) }
+    var showChatWorkspace by remember { mutableStateOf(false) }
     var showMemoryStatus by remember { mutableStateOf(false) }
     // 选中文件到开始上传之间要复制到 cacheDir；期间用模态提示挡住重复触发。
     var staging by remember { mutableStateOf(false) }
@@ -216,8 +219,12 @@ fun WorkspaceScreen(
     }
 
     val manageProjects = {
-        showProjects = true
-        onLoadProjects()
+        if (state.fromChat) {
+            showChatWorkspace = true
+        } else {
+            showProjects = true
+            onLoadProjects()
+        }
     }
     val openUpload = {
         write.beginUpload()
@@ -229,10 +236,13 @@ fun WorkspaceScreen(
         topBar = {
             QwenTopBar(
                 title = stringResource(R.string.workspace_title),
-                subtitle = stringResource(R.string.workspace_subtitle),
+                subtitle = stringResource(
+                    if (state.fromChat) R.string.workspace_subtitle_from_chat
+                    else R.string.workspace_subtitle,
+                ),
                 onBack = onBack,
                 actions = {
-                    if (state.root == WorkspaceRoot.WORKSPACE) {
+                    if (!state.fromChat && state.root == WorkspaceRoot.WORKSPACE) {
                         IconCircle(
                             icon = QwenIcons.settings,
                             description = stringResource(R.string.workspace_agent_settings),
@@ -366,6 +376,13 @@ fun WorkspaceScreen(
         )
     }
 
+    if (showChatWorkspace && chatWorkspace != null) {
+        ChatWorkspaceSheet(
+            ui = chatWorkspace,
+            onDismiss = { showChatWorkspace = false },
+        )
+    }
+
     if (showProjects) {
         ProjectAdminDialog(
             state = state,
@@ -462,13 +479,24 @@ private fun FileNavigatorCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.workspace_navigator_title),
+                    text = state.scopeName.takeIf { it.isNotBlank() }?.let {
+                        stringResource(R.string.workspace_navigator_project, it)
+                    } ?: stringResource(R.string.workspace_navigator_title),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                val rootPath = state.scopePath.takeIf { it.isNotBlank() }
                 Text(
-                    text = stringResource(state.root.titleRes) +
-                        state.path.takeIf { it.isNotBlank() }?.let { " / $it" }.orEmpty(),
+                    text = if (rootPath != null) {
+                        if (state.path.isBlank()) {
+                            rootPath
+                        } else {
+                            rootPath.trimEnd('/') + "/" + state.path
+                        }
+                    } else {
+                        stringResource(state.root.titleRes) +
+                            state.path.takeIf { it.isNotBlank() }?.let { " / $it" }.orEmpty()
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

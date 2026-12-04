@@ -15,6 +15,7 @@ import io.qwenpaw.node.data.remote.PagedList
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.data.remote.UploadConflictException
 import io.qwenpaw.node.data.remote.UploadConflictPolicy
+import io.qwenpaw.node.data.remote.WorkspaceRequestScope
 import io.qwenpaw.node.ui.i18n.Texts
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -156,6 +157,13 @@ internal const val EDIT_MAX_CHARS = 2 * 1024 * 1024
 
 data class WorkspaceUiState(
     val root: WorkspaceRoot = WorkspaceRoot.WORKSPACE,
+    /** 聊天入口：工作区页签按会话项目目录解析（root=project）。 */
+    val fromChat: Boolean = false,
+    val scopeChatId: String? = null,
+    val scopeSessionDir: String? = null,
+    /** 导航卡展示的绝对路径与名称。 */
+    val scopePath: String = "",
+    val scopeName: String = "",
     val path: String = "",
     val entries: List<WorkspaceEntry> = emptyList(),
     val loading: Boolean = false,
@@ -221,6 +229,14 @@ data class WorkspaceUiState(
             download?.phase != DownloadPhase.RUNNING &&
             upload?.phase != UploadPhase.RUNNING &&
             upload?.phase != UploadPhase.WAITING_CONFLICT
+
+    /** 作用域变化时用来重启目录监听与重新加载。 */
+    val scopeKey: String
+        get() = if (!fromChat) {
+            "agent"
+        } else {
+            "chat:${scopeChatId.orEmpty()}:${scopeSessionDir.orEmpty()}"
+        }
 
     /** 编辑入口不可用时的原因，供界面显示。 */
     val editBlockedReason: String?
@@ -321,6 +337,7 @@ class WorkspaceViewModel(
     private var limitJob: Job? = null
     private var watchJob: Job? = null
     private var watchRoot: String? = null
+    private var scopeMetaJob: Job? = null
 
     /** 冲突挂起时等待用户决定的文件；重试时只发这些。 */
     private var pendingConflicts: List<StagedUpload> = emptyList()
@@ -338,6 +355,130 @@ class WorkspaceViewModel(
         refresh()
     }
 
+    /** 智能体配置入口：工作区根使用 `root=workspace`。 */
+    fun enterAgentScope() {
+        enterScope(fromChat = false, chatId = null, sessionDir = null)
+    }
+
+    /** 聊天入口：工作区根使用 `root=project`，并带会话作用域。 */
+    fun enterChatScope(chatId: String?, sessionDir: String?, force: Boolean = false) {
+        enterScope(fromChat = true, chatId = chatId, sessionDir = sessionDir, force = force)
+    }
+
+    private fun enterScope(
+        fromChat: Boolean,
+        chatId: String?,
+        sessionDir: String?,
+        force: Boolean = false,
+    ) {
+        val nextKey = if (!fromChat) {
+            "agent"
+        } else {
+            "chat:${chatId.orEmpty()}:${sessionDir.orEmpty()}"
+        }
+        if (!force && _state.value.scopeKey == nextKey && _state.value.loaded) return
+        ensureUploadLimit()
+        generation++
+        paged = null
+        previewJob?.cancel()
+        downloadJob?.cancel()
+        editJob?.cancel()
+        uploadJob?.cancel()
+        scopeMetaJob?.cancel()
+        watchJob?.cancel()
+        watchRoot = null
+        _state.update {
+            it.copy(
+                fromChat = fromChat,
+                scopeChatId = chatId,
+                scopeSessionDir = sessionDir,
+                scopePath = sessionDir.orEmpty(),
+                scopeName = sessionDir.orEmpty().substringAfterLast('/'),
+                root = WorkspaceRoot.WORKSPACE,
+                path = "",
+                entries = emptyList(),
+                loading = false,
+                loadingMore = false,
+                loaded = false,
+                hasMore = true,
+                error = null,
+                preview = null,
+                plan = null,
+                preparing = false,
+                download = null,
+                edit = null,
+                upload = null,
+                sourceTags = emptyList(),
+            )
+        }
+        refresh()
+        loadScopeMeta()
+    }
+
+    private fun loadScopeMeta() {
+        val conn = connection() ?: return
+        val chatId = _state.value.scopeChatId
+        val pending = _state.value.scopeSessionDir
+        scopeMetaJob?.cancel()
+        scopeMetaJob = scope.launch {
+            val path = when {
+                !pending.isNullOrBlank() -> pending
+                _state.value.fromChat && !chatId.isNullOrBlank() -> {
+                    val session = withContext(Dispatchers.IO) {
+                        runCatching { api.chatProjectDirs(conn, chatId) }.getOrNull()
+                    }
+                    val sessionPath = if (
+                        session?.get("source")?.jsonPrimitive?.contentOrNull == "session"
+                    ) {
+                        (session["project_dirs"] as? kotlinx.serialization.json.JsonArray)
+                            ?.firstOrNull()
+                            ?.jsonObject
+                            ?.get("path")
+                            ?.jsonPrimitive
+                            ?.contentOrNull
+                    } else {
+                        null
+                    }
+                    sessionPath ?: projectDirectoryPath(conn)
+                }
+                else -> workspaceDirectoryPath(conn)
+            }
+            if (path.isNullOrBlank()) return@launch
+            _state.update {
+                it.copy(
+                    scopePath = path,
+                    scopeName = path.substringAfterLast('/').ifBlank { path },
+                )
+            }
+        }
+    }
+
+    private suspend fun projectDirectoryPath(conn: Connection): String? {
+        val dir = withContext(Dispatchers.IO) {
+            runCatching { api.projectDirectory(conn) }.getOrNull()
+        } ?: return null
+        return dir.path.takeIf { it.isNotBlank() } ?: dir.workspaceDir
+    }
+
+    private suspend fun workspaceDirectoryPath(conn: Connection): String? {
+        val dir = withContext(Dispatchers.IO) {
+            runCatching { api.projectDirectory(conn) }.getOrNull()
+        } ?: return null
+        return dir.workspaceDir?.takeIf { it.isNotBlank() } ?: dir.path
+    }
+
+    private fun rootParam(root: WorkspaceRoot): String =
+        if (_state.value.fromChat && root == WorkspaceRoot.WORKSPACE) "project" else root.param
+
+    private fun fileScope(root: WorkspaceRoot): WorkspaceRequestScope? {
+        if (!_state.value.fromChat) return null
+        if (root != WorkspaceRoot.WORKSPACE && root != WorkspaceRoot.PROJECT) return null
+        return WorkspaceRequestScope(
+            chatId = _state.value.scopeChatId,
+            sessionDir = _state.value.scopeSessionDir,
+        ).takeIf { it.active }
+    }
+
     /**
      * 取一次服务端的上传上限。
      *
@@ -348,7 +489,9 @@ class WorkspaceViewModel(
     suspend fun binaryFile(entry: WorkspaceEntry): ByteArray? {
         val conn = connection() ?: return null
         return runCatching {
-            withContext(Dispatchers.IO) { api.workspaceBinaryFile(conn, entry.path) }
+            withContext(Dispatchers.IO) {
+                api.workspaceBinaryFile(conn, entry.path, fileScope(_state.value.root))
+            }
         }.getOrNull()
     }
 
@@ -566,12 +709,14 @@ class WorkspaceViewModel(
     /** 订阅工作区文件变化；只在列表页自动刷新，预览与编辑时不打断用户。 */
     fun startWatching() {
         val conn = connection() ?: return
-        val root = _state.value.root.param
-        if (watchJob?.isActive == true && watchRoot == root) return
+        val root = rootParam(_state.value.root)
+        val requestScope = fileScope(_state.value.root)
+        val key = "${_state.value.scopeKey}|$root"
+        if (watchJob?.isActive == true && watchRoot == key) return
         watchJob?.cancel()
-        watchRoot = root
+        watchRoot = key
         watchJob = scope.launch {
-            api.workspaceWatchFrames(conn, root).collect { frame ->
+            api.workspaceWatchFrames(conn, root, requestScope).collect { frame ->
                 if (!frame.contains("\"file_change\"")) return@collect
                 if (_state.value.preview == null && _state.value.edit == null) {
                     kotlinx.coroutines.delay(600)
@@ -770,9 +915,11 @@ class WorkspaceViewModel(
         }
         val root = _state.value.root
         val path = _state.value.path
+        val param = rootParam(root)
+        val requestScope = fileScope(root)
         val list = PagedList.ofCursor<WorkspaceEntry> { cursor ->
             val page = withContext(Dispatchers.IO) {
-                api.workspaceTree(conn, root.param, path.ifBlank { null }, cursor, PAGE_SIZE)
+                api.workspaceTree(conn, param, path.ifBlank { null }, cursor, PAGE_SIZE, requestScope)
             }
             CursorPage(page.entries.map { it.toEntry() }, page.hasMore, page.nextCursor)
         }
@@ -1160,10 +1307,19 @@ class WorkspaceViewModel(
                 var eof = false
                 var truncated = false
                 val target = if (reset) AUTO_PREVIEW_BYTES else offset + CONTINUE_PREVIEW_BYTES
+                val rootParam = rootParam(_state.value.root)
+                val requestScope = fileScope(_state.value.root)
                 while (!eof && offset < target) {
                     currentCoroutineContext().ensureActive()
                     val chunk = withContext(Dispatchers.IO) {
-                        api.workspaceFileContent(conn, _state.value.root.param, entry.path, offset, CONTENT_CHUNK)
+                        api.workspaceFileContent(
+                            conn,
+                            rootParam,
+                            entry.path,
+                            offset,
+                            CONTENT_CHUNK,
+                            requestScope,
+                        )
                     }
                     if (gen != generation) return@launch
                     builder.append(chunk.content)
@@ -1218,7 +1374,12 @@ class WorkspaceViewModel(
                 val bytes = withContext(Dispatchers.IO) {
                     val out = CappedByteArrayOutputStream(IMAGE_MAX_BYTES)
                     downloadClient.download(
-                        api.workspaceFileDownloadRequest(conn, _state.value.root.param, entry.path),
+                        api.workspaceFileDownloadRequest(
+                            conn,
+                            rootParam(_state.value.root),
+                            entry.path,
+                            fileScope(_state.value.root),
+                        ),
                         out,
                     )
                     out.toByteArray()
@@ -1280,7 +1441,7 @@ class WorkspaceViewModel(
             it.copy(
                 edit = EditState(
                     title = text.title,
-                    rootParam = state.root.param,
+                    rootParam = rootParam(state.root),
                     path = entry.path,
                     draft = text.content,
                     savedText = text.content,
@@ -1352,7 +1513,14 @@ class WorkspaceViewModel(
                     return@launch
                 }
                 val result = withContext(Dispatchers.IO) {
-                    api.workspaceSaveFileContent(conn, edit.rootParam, edit.path, edit.draft, etag)
+                    api.workspaceSaveFileContent(
+                        conn,
+                        edit.rootParam,
+                        edit.path,
+                        edit.draft,
+                        etag,
+                        if (edit.rootParam == "project") fileScope(_state.value.root) else null,
+                    )
                 }
                 _state.update { state ->
                     val current = state.edit ?: return@update state
@@ -1402,7 +1570,12 @@ class WorkspaceViewModel(
         editJob = scope.launch {
             try {
                 val (text, etag) = withContext(Dispatchers.IO) {
-                    readWholeText(conn, edit.rootParam, edit.path)
+                    readWholeText(
+                        conn,
+                        edit.rootParam,
+                        edit.path,
+                        if (edit.rootParam == "project") fileScope(_state.value.root) else null,
+                    )
                 }
                 if (etag.isNullOrBlank()) {
                     throw IOException(Texts.get(R.string.workspace_error_version_missing))
@@ -1459,12 +1632,13 @@ class WorkspaceViewModel(
         conn: Connection,
         rootParam: String,
         path: String,
+        scope: WorkspaceRequestScope? = null,
     ): Pair<String, String?> {
         val builder = StringBuilder()
         var offset = 0L
         var etag: String? = null
         while (true) {
-            val chunk = api.workspaceFileContent(conn, rootParam, path, offset, CONTENT_CHUNK)
+            val chunk = api.workspaceFileContent(conn, rootParam, path, offset, CONTENT_CHUNK, scope)
             builder.append(chunk.content)
             etag = chunk.etag ?: etag
             if (chunk.eof) break
@@ -1623,7 +1797,13 @@ class WorkspaceViewModel(
                 try {
                     val result = withContext(Dispatchers.IO) {
                         api.workspaceFileUpload(
-                            conn, root.param, targetPath, staged.file, staged.name, conflict,
+                            conn,
+                            rootParam(root),
+                            targetPath,
+                            staged.file,
+                            staged.name,
+                            conflict,
+                            fileScope(root),
                         )
                     }
                     if (result.files.firstOrNull()?.status == "skipped") skipped++ else succeeded++
@@ -1761,7 +1941,9 @@ class WorkspaceViewModel(
         _state.update { it.copy(preparing = true, error = null) }
         scope.launch {
             try {
-                val files = withContext(Dispatchers.IO) { collectFiles(conn, root.param, basePath) }
+                val files = withContext(Dispatchers.IO) {
+                    collectFiles(conn, rootParam(root), basePath, fileScope(root))
+                }
                 if (files.isEmpty()) {
                     _state.update {
                         it.copy(
@@ -1858,7 +2040,12 @@ class WorkspaceViewModel(
         try {
             out.use { stream ->
                 downloadClient.download(
-                    api.workspaceFileDownloadRequest(conn, _state.value.root.param, plan.entry.path),
+                    api.workspaceFileDownloadRequest(
+                        conn,
+                        rootParam(_state.value.root),
+                        plan.entry.path,
+                        fileScope(_state.value.root),
+                    ),
                     stream,
                 ) { read, total ->
                     updateDownload(gen) {
@@ -1921,7 +2108,12 @@ class WorkspaceViewModel(
             try {
                 val written = out.use { stream ->
                     downloadClient.download(
-                        api.workspaceFileDownloadRequest(conn, _state.value.root.param, file.path),
+                        api.workspaceFileDownloadRequest(
+                            conn,
+                            rootParam(_state.value.root),
+                            file.path,
+                            fileScope(_state.value.root),
+                        ),
                         stream,
                     ) { read, total ->
                         updateDownload(gen) {
@@ -1979,6 +2171,7 @@ class WorkspaceViewModel(
         conn: Connection,
         root: String,
         basePath: String,
+        scope: WorkspaceRequestScope? = null,
     ): List<DirectoryFile> {
         val result = mutableListOf<DirectoryFile>()
         val visited = mutableSetOf<String>()
@@ -1988,7 +2181,14 @@ class WorkspaceViewModel(
             if (!visited.add(dir)) continue
             var cursor: String? = null
             while (true) {
-                val page = api.workspaceTree(conn, root, dir.ifBlank { null }, cursor, PAGE_SIZE)
+                val page = api.workspaceTree(
+                    conn,
+                    root,
+                    dir.ifBlank { null },
+                    cursor,
+                    PAGE_SIZE,
+                    scope,
+                )
                 page.entries.forEach { entry ->
                     when {
                         entry.kind == "directory" -> stack.add(entry.path)

@@ -23,6 +23,7 @@ object AppRoutes {
     const val CHAT_SEARCH = "chat/search"
     const val CHAT_ARCHIVED = "chat/archived"
     const val CHAT_SOURCE = "chat/source"
+    const val CHAT_FILES = "chat/files"
     const val INBOX_FULL = "inbox"
 
     // 本机设置。

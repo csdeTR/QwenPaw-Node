@@ -282,6 +282,19 @@ enum class UploadConflictPolicy(val param: String) {
 }
 
 /**
+ * 工作区文件请求的会话作用域。
+ *
+ * 有 chat id 时服务端按该对话的项目目录解析 `root=project`；没有 chat id 时用
+ * 暂存目录头。两者互斥，不能同时发。
+ */
+data class WorkspaceRequestScope(
+    val chatId: String? = null,
+    val sessionDir: String? = null,
+) {
+    val active: Boolean get() = !chatId.isNullOrBlank() || !sessionDir.isNullOrBlank()
+}
+
+/**
  * QwenPaw REST 客户端。
  *
  * 只使用服务端已存在的路由：auth、version、agents、chats、
@@ -2946,6 +2959,7 @@ class QwenPawApi(
         path: String? = null,
         cursor: String? = null,
         limit: Int = WORKSPACE_TREE_LIMIT,
+        scope: WorkspaceRequestScope? = null,
     ): WorkspaceTreeDto = decode(
         execute(
             baseBuilder(
@@ -2960,6 +2974,7 @@ class QwenPawApi(
                         "limit" to limit.toString(),
                     ),
                 ),
+                scope,
             ).get().build(),
         ),
         WorkspaceTreeDto.serializer(),
@@ -2977,6 +2992,7 @@ class QwenPawApi(
         path: String,
         offset: Long,
         limit: Int = WORKSPACE_CONTENT_LIMIT,
+        scope: WorkspaceRequestScope? = null,
     ): WorkspaceFileContentDto = decode(
         execute(
             baseBuilder(
@@ -2991,6 +3007,7 @@ class QwenPawApi(
                         "limit" to limit.toString(),
                     ),
                 ),
+                scope,
             ).get().build(),
         ),
         WorkspaceFileContentDto.serializer(),
@@ -3055,10 +3072,16 @@ class QwenPawApi(
      * 服务端会回 `Accept-Ranges: bytes`，但带 `Range` 仍返回 200 与完整内容，
      * 因此调用方不能做续传；中断后只能整文件重下。
      */
-    fun workspaceFileDownloadRequest(conn: Connection, root: String, path: String): Request =
+    fun workspaceFileDownloadRequest(
+        conn: Connection,
+        root: String,
+        path: String,
+        scope: WorkspaceRequestScope? = null,
+    ): Request =
         baseBuilder(
             conn,
             workspaceUrl(conn, "/api/workspace/file-download", mapOf("root" to root, "path" to path)),
+            scope,
         ).get().build()
 
     /**
@@ -3074,6 +3097,7 @@ class QwenPawApi(
         path: String,
         content: String,
         etag: String?,
+        scope: WorkspaceRequestScope? = null,
     ): WorkspaceSaveResultDto {
         val body = buildJsonObject { put("content", content) }.toString().toRequestBody(JSON_MEDIA)
         val builder = baseBuilder(
@@ -3083,6 +3107,7 @@ class QwenPawApi(
                 "/api/workspace/file-content",
                 mapOf("root" to root, "path" to path),
             ),
+            scope,
         ).put(body)
         if (etag != null) builder.header("If-Match", etag)
         return decode(execute(builder.build()), WorkspaceSaveResultDto.serializer())
@@ -3104,6 +3129,7 @@ class QwenPawApi(
         file: File,
         fileName: String,
         conflict: UploadConflictPolicy? = null,
+        scope: WorkspaceRequestScope? = null,
     ): WorkspaceUploadResultDto {
         val body = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
@@ -3118,7 +3144,7 @@ class QwenPawApi(
                 "conflict" to conflict?.param,
             ),
         )
-        val request = baseBuilder(conn, url).post(body).build()
+        val request = baseBuilder(conn, url, scope).post(body).build()
         return try {
             decode(execute(request), WorkspaceUploadResultDto.serializer())
         } catch (e: ApiException) {
@@ -4766,10 +4792,12 @@ class QwenPawApi(
     fun workspaceWatchFrames(
         conn: Connection,
         root: String,
+        scope: WorkspaceRequestScope? = null,
     ): kotlinx.coroutines.flow.Flow<String> = sseFrames(
         baseBuilder(
             conn,
             workspaceUrl(conn, "/api/workspace/watch", mapOf("root" to root)),
+            scope,
         ).header("Accept", "text/event-stream").build(),
     )
 
@@ -4895,11 +4923,15 @@ class QwenPawApi(
         ).jsonObject
 
     /** `GET /api/workspace/binary-files/{path}`，图片/PDF/CSV 原始字节。 */
-    fun workspaceBinaryFile(conn: Connection, path: String): ByteArray {
+    fun workspaceBinaryFile(
+        conn: Connection,
+        path: String,
+        scope: WorkspaceRequestScope? = null,
+    ): ByteArray {
         val builder = resolve(conn.baseUrl, "/api/workspace/binary-files").newBuilder()
         path.split('/').filter { it.isNotEmpty() }.forEach { builder.addPathSegment(it) }
         val url = applyToken(conn, builder.build())
-        return client.newCall(baseBuilder(conn, url).get().build()).execute().use { response ->
+        return client.newCall(baseBuilder(conn, url, scope).get().build()).execute().use { response ->
             if (!response.isSuccessful) {
                 throw failureOf(
                     response.code,
@@ -4991,8 +5023,17 @@ class QwenPawApi(
         return url.newBuilder().addQueryParameter("token", token).build()
     }
 
-    private fun baseBuilder(conn: Connection, url: HttpUrl): Request.Builder {
+    private fun baseBuilder(
+        conn: Connection,
+        url: HttpUrl,
+        scope: WorkspaceRequestScope? = null,
+    ): Request.Builder {
         val builder = Request.Builder().url(url).header("X-Agent-Id", conn.agentId)
+        scope?.chatId?.takeIf { it.isNotBlank() }?.let {
+            builder.header("X-Chat-Id", it)
+        } ?: scope?.sessionDir?.takeIf { it.isNotBlank() }?.let {
+            builder.header("X-Session-Project-Dir", it)
+        }
         languageTag().takeIf { it.isNotBlank() }?.let {
             builder.header("Accept-Language", it)
         }
