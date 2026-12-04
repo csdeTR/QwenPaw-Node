@@ -735,7 +735,7 @@ private fun ExecutionTab(
         loopTab == "default" -> StandardLoopGates(form, onForm)
         loopTab == "goal" -> GoalLoopGates(form, onForm)
         loopTab == "mission" -> MissionLoopGates(form, onForm)
-        else -> AdvisorLoopGate(form, onForm, advisorDraft, onAdvisorDraft)
+        else -> AdvisorLoopGate(advisorDraft, onAdvisorDraft)
     }
 
     QwenSectionHeader(stringResource(R.string.runconfig_section_approval))
@@ -947,7 +947,6 @@ private fun GoalLoopGates(form: RunningConfigForm, onForm: (RunningConfigForm) -
         title = stringResource(R.string.runconfig_loop_goal),
         description = stringResource(R.string.runconfig_loop_goal_desc),
     )
-    StandardGateCards(form, onForm)
     GoalGateCards(form, onForm)
 }
 
@@ -1001,8 +1000,6 @@ private fun MissionLoopGates(form: RunningConfigForm, onForm: (RunningConfigForm
         title = stringResource(R.string.runconfig_loop_mission),
         description = stringResource(R.string.runconfig_loop_mission_desc),
     )
-    StandardGateCards(form, onForm)
-    GoalGateCards(form, onForm)
     MissionGateCards(form, onForm)
 }
 
@@ -1075,19 +1072,11 @@ private fun MissionGateCards(form: RunningConfigForm, onForm: (RunningConfigForm
 }
 
 @Composable
-private fun AdvisorLoopGate(
-    form: RunningConfigForm,
-    onForm: (RunningConfigForm) -> Unit,
-    enabled: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
+private fun AdvisorLoopGate(enabled: Boolean, onChange: (Boolean) -> Unit) {
     LoopDetailCard(
         title = stringResource(R.string.runconfig_loop_advisor),
         description = stringResource(R.string.runconfig_loop_advisor_desc),
     )
-    StandardGateCards(form, onForm)
-    GoalGateCards(form, onForm)
-    MissionGateCards(form, onForm)
     GateCard(
         title = stringResource(R.string.runconfig_advisor_gate),
         description = stringResource(R.string.runconfig_advisor_gate_hint),
