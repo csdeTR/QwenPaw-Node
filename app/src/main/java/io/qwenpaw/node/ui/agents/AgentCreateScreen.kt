@@ -79,7 +79,7 @@ import io.qwenpaw.node.ui.design.QwenTokens
  * 工作目录、邮箱、初始技能，以及「创建后导入其他客户端数据」。
  * 邮箱只在 qwenpaw 后端出现；第三方后端改为显示其 config_fields。
  */
-private enum class AgentCreateSubPage { MAIN, MAIL, SKILLS }
+enum class AgentCreateSubPage { MAIN, MAIL, SKILLS }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -99,6 +99,7 @@ fun AgentCreateScreen(
     onLoginHarness: (String) -> Unit = {},
     onDismissHarnessLogin: () -> Unit = {},
     onOpenInstall: (String) -> Unit = {},
+    initialSubPage: AgentCreateSubPage = AgentCreateSubPage.MAIN,
 ) {
     LaunchedEffect(Unit) { onEnsureOptions() }
     LaunchedEffect(state.draft.backend) {
@@ -108,7 +109,7 @@ fun AgentCreateScreen(
     val validation = state.validation
     var saving by remember { mutableStateOf(false) }
     var skillQuery by remember { mutableStateOf("") }
-    var subPage by rememberSaveable { mutableStateOf(AgentCreateSubPage.MAIN) }
+    var subPage by rememberSaveable { mutableStateOf(initialSubPage) }
     BackHandler {
         if (subPage == AgentCreateSubPage.MAIN) onBack() else subPage = AgentCreateSubPage.MAIN
     }
@@ -243,9 +244,13 @@ fun AgentCreateScreen(
                     }
                 }
                 }
-                val skillsContent: @Composable () -> Unit = {
-                QwenCard {
-                    Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
+                val skillsContent: @Composable (Modifier) -> Unit = { modifier ->
+                QwenCard(modifier = modifier) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(QwenTokens.cardPadding),
+                    ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             QwenChip(
                                 label = stringResource(R.string.agent_create_skills_all),
@@ -287,6 +292,14 @@ fun AgentCreateScreen(
                                 },
                             )
                         }
+                        val effectiveSelected = when {
+                            draft.selectedSkills.isNotEmpty() -> draft.selectedSkills
+                            draft.initialSkills == InitialSkillChoice.ALL ->
+                                state.allSkillNames.toSet()
+                            draft.initialSkills == InitialSkillChoice.BUILTIN ->
+                                state.builtinSkillNames.toSet()
+                            else -> emptySet()
+                        }
                         Spacer(Modifier.height(10.dp))
                         when {
                             state.skillsLoading -> {
@@ -327,15 +340,15 @@ fun AgentCreateScreen(
                                         it.name.contains(skillQuery, ignoreCase = true) ||
                                         it.description.contains(skillQuery, ignoreCase = true)
                                 }
-                                Column(modifier = Modifier.heightIn(max = 260.dp)) {
-                                    LazyColumn {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    LazyColumn(modifier = Modifier.fillMaxSize()) {
                                         items(visible, key = { it.name }) { skill ->
                                             SkillCheckRow(
                                                 skill = skill,
-                                                checked = skill.name in draft.selectedSkills,
+                                                checked = skill.name in effectiveSelected,
                                                 onToggle = {
                                                     onDraftChange {
-                                                        val next = it.selectedSkills.toMutableSet()
+                                                        val next = effectiveSelected.toMutableSet()
                                                         if (!next.add(skill.name)) next.remove(skill.name)
                                                         it.copy(
                                                             selectedSkills = next,
@@ -711,7 +724,7 @@ fun AgentCreateScreen(
 
             Spacer(Modifier.height(28.dp))
         }
-        } else {
+        } else if (subPage == AgentCreateSubPage.MAIL) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -719,12 +732,18 @@ fun AgentCreateScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = QwenTokens.pagePadding),
             ) {
-                if (subPage == AgentCreateSubPage.MAIL) {
-                    mailContent()
-                } else {
-                    skillsContent()
-                }
+                mailContent()
                 Spacer(Modifier.height(28.dp))
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = QwenTokens.pagePadding),
+            ) {
+                skillsContent(Modifier.weight(1f))
+                Spacer(Modifier.height(8.dp))
             }
         }
     }
@@ -1217,6 +1236,12 @@ private fun SkillCheckRow(
                         MaterialTheme.colorScheme.surface
                     },
                     shape = RoundedCornerShape(6.dp),
+                )
+                .border(
+                    1.dp,
+                    if (checked) MaterialTheme.colorScheme.secondary
+                    else MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(6.dp),
                 ),
             contentAlignment = Alignment.Center,
         ) {
