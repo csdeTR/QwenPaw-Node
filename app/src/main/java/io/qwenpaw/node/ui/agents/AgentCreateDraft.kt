@@ -8,6 +8,15 @@ import io.qwenpaw.node.data.model.AgentMailPushConfigDto
 /** 邮箱模式：不配、个人邮箱、专用邮箱。 */
 enum class AgentMailMode { NONE, PERSONAL, DEDICATED }
 
+/** 凭据输入框的语义；label/helper 与 16 位校验按域名切换。 */
+enum class MailCredentialKind { AUTH_CODE, GMAIL_APP_PASSWORD, ALIYUN_PASSWORD }
+
+fun mailCredentialKind(domain: String): MailCredentialKind = when (domain.trim()) {
+    "gmail.com" -> MailCredentialKind.GMAIL_APP_PASSWORD
+    "aliyun.com" -> MailCredentialKind.ALIYUN_PASSWORD
+    else -> MailCredentialKind.AUTH_CODE
+}
+
 /** 初始技能来源：全部、仅内置、不选。 */
 enum class InitialSkillChoice { ALL, BUILTIN, NONE }
 
@@ -68,37 +77,63 @@ data class AgentCreateDraft(
     val mailPushMode: MailPushMode = MailPushMode.OFF,
     val mailAccessControl: Boolean = false,
     val mailPollSeconds: Int = 60,
-    val initialSkills: InitialSkillChoice = InitialSkillChoice.BUILTIN,
+    val initialSkills: InitialSkillChoice = InitialSkillChoice.NONE,
     val selectedSkills: Set<String> = emptySet(),
     val backendSettings: Map<String, String> = emptyMap(),
     val importAfterCreate: Boolean = false,
 ) {
     val isQwenPaw: Boolean get() = backend == QWENPAW_BACKEND
 
+    val isThirdParty: Boolean get() = backend != QWENPAW_BACKEND
+
     val isCustomMailDomain: Boolean
         get() = mailDomain.trim().isNotBlank() && mailDomain.trim() !in KnownMailDomains
 
-    /** 名字必填；id 留空由服务端生成。 */
+    val credentialKind: MailCredentialKind get() = mailCredentialKind(mailDomain)
+
+    /** 名字必填；id 留空由服务端生成；第三方必须选定 provider。 */
     fun validate(): AgentCreateValidation {
         val nameError = if (name.isBlank()) AgentNameError.MISSING else null
         val idError = validateAgentId(id)
+        val backendError = if (isThirdParty && backend.isBlank()) {
+            AgentBackendError.PROVIDER_MISSING
+        } else {
+            null
+        }
         val mail = validateMail()
         return AgentCreateValidation(
             nameError = nameError,
             idError = idError,
+            backendError = backendError,
             mailError = mail,
-            canSave = nameError == null && idError == null && mail == null,
+            canSave = nameError == null && idError == null && backendError == null && mail == null,
         )
     }
 
     private fun validateMail(): AgentMailError? {
         if (!isQwenPaw || mailMode == AgentMailMode.NONE) return null
-        if (mailAccount.isBlank()) return AgentMailError.ACCOUNT_MISSING
         if (mailDomain.isBlank()) return AgentMailError.DOMAIN_MISSING
+        if (mailDomain.trim() !in KnownMailDomains) return AgentMailError.DOMAIN_INVALID
         if (isCustomMailDomain && mailProvider !in CustomMailProviders) {
             return AgentMailError.PROVIDER_MISSING
         }
-        if (mailAuthCode.length != AUTH_CODE_LENGTH) return AgentMailError.AUTH_CODE_LENGTH
+        val authCodeRequired = mailMode == AgentMailMode.PERSONAL
+        if (mailMode == AgentMailMode.PERSONAL && mailAccount.isBlank()) {
+            return AgentMailError.ACCOUNT_MISSING
+        }
+        if (authCodeRequired && mailAuthCode.isBlank()) {
+            return AgentMailError.AUTH_CODE_MISSING
+        }
+        if (mailMode == AgentMailMode.DEDICATED && mailAuthCode.isNotBlank() &&
+            mailAccount.isBlank()
+        ) {
+            return AgentMailError.ACCOUNT_MISSING
+        }
+        if (credentialKind != MailCredentialKind.ALIYUN_PASSWORD &&
+            mailAuthCode.isNotBlank() && mailAuthCode.length != AUTH_CODE_LENGTH
+        ) {
+            return AgentMailError.AUTH_CODE_LENGTH
+        }
         return null
     }
 
@@ -118,9 +153,9 @@ data class AgentCreateDraft(
             selectedSkills.toList().sorted()
         } else {
             when (initialSkills) {
-                InitialSkillChoice.ALL -> allSkillNames.ifEmpty { null }
-                InitialSkillChoice.BUILTIN -> builtinSkillNames.ifEmpty { null }
-                InitialSkillChoice.NONE -> null
+                InitialSkillChoice.ALL -> allSkillNames
+                InitialSkillChoice.BUILTIN -> builtinSkillNames
+                InitialSkillChoice.NONE -> emptyList()
             }
         }
         return AgentCreateRequestDto(
@@ -130,7 +165,7 @@ data class AgentCreateDraft(
             workspaceDir = workspaceDir.trim().ifBlank { null },
             skillNames = skillNames,
             mail = if (isQwenPaw) buildMail() else null,
-            backend = backend.takeIf { it != QWENPAW_BACKEND },
+            backend = if (isQwenPaw) QWENPAW_BACKEND else backend,
             backendSettings = if (isQwenPaw) null else backendSettings.filterValues { it.isNotBlank() }
                 .ifEmpty { null },
         )
@@ -177,6 +212,7 @@ data class AgentCreateDraft(
 data class AgentCreateValidation(
     val nameError: AgentNameError? = null,
     val idError: AgentIdError? = null,
+    val backendError: AgentBackendError? = null,
     val mailError: AgentMailError? = null,
     val canSave: Boolean = false,
 )
@@ -185,4 +221,13 @@ enum class AgentNameError { MISSING }
 
 enum class AgentIdError { RESERVED, LENGTH, CHARACTERS }
 
-enum class AgentMailError { ACCOUNT_MISSING, DOMAIN_MISSING, PROVIDER_MISSING, AUTH_CODE_LENGTH }
+enum class AgentMailError {
+    ACCOUNT_MISSING,
+    DOMAIN_MISSING,
+    DOMAIN_INVALID,
+    PROVIDER_MISSING,
+    AUTH_CODE_MISSING,
+    AUTH_CODE_LENGTH,
+}
+
+enum class AgentBackendError { PROVIDER_MISSING }

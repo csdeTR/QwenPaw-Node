@@ -116,6 +116,22 @@ class AgentsApiTest {
     }
 
     @Test
+    fun `create sends qwenpaw backend and empty native skill list`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"id":"native"}"""))
+        api.createAgent(
+            conn,
+            io.qwenpaw.node.data.model.AgentCreateRequestDto(
+                name = "Native",
+                backend = "qwenpaw",
+                skillNames = emptyList(),
+            ),
+        )
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"backend\":\"qwenpaw\""))
+        assertTrue(body.contains("\"skill_names\":[]"))
+    }
+
+    @Test
     fun `copy sends options`() = runBlocking {
         server.enqueue(
             MockResponse().setBody("""{"id":"copy","workspace_dir":"/w/copy"}"""),

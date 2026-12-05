@@ -2370,7 +2370,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     },
                     onDraftChange = viewModel.agentCreate::updateDraft,
                     onTouch = viewModel.agentCreate::touch,
-                    onEnsureOptions = { viewModel.agentCreate.loadOptions() },
+                    onEnsureOptions = { viewModel.agentCreate.loadOptions(force = true) },
                     onSave = { done ->
                         viewModel.agents.create(
                             draft = createState.draft,
@@ -2391,8 +2391,12 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onLoginHarness = viewModel.runtime::login,
                     onDismissHarnessLogin = viewModel.runtime::dismissLogin,
                     onOpenInstall = { url ->
-                        viewModel.market.openInstallUrlDialog(url)
-                        navigator.open(AppRoutes.CONSOLE_MARKET)
+                        if (url.isBlank()) {
+                            navigator.open(AppRoutes.CONSOLE_MARKET)
+                        } else {
+                            viewModel.market.openInstallUrlDialog(url)
+                            navigator.open(AppRoutes.CONSOLE_MARKET)
+                        }
                     },
                 )
             }

@@ -59,3 +59,23 @@ fun AgentCreateScreenWidePreview() {
         )
     }
 }
+
+@PreviewTest
+@Preview(name = "Agent create third party 360", widthDp = 360, heightDp = 900, showBackground = true)
+@Composable
+fun AgentCreateThirdPartyPreview() {
+    QwenPawTheme(mode = ThemeMode.LIGHT) {
+        AgentCreateScreen(
+            state = previewState.copy(
+                draft = previewState.draft.copy(backend = "qoder"),
+            ),
+            portabilityReady = false,
+            onBack = {},
+            onDraftChange = { it },
+            onTouch = {},
+            onEnsureOptions = {},
+            onSave = {},
+            onOpenPortability = {},
+        )
+    }
+}

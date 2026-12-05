@@ -66,12 +66,9 @@ class AgentCreateDraftTest {
     }
 
     @Test
-    fun customDomainRequiresProvider() {
-        val without = validMail.copy(mailDomain = "corp.example")
-        assertEquals(AgentMailError.PROVIDER_MISSING, without.validate().mailError)
-        val with = without.copy(mailProvider = "tencent_exmail")
-        assertNull(with.validate().mailError)
-        assertEquals("tencent_exmail", with.toRequestDto().mail?.credential?.provider)
+    fun customDomainIsRejectedBecauseDropdownOnlyAllowsKnownDomains() {
+        val draft = validMail.copy(mailDomain = "corp.example")
+        assertEquals(AgentMailError.DOMAIN_INVALID, draft.validate().mailError)
     }
 
     @Test
@@ -113,7 +110,7 @@ class AgentCreateDraftTest {
             name = "C",
             initialSkills = InitialSkillChoice.NONE,
         ).toRequestDto(allSkillNames = listOf("x"), builtinSkillNames = listOf("x"))
-        assertNull(none.skillNames)
+        assertEquals(emptyList<String>(), none.skillNames)
     }
 
     @Test
@@ -147,9 +144,10 @@ class AgentCreateDraftTest {
     }
 
     @Test
-    fun qwenpawBackendIsOmittedFromPayload() {
+    fun qwenpawBackendIsAlwaysSent() {
         val dto = AgentCreateDraft(name = "Q").toRequestDto()
-        assertNull(dto.backend)
+        assertEquals(AgentCreateDraft.QWENPAW_BACKEND, dto.backend)
+        assertEquals(emptyList<String>(), dto.skillNames)
     }
 
     @Test
@@ -179,4 +177,59 @@ class AgentCreateDraftTest {
         assertNotNull(dto.mail)
         assertEquals("Mail", dto.name)
     }
+
+
+    @Test
+    fun dedicatedCredentialAndNameAreOptionalUntilCredentialIsFilled() {
+        val empty = AgentCreateDraft(
+            name = "D",
+            mailMode = AgentMailMode.DEDICATED,
+            mailDomain = "163.com",
+            mailAccount = "",
+            mailAuthCode = "",
+        )
+        assertNull(empty.validate().mailError)
+        assertTrue(empty.validate().canSave)
+
+        val partial = empty.copy(mailAccount = "bot", mailAuthCode = "short")
+        assertEquals(AgentMailError.AUTH_CODE_LENGTH, partial.validate().mailError)
+
+        val filled = empty.copy(mailAuthCode = "a".repeat(16))
+        assertEquals(AgentMailError.ACCOUNT_MISSING, filled.validate().mailError)
+    }
+
+    @Test
+    fun aliyunCredentialIsOptionalAndHasNoLengthRule() {
+        val draft = validMail.copy(
+            mailDomain = "aliyun.com",
+            mailAuthCode = "password",
+        )
+        assertNull(draft.validate().mailError)
+        assertEquals(MailCredentialKind.ALIYUN_PASSWORD, draft.credentialKind)
+
+        val empty = AgentCreateDraft(
+            name = "Ali",
+            mailMode = AgentMailMode.DEDICATED,
+            mailDomain = "aliyun.com",
+        )
+        assertNull(empty.validate().mailError)
+    }
+
+    @Test
+    fun gmailKeepsAuthCodeLengthRule() {
+        val draft = validMail.copy(mailDomain = "gmail.com", mailAuthCode = "short")
+        assertEquals(MailCredentialKind.GMAIL_APP_PASSWORD, draft.credentialKind)
+        assertEquals(AgentMailError.AUTH_CODE_LENGTH, draft.validate().mailError)
+    }
+
+    @Test
+    fun thirdPartyRequiresProvider() {
+        val missing = AgentCreateDraft(name = "T", backend = "")
+        assertEquals(AgentBackendError.PROVIDER_MISSING, missing.validate().backendError)
+        assertFalse(missing.validate().canSave)
+
+        val selected = AgentCreateDraft(name = "T", backend = "qoder")
+        assertNull(selected.validate().backendError)
+    }
+
 }

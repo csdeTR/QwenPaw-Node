@@ -2082,7 +2082,7 @@ stdio_buffer_limit_bytes: int   # 默认 50 MB
 
 | 方法 | 路径 | 要点 |
 | --- | --- | --- |
-| POST | `/api/agents` | `{name, description?, id?}`；id 2–64、字母数字下划线连字符、不可 `default` |
+| POST | `/api/agents` | 完整体见下方；id 2–64、字母数字下划线连字符、不可 `default` |
 | PUT | `/api/agents/{id}` | 完整配置；改名/改描述也要整读整写 |
 | DELETE | `/api/agents/{id}` | `default` 不可删；删除会连工作区一起删 |
 | PATCH | `/api/agents/{id}/toggle` | body `{enabled}`；`default` 不可禁用 |
@@ -2092,6 +2092,31 @@ stdio_buffer_limit_bytes: int   # 默认 50 MB
 | GET | `/api/agents/{id}/agent-status` | `{status, running_task_count, last_run_at, last_finish_at}` |
 
 **删除当前实例正在使用的智能体后必须回退到 `default`**，否则实例会指向一个不存在的 id，直到下次重连才以「智能体不存在」暴露。
+
+**`POST /api/agents` 完整载荷**（2.3.0.post1 实测/console 同源）：
+
+```json
+{
+  "id": "optional-id",
+  "name": "名称",
+  "description": "可选",
+  "workspace_dir": "可选绝对路径",
+  "backend": "qwenpaw | codex | qoder",
+  "backend_settings": {"binary": "可选"},
+  "language": null,
+  "skill_names": ["可选"],
+  "mail": {
+    "is_new_account": false,
+    "credential": {"name": "邮箱名", "domain": "163.com", "auth_code": "16 位", "provider": ""},
+    "push": {"mode": "off", "poll_interval_seconds": 60, "access_control_enabled": false}
+  }
+}
+```
+
+- `backend` 总是提交，原生为 `qwenpaw`；第三方隐藏 `mail`/`skill_names`，`backend_settings` 只保留非空项。
+- 邮箱只在原生后端允许。`domain` 由 9 个固定后缀组成（163.com、126.com、yeah.net、qq.com、foxmail.com、sina.com、sina.cn、aliyun.com、gmail.com），已知域名 `provider` 必须为空。
+- `auth_code` 按域名：除 aliyun.com 外为 16 位授权码；aliyun.com 为登录密码且不校验长度。专用邮箱 `is_new_account=true` 时 name/auth_code 可在注册前留空；个人邮箱二者必填。gmail 仍按 16 位校验，但提示使用应用专用密码。
+- 原生 `skill_names` 总是提交，空选为 `[]`；`GET /api/skills/pool` 是唯一来源，`source=builtin` 为内置。
 
 **ACP `tool_parse_mode` 只有三个值**：`call_title`、`update_detail`、`call_detail`。传非法值时 400 的 `detail` 直接列出允许值。`PUT /api/config/acp/node-runtime` 的 400 `detail` 是对象 `{reason_code, reason}`，与上一条不同。
 

@@ -16,6 +16,9 @@ import kotlinx.coroutines.withContext
 data class AgentCreateUiState(
     val draft: AgentCreateDraft = AgentCreateDraft(),
     val backends: List<AgentBackendDto> = emptyList(),
+    val backendsLoading: Boolean = false,
+    val backendsLoaded: Boolean = false,
+    val backendsError: String? = null,
     val skills: List<PoolSkillDto> = emptyList(),
     val skillsLoading: Boolean = false,
     val skillsLoaded: Boolean = false,
@@ -66,18 +69,35 @@ class AgentCreateViewModel(
 
     fun loadOptions(force: Boolean = false) {
         val current = _state.value
-        if (!force && (current.skillsLoaded || current.skillsLoading)) return
-        _state.update { it.copy(skillsLoading = true, skillsError = null) }
+        if (!force &&
+            (current.skillsLoaded || current.skillsLoading) &&
+            (current.backendsLoaded || current.backendsLoading)
+        ) {
+            return
+        }
+        _state.update {
+            it.copy(
+                skillsLoading = true,
+                skillsError = null,
+                backendsLoading = true,
+                backendsError = null,
+            )
+        }
         scope.launch {
             val skills = runCatching { withContext(Dispatchers.IO) { openSkills() } }
             val backends = runCatching { withContext(Dispatchers.IO) { openBackends() } }
             _state.update {
+                val skillsOk = skills.isSuccess
+                val backendsOk = backends.isSuccess
                 it.copy(
-                    skills = skills.getOrDefault(emptyList()),
-                    backends = backends.getOrDefault(emptyList()),
+                    skills = skills.getOrNull() ?: it.skills,
                     skillsLoading = false,
-                    skillsLoaded = true,
+                    skillsLoaded = skillsOk,
                     skillsError = skills.exceptionOrNull()?.let(ErrorText::of),
+                    backends = backends.getOrNull() ?: it.backends,
+                    backendsLoading = false,
+                    backendsLoaded = backendsOk,
+                    backendsError = backends.exceptionOrNull()?.let(ErrorText::of),
                 )
             }
         }
@@ -86,6 +106,7 @@ class AgentCreateViewModel(
     fun reset() {
         _state.value = AgentCreateUiState(
             backends = _state.value.backends,
+            backendsLoaded = _state.value.backendsLoaded,
             skills = _state.value.skills,
             skillsLoaded = _state.value.skillsLoaded,
         )

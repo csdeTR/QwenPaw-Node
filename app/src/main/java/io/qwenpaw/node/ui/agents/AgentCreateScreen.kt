@@ -24,11 +24,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -163,35 +168,136 @@ fun AgentCreateScreen(
             QwenSectionHeader(stringResource(R.string.agent_create_section_backend))
             QwenCard {
                 Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
-                    val backends = state.backends.ifEmpty {
-                        listOf(AgentBackendDto(id = AgentCreateDraft.QWENPAW_BACKEND, label = "QwenPaw"))
-                    }
-                    BackendRow(
-                        backends = backends,
-                        selected = draft.backend,
-                        onSelect = { backend ->
-                            onDraftChange {
-                                if (backend == AgentCreateDraft.QWENPAW_BACKEND) {
-                                    it.copy(backend = backend, selectedSkills = emptySet())
-                                } else {
-                                    // 第三方后端不支持邮箱：凭据也一并从内存里清掉，
-                                    // 不只是不发；切回 QwenPaw 时不应残留上一次的授权码。
+                    Text(
+                        text = stringResource(R.string.agent_create_arch_type_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.agent_create_arch_type_desc),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ArchitectureCard(
+                            modifier = Modifier.weight(1f),
+                            title = stringResource(R.string.agent_create_backend_qwenpaw),
+                            badge = stringResource(R.string.agent_create_arch_native_badge),
+                            description = stringResource(R.string.agent_create_backend_qwenpaw_hint),
+                            selected = draft.isQwenPaw,
+                            onClick = {
+                                onDraftChange {
                                     it.copy(
-                                        backend = backend,
-                                        mailMode = AgentMailMode.NONE,
-                                        mailAccount = "",
-                                        mailDomain = "163.com",
-                                        mailProvider = "",
-                                        mailAuthCode = "",
-                                        mailPushMode = MailPushMode.OFF,
-                                        mailAccessControl = false,
-                                        initialSkills = InitialSkillChoice.NONE,
+                                        backend = AgentCreateDraft.QWENPAW_BACKEND,
                                         selectedSkills = emptySet(),
                                     )
                                 }
+                            },
+                        )
+                        ArchitectureCard(
+                            modifier = Modifier.weight(1f),
+                            title = stringResource(R.string.agent_create_backend_third_party),
+                            badge = stringResource(R.string.agent_create_arch_third_badge),
+                            description = stringResource(
+                                R.string.agent_create_backend_third_party_hint,
+                            ),
+                            selected = !draft.isQwenPaw,
+                            onClick = {
+                                onDraftChange {
+                                    if (it.isQwenPaw) {
+                                        it.copy(
+                                            backend = "",
+                                            mailMode = AgentMailMode.NONE,
+                                            mailAccount = "",
+                                            mailDomain = "163.com",
+                                            mailProvider = "",
+                                            mailAuthCode = "",
+                                            mailPushMode = MailPushMode.OFF,
+                                            mailAccessControl = false,
+                                            initialSkills = InitialSkillChoice.NONE,
+                                            selectedSkills = emptySet(),
+                                        )
+                                    } else {
+                                        it
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    if (validation.backendError != null && state.fieldTouched) {
+                        Text(
+                            text = stringResource(R.string.agent_create_backend_provider_required),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    if (!draft.isQwenPaw) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.agent_create_backend_provider_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = stringResource(R.string.agent_create_backend_provider_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        val providers = state.backends.filter {
+                            it.id != AgentCreateDraft.QWENPAW_BACKEND
+                        }
+                        when {
+                            state.backendsLoading -> {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             }
-                        },
-                    )
+
+                            state.backendsError != null -> {
+                                Text(
+                                    text = stringResource(R.string.agent_create_skills_failed),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                TextButton(onClick = onEnsureOptions) {
+                                    Text(stringResource(R.string.action_retry))
+                                }
+                            }
+
+                            providers.isEmpty() -> {
+                                Text(
+                                    text = stringResource(R.string.agent_create_backend_none),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                TextButton(onClick = { onOpenInstall("") }) {
+                                    Text(stringResource(R.string.agent_create_backend_install))
+                                }
+                            }
+
+                            else -> BackendRow(
+                                backends = providers,
+                                selected = draft.backend,
+                                onSelect = { backend ->
+                                    onDraftChange {
+                                        it.copy(
+                                            backend = backend,
+                                            mailMode = AgentMailMode.NONE,
+                                            mailAccount = "",
+                                            mailDomain = "163.com",
+                                            mailProvider = "",
+                                            mailAuthCode = "",
+                                            mailPushMode = MailPushMode.OFF,
+                                            mailAccessControl = false,
+                                            initialSkills = InitialSkillChoice.NONE,
+                                            selectedSkills = emptySet(),
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                    }
                     if (!draft.isQwenPaw) {
                         Spacer(Modifier.height(10.dp))
                         Text(
@@ -361,67 +467,53 @@ fun AgentCreateScreen(
                 val mailContent: @Composable () -> Unit = {
                 QwenCard {
                     Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            QwenChip(
-                                label = stringResource(R.string.agent_create_mail_none),
-                                selected = draft.mailMode == AgentMailMode.NONE,
-                                onClick = {
-                                    onTouch()
-                                    onDraftChange { it.copy(mailMode = AgentMailMode.NONE) }
-                                },
-                            )
-                            QwenChip(
-                                label = stringResource(R.string.agent_create_mail_personal),
-                                selected = draft.mailMode == AgentMailMode.PERSONAL,
-                                onClick = {
-                                    onTouch()
-                                    onDraftChange { it.copy(mailMode = AgentMailMode.PERSONAL) }
-                                },
-                            )
-                            QwenChip(
-                                label = stringResource(R.string.agent_create_mail_dedicated),
-                                selected = draft.mailMode == AgentMailMode.DEDICATED,
-                                onClick = {
-                                    onTouch()
-                                    onDraftChange { it.copy(mailMode = AgentMailMode.DEDICATED) }
-                                },
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = when (draft.mailMode) {
-                                AgentMailMode.NONE -> ""
-                                AgentMailMode.PERSONAL ->
-                                    stringResource(R.string.agent_create_mail_personal_hint)
-                                AgentMailMode.DEDICATED ->
-                                    stringResource(R.string.agent_create_mail_dedicated_hint)
+                        MailModeOption(
+                            label = stringResource(R.string.agent_create_mail_none),
+                            selected = draft.mailMode == AgentMailMode.NONE,
+                            onClick = {
+                                onTouch()
+                                onDraftChange { it.copy(mailMode = AgentMailMode.NONE) }
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        MailModeOption(
+                            label = stringResource(R.string.agent_create_mail_personal),
+                            selected = draft.mailMode == AgentMailMode.PERSONAL,
+                            onClick = {
+                                onTouch()
+                                onDraftChange { it.copy(mailMode = AgentMailMode.PERSONAL) }
+                            },
+                        )
+                        MailModeOption(
+                            label = stringResource(R.string.agent_create_mail_dedicated),
+                            selected = draft.mailMode == AgentMailMode.DEDICATED,
+                            onClick = {
+                                onTouch()
+                                onDraftChange { it.copy(mailMode = AgentMailMode.DEDICATED) }
+                            },
                         )
                         if (draft.mailMode != AgentMailMode.NONE) {
                             Spacer(Modifier.height(10.dp))
                             OutlinedTextField(
                                 value = draft.mailAccount,
                                 onValueChange = { value -> onDraftChange { it.copy(mailAccount = value) } },
-                                label = { Text(stringResource(R.string.agent_create_mail_account)) },
-                                isError = invalid(validation.mailError?.name),
-                                supportingText = if (invalid(validation.mailError?.name)) {
-                                    {
-                                        Text(
-                                            when (validation.mailError) {
-                                                AgentMailError.ACCOUNT_MISSING ->
-                                                    stringResource(R.string.agent_create_error_mail_account)
-                                                AgentMailError.DOMAIN_MISSING ->
-                                                    stringResource(R.string.agent_create_error_mail_domain)
-                                                AgentMailError.PROVIDER_MISSING ->
-                                                    stringResource(R.string.agent_create_error_mail_provider)
-                                                AgentMailError.AUTH_CODE_LENGTH ->
-                                                    stringResource(R.string.agent_create_error_mail_auth_code)
-                                                null -> ""
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            if (draft.mailMode == AgentMailMode.DEDICATED) {
+                                                R.string.agent_create_mail_name_dedicated
+                                            } else {
+                                                R.string.agent_create_mail_name
                                             },
-                                        )
-                                    }
+                                        ),
+                                    )
+                                },
+                                isError = (state.fieldTouched && validation.mailError != null) &&
+                                    validation.mailError == AgentMailError.ACCOUNT_MISSING,
+                                supportingText = if (
+                                    (state.fieldTouched && validation.mailError != null) &&
+                                    validation.mailError == AgentMailError.ACCOUNT_MISSING
+                                ) {
+                                    { Text(stringResource(R.string.agent_create_error_mail_account)) }
                                 } else {
                                     null
                                 },
@@ -432,70 +524,54 @@ fun AgentCreateScreen(
                             Spacer(Modifier.height(10.dp))
                             MailDomainField(
                                 domain = draft.mailDomain,
-                                onDomain = { value -> onDraftChange { it.copy(mailDomain = value) } },
-                            )
-                            if (draft.isCustomMailDomain) {
-                                Spacer(Modifier.height(10.dp))
-                                ProviderField(
-                                    provider = draft.mailProvider,
-                                    onProvider = { value -> onDraftChange { it.copy(mailProvider = value) } },
-                                )
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            AuthCodeField(
-                                value = draft.mailAuthCode,
-                                onValue = { value -> onDraftChange { it.copy(mailAuthCode = value) } },
-                                isError = invalid(validation.mailError?.name),
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = stringResource(R.string.agent_create_mail_push),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                QwenChip(
-                                    label = stringResource(R.string.agent_create_mail_push_off),
-                                    selected = draft.mailPushMode == MailPushMode.OFF,
-                                    onClick = {
-                                        onDraftChange { it.copy(mailPushMode = MailPushMode.OFF) }
-                                    },
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                QwenChip(
-                                    label = stringResource(R.string.agent_create_mail_push_rules),
-                                    selected = draft.mailPushMode == MailPushMode.RULES_ONLY,
-                                    onClick = {
-                                        onDraftChange { it.copy(mailPushMode = MailPushMode.RULES_ONLY) }
-                                    },
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                QwenChip(
-                                    label = stringResource(R.string.agent_create_mail_push_rules_then),
-                                    selected = draft.mailPushMode == MailPushMode.RULES_THEN_AGENT,
-                                    onClick = {
-                                        onDraftChange {
-                                            it.copy(mailPushMode = MailPushMode.RULES_THEN_AGENT)
-                                        }
-                                    },
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                QwenChip(
-                                    label = stringResource(R.string.agent_create_mail_push_all),
-                                    selected = draft.mailPushMode == MailPushMode.AGENT_ALL,
-                                    onClick = {
-                                        onDraftChange { it.copy(mailPushMode = MailPushMode.AGENT_ALL) }
-                                    },
-                                )
-                            }
-                            QwenSwitchRow(
-                                title = stringResource(R.string.agent_create_mail_access_control),
-                                subtitle = stringResource(R.string.agent_create_mail_access_control_hint),
-                                checked = draft.mailAccessControl,
-                                onCheckedChange = { value ->
-                                    onDraftChange { it.copy(mailAccessControl = value) }
+                                isError = (state.fieldTouched && validation.mailError != null) &&
+                                    (validation.mailError == AgentMailError.DOMAIN_MISSING ||
+                                        validation.mailError == AgentMailError.DOMAIN_INVALID),
+                                errorText = when {
+                                    !(state.fieldTouched && validation.mailError != null) -> null
+                                    validation.mailError == AgentMailError.DOMAIN_MISSING ->
+                                        stringResource(R.string.agent_create_error_mail_domain)
+                                    validation.mailError == AgentMailError.DOMAIN_INVALID ->
+                                        stringResource(R.string.agent_create_error_mail_domain_invalid)
+                                    else -> null
+                                },
+                                onDomain = { value ->
+                                    onDraftChange { it.copy(mailDomain = value) }
                                 },
                             )
+                            Spacer(Modifier.height(10.dp))
+                            AuthCodeField(
+                                domain = draft.mailDomain,
+                                mode = draft.mailMode,
+                                value = draft.mailAuthCode,
+                                onValue = { value -> onDraftChange { it.copy(mailAuthCode = value) } },
+                                isError = (state.fieldTouched && validation.mailError != null) &&
+                                    (validation.mailError == AgentMailError.AUTH_CODE_MISSING ||
+                                        validation.mailError == AgentMailError.AUTH_CODE_LENGTH),
+                                errorText = when {
+                                    !(state.fieldTouched && validation.mailError != null) -> null
+                                    validation.mailError == AgentMailError.AUTH_CODE_MISSING ->
+                                        stringResource(R.string.agent_create_error_mail_auth_code_missing)
+                                    validation.mailError == AgentMailError.AUTH_CODE_LENGTH ->
+                                        stringResource(R.string.agent_create_error_mail_auth_code)
+                                    else -> null
+                                },
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            MailPushField(
+                                mode = draft.mailPushMode,
+                                onMode = { value -> onDraftChange { it.copy(mailPushMode = value) } },
+                            )
+                            if (draft.mailPushMode != MailPushMode.OFF) {
+                                QwenSwitchRow(
+                                    title = stringResource(R.string.agent_create_mail_access_control),
+                                    subtitle = stringResource(R.string.agent_create_mail_access_control_hint),
+                                    checked = draft.mailAccessControl,
+                                    onCheckedChange = { value ->
+                                        onDraftChange { it.copy(mailAccessControl = value) }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -577,11 +653,16 @@ fun AgentCreateScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            state.skillsError != null -> Text(
-                                text = stringResource(R.string.agent_create_skills_failed),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
+                            state.skillsError != null -> {
+                                Text(
+                                    text = stringResource(R.string.agent_create_skills_failed),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                TextButton(onClick = onEnsureOptions) {
+                                    Text(stringResource(R.string.action_retry))
+                                }
+                            }
                             state.skills.isEmpty() -> Text(
                                 text = stringResource(R.string.agent_create_skills_empty),
                                 style = MaterialTheme.typography.labelSmall,
@@ -649,6 +730,55 @@ fun AgentCreateScreen(
 
             Spacer(Modifier.height(28.dp))
         }
+    }
+}
+
+@Composable
+private fun ArchitectureCard(
+    title: String,
+    badge: String,
+    description: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                else MaterialTheme.colorScheme.surface,
+            )
+            .border(
+                1.dp,
+                if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.outlineVariant,
+                shape,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = badge,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            text = description,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 
@@ -881,32 +1011,60 @@ private fun HarnessBackendStatus(
 }
 
 @Composable
-private fun MailDomainField(domain: String, onDomain: (String) -> Unit) {
-    OutlinedTextField(
-        value = domain,
-        onValueChange = onDomain,
-        label = { Text(stringResource(R.string.agent_create_mail_domain)) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        modifier = Modifier.fillMaxWidth(),
-    )
+private fun MailModeOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(text = label, style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun ProviderField(provider: String, onProvider: (String) -> Unit) {
-    Column {
-        Text(
-            text = stringResource(R.string.agent_create_mail_provider),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+private fun MailDomainField(
+    domain: String,
+    isError: Boolean,
+    errorText: String?,
+    onDomain: (String) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        OutlinedTextField(
+            value = domain,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(stringResource(R.string.agent_create_mail_domain)) },
+            isError = isError,
+            supportingText = errorText?.let { { Text(it) } },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
         )
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CustomMailProviders.forEach { id ->
-                QwenChip(
-                    label = id,
-                    selected = provider == id,
-                    onClick = { onProvider(id) },
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            KnownMailDomains.forEach { item ->
+                DropdownMenuItem(
+                    text = { Text(item) },
+                    onClick = {
+                        onDomain(item)
+                        expanded = false
+                    },
                 )
             }
         }
@@ -915,16 +1073,48 @@ private fun ProviderField(provider: String, onProvider: (String) -> Unit) {
 
 @Composable
 private fun AuthCodeField(
+    domain: String,
+    mode: AgentMailMode,
     value: String,
     onValue: (String) -> Unit,
     isError: Boolean,
+    errorText: String?,
 ) {
+    val kind = mailCredentialKind(domain)
+    val dedicated = mode == AgentMailMode.DEDICATED
+    val label = when (kind) {
+        MailCredentialKind.ALIYUN_PASSWORD -> stringResource(
+            if (dedicated) R.string.agent_create_mail_credential_optional
+            else R.string.agent_create_mail_credential_label,
+        )
+        MailCredentialKind.GMAIL_APP_PASSWORD -> stringResource(
+            if (dedicated) R.string.agent_create_mail_auth_code_optional
+            else R.string.agent_create_mail_auth_code,
+        )
+        MailCredentialKind.AUTH_CODE -> stringResource(
+            if (dedicated) R.string.agent_create_mail_auth_code_optional
+            else R.string.agent_create_mail_auth_code,
+        )
+    }
+    val baseHint = stringResource(
+        when (kind) {
+            MailCredentialKind.ALIYUN_PASSWORD -> R.string.agent_create_mail_auth_code_aliyun_hint
+            MailCredentialKind.GMAIL_APP_PASSWORD -> R.string.agent_create_mail_auth_code_gmail_hint
+            MailCredentialKind.AUTH_CODE -> R.string.agent_create_mail_auth_code_hint
+        },
+    )
+    val hint = if (dedicated) {
+        stringResource(R.string.agent_create_mail_dedicated_helper, baseHint)
+    } else {
+        baseHint
+    }
     val secret = rememberSecretVisibility()
     OutlinedTextField(
         value = value,
         onValueChange = onValue,
-        label = { Text(stringResource(R.string.agent_create_mail_auth_code)) },
-        supportingText = { Text(stringResource(R.string.agent_create_mail_auth_code_hint)) },
+        label = { Text(label) },
+        placeholder = { Text(hint) },
+        supportingText = { Text(errorText ?: hint) },
         isError = isError,
         singleLine = true,
         visualTransformation = if (secret.visible) {
@@ -938,6 +1128,73 @@ private fun AuthCodeField(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun MailPushField(
+    mode: MailPushMode,
+    onMode: (MailPushMode) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val options = listOf(
+        MailPushMode.OFF to stringResource(R.string.agent_create_mail_push_off),
+        MailPushMode.AGENT_ALL to stringResource(R.string.agent_create_mail_push_all),
+    ).let { base ->
+        if (mode == MailPushMode.RULES_ONLY || mode == MailPushMode.RULES_THEN_AGENT) {
+            val legacy = if (mode == MailPushMode.RULES_ONLY) {
+                stringResource(R.string.agent_create_mail_push_rules)
+            } else {
+                stringResource(R.string.agent_create_mail_push_rules_then)
+            }
+            listOf(mode to "$legacy${stringResource(R.string.agent_create_mail_push_legacy_suffix)}") +
+                base
+        } else {
+            base
+        }
+    }
+    val selected = options.firstOrNull { it.first == mode }?.second ?: options.first().second
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        OutlinedTextField(
+            value = selected,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(stringResource(R.string.agent_create_mail_push_title)) },
+            supportingText = {
+                Text(
+                    stringResource(
+                        if (mode == MailPushMode.AGENT_ALL) {
+                            R.string.agent_create_mail_push_all_hint
+                        } else {
+                            R.string.agent_create_mail_push_off_hint
+                        },
+                    ),
+                )
+            },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            options.forEach { (value, label) ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    onClick = {
+                        onMode(value)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
 }
 
 @Composable

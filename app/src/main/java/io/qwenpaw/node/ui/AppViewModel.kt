@@ -2267,8 +2267,14 @@ class AppViewModel(
 
     val agentCreate: io.qwenpaw.node.ui.agents.AgentCreateViewModel
         get() = agentCreateHolder ?: io.qwenpaw.node.ui.agents.AgentCreateViewModel(
-            openSkills = { activeConnection()?.let { api.poolSkills(it) }.orEmpty() },
-            openBackends = { activeConnection()?.let { api.agentsBackends(it) }.orEmpty() },
+            openSkills = {
+                val conn = activeConnection() ?: error("Agent create: not connected")
+                api.poolSkills(conn)
+            },
+            openBackends = {
+                val conn = activeConnection() ?: error("Agent create: not connected")
+                api.agentsBackends(conn)
+            },
         ).also { agentCreateHolder = it }
 
     private var portabilityHolder: io.qwenpaw.node.ui.agents.PortabilityViewModel? = null
