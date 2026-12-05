@@ -1429,6 +1429,8 @@ webp 这种没有内联字节，客户端要自己把 `file://` 绝对路径换�
 
 智能体默认目录仍用 `/api/workspace/project-directory/dirs`。控制台的同步语义是：勾选「以后新任务默认使用此工作区配置」时先写智能体默认，再写会话；第二步失败不回滚第一步。
 
+客户端「远端选择」页的能力边界：目录可用 `browse-dirs` 沿服务端任意绝对路径浏览；文件只能用 `workspace/tree` 在 `root=project`/`root=workspace` 内枚举，输出「工作区绝对根 + 相对路径」。服务端没有任意绝对目录的文件列表接口，界面会明确说明文件选择限定在当前工作区内。
+
 ### 26.9 上传上限
 
 `GET /api/settings/upload-limit` → `{"upload_max_size_mb": null|number}`。

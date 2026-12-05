@@ -4675,7 +4675,22 @@
   "chat_workspace_sync_default": "Use this workspace configuration as the default for new tasks",
   "chat_workspace_reset": "Restore default",
   "chat_workspace_apply": "Apply",
-  "chatdir_partial_sync_error": "The agent default was updated, but the conversation change did not apply. Please retry."
+  "chatdir_partial_sync_error": "The agent default was updated, but the conversation change did not apply. Please retry.",
+  "chat_workspace_remote_pick": "Choose a directory remotely",
+  "remote_picker_title_files": "Choose a remote file or directory",
+  "remote_picker_title_dirs": "Choose a remote directory",
+  "remote_picker_subtitle": "File selection is limited to the current workspace",
+  "remote_picker_tab_dirs": "Directories",
+  "remote_picker_tab_files": "Files",
+  "remote_picker_use_current": "Use current directory",
+  "remote_picker_use_dir": "Use this directory",
+  "remote_picker_path_placeholder": "Enter an absolute directory path",
+  "remote_picker_go": "Go",
+  "remote_picker_browse": "Browse directories",
+  "remote_picker_file_scope_hint": "Only items inside the current workspace can be selected.",
+  "remote_picker_use_file": "Use this file",
+  "workspace_empty_directory": "This directory is empty",
+  "remote_picker_subtitle_dirs": "Browse directories by server absolute path"
  },
  "plurals": {
   "notification_approval_count": {

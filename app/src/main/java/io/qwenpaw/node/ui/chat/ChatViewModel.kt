@@ -118,6 +118,10 @@ data class ChatUiState(
     val workspacePickerLoaded: Boolean = false,
     val workspacePickerBusy: Boolean = false,
     val workspacePickerError: String? = null,
+    /** 全屏工作区页的目录草稿；跨远端子页返回时保留。 */
+    val workspacePickerDraft: List<ChatWorkspaceDir> = emptyList(),
+    val workspacePickerDraftSync: Boolean = false,
+    val workspacePickerDraftPrepared: Boolean = false,
     /**
      * 与服务端之间的链路状态。
      *
@@ -1492,6 +1496,64 @@ class ChatViewModel(
         }
     }
 
+
+    /** 每次从文件页打开工作区页前重置草稿，避免上次选择残留。 */
+    fun resetWorkspacePickerDraft() {
+        _state.update {
+            it.copy(
+                workspacePickerDraft = emptyList(),
+                workspacePickerDraftSync = false,
+                workspacePickerDraftPrepared = false,
+                workspacePickerError = null,
+            )
+        }
+    }
+
+    /** 目录数据加载完成后初始化草稿；远端子页返回时不会覆盖已改内容。 */
+    fun ensureWorkspacePickerDraft() {
+        if (_state.value.workspacePickerDraftPrepared) return
+        _state.update {
+            it.copy(
+                workspacePickerDraft = it.sessionProjectDirs.ifEmpty {
+                    it.pendingProjectDirs.ifEmpty { it.agentProjectDirs }
+                },
+                workspacePickerDraftPrepared = true,
+            )
+        }
+    }
+
+    fun setWorkspaceDraftDirs(dirs: List<ChatWorkspaceDir>) {
+        _state.update {
+            it.copy(workspacePickerDraft = dirs.distinctBy { d -> d.path }.take(WORKSPACE_DIR_LIMIT))
+        }
+    }
+
+    fun addWorkspaceDraftDir(path: String, label: String? = null, primary: Boolean = false) {
+        val clean = path.trim()
+        if (clean.isBlank()) return
+        val next = _state.value.workspacePickerDraft
+            .filterNot { it.path == clean }
+            .toMutableList()
+        val entry = ChatWorkspaceDir(clean, label)
+        if (primary) next.add(0, entry) else next.add(entry)
+        _state.update { it.copy(workspacePickerDraft = next.take(WORKSPACE_DIR_LIMIT)) }
+    }
+
+    fun setWorkspaceDraftSync(sync: Boolean) {
+        _state.update { it.copy(workspacePickerDraftSync = sync) }
+    }
+
+    /** 清空草稿来源，避免应用/返回后下次打开仍显示旧值。 */
+    fun clearWorkspacePickerDraft() {
+        _state.update {
+            it.copy(
+                workspacePickerDraft = emptyList(),
+                workspacePickerDraftSync = false,
+                workspacePickerDraftPrepared = false,
+            )
+        }
+    }
+
     /** 打开工作区选择弹层时读取会话、智能体目录与可选项目。 */
     suspend fun loadWorkspacePicker() {
         val conn = currentConnection ?: return
@@ -1723,6 +1785,20 @@ class ChatViewModel(
         val conn = currentConnection ?: return null
         return runCatching {
             withContext(Dispatchers.IO) { api.browseDirs(conn, path, showHidden) }
+        }.getOrNull()
+    }
+
+    /** 远端选择页的文件列表；root 取 project/workspace，文件路径为相对路径。 */
+    suspend fun browseWorkspaceTree(
+        root: String,
+        path: String?,
+        scope: io.qwenpaw.node.data.remote.WorkspaceRequestScope?,
+    ): io.qwenpaw.node.data.model.WorkspaceTreeDto? {
+        val conn = currentConnection ?: return null
+        return runCatching {
+            withContext(Dispatchers.IO) {
+                api.workspaceTree(conn, root, path, null, 200, scope)
+            }
         }.getOrNull()
     }
 

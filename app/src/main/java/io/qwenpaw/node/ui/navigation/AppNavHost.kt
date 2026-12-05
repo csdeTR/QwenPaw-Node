@@ -70,6 +70,9 @@ private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.CONSOLE_MODEL_DEFAULTS, AppPage.MODEL_DEFAULTS),
     PageDestination(AppRoutes.CONSOLE_LOCAL_MODELS, AppPage.LOCAL_MODELS),
     PageDestination(AppRoutes.CONSOLE_WORKSPACE, AppPage.WORKSPACE),
+    PageDestination(AppRoutes.CONSOLE_WORKSPACE_PICKER, AppPage.WORKSPACE_PICKER_AGENT),
+    PageDestination(AppRoutes.CONSOLE_WORKSPACE_PATHS, AppPage.REMOTE_PATH_PICKER),
+    PageDestination(AppRoutes.CHAT_WORKSPACE_PICKER, AppPage.WORKSPACE_PICKER_CHAT),
     PageDestination(AppRoutes.CONSOLE_WORKSPACE_GIT, AppPage.GIT),
     PageDestination(AppRoutes.CONSOLE_CHECKPOINT, AppPage.CHECKPOINT),
     PageDestination(AppRoutes.CONSOLE_CHECKPOINT_CHAT, AppPage.CHECKPOINT_CHAT),
@@ -174,6 +177,9 @@ object AppPageRoutes {
         AppPage.MODEL_DEFAULTS -> AppRoutes.CONSOLE_MODEL_DEFAULTS
         AppPage.LOCAL_MODELS -> AppRoutes.CONSOLE_LOCAL_MODELS
         AppPage.WORKSPACE -> AppRoutes.CONSOLE_WORKSPACE
+        AppPage.WORKSPACE_PICKER_AGENT -> AppRoutes.CONSOLE_WORKSPACE_PICKER
+        AppPage.WORKSPACE_PICKER_CHAT -> AppRoutes.CHAT_WORKSPACE_PICKER
+        AppPage.REMOTE_PATH_PICKER -> AppRoutes.CONSOLE_WORKSPACE_PATHS
         AppPage.GIT -> AppRoutes.CONSOLE_WORKSPACE_GIT
         AppPage.CHECKPOINT -> AppRoutes.CONSOLE_CHECKPOINT
         AppPage.CHECKPOINT_CHAT -> AppRoutes.CONSOLE_CHECKPOINT_CHAT

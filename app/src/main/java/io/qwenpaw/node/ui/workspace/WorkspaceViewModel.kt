@@ -335,8 +335,6 @@ class WorkspaceViewModel(
     private var editJob: Job? = null
     private var uploadJob: Job? = null
     private var limitJob: Job? = null
-    private var watchJob: Job? = null
-    private var watchRoot: String? = null
     private var scopeMetaJob: Job? = null
 
     /** 冲突挂起时等待用户决定的文件；重试时只发这些。 */
@@ -376,7 +374,13 @@ class WorkspaceViewModel(
         } else {
             "chat:${chatId.orEmpty()}:${sessionDir.orEmpty()}"
         }
-        if (!force && _state.value.scopeKey == nextKey && _state.value.loaded) return
+        if (
+            !force &&
+            _state.value.scopeKey == nextKey &&
+            (_state.value.loaded || _state.value.loading)
+        ) {
+            return
+        }
         ensureUploadLimit()
         generation++
         paged = null
@@ -385,8 +389,6 @@ class WorkspaceViewModel(
         editJob?.cancel()
         uploadJob?.cancel()
         scopeMetaJob?.cancel()
-        watchJob?.cancel()
-        watchRoot = null
         _state.update {
             it.copy(
                 fromChat = fromChat,
@@ -704,32 +706,6 @@ class WorkspaceViewModel(
 
     fun dismissProjectMessage() {
         _state.update { it.copy(projectError = null, projectNotice = null) }
-    }
-
-    /** 订阅工作区文件变化；只在列表页自动刷新，预览与编辑时不打断用户。 */
-    fun startWatching() {
-        val conn = connection() ?: return
-        val root = rootParam(_state.value.root)
-        val requestScope = fileScope(_state.value.root)
-        val key = "${_state.value.scopeKey}|$root"
-        if (watchJob?.isActive == true && watchRoot == key) return
-        watchJob?.cancel()
-        watchRoot = key
-        watchJob = scope.launch {
-            api.workspaceWatchFrames(conn, root, requestScope).collect { frame ->
-                if (!frame.contains("\"file_change\"")) return@collect
-                if (_state.value.preview == null && _state.value.edit == null) {
-                    kotlinx.coroutines.delay(600)
-                    refresh()
-                }
-            }
-        }
-    }
-
-    fun stopWatching() {
-        watchJob?.cancel()
-        watchJob = null
-        watchRoot = null
     }
 
     /** 读取记忆运行时状态与后端列表；失败只影响这个面板。 */

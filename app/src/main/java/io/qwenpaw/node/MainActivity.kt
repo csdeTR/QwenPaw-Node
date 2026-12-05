@@ -435,6 +435,7 @@ private fun QwenPawNav(
         .orEmpty()
     // 工作区文件的状态单独一条流，与设置页无关。
     val workspaceState by viewModel.workspace.state.collectAsState()
+    val remotePathStore = remember { io.qwenpaw.node.ui.workspace.RemotePathPickerStore() }
     val backupState by viewModel.backup.state.collectAsState()
     val checkpointState by viewModel.checkpoint.state.collectAsState()
     val fontState by viewModel.fontState.collectAsState()
@@ -1506,6 +1507,9 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onOpenGit = { navigator.open(AppRoutes.CONSOLE_WORKSPACE_GIT) },
                     onOpenCheckpoint = { navigator.open(AppRoutes.CONSOLE_CHECKPOINT) },
                     onOpenAgentSettings = { navigator.open(AppRoutes.CONSOLE_RUNTIME_ADVANCED) },
+                    onOpenWorkspacePicker = {
+                        navigator.open(AppRoutes.CONSOLE_WORKSPACE_PICKER)
+                    },
                 )
             }
 
@@ -1519,8 +1523,32 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onOpenGit = {},
                     onOpenCheckpoint = {},
                     onOpenAgentSettings = {},
+                    onOpenWorkspacePicker = {
+                        viewModel.chat().resetWorkspacePickerDraft()
+                        navigator.open(AppRoutes.CHAT_WORKSPACE_PICKER)
+                    },
                 )
             }
+
+            AppPage.WORKSPACE_PICKER_AGENT -> WorkspacePickerAgentRoute(
+                viewModel = viewModel,
+                state = workspaceState,
+                remoteStore = remotePathStore,
+                navigator = navigator,
+            )
+
+            AppPage.WORKSPACE_PICKER_CHAT -> WorkspacePickerChatRoute(
+                viewModel = viewModel,
+                state = chatVmState,
+                remoteStore = remotePathStore,
+                navigator = navigator,
+            )
+
+            AppPage.REMOTE_PATH_PICKER -> RemotePathPickerRoute(
+                viewModel = viewModel,
+                store = remotePathStore,
+                navigator = navigator,
+            )
 
             AppPage.VOICE -> {
                 val voiceServer by viewModel.settingsConfig.voice.collectAsState()
@@ -3455,7 +3483,6 @@ private fun RunningConfigRoute(
             as? kotlinx.serialization.json.JsonPrimitive)?.content == "true",
         onSaveAdvisorEnabled = viewModel.runtime::setAdvisorEnabled,
         projectOptions = projectOptions,
-        onLoadProjects = viewModel.workspace::loadProjectAdmin,
         memoryBackends = state.memoryBackends,
     )
 }
@@ -3695,6 +3722,123 @@ private fun SkillsRoute(
     )
 }
 
+@Composable
+private fun WorkspacePickerAgentRoute(
+    viewModel: AppViewModel,
+    state: io.qwenpaw.node.ui.workspace.WorkspaceUiState,
+    remoteStore: io.qwenpaw.node.ui.workspace.RemotePathPickerStore,
+    navigator: io.qwenpaw.node.ui.navigation.AppNavigator,
+) {
+    io.qwenpaw.node.ui.workspace.WorkspacePickerAgentScreen(
+        state = state,
+        remoteStore = remoteStore,
+        onBack = { navigator.back() },
+        onLoad = viewModel.workspace::loadProjectAdmin,
+        onSetDefault = viewModel.workspace::setDefaultProject,
+        onReset = viewModel.workspace::resetProjectDirs,
+        onCreate = viewModel.workspace::createProject,
+        onImport = viewModel.workspace::importLocalProject,
+        onUploadZip = viewModel.workspace::uploadProjectZip,
+        onClone = viewModel.workspace::cloneProject,
+        onDismissMessage = viewModel.workspace::dismissProjectMessage,
+        onOpenRemote = {
+            remoteStore.launch(
+                io.qwenpaw.node.ui.workspace.RemotePathRequest(
+                    initialPath = state.scopePath,
+                    allowFile = false,
+                    allowDir = true,
+                    root = "workspace",
+                    rootAbsolutePath = state.scopePath,
+                ),
+            )
+            navigator.open(io.qwenpaw.node.ui.navigation.AppRoutes.CONSOLE_WORKSPACE_PATHS)
+        },
+    )
+}
+
+@Composable
+private fun WorkspacePickerChatRoute(
+    viewModel: AppViewModel,
+    state: io.qwenpaw.node.ui.chat.ChatUiState,
+    remoteStore: io.qwenpaw.node.ui.workspace.RemotePathPickerStore,
+    navigator: io.qwenpaw.node.ui.navigation.AppNavigator,
+) {
+    val chatVm = viewModel.chat()
+    io.qwenpaw.node.ui.workspace.WorkspacePickerChatScreen(
+        state = state,
+        remoteStore = remoteStore,
+        onBack = { navigator.back() },
+        onLoad = { chatVm.loadWorkspacePicker() },
+        onEnsureDraft = chatVm::ensureWorkspacePickerDraft,
+        onDraftDirs = chatVm::setWorkspaceDraftDirs,
+        onDraftSync = chatVm::setWorkspaceDraftSync,
+        onAddRemoteDir = { path -> chatVm.addWorkspaceDraftDir(path, primary = true) },
+        onApply = { dirs, sync ->
+            val ok = chatVm.applyWorkspaceSelection(dirs, sync)
+            if (ok) {
+                val current = chatVm.state.value
+                viewModel.workspace.enterChatScope(
+                    current.currentChatId,
+                    current.pendingProjectDirs.firstOrNull()?.path,
+                    force = true,
+                )
+            }
+            ok
+        },
+        onClear = {
+            val ok = chatVm.clearWorkspaceOverride()
+            if (ok) {
+                val current = chatVm.state.value
+                viewModel.workspace.enterChatScope(
+                    current.currentChatId,
+                    current.pendingProjectDirs.firstOrNull()?.path,
+                    force = true,
+                )
+            }
+            ok
+        },
+        onApplied = { navigator.back() },
+        onOpenRemote = {
+            val draft = chatVm.state.value.workspacePickerDraft
+            remoteStore.launch(
+                io.qwenpaw.node.ui.workspace.RemotePathRequest(
+                    initialPath = draft.firstOrNull()?.path
+                        ?: chatVm.state.value.projectDir?.path,
+                    allowFile = false,
+                    allowDir = true,
+                    root = "project",
+                    rootAbsolutePath = draft.firstOrNull()?.path.orEmpty(),
+                    scope = io.qwenpaw.node.data.remote.WorkspaceRequestScope(
+                        chatId = chatVm.state.value.currentChatId,
+                        sessionDir = chatVm.state.value.pendingProjectDirs
+                            .firstOrNull()?.path,
+                    ),
+                ),
+            )
+            navigator.open(io.qwenpaw.node.ui.navigation.AppRoutes.CONSOLE_WORKSPACE_PATHS)
+        },
+    )
+}
+
+@Composable
+private fun RemotePathPickerRoute(
+    viewModel: AppViewModel,
+    store: io.qwenpaw.node.ui.workspace.RemotePathPickerStore,
+    navigator: io.qwenpaw.node.ui.navigation.AppNavigator,
+) {
+    val chatVm = viewModel.chat()
+    io.qwenpaw.node.ui.workspace.RemotePathPickerScreen(
+        request = store.request,
+        onBack = { navigator.back() },
+        onBrowseDir = { path, hidden -> chatVm.browseProjectDirs(path, hidden) },
+        onLoadTree = { root, path, scope -> chatVm.browseWorkspaceTree(root, path, scope) },
+        onPicked = { result ->
+            store.complete(result)
+            navigator.back()
+        },
+    )
+}
+
 /** 工作区路由。单独成函数，避免导航 lambda 超过 JVM 方法大小上限。 */
 @Composable
 private fun WorkspaceRoute(
@@ -3704,11 +3848,11 @@ private fun WorkspaceRoute(
     onOpenGit: () -> Unit,
     onOpenCheckpoint: () -> Unit,
     onOpenAgentSettings: () -> Unit,
+    onOpenWorkspacePicker: () -> Unit,
     fromChat: Boolean = false,
     chatState: io.qwenpaw.node.ui.chat.ChatUiState? = null,
 ) {
     val workspaceVm = viewModel.workspace
-    val chatVm = viewModel.chat()
     androidx.compose.runtime.LaunchedEffect(
         fromChat,
         chatState?.currentChatId,
@@ -3723,51 +3867,6 @@ private fun WorkspaceRoute(
             workspaceVm.enterAgentScope()
         }
     }
-    androidx.compose.runtime.DisposableEffect(state.root, state.scopeKey) {
-        workspaceVm.startWatching()
-        onDispose { workspaceVm.stopWatching() }
-    }
-    val chatWorkspace = if (fromChat && chatState != null) {
-        io.qwenpaw.node.ui.workspace.ChatWorkspaceUi(
-            hasChat = !chatState.currentChatId.isNullOrBlank(),
-            sessionDirs = chatState.sessionProjectDirs,
-            agentDirs = chatState.agentProjectDirs,
-            pendingDirs = chatState.pendingProjectDirs,
-            projects = chatState.workspaceProjects,
-            loading = chatState.workspacePickerLoading,
-            loaded = chatState.workspacePickerLoaded,
-            busy = chatState.workspacePickerBusy,
-            error = chatState.workspacePickerError,
-            onLoad = { chatVm.loadWorkspacePicker() },
-            onBrowse = { path, showHidden -> chatVm.browseProjectDirs(path, showHidden) },
-            onApply = { dirs, sync ->
-                val ok = chatVm.applyWorkspaceSelection(dirs, sync)
-                if (ok) {
-                    val s = chatVm.state.value
-                    workspaceVm.enterChatScope(
-                        s.currentChatId,
-                        s.pendingProjectDirs.firstOrNull()?.path,
-                        force = true,
-                    )
-                }
-                ok
-            },
-            onClear = {
-                val ok = chatVm.clearWorkspaceOverride()
-                if (ok) {
-                    val s = chatVm.state.value
-                    workspaceVm.enterChatScope(
-                        s.currentChatId,
-                        s.pendingProjectDirs.firstOrNull()?.path,
-                        force = true,
-                    )
-                }
-                ok
-            },
-        )
-    } else {
-        null
-    }
     io.qwenpaw.node.ui.workspace.WorkspaceScreen(
         state = state,
         onBack = onBack,
@@ -3777,14 +3876,6 @@ private fun WorkspaceRoute(
         onOpenGit = onOpenGit,
         onOpenCheckpoint = onOpenCheckpoint,
         onOpenAgentSettings = onOpenAgentSettings,
-        onLoadProjects = viewModel.workspace::loadProjectAdmin,
-        onSetDefaultProject = viewModel.workspace::setDefaultProject,
-        onResetProjectDirs = viewModel.workspace::resetProjectDirs,
-        onCreateProject = viewModel.workspace::createProject,
-        onImportLocalProject = viewModel.workspace::importLocalProject,
-        onDismissProjectMessage = viewModel.workspace::dismissProjectMessage,
-        onUploadProjectZip = viewModel.workspace::uploadProjectZip,
-        onCloneProject = viewModel.workspace::cloneProject,
         onBinaryFile = viewModel.workspace::binaryFile,
         onLoadMemoryStatus = viewModel.workspace::loadMemoryStatus,
         onTestMemoryEmbedding = viewModel.workspace::testMemoryEmbedding,
@@ -3822,6 +3913,6 @@ private fun WorkspaceRoute(
             cancelUpload = viewModel.workspace::cancelUpload,
             dismissUpload = viewModel.workspace::dismissUpload,
         ),
-        chatWorkspace = chatWorkspace,
+        onOpenWorkspacePicker = onOpenWorkspacePicker,
     )
 }

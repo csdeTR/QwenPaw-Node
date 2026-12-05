@@ -4788,19 +4788,6 @@ class QwenPawApi(
             awaitClose { call.cancel() }
         }
 
-    /** `GET /api/workspace/watch` 的 SSE 帧流。 */
-    fun workspaceWatchFrames(
-        conn: Connection,
-        root: String,
-        scope: WorkspaceRequestScope? = null,
-    ): kotlinx.coroutines.flow.Flow<String> = sseFrames(
-        baseBuilder(
-            conn,
-            workspaceUrl(conn, "/api/workspace/watch", mapOf("root" to root)),
-            scope,
-        ).header("Accept", "text/event-stream").build(),
-    )
-
     /** `POST /api/skills/ai/optimize/stream` 的 SSE 帧流；帧为 `{text}` 或 `{error}`。 */
     fun optimizeSkillFrames(
         conn: Connection,

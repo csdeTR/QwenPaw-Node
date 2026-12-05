@@ -370,4 +370,27 @@ class WorkspaceViewModelTest {
         assertEquals("/home/u/pending", request.getHeader("X-Session-Project-Dir"))
     }
 
+
+    @Test
+    fun `re-entering same chat scope while loading does not issue a second tree request`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"upload_max_size_mb":20}"""))
+        server.enqueue(tree(""))
+        server.enqueue(MockResponse().setBody("""{"project_dirs":[],"source":"agent"}"""))
+        server.enqueue(
+            MockResponse().setBody(
+                """{"path":"/home/u/project","workspace_dir":"/home/u/workspace"}""",
+            ),
+        )
+        vm.enterChatScope("chat-1", null)
+        vm.enterChatScope("chat-1", null)
+        await { it.loaded }
+        delay(200)
+        var treeRequests = 0
+        repeat(server.requestCount) {
+            val path = server.takeRequest().path.orEmpty()
+            if (path.contains("/api/workspace/tree")) treeRequests++
+        }
+        assertEquals(1, treeRequests)
+    }
+
 }

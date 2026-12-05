@@ -118,14 +118,6 @@ fun WorkspaceScreen(
     onOpenCheckpoint: () -> Unit = {},
     /** 智能体级设置（系统提示、语言、编码与顾问模式、Loop）。 */
     onOpenAgentSettings: () -> Unit = {},
-    onLoadProjects: () -> Unit = {},
-    onSetDefaultProject: (String) -> Unit = {},
-    onResetProjectDirs: () -> Unit = {},
-    onCreateProject: (String) -> Unit = {},
-    onImportLocalProject: (String) -> Unit = {},
-    onDismissProjectMessage: () -> Unit = {},
-    onUploadProjectZip: (io.qwenpaw.node.data.remote.SafZipSource) -> Unit = {},
-    onCloneProject: (String) -> Unit = {},
     onBinaryFile: suspend (WorkspaceEntry) -> ByteArray? = { null },
     onLoadMemoryStatus: () -> Unit = {},
     onTestMemoryEmbedding: () -> Unit = {},
@@ -152,15 +144,13 @@ fun WorkspaceScreen(
     onCancelDownload: () -> Unit,
     onDismissDownload: () -> Unit,
     write: WorkspaceWriteActions,
-    /** 聊天入口的工作区弹层；null 表示智能体配置入口。 */
-    chatWorkspace: ChatWorkspaceUi? = null,
+    /** 打开全屏「智能体工作区」页；聊天与智能体入口共用。 */
+    onOpenWorkspacePicker: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // 预览页需要「下载当前文件」，而预览模型只带标题与体积，因此记住打开它的条目。
     var openedEntry by remember { mutableStateOf<WorkspaceEntry?>(null) }
-    var showProjects by remember { mutableStateOf(false) }
-    var showChatWorkspace by remember { mutableStateOf(false) }
     var showMemoryStatus by remember { mutableStateOf(false) }
     // 选中文件到开始上传之间要复制到 cacheDir；期间用模态提示挡住重复触发。
     var staging by remember { mutableStateOf(false) }
@@ -186,18 +176,6 @@ fun WorkspaceScreen(
         }
     }
 
-    val projectZipLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val source = runCatching {
-                io.qwenpaw.node.data.remote.SafZipSource.prepare(context, uri)
-            }.getOrNull()
-            if (source != null) onUploadProjectZip(source)
-        }
-    }
-
     val singleLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri ->
@@ -218,14 +196,6 @@ fun WorkspaceScreen(
         onClosePreview()
     }
 
-    val manageProjects = {
-        if (state.fromChat) {
-            showChatWorkspace = true
-        } else {
-            showProjects = true
-            onLoadProjects()
-        }
-    }
     val openUpload = {
         write.beginUpload()
         uploadLauncher.launch(Unit)
@@ -309,7 +279,7 @@ fun WorkspaceScreen(
                     FileNavigatorCard(
                         state = state,
                         onUp = onUp,
-                        onSwitchDirectory = manageProjects,
+                        onSwitchDirectory = onOpenWorkspacePicker,
                         onRefresh = onRefresh,
                         onUpload = if (state.canUpload) openUpload else null,
                     )
@@ -373,27 +343,6 @@ fun WorkspaceScreen(
             onCancel = write.cancelUpload,
             onDismiss = write.dismissUpload,
             onConflict = write.resolveUploadConflict,
-        )
-    }
-
-    if (showChatWorkspace && chatWorkspace != null) {
-        ChatWorkspaceSheet(
-            ui = chatWorkspace,
-            onDismiss = { showChatWorkspace = false },
-        )
-    }
-
-    if (showProjects) {
-        ProjectAdminDialog(
-            state = state,
-            onSetDefault = onSetDefaultProject,
-            onReset = onResetProjectDirs,
-            onCreate = onCreateProject,
-            onImport = onImportLocalProject,
-            onUploadZip = { projectZipLauncher.launch("application/zip") },
-            onClone = onCloneProject,
-            onDismissMessage = onDismissProjectMessage,
-            onDismiss = { showProjects = false },
         )
     }
 
@@ -499,8 +448,6 @@ private fun FileNavigatorCard(
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (state.path.isNotEmpty()) {
@@ -1467,200 +1414,6 @@ private fun WorkspaceEntry.icon(): androidx.compose.ui.graphics.vector.ImageVect
 private fun prettyTime(raw: String): String {
     val normalized = raw.replace('T', ' ')
     return if (normalized.length >= 16) normalized.take(16) else normalized
-}
-
-@Composable
-private fun ProjectAdminDialog(
-    state: WorkspaceUiState,
-    onSetDefault: (String) -> Unit,
-    onReset: () -> Unit,
-    onCreate: (String) -> Unit,
-    onImport: (String) -> Unit,
-    onUploadZip: () -> Unit,
-    onClone: (String) -> Unit,
-    onDismissMessage: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var createDraft by remember { mutableStateOf("") }
-    var importDraft by remember { mutableStateOf("") }
-    var cloneDraft by remember { mutableStateOf("") }
-    val dirs = state.projectDirs?.get("project_dirs")?.jsonArray
-        ?.mapNotNull { element ->
-            element.jsonObject["path"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-        }
-        .orEmpty()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.workspace_project_dialog_title)) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    text = stringResource(R.string.workspace_project_current_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (dirs.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.workspace_project_none),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    dirs.forEach { path ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = path,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(
-                                enabled = !state.projectBusy,
-                                onClick = { onSetDefault(path) },
-                            ) {
-                                Text(stringResource(R.string.workspace_project_use))
-                            }
-                        }
-                    }
-                    TextButton(
-                        enabled = !state.projectBusy,
-                        onClick = onReset,
-                        contentPadding = PaddingValues(0.dp),
-                    ) {
-                        Text(stringResource(R.string.workspace_project_reset))
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = stringResource(R.string.workspace_project_list_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                state.projects.forEach { element ->
-                    val obj = element.jsonObject
-                    val path = obj["path"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                    val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: path
-                    val active = obj["is_active"]?.jsonPrimitive?.booleanOrNull == true
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = if (active) {
-                                stringResource(R.string.workspace_project_active, name)
-                            } else {
-                                name
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(
-                            enabled = !state.projectBusy && path.isNotBlank(),
-                            onClick = { onSetDefault(path) },
-                        ) {
-                            Text(stringResource(R.string.workspace_project_use))
-                        }
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = createDraft,
-                    onValueChange = { createDraft = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.workspace_project_create_hint)) },
-                )
-                TextButton(
-                    enabled = createDraft.isNotBlank() && !state.projectBusy,
-                    onClick = {
-                        onCreate(createDraft)
-                        createDraft = ""
-                    },
-                ) {
-                    Text(stringResource(R.string.workspace_project_create_action))
-                }
-                OutlinedTextField(
-                    value = importDraft,
-                    onValueChange = { importDraft = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.workspace_project_import_hint)) },
-                )
-                TextButton(
-                    enabled = importDraft.isNotBlank() && !state.projectBusy,
-                    onClick = {
-                        onImport(importDraft)
-                        importDraft = ""
-                    },
-                ) {
-                    Text(stringResource(R.string.workspace_project_import_action))
-                }
-                Spacer(Modifier.height(4.dp))
-                TextButton(
-                    enabled = !state.projectBusy,
-                    onClick = onUploadZip,
-                ) {
-                    Text(stringResource(R.string.workspace_project_upload_zip))
-                }
-                Text(
-                    text = stringResource(R.string.workspace_project_upload_zip_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = cloneDraft,
-                    onValueChange = { cloneDraft = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.workspace_project_clone_hint)) },
-                )
-                TextButton(
-                    enabled = cloneDraft.isNotBlank() && !state.projectCloning && !state.projectBusy,
-                    onClick = { onClone(cloneDraft) },
-                ) {
-                    Text(
-                        stringResource(
-                            if (state.projectCloning) {
-                                R.string.workspace_project_cloning
-                            } else {
-                                R.string.workspace_project_clone_action
-                            },
-                        ),
-                    )
-                }
-                state.projectCloneLog?.takeIf { it.isNotBlank() }?.let { log ->
-                    Text(
-                        text = log,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                state.projectError?.let { message ->
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onDismissMessage),
-                    )
-                }
-                state.projectNotice?.let { message ->
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onDismissMessage),
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_close))
-            }
-        },
-    )
 }
 
 @Composable
