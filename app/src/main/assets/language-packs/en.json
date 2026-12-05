@@ -4716,7 +4716,9 @@
   "agent_create_mail_push_legacy_suffix": " (legacy)",
   "agent_create_error_mail_domain_invalid": "Choose a valid email suffix",
   "agent_create_error_mail_auth_code_missing": "Enter the auth code",
-  "agent_create_error_backend_provider": "Choose a third-party agent"
+  "agent_create_error_backend_provider": "Choose a third-party agent",
+  "agent_create_mail_subtitle": "Configure the agent mailbox and auto-response",
+  "agent_create_skills_subtitle": "Choose skills from the pool to add"
  },
  "plurals": {
   "notification_approval_count": {

@@ -398,6 +398,7 @@
     <string name="agent_create_section_workspace">工作目录</string>
     <string name="agent_create_workspace_hint">留空使用服务端默认工作区</string>
     <string name="agent_create_section_mail">邮箱管理</string>
+    <string name="agent_create_mail_subtitle">配置智能体的邮箱与自动响应</string>
     <string name="agent_create_mail_none">不需要邮箱管理</string>
     <string name="agent_create_mail_personal">管理你的个人邮箱</string>
     <string name="agent_create_mail_dedicated">为智能体配备专属邮箱</string>
@@ -416,6 +417,7 @@
     <string name="agent_create_mail_access_control">邮件访问控制</string>
     <string name="agent_create_mail_access_control_hint">开启后，未知发件人的邮件需审批后才会被处理</string>
     <string name="agent_create_section_skills">初始技能</string>
+    <string name="agent_create_skills_subtitle">从技能池选择要添加的技能</string>
     <string name="agent_create_skills_loading">正在加载技能池</string>
     <string name="agent_create_skills_empty">技能池中暂无可用技能</string>
     <string name="agent_create_skills_failed">技能池加载失败，请重试</string>
