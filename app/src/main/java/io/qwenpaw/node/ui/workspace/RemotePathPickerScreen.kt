@@ -10,16 +10,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -174,7 +171,6 @@ fun RemotePathPickerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             if (allowFile && allowDir) {
@@ -191,6 +187,7 @@ fun RemotePathPickerScreen(
 
             if (tab == 0) {
                 DirectoryPane(
+                    modifier = Modifier.weight(1f),
                     current = current,
                     parent = parent,
                     dirs = dirs,
@@ -210,6 +207,7 @@ fun RemotePathPickerScreen(
                 )
             } else {
                 FilePane(
+                    modifier = Modifier.weight(1f),
                     rootPath = request?.rootAbsolutePath.orEmpty(),
                     relative = relative,
                     entries = entries,
@@ -230,13 +228,13 @@ fun RemotePathPickerScreen(
                     },
                 )
             }
-            Spacer(Modifier.height(72.dp))
         }
     }
 }
 
 @Composable
 private fun DirectoryPane(
+    modifier: Modifier = Modifier,
     current: String,
     parent: String?,
     dirs: List<BrowseDirDto>,
@@ -251,8 +249,12 @@ private fun DirectoryPane(
     onToggleHidden: () -> Unit,
     onEnter: (String) -> Unit,
 ) {
-    QwenCard {
-        Column(modifier = Modifier.padding(14.dp)) {
+    QwenCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
+        ) {
             Text(
                 text = current.ifBlank { "~" },
                 style = MaterialTheme.typography.bodyMedium,
@@ -291,11 +293,7 @@ private fun DirectoryPane(
                     )
                 }
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 220.dp, max = 420.dp),
-            ) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     loading -> CircularProgressIndicator(
                         modifier = Modifier
@@ -349,6 +347,7 @@ private fun DirectoryPane(
 
 @Composable
 private fun FilePane(
+    modifier: Modifier = Modifier,
     rootPath: String,
     relative: String,
     entries: List<WorkspaceEntryDto>,
@@ -358,8 +357,12 @@ private fun FilePane(
     onRefresh: () -> Unit,
     onEnter: (WorkspaceEntryDto) -> Unit,
 ) {
-    QwenCard {
-        Column(modifier = Modifier.padding(14.dp)) {
+    QwenCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
+        ) {
             Text(
                 text = joinAbsolute(rootPath, relative),
                 style = MaterialTheme.typography.bodyMedium,
@@ -384,11 +387,7 @@ private fun FilePane(
                     Icon(QwenIcons.refresh, contentDescription = stringResource(R.string.action_refresh))
                 }
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 220.dp, max = 420.dp),
-            ) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     loading -> CircularProgressIndicator(
                         modifier = Modifier
