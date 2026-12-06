@@ -14,7 +14,11 @@ import io.qwenpaw.node.ui.git.GitScreen
 import io.qwenpaw.node.ui.git.GitUiState
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.settings.AcpUiState
+import io.qwenpaw.node.ui.settings.ModelsAdminScreen
+import io.qwenpaw.node.ui.settings.ModelsAdminUiState
 import io.qwenpaw.node.ui.settings.RuntimeScreen
+import io.qwenpaw.node.ui.skills.PoolEditState
+import io.qwenpaw.node.ui.skills.SkillPoolEditorScreen
 import io.qwenpaw.node.ui.skills.SkillsScreen
 import io.qwenpaw.node.ui.skills.SkillsUiState
 import io.qwenpaw.node.ui.theme.QwenPawTheme
@@ -132,6 +136,86 @@ fun CheckpointPreview() {
             state = CheckpointUiState(),
             actions = previewCheckpointActions,
             onBack = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Models admin 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun ModelsAdminPreview() {
+    Shell {
+        ModelsAdminScreen(
+            state = ModelsAdminUiState(providerName = "DashScope"),
+            onBack = {},
+            onRetry = {},
+            onSetTab = {},
+            onSave = {},
+            onSetEnabled = {},
+            onSetName = {},
+            onSetBaseUrl = {},
+            onSetAuthMode = {},
+            onSetChatModel = {},
+            onSetCustomHeaders = {},
+            onSetGenerateKwargs = {},
+            onBeginSecret = {},
+            onSetSecret = {},
+            onClearSecret = {},
+            onCancelSecret = {},
+            onTestModel = {},
+            onDiscover = {},
+            onDelete = {},
+            onBeginAddModel = {},
+            onBeginEditModel = {},
+            onCancelEditModel = {},
+            onSaveModel = {},
+            onEditId = {},
+            onEditName = {},
+            onEditFree = {},
+            onEditImage = {},
+            onEditVideo = {},
+            onEditType = {},
+            onDeleteModel = {},
+            onToggleVisibility = { _, _ -> },
+            onProbe = {},
+            onPoolSearch = {},
+            onPoolFamily = {},
+            onPoolTab = {},
+            onPoolLoad = {},
+            onSelectAllPool = {},
+            onSelectPoolModel = { _, _ -> },
+            onStartOAuth = {},
+            onDismissOAuth = {},
+            onDismissNotice = {},
+            onOpenUrl = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Skill pool editor 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SkillPoolEditorPreview() {
+    Shell {
+        SkillPoolEditorScreen(
+            editor = PoolEditState(
+                name = "example-skill",
+                savedName = "example-skill",
+                content = "# Example skill\n\nDescribe when to use this skill.",
+                savedContent = "# Example skill\n\nDescribe when to use this skill.",
+            ),
+            workspaces = emptyList(),
+            onBack = {},
+            onSave = {},
+            onName = {},
+            onContent = {},
+            onConfig = {},
+            onTagDraft = {},
+            onAddTags = {},
+            onRemoveTag = {},
+            onSetAutoUpdate = {},
+            onSetAutoSync = {},
+            onToggleTarget = {},
         )
     }
 }
