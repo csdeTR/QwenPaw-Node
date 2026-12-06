@@ -15,6 +15,8 @@ import io.qwenpaw.node.ui.common.LocalSuppressWebEntryDialog
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.skills.SkillConfigScreen
 import io.qwenpaw.node.ui.skills.SkillConfigUiState
+import io.qwenpaw.node.ui.skills.SkillPoolBuiltinScreen
+import io.qwenpaw.node.ui.skills.SkillPoolImportScreen
 import io.qwenpaw.node.ui.skills.SkillPoolScreen
 import io.qwenpaw.node.ui.skills.SkillPoolUiState
 import io.qwenpaw.node.ui.theme.QwenPawTheme
@@ -156,6 +158,42 @@ private val previewBackupActions = BackupActions(
     dismissError = {},
     dismissExportError = {},
 )
+
+@PreviewTest
+@Preview(name = "Skill pool builtin 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SkillPoolBuiltinPreview() {
+    Shell {
+        SkillPoolBuiltinScreen(
+            state = SkillPoolUiState(loaded = true),
+            onBack = {},
+            onToggle = {},
+            onLanguage = { _, _ -> },
+            onImport = {},
+            onUpdateBuiltin = { _, _ -> },
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Skill pool import 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SkillPoolImportPreview() {
+    Shell {
+        SkillPoolImportScreen(
+            state = SkillPoolUiState(loaded = true),
+            onBack = {},
+            onWorkspace = {},
+            onWorkspaceQuery = {},
+            onSkillQuery = {},
+            onToggleSkill = {},
+            onSelectAllSkills = {},
+            onClearSkills = {},
+            onOverwrite = {},
+            onConfirm = {},
+        )
+    }
+}
 
 @PreviewTest
 @Preview(name = "Backup 360", widthDp = 360, heightDp = 800, showBackground = true)
