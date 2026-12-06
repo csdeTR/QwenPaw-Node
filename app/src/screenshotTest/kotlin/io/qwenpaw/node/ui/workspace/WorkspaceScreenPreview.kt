@@ -3,6 +3,7 @@ package io.qwenpaw.node.ui.workspace
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
+import io.qwenpaw.node.preview.fixtures.PreviewFixtures
 import io.qwenpaw.node.ui.theme.QwenPawTheme
 import io.qwenpaw.node.ui.theme.ThemeMode
 
@@ -10,21 +11,6 @@ private val previewEntries = listOf(
     WorkspaceEntry("AGENTS.md", "AGENTS.md", false, "text", 12_480, "2026-12-03T10:00:00Z"),
     WorkspaceEntry("SOUL.md", "SOUL.md", false, "text", 8_200, "2026-12-02T09:00:00Z"),
     WorkspaceEntry("scripts", "scripts", true, "directory", null, "2026-12-01T08:00:00Z"),
-)
-
-private val previewWrite = WorkspaceWriteActions(
-    beginEdit = {},
-    updateDraft = {},
-    saveEdit = {},
-    cancelEdit = {},
-    reloadConflict = {},
-    forceOverwrite = {},
-    dismissConflict = {},
-    beginUpload = {},
-    upload = {},
-    resolveUploadConflict = {},
-    cancelUpload = {},
-    dismissUpload = {},
 )
 
 @PreviewTest
@@ -54,7 +40,7 @@ fun WorkspaceScreenPreview() {
             onStartDirectoryDownload = {},
             onCancelDownload = {},
             onDismissDownload = {},
-            write = previewWrite,
+            write = PreviewFixtures.workspaceWriteActions(),
         )
     }
 }
@@ -87,7 +73,7 @@ fun WorkspaceProfilePreview() {
             onStartDirectoryDownload = {},
             onCancelDownload = {},
             onDismissDownload = {},
-            write = previewWrite,
+            write = PreviewFixtures.workspaceWriteActions(),
         )
     }
 }
@@ -123,7 +109,7 @@ fun WorkspaceChatPreview() {
             onStartDirectoryDownload = {},
             onCancelDownload = {},
             onDismissDownload = {},
-            write = previewWrite,
+            write = PreviewFixtures.workspaceWriteActions(),
         )
     }
 }
@@ -159,7 +145,7 @@ fun WorkspaceLongPathPreview() {
             onStartDirectoryDownload = {},
             onCancelDownload = {},
             onDismissDownload = {},
-            write = previewWrite,
+            write = PreviewFixtures.workspaceWriteActions(),
         )
     }
 }

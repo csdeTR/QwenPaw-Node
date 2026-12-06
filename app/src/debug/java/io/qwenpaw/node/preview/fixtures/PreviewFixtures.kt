@@ -4,9 +4,13 @@ import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.data.model.ToolDto
 import io.qwenpaw.node.ui.agents.AgentRow
 import io.qwenpaw.node.ui.agents.AgentsUiState
+import io.qwenpaw.node.ui.backup.BackupActions
 import io.qwenpaw.node.ui.channels.ChannelRow
 import io.qwenpaw.node.ui.channels.ChannelUiState
+import io.qwenpaw.node.ui.checkpoint.CheckpointActions
+import io.qwenpaw.node.ui.git.GitActions
 import io.qwenpaw.node.ui.settings.ToolsUiState
+import io.qwenpaw.node.ui.workspace.WorkspaceWriteActions
 
 /** 预览容器与截图测试共用的假数据。 */
 object PreviewFixtures {
@@ -57,6 +61,105 @@ object PreviewFixtures {
         ),
         loading = false,
         loaded = true,
+    )
+
+    fun backupActions(): BackupActions = BackupActions(
+        refresh = {},
+        retryJob = {},
+        cancelJob = {},
+        setCreateName = {},
+        setCreateDescription = {},
+        toggleCreateAgent = {},
+        setCreateScope = {},
+        startCreate = {},
+        openDetail = {},
+        dismissDetail = {},
+        requestDelete = {},
+        dismissDelete = {},
+        confirmDelete = {},
+        export = { _, _ -> },
+        beginImport = { _, _ -> },
+        reportImportProgress = { _, _ -> },
+        confirmImportOverwrite = {},
+        trustImport = {},
+        dismissImport = {},
+        prepareRestore = {},
+        updateRestore = {},
+        dismissRestore = {},
+        confirmRestore = {},
+        dismissNotice = {},
+        dismissError = {},
+        dismissExportError = {},
+    )
+
+    fun gitActions(): GitActions = GitActions(
+        open = {},
+        acknowledge = {},
+        refresh = {},
+        showDiff = {},
+        showCommitDiff = {},
+        stage = {},
+        unstage = {},
+        commit = {},
+        updateMessage = {},
+        selectTab = {},
+        dismissDiff = {},
+        dismissError = {},
+        dismissNotice = {},
+        openCommitSheet = {},
+        dismissCommitSheet = {},
+        requestCheckout = { _, _ -> },
+        confirmCheckout = {},
+        dismissCheckout = {},
+        requestDiscard = {},
+        confirmDiscard = {},
+        dismissDiscard = {},
+        requestRevert = {},
+        confirmRevert = {},
+        dismissRevert = {},
+    )
+
+    fun checkpointActions(): CheckpointActions = CheckpointActions(
+        refresh = {},
+        toggleAuto = {},
+        openSnapshot = {},
+        closeSnapshot = {},
+        setSnapshotName = {},
+        dismissSnapshot = {},
+        submitSnapshot = {},
+        openRestore = {},
+        dismissRestore = {},
+        setIncludeMemory = {},
+        setIncludeFiles = {},
+        toggleFile = {},
+        selectAllFiles = {},
+        clearFiles = {},
+        loadPreview = {},
+        applyRestore = {},
+        updateGcDraft = {},
+        saveGcSettings = {},
+        previewGc = {},
+        applyGc = {},
+        requestReset = {},
+        dismissReset = {},
+        confirmReset = {},
+        dismissNotice = {},
+        dismissError = {},
+    )
+
+    fun workspaceWriteActions(): WorkspaceWriteActions = WorkspaceWriteActions(
+        beginEdit = {},
+        updateDraft = {},
+        saveEdit = {},
+        cancelEdit = {},
+        reloadConflict = {},
+        forceOverwrite = {},
+        dismissConflict = {},
+        beginUpload = {},
+        upload = {},
+        resolveUploadConflict = {},
+        cancelUpload = {},
+        dismissUpload = {},
     )
 
     fun agents(): AgentsUiState = AgentsUiState(

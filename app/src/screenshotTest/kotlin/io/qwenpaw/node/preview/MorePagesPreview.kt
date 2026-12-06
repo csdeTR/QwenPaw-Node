@@ -5,7 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
-import io.qwenpaw.node.ui.backup.BackupActions
+import io.qwenpaw.node.preview.fixtures.PreviewFixtures
 import io.qwenpaw.node.ui.backup.BackupCreateScreen
 import io.qwenpaw.node.ui.backup.BackupScreen
 import io.qwenpaw.node.ui.backup.BackupUiState
@@ -130,35 +130,6 @@ fun SkillPoolPreview() {
     }
 }
 
-private val previewBackupActions = BackupActions(
-    refresh = {},
-    retryJob = {},
-    cancelJob = {},
-    setCreateName = {},
-    setCreateDescription = {},
-    toggleCreateAgent = {},
-    setCreateScope = {},
-    startCreate = {},
-    openDetail = {},
-    dismissDetail = {},
-    requestDelete = {},
-    dismissDelete = {},
-    confirmDelete = {},
-    export = { _, _ -> },
-    beginImport = { _, _ -> },
-    reportImportProgress = { _, _ -> },
-    confirmImportOverwrite = {},
-    trustImport = {},
-    dismissImport = {},
-    prepareRestore = {},
-    updateRestore = {},
-    dismissRestore = {},
-    confirmRestore = {},
-    dismissNotice = {},
-    dismissError = {},
-    dismissExportError = {},
-)
-
 @PreviewTest
 @Preview(name = "Skill pool builtin 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
@@ -202,7 +173,7 @@ fun BackupPreview() {
     Shell {
         BackupScreen(
             state = BackupUiState(loaded = true),
-            actions = previewBackupActions,
+            actions = PreviewFixtures.backupActions(),
             onBack = {},
         )
     }
@@ -215,7 +186,7 @@ fun BackupCreatePreview() {
     Shell {
         BackupCreateScreen(
             state = BackupUiState(loaded = true),
-            actions = previewBackupActions,
+            actions = PreviewFixtures.backupActions(),
             onBack = {},
         )
     }

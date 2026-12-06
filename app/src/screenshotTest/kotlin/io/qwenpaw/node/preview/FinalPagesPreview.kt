@@ -5,11 +5,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
-import io.qwenpaw.node.ui.checkpoint.CheckpointActions
+import io.qwenpaw.node.preview.fixtures.PreviewFixtures
 import io.qwenpaw.node.ui.checkpoint.CheckpointScreen
 import io.qwenpaw.node.ui.checkpoint.CheckpointUiState
 import io.qwenpaw.node.ui.common.LocalSuppressWebEntryDialog
-import io.qwenpaw.node.ui.git.GitActions
 import io.qwenpaw.node.ui.git.GitScreen
 import io.qwenpaw.node.ui.git.GitUiState
 import io.qwenpaw.node.ui.i18n.Texts
@@ -59,33 +58,6 @@ fun SkillsPreview() {
     }
 }
 
-private val previewGitActions = GitActions(
-    open = {},
-    acknowledge = {},
-    refresh = {},
-    showDiff = {},
-    showCommitDiff = {},
-    stage = {},
-    unstage = {},
-    commit = {},
-    updateMessage = {},
-    selectTab = {},
-    dismissDiff = {},
-    dismissError = {},
-    dismissNotice = {},
-    openCommitSheet = {},
-    dismissCommitSheet = {},
-    requestCheckout = { _, _ -> },
-    confirmCheckout = {},
-    dismissCheckout = {},
-    requestDiscard = {},
-    confirmDiscard = {},
-    dismissDiscard = {},
-    requestRevert = {},
-    confirmRevert = {},
-    dismissRevert = {},
-)
-
 @PreviewTest
 @Preview(name = "Git 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
@@ -93,39 +65,11 @@ fun GitPreview() {
     Shell {
         GitScreen(
             state = GitUiState(),
-            actions = previewGitActions,
+            actions = PreviewFixtures.gitActions(),
             onBack = {},
         )
     }
 }
-
-private val previewCheckpointActions = CheckpointActions(
-    refresh = {},
-    toggleAuto = {},
-    openSnapshot = {},
-    closeSnapshot = {},
-    setSnapshotName = {},
-    dismissSnapshot = {},
-    submitSnapshot = {},
-    openRestore = {},
-    dismissRestore = {},
-    setIncludeMemory = {},
-    setIncludeFiles = {},
-    toggleFile = {},
-    selectAllFiles = {},
-    clearFiles = {},
-    loadPreview = {},
-    applyRestore = {},
-    updateGcDraft = {},
-    saveGcSettings = {},
-    previewGc = {},
-    applyGc = {},
-    requestReset = {},
-    dismissReset = {},
-    confirmReset = {},
-    dismissNotice = {},
-    dismissError = {},
-)
 
 @PreviewTest
 @Preview(name = "Checkpoint 360", widthDp = 360, heightDp = 800, showBackground = true)
@@ -134,7 +78,7 @@ fun CheckpointPreview() {
     Shell {
         CheckpointScreen(
             state = CheckpointUiState(),
-            actions = previewCheckpointActions,
+            actions = PreviewFixtures.checkpointActions(),
             onBack = {},
         )
     }
