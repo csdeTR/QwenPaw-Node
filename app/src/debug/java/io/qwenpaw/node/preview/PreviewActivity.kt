@@ -4,10 +4,12 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import io.qwenpaw.node.ui.common.LocalSuppressWebEntryDialog
 import io.qwenpaw.node.ui.i18n.AppLocale
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.theme.QwenPawTheme
@@ -29,17 +31,19 @@ class PreviewActivity : ComponentActivity() {
         setContent {
             var dark by remember { mutableStateOf(initialDark) }
             var scale by remember { mutableStateOf(initialScale) }
-            QwenPawTheme(
-                mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT,
-                uiScale = scale,
-            ) {
-                PreviewHost(
-                    initialPageId = initialPage,
-                    dark = dark,
-                    onDarkChange = { dark = it },
-                    scale = scale,
-                    onScaleChange = { scale = it },
-                )
+            CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
+                QwenPawTheme(
+                    mode = if (dark) ThemeMode.DARK else ThemeMode.LIGHT,
+                    uiScale = scale,
+                ) {
+                    PreviewHost(
+                        initialPageId = initialPage,
+                        dark = dark,
+                        onDarkChange = { dark = it },
+                        scale = scale,
+                        onScaleChange = { scale = it },
+                    )
+                }
             }
         }
     }
