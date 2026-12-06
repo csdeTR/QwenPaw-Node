@@ -4,22 +4,34 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import io.qwenpaw.node.data.VerifyResult
+import io.qwenpaw.node.data.local.AddressEntry
+import io.qwenpaw.node.data.local.InstanceConfig
+import io.qwenpaw.node.data.terminal.SshProfileStore
 import io.qwenpaw.node.ui.common.LocalSuppressWebEntryDialog
 import io.qwenpaw.node.ui.design.QwenFieldHeader
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.settings.AddMode
 import io.qwenpaw.node.ui.settings.InstanceSubPage
+import io.qwenpaw.node.ui.settings.ProxyAuthScreen
 import io.qwenpaw.node.ui.settings.SettingsPage
 import io.qwenpaw.node.ui.settings.SettingsScreen
+import io.qwenpaw.node.ui.settings.SshProfileScreen
 import io.qwenpaw.node.ui.theme.QwenPawTheme
 import io.qwenpaw.node.ui.theme.ThemeMode
 
 @Composable
-private fun SettingsShell(page: SettingsPage) {
+private fun SettingsShell(
+    page: SettingsPage = SettingsPage.MAIN,
+    initialAdding: Boolean = false,
+    initialAddMode: AddMode? = null,
+    initialEditing: InstanceConfig? = null,
+) {
     val resources = LocalContext.current.resources
     Texts.installResolver { id, args ->
         if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
@@ -51,6 +63,9 @@ private fun SettingsShell(page: SettingsPage) {
                 onCompactList = {},
                 onKeepScreenOn = {},
                 initialPage = page,
+                initialAdding = initialAdding,
+                initialAddMode = initialAddMode,
+                initialEditing = initialEditing,
             )
         }
     }
@@ -168,4 +183,76 @@ fun SettingsAboutPreview() {
 @Composable
 fun SettingsAppearancePreviewPage() {
     SettingsShell(SettingsPage.APPEARANCE_PREVIEW)
+}
+
+private val previewEditInstance = InstanceConfig(
+    id = "preview-instance",
+    name = "本地测试",
+    agentId = "default",
+    addresses = listOf(AddressEntry(url = "https://10.10.0.211:8088", alias = "本地")),
+)
+
+@PreviewTest
+@Preview(name = "Settings add mode 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsAddModePreview() {
+    SettingsShell(initialAdding = true)
+}
+
+@PreviewTest
+@Preview(name = "Settings add form 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsAddFormPreview() {
+    SettingsShell(initialAdding = true, initialAddMode = AddMode.FORM)
+}
+
+@PreviewTest
+@Preview(name = "Settings add wizard 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsAddWizardPreview() {
+    SettingsShell(initialAdding = true, initialAddMode = AddMode.WIZARD)
+}
+
+@PreviewTest
+@Preview(name = "Settings edit 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsEditPreview() {
+    SettingsShell(initialEditing = previewEditInstance)
+}
+
+@PreviewTest
+@Preview(name = "Proxy auth 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun ProxyAuthPreview() {
+    val resources = LocalContext.current.resources
+    Texts.installResolver { id, args ->
+        if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
+    }
+    CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
+        QwenPawTheme(mode = ThemeMode.LIGHT) {
+            ProxyAuthScreen(
+                initialUser = "proxy-user",
+                onBack = {},
+                applyWindowInsets = false,
+                onSave = { _, _ -> },
+            )
+        }
+    }
+}
+
+@PreviewTest
+@Preview(name = "Ssh profile 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SshProfilePreview() {
+    val context = LocalContext.current
+    val resources = context.resources
+    Texts.installResolver { id, args ->
+        if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
+    }
+    val store = remember { SshProfileStore(context) }
+    CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
+        QwenPawTheme(mode = ThemeMode.LIGHT) {
+            SshProfileScreen(store = store, instanceId = "preview-ssh", onBack = {})
+        }
+    }
 }

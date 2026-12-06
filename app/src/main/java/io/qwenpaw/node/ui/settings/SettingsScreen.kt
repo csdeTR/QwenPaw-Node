@@ -331,15 +331,19 @@ internal fun SettingsScreen(
         { _, _, _, _ -> },
     /** 预览与深链直接落到某个子页；默认一级列表。 */
     initialPage: SettingsPage = SettingsPage.MAIN,
+    /** 预览与深链直接进入添加实例流程。 */
+    initialAdding: Boolean = false,
+    initialAddMode: AddMode? = null,
+    initialEditing: InstanceConfig? = null,
 ) {
-    var adding by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(initialAdding || initialAddMode != null) }
     // 待确认退出登录的实例。
     var logoutFor by remember { mutableStateOf<InstanceConfig?>(null) }
     // 正在修改账号密码的实例。
     var profileEditing by remember { mutableStateOf<InstanceConfig?>(null) }
     // 添加实例的两种方式：null 表示在方式选择页，否则是具体形态。
-    var addMode by remember { mutableStateOf<AddMode?>(null) }
-    var editing by remember { mutableStateOf<InstanceConfig?>(null) }
+    var addMode by remember { mutableStateOf(initialAddMode) }
+    var editing by remember { mutableStateOf(initialEditing) }
     var languagePicker by remember { mutableStateOf(false) }
     var askInstallBridge by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -2981,7 +2985,7 @@ internal fun SwitchRow(
 }
 
 /** 设置页注释：与小节、卡片组件同处一文件。 */
-private enum class AddMode { FORM, WIZARD }
+internal enum class AddMode { FORM, WIZARD }
 
 /** 添加实例的方式选择：两种形态各自一句话说明，避免用户猜。 */
 @Composable
