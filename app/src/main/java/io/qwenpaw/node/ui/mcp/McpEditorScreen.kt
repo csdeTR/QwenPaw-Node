@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenFieldHeader
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.common.ChoiceDialog
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
@@ -510,18 +511,7 @@ private fun Field(
     keyboardType: KeyboardType = KeyboardType.Text,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        hint?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        QwenFieldHeader(label = label, hint = hint)
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = value,
@@ -551,11 +541,7 @@ private fun Field(
 @Composable
 private fun ReadOnlyRow(label: String, value: String, hint: String) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        QwenFieldHeader(label = label)
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,

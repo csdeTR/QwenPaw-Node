@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenFieldHeader
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.common.ConsoleHint
@@ -348,10 +349,7 @@ private fun ConfigTab(
             )
         }
         if (state.baseUrlOptions.isNotEmpty()) {
-            Text(
-                text = stringResource(R.string.models_admin_base_url_scenario),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            QwenFieldHeader(label = stringResource(R.string.models_admin_base_url_scenario))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -388,9 +386,8 @@ private fun ConfigTab(
             onCancel = onCancelSecret,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.models_admin_auth_mode),
-                style = MaterialTheme.typography.bodyMedium,
+            QwenFieldHeader(
+                label = stringResource(R.string.models_admin_auth_mode),
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { onSetAuthMode(if (state.authMode == "api_key") "auth_token" else "api_key") }) {

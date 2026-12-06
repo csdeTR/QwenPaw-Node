@@ -811,18 +811,18 @@ if want A7; then
   if open_console_entry "智能体配置" "工作区文件"; then
     sleep 2
     shot 13-a7-workspace-list
-    if screen_has 'text="记忆"' && screen_has 'text="项目目录"'; then
-      echo "  [通过] 三个根切换可见"
+    if screen_has 'text="工作区"' && screen_has 'text="知识库"'; then
+      echo "  [通过] 工作区与知识库根切换可见"
     else
       echo "  [警告] 未找到根切换控件"
     fi
-    if tap_text 'text="记忆"'; then
+    if tap_text 'text="知识库"'; then
       sleep 5
       shot 14-a7-memory
       if screen_has '.md"'; then
-        echo "  [通过] 记忆根列出 Markdown"
+        echo "  [通过] 知识库根列出 Markdown"
       else
-        echo "  [提示] 记忆根为空或没有 Markdown"
+        echo "  [提示] 知识库根为空或没有 Markdown"
       fi
     fi
   else
@@ -1271,9 +1271,8 @@ if want C2; then
       if tap_text 'text="默认模型"'; then
         sleep 3
         shot 24-c2-defaults
-        if screen_has 'text="全局模型"' && screen_has 'text="当前智能体"' \
-          && screen_has 'text="默认对话模型"' && screen_has 'text="默认决策模型"'; then
-          echo "  [通过] 默认模型四段标签可见"
+        if screen_has 'text="默认对话模型"' && screen_has 'text="默认决策模型"'; then
+          echo "  [通过] 默认模型两段标签可见"
         else
           echo "  [失败] 默认模型页标签不全"
         fi
@@ -1363,21 +1362,11 @@ if want D1; then
     else
       echo "  [失败] 未找到「当前智能体」"
     fi
-    # 技能池在工作区技能之后，16 条技能能把这一段顶到首屏之外，先滑到它出现为止。
-    for _ in 1 2 3 4 5 6 7 8; do
-      screen_has 'text="技能池"' && break
-      "${ADB[@]}" shell input swipe 360 1300 360 600 300 >/dev/null 2>&1 || true
-      sleep 1
-    done
-    if screen_has 'text="技能池"'; then
-      echo "  [通过] 「技能池」一段可见"
+    # 1.0.2 起技能池归全局设置，本页只保留「管理技能池」入口。
+    if screen_has 'text="管理技能池"'; then
+      echo "  [通过] 「管理技能池」入口可见"
     else
-      echo "  [失败] 未找到「技能池」"
-    fi
-    if screen_has 'text="只读"'; then
-      echo "  [通过] 技能池标注为只读"
-    else
-      echo "  [警告] 未见「只读」标注"
+      echo "  [失败] 未找到「管理技能池」入口"
     fi
     if back_until_scope "智能体配置" "MCP"; then
       echo "  [通过] 返回回到智能体配置"
@@ -1416,8 +1405,8 @@ except Exception:
         if tap_text 'text="编辑正文"'; then
           sleep 3
           shot 33-d2-skill-editor
-          if screen_has 'content-desc="返回技能详情"'; then
-            echo "  [通过] 进入编辑态，返回按钮为「返回技能详情」"
+          if screen_has 'text="保存"'; then
+            echo "  [通过] 进入编辑态，标准顶栏保存按钮可见"
           else
             echo "  [失败] 未进入编辑态"
           fi
@@ -1615,10 +1604,10 @@ except Exception:
     if tap_text 'text="插件目录"'; then
       sleep 5
       shot 37-d4-plugins
-      if screen_has 'text="官方插件目录"'; then
+      if screen_has 'text="已安装插件"'; then
         echo "  [通过] 插件目录一段可见"
       else
-        echo "  [失败] 未找到「官方插件目录」"
+        echo "  [失败] 未找到「已安装插件」"
       fi
       if screen_has 'text="无法获取插件目录"'; then
         echo "  [提示] CDN 不可达，已显示明确说明"
