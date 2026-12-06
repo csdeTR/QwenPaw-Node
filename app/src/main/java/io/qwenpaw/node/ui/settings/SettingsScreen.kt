@@ -99,7 +99,7 @@ val LocalSetMiSansSource =
 
 /** 设置页：实例、外观、消息显示、通知与行为、语音输入、运行日志、关于。 */
 @Composable
-fun SettingsScreen(
+internal fun SettingsScreen(
     instances: List<InstanceConfig>,
     activeId: String?,
     themeMode: ThemeMode,
@@ -329,6 +329,8 @@ fun SettingsScreen(
     /** 修改账号密码；成功后服务端换发新 token。 */
     onUpdateProfile: (instanceId: String, currentPassword: String, newUsername: String?, newPassword: String?) -> Unit =
         { _, _, _, _ -> },
+    /** 预览与深链直接落到某个子页；默认一级列表。 */
+    initialPage: SettingsPage = SettingsPage.MAIN,
 ) {
     var adding by remember { mutableStateOf(false) }
     // 待确认退出登录的实例。
@@ -350,7 +352,7 @@ fun SettingsScreen(
     androidx.compose.runtime.LaunchedEffect(Unit) { onLoadVoiceSettings() }
 
     // 一级页当前打开的分区。MAIN 是列表，其余是子页。
-    var section by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
+    var section by rememberSaveable { mutableStateOf(initialPage) }
     // 首页头像直接进入资料页时，资料页就是这次导航的根：返回应回首页而不是设置一级。
     // 从设置一级正常点进资料页时保持 false，返回仍回设置一级。
     var profileIsEntryRoot by rememberSaveable { mutableStateOf(false) }

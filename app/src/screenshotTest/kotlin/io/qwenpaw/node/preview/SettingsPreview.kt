@@ -1,0 +1,136 @@
+package io.qwenpaw.node.preview
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.tooling.preview.Preview
+import com.android.tools.screenshot.PreviewTest
+import io.qwenpaw.node.data.VerifyResult
+import io.qwenpaw.node.ui.common.LocalSuppressWebEntryDialog
+import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.settings.SettingsPage
+import io.qwenpaw.node.ui.settings.SettingsScreen
+import io.qwenpaw.node.ui.theme.QwenPawTheme
+import io.qwenpaw.node.ui.theme.ThemeMode
+
+@Composable
+private fun SettingsShell(page: SettingsPage) {
+    val resources = LocalContext.current.resources
+    Texts.installResolver { id, args ->
+        if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
+    }
+    CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
+        QwenPawTheme(mode = ThemeMode.LIGHT) {
+            SettingsScreen(
+                instances = emptyList(),
+                activeId = null,
+                themeMode = ThemeMode.LIGHT,
+                uiScale = 1f,
+                chatScale = 1f,
+                useMiSans = false,
+                compactList = false,
+                keepScreenOn = false,
+                appVersion = "1.0.2",
+                onBack = {},
+                onSwitch = {},
+                onRemove = {},
+                onPickAgent = {},
+                onAdd = { _, _ -> },
+                onVerifyHosts = { _, _, _, _, _ ->
+                    VerifyResult(baseUrl = "", version = "2.3.0", needsLogin = false)
+                },
+                onThemeMode = {},
+                onUiScale = {},
+                onChatScale = {},
+                onUseMiSans = {},
+                onCompactList = {},
+                onKeepScreenOn = {},
+                initialPage = page,
+            )
+        }
+    }
+}
+
+@PreviewTest
+@Preview(name = "Settings main 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsMainPreview() {
+    SettingsShell(SettingsPage.MAIN)
+}
+
+@PreviewTest
+@Preview(name = "Settings appearance 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsAppearancePreview() {
+    SettingsShell(SettingsPage.APPEARANCE)
+}
+
+@PreviewTest
+@Preview(name = "Settings voice 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsVoicePreview() {
+    SettingsShell(SettingsPage.VOICE)
+}
+
+@PreviewTest
+@Preview(name = "Settings language 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsLanguagePreview() {
+    SettingsShell(SettingsPage.LANGUAGE)
+}
+
+@PreviewTest
+@Preview(name = "Settings trusted 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsTrustedPreview() {
+    SettingsShell(SettingsPage.TRUSTED)
+}
+
+@PreviewTest
+@Preview(name = "Settings server 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsServerPreview() {
+    SettingsShell(SettingsPage.SERVER)
+}
+
+@PreviewTest
+@Preview(name = "Settings profile 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsProfilePreview() {
+    SettingsShell(SettingsPage.PROFILE)
+}
+
+@PreviewTest
+@Preview(name = "Settings messages 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsMessagesPreview() {
+    SettingsShell(SettingsPage.MESSAGES)
+}
+
+@PreviewTest
+@Preview(name = "Settings behavior 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsBehaviorPreview() {
+    SettingsShell(SettingsPage.BEHAVIOR)
+}
+
+@PreviewTest
+@Preview(name = "Settings logs 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsLogsPreview() {
+    SettingsShell(SettingsPage.LOGS)
+}
+
+@PreviewTest
+@Preview(name = "Settings about 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsAboutPreview() {
+    SettingsShell(SettingsPage.ABOUT)
+}
+
+@PreviewTest
+@Preview(name = "Settings appearance preview 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsAppearancePreviewPage() {
+    SettingsShell(SettingsPage.APPEARANCE_PREVIEW)
+}
