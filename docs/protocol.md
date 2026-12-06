@@ -2061,10 +2061,17 @@ stdio_buffer_limit_bytes: int   # 默认 50 MB
 | GET | `/api/config/security/tool-guard/builtin-rules` | 只读规则表 |
 | GET / PUT | `/api/config/security/file-guard` | PUT 允许只提交 `enabled`，响应含 `paths` 与 `allow_preview_outside_workspace` |
 | GET / PUT | `/api/config/security/sandbox` | PUT body `{"enabled":...}`；响应含 `effective` / `reason` |
-| GET / PUT | `/api/config/security/skill-scanner` | 完整配置；`mode` 取 `block` / `warn` / `off` |
+| GET / PUT | `/api/config/security/skill-scanner` | 完整配置；`mode` 取 `block` / `warn` / `off`，`timeout` 5–300 秒，`whitelist` 为白名单数组 |
+| GET | `/api/config/security/skill-scanner/blocked-history` | 扫描告警数组；条目含 `skill_name` / `action`（`blocked` / `warned`）/ `blocked_at` / `max_severity` / `content_hash` / `findings[]` |
+| DELETE | `/api/config/security/skill-scanner/blocked-history` | 清空全部告警 |
+| DELETE | `/api/config/security/skill-scanner/blocked-history/{index}` | 按服务端数组下标删除单条，越界 404 |
+| POST | `/api/config/security/skill-scanner/whitelist` | body `{skill_name, content_hash?}`；技能已存在时 409 |
+| DELETE | `/api/config/security/skill-scanner/whitelist/{skill_name}` | 移除白名单；不存在时 404 |
 | GET / PUT | `/api/config/security/allow-no-auth-hosts` | body 与响应都是 `{hosts:[...]}`；服务端只接受 IPv4/IPv6 字面量并规范化、去重，非法回 400；默认 `["127.0.0.1","::1"]` |
 | GET / PUT | `/api/settings/language` | 7 个合法值：`en` / `zh` / `ja` / `ru` / `pt-BR` / `id` / `vi` |
 | GET | `/api/settings/upload-limit` | `null` 表示不限制 |
+
+`blocked-history` 的 `findings[]` 元素为 `{severity, title, description, file_path, line_number, rule_id}`；`line_number` 可能缺失。白名单条目为 `{skill_name, content_hash, added_at}`。**加入白名单不会自动删除告警历史**，需要移除时另调 `DELETE .../blocked-history/{index}`。
 
 **免鉴权地址是安全敏感项。** 加入名单的地址可以跳过登录鉴权；保存前必须逐条列出名单并二次确认。服务端未开启登录时该名单不生效，界面要说明这一点。客户端只做 trim、去重与空值过滤，IPv4/IPv6 规范化交给服务端。
 

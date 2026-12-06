@@ -50,6 +50,7 @@ import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.data.model.PortabilityAssetDto
 import io.qwenpaw.node.data.model.PortabilityJobDto
 import io.qwenpaw.node.data.model.PortabilityProviderDto
+import io.qwenpaw.node.ui.common.TransientNoticeHost
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.settings.Card
@@ -131,12 +132,11 @@ fun PortabilityImportScreen(
                 .padding(bottom = 20.dp),
         ) {
             ImportStepBar(active = active)
-            state.error?.let { message ->
-                NoticeText(message = message, error = true, onDismiss = onDismissNotice)
-            }
-            state.notice?.let { message ->
-                NoticeText(message = message, error = false, onDismiss = onDismissNotice)
-            }
+            TransientNoticeHost(
+                error = state.error,
+                notice = state.notice,
+                onDismiss = onDismissNotice,
+            )
 
             when (state.step) {
                 ImportStep.SOURCES -> AppsStep(
@@ -550,27 +550,6 @@ private fun SummaryLine(label: String, value: String) {
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
         )
-    }
-}
-
-@Composable
-private fun NoticeText(message: String, error: Boolean, onDismiss: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (error) MaterialTheme.colorScheme.error
-            else MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = onDismiss) {
-            Text(stringResource(R.string.portability_action_dismiss_notice))
-        }
     }
 }
 

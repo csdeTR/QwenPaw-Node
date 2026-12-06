@@ -121,6 +121,21 @@ class ConfigSecurityApiTest {
     }
 
     @Test
+    fun `whitelist add carries content hash and history delete uses index`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"whitelisted":true,"skill_name":"make-skill"}"""))
+        api.addSkillWhitelist(conn, "make-skill", "be8d0a13")
+        val post = server.takeRequest()
+        assertEquals("/api/config/security/skill-scanner/whitelist", post.path)
+        assertTrue(post.body.readUtf8().contains("\"content_hash\":\"be8d0a13\""))
+
+        server.enqueue(MockResponse().setBody("""{"removed":true}"""))
+        api.removeBlockedSkillEntry(conn, 2)
+        val delete = server.takeRequest()
+        assertEquals("/api/config/security/skill-scanner/blocked-history/2", delete.path)
+        assertEquals("DELETE", delete.method)
+    }
+
+    @Test
     fun `skill scanner keeps unknown fields`() = runBlocking {
         server.enqueue(
             MockResponse().setBody(

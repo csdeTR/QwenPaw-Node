@@ -15,21 +15,6 @@ data class TranscriptionModelDto(
     @SerialName("transcription_model") val model: String = "",
 )
 
-/**
- * `GET/PUT /api/config/security/sandbox/deny-paths-protection`。
- *
- * 该保护依赖 Windows ACL，其他平台返回 `platform_supported=false`，
- * 此时 [active] 恒为 false，不能当作开关状态使用。
- */
-@Serializable
-data class DenyPathsProtectionDto(
-    val active: Boolean = false,
-    @SerialName("protected_paths") val protectedPaths: List<String> = emptyList(),
-    @SerialName("failed_paths") val failedPaths: List<String> = emptyList(),
-    @SerialName("platform_supported") val platformSupported: Boolean = false,
-    val message: String? = null,
-)
-
 /** `GET/POST /api/coding-mode`。 */
 @Serializable
 data class CodingModeDto(

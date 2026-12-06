@@ -41,6 +41,7 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.data.model.HarnessProviderDto
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
+import io.qwenpaw.node.ui.common.TransientNoticeHost
 import io.qwenpaw.node.ui.common.pageContentInsets
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -262,27 +263,11 @@ private fun AcpTab(
         }
     }
 
-    state.error?.let { message ->
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-        )
-    }
-    state.notice?.let { message ->
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-        )
-    }
-    if (state.error != null || state.notice != null) {
-        TextButton(onClick = onDismissNotice) {
-            Text(stringResource(R.string.runtime_action_clear_notice))
-        }
-    }
+    TransientNoticeHost(
+        error = state.error,
+        notice = state.notice,
+        onDismiss = onDismissNotice,
+    )
 
     SectionHeader(stringResource(R.string.runtime_section_node_runtime))
     Card {
@@ -761,25 +746,11 @@ private fun AgentExtrasTab(
             CircularProgressIndicator()
         }
     }
-    state.error?.let { message ->
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-    }
-    state.notice?.let { message ->
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onDismissNotice)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-    }
+    TransientNoticeHost(
+        error = state.error,
+        notice = state.notice,
+        onDismiss = onDismissNotice,
+    )
 
     SectionHeader(stringResource(R.string.runtime_agent_prompt_title))
     Card {

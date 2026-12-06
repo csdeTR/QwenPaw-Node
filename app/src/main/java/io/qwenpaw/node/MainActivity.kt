@@ -1933,30 +1933,13 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 onBack = { navigator.back() },
             )
 
-            AppPage.SECURITY -> {
-                io.qwenpaw.node.ui.settings.SecurityScreen(
+            AppPage.SECURITY -> settingsStateHolder.SaveableStateProvider("security") {
+                SecurityRoute(
+                    viewModel = viewModel,
                     state = securityState,
-                    onBack = { navigator.back() },
-                    onEnsureLoaded = { viewModel.settingsConfig.loadSecurity() },
-                    onToolGuard = viewModel.settingsConfig::saveToolGuardEnabled,
-                    onFileGuard = viewModel.settingsConfig::saveFileGuardEnabled,
-                    onSandbox = viewModel.settingsConfig::saveSandboxEnabled,
-                    onDenyPaths = viewModel.settingsConfig::saveDenyPathsProtection,
-                    onSkillScanner = viewModel.settingsConfig::saveSkillScannerMode,
-                    onClearBlockedHistory = viewModel.settingsConfig::clearBlockedSkillHistory,
-                    onRemoveBlockedEntry = viewModel.settingsConfig::removeBlockedSkillEntry,
-                    onAddWhitelist = viewModel.settingsConfig::addSkillWhitelist,
-                    onRemoveWhitelist = viewModel.settingsConfig::removeSkillWhitelist,
-                    onDismissNotice = viewModel.settingsConfig::dismissSecurityNotice,
                     noAuthHosts = allowNoAuthHostsState,
-                    onEnsureHostsLoaded = viewModel.allowNoAuthHosts::ensureLoaded,
-                    onHostDraftChange = viewModel.allowNoAuthHosts::onDraftChange,
-                    onAddHost = viewModel.allowNoAuthHosts::add,
-                    onRemoveHost = viewModel.allowNoAuthHosts::remove,
-                    onRequestSaveHosts = viewModel.allowNoAuthHosts::requestSave,
-                    onConfirmSaveHosts = viewModel.allowNoAuthHosts::confirmSave,
-                    onDismissSaveHosts = viewModel.allowNoAuthHosts::dismissSave,
-                    onDismissHostsNotice = viewModel.allowNoAuthHosts::dismissNotice,
+                    remoteStore = remotePathStore,
+                    navigator = navigator,
                 )
             }
 
@@ -3723,6 +3706,59 @@ private fun SkillsRoute(
         onOpenConfig = onOpenConfig,
         onOpenPoolAdmin = onOpenPoolAdmin,
         onOpenConsole = onOpenConsole,
+    )
+}
+
+@Composable
+private fun SecurityRoute(
+    viewModel: AppViewModel,
+    state: io.qwenpaw.node.ui.settings.SecurityUiState,
+    noAuthHosts: io.qwenpaw.node.ui.settings.AllowNoAuthHostsUiState,
+    remoteStore: io.qwenpaw.node.ui.workspace.RemotePathPickerStore,
+    navigator: io.qwenpaw.node.ui.navigation.AppNavigator,
+) {
+    LaunchedEffect(remoteStore.result) {
+        val result = remoteStore.consume() ?: return@LaunchedEffect
+        if (result.isDir) viewModel.settingsConfig.addFileGuardPath(result.path)
+    }
+    io.qwenpaw.node.ui.settings.SecurityScreen(
+        state = state,
+        onBack = { navigator.back() },
+        onEnsureLoaded = { viewModel.settingsConfig.loadSecurity() },
+        onToolGuard = viewModel.settingsConfig::saveToolGuardEnabled,
+        onFileGuard = viewModel.settingsConfig::saveFileGuardEnabled,
+        onSandbox = viewModel.settingsConfig::saveSandboxEnabled,
+        onSkillScanner = viewModel.settingsConfig::saveSkillScannerMode,
+        onClearBlockedHistory = viewModel.settingsConfig::clearBlockedSkillHistory,
+        onRemoveBlockedEntry = viewModel.settingsConfig::removeBlockedSkillEntry,
+        onAddWhitelist = viewModel.settingsConfig::addSkillWhitelist,
+        onRemoveWhitelist = viewModel.settingsConfig::removeSkillWhitelist,
+        onDismissNotice = viewModel.settingsConfig::dismissSecurityNotice,
+        onEdit = viewModel.settingsConfig::applySecurityEdit,
+        onRemoveFileGuardPath = viewModel.settingsConfig::removeFileGuardPath,
+        onRequestPickFileGuardPath = {
+            if (!state.saving) {
+                remoteStore.launch(
+                    io.qwenpaw.node.ui.workspace.RemotePathRequest(
+                        initialPath = "~",
+                        allowFile = false,
+                        allowDir = true,
+                        root = "project",
+                        rootAbsolutePath = "",
+                    ),
+                )
+                navigator.open(io.qwenpaw.node.ui.navigation.AppRoutes.CONSOLE_WORKSPACE_PATHS)
+            }
+        },
+        noAuthHosts = noAuthHosts,
+        onEnsureHostsLoaded = viewModel.allowNoAuthHosts::ensureLoaded,
+        onHostDraftChange = viewModel.allowNoAuthHosts::onDraftChange,
+        onAddHost = viewModel.allowNoAuthHosts::add,
+        onRemoveHost = viewModel.allowNoAuthHosts::remove,
+        onRequestSaveHosts = viewModel.allowNoAuthHosts::requestSave,
+        onConfirmSaveHosts = viewModel.allowNoAuthHosts::confirmSave,
+        onDismissSaveHosts = viewModel.allowNoAuthHosts::dismissSave,
+        onDismissHostsNotice = viewModel.allowNoAuthHosts::dismissNotice,
     )
 }
 

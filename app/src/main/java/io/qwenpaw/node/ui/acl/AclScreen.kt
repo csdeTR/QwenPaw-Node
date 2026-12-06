@@ -38,6 +38,7 @@ import io.qwenpaw.node.data.model.AclChannelDto
 import io.qwenpaw.node.data.model.AclPendingDto
 import io.qwenpaw.node.data.model.MailAclPauseDto
 import io.qwenpaw.node.ui.common.ConsoleHint
+import io.qwenpaw.node.ui.common.TransientNoticeHost
 import io.qwenpaw.node.ui.common.WebEntryDialog
 import androidx.compose.ui.res.stringResource
 import java.time.Instant
@@ -187,17 +188,11 @@ fun AclScreen(
             if (state.loading) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             }
-            state.error?.let { message ->
-                Text(
-                    text = message,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                )
-                TextButton(onClick = onDismissNotice, modifier = Modifier.padding(horizontal = 8.dp)) {
-                    Text(stringResource(R.string.runtime_action_clear_notice))
-                }
-            }
+            TransientNoticeHost(
+                error = state.error,
+                notice = null,
+                onDismiss = onDismissNotice,
+            )
 
             SectionTitle(stringResource(R.string.acl_pending_title))
             if (state.pending.isEmpty()) {

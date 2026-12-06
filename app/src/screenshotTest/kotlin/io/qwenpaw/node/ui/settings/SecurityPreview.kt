@@ -3,7 +3,6 @@ package io.qwenpaw.node.ui.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
-import io.qwenpaw.node.data.model.DenyPathsProtectionDto
 import io.qwenpaw.node.data.model.FileGuardDto
 import io.qwenpaw.node.data.model.SandboxStatusDto
 import io.qwenpaw.node.data.model.ToolGuardRuleDto
@@ -51,11 +50,6 @@ private val previewSecurityState = SecurityUiState(
         allowPreviewOutsideWorkspace = true,
     ),
     sandbox = SandboxStatusDto(enabled = true, effective = true),
-    denyPaths = DenyPathsProtectionDto(
-        active = true,
-        protectedPaths = listOf("C:/Windows", "C:/Program Files"),
-        platformSupported = true,
-    ),
     skillScannerMode = SKILL_SCANNER_WARN,
     skillScannerTimeout = 30,
     scanRecords = listOf(
@@ -65,7 +59,17 @@ private val previewSecurityState = SecurityUiState(
             action = "blocked",
             blockedAt = "2026-11-01T09:11:18Z",
             maxSeverity = "HIGH",
-            findingCount = 2,
+            contentHash = "9f2a7c4e1b8d3a6f5c0e2a7d4b8f1c3e",
+            findings = listOf(
+                SkillScanFinding(
+                    severity = "HIGH",
+                    title = "动态生成并执行脚本",
+                    description = "技能会在运行时拼接并执行 shell 命令，需确认来源。",
+                    filePath = "scripts/validate_skill.py",
+                    lineNumber = 432,
+                    ruleId = "COMMAND_INJECTION_EVAL",
+                ),
+            ),
         ),
         SkillScanRecord(
             index = 1,
@@ -73,7 +77,8 @@ private val previewSecurityState = SecurityUiState(
             action = "warned",
             blockedAt = "2026-11-02T13:20:00Z",
             maxSeverity = "MEDIUM",
-            findingCount = 1,
+            contentHash = "b31e8d2a5c9f4701a2d6c8e0f4b7a9d1",
+            findings = emptyList(),
         ),
     ),
     whitelistEntries = listOf(
@@ -104,6 +109,13 @@ private fun PreviewSecurity(initialTab: String) {
             onSandbox = {},
             onSkillScanner = {},
             onDismissNotice = {},
+            onClearBlockedHistory = {},
+            onRemoveBlockedEntry = {},
+            onAddWhitelist = {},
+            onRemoveWhitelist = {},
+            onEdit = {},
+            onRemoveFileGuardPath = {},
+            onRequestPickFileGuardPath = {},
             noAuthHosts = previewHostsState,
             initialTab = initialTab,
         )

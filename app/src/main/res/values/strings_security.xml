@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  安全页（SecurityScreen.kt）本轮新增的文案。开关、分组标题等既有词条仍在
-  strings_runtime.xml；这里只放规则浏览、防护范围、文件路径与扫描器控制的文案。
+  安全页（SecurityScreen.kt / SecurityScannerSection.kt）的文案。开关、分组标题等
+  既有词条仍在 strings_runtime.xml；这里放规则浏览、防护范围、文件路径与扫描器。
 -->
 <resources>
     <string name="security_rules_summary">检测规则</string>
@@ -22,12 +22,15 @@
     <string name="security_rule_pattern">匹配正则</string>
     <string name="security_rule_description">说明</string>
     <string name="security_rule_auto_deny">自动拒绝</string>
+    <string name="security_rule_category_privilege_escalation">权限提升</string>
 
     <string name="security_tools_title">防护范围</string>
     <string name="security_tools_tab_guarded">受保护</string>
     <string name="security_tools_tab_denied">禁止</string>
     <string name="security_guarded_tools_hint">调用选中的能力时执行防护检查；未选择时使用内置默认集合</string>
     <string name="security_denied_tools_hint">调用选中的工具会被直接拒绝</string>
+    <string name="security_scope_custom_label">自定义工具名</string>
+    <string name="security_scope_custom_placeholder">输入工具名后添加</string>
 
     <string name="security_shell_evasion_title">Shell 逃逸检测</string>
     <string name="security_shell_evasion_hint">检查命令中绕过静态匹配的写法</string>
@@ -41,28 +44,47 @@
 
     <string name="security_advanced_title">高级</string>
 
-    <string name="security_file_guard_preview_title">允许预览工作区外文件</string>
-    <string name="security_file_guard_preview_hint">开启后可在控制台预览工作区外的文件；写入仍受路径检查限制</string>
-    <string name="security_file_guard_path_add_hint">填写需要额外保护的绝对路径，规范化由服务端完成</string>
-    <string name="security_file_guard_path_placeholder">例如 /srv/data</string>
+    <string name="security_file_guard_preview_title">允许控制台预览工作区外文件</string>
+    <string name="security_file_guard_preview_hint">允许在控制台中预览工作区目录之外的文件，敏感文件防护仍然生效。</string>
+    <string name="security_file_guard_path_add_hint">路径会由服务端规范化。</string>
     <string name="security_file_guard_path_added">已添加受保护路径</string>
     <string name="security_file_guard_path_removed">已移除受保护路径</string>
     <string name="security_file_guard_path_duplicate">该路径已在列表中</string>
     <string name="security_file_guard_path_remove">移除</string>
 
     <string name="security_scanner_timeout_title">扫描超时（秒）</string>
-    <string name="security_scanner_timeout_hint">每次扫描的等待上限，可取 5 至 300</string>
+    <string name="security_scanner_timeout_hint">5 到 300 秒</string>
     <string name="security_scanner_timeout_save">保存</string>
     <string name="security_scanner_timeout_saved">扫描超时已保存</string>
     <string name="security_scanner_timeout_invalid">扫描超时需在 5 至 300 秒之间</string>
-    <string name="security_scanner_search_hint">搜索技能名</string>
-    <string name="security_scanner_empty_match">没有匹配的记录</string>
+
+    <string name="security_scanner_mode_title">扫描模式</string>
+    <string name="security_scanner_mode_hint">控制扫描器如何处理不安全的技能。</string>
+    <string name="security_scanner_block_hint">直接拦截危险技能</string>
+    <string name="security_scanner_warn_hint">记录告警但继续使用</string>
+    <string name="security_scanner_off_hint">关闭扫描</string>
+    <string name="security_scanner_mode_selected">已选</string>
+
+    <string name="security_scanner_detail_action">查看详情</string>
+    <string name="security_scanner_detail_title">查看详情，%1$s</string>
+    <string name="security_scanner_detail_file">文件</string>
+    <string name="security_scanner_detail_file_line">%1$s:%2$d</string>
+    <string name="security_scanner_detail_description">说明</string>
+    <string name="security_scanner_detail_rule">规则</string>
+    <string name="security_scanner_detail_empty">没有可显示的内容</string>
+    <string name="security_scanner_record_meta">%1$s，%2$s</string>
+    <string name="security_scanner_whitelist_meta">%1$s…，%2$s</string>
+
+    <string name="security_scanner_clear_confirm_title">清除全部</string>
+    <string name="security_scanner_clear_confirm_message">确定清除所有扫描告警吗？</string>
+    <string name="security_scanner_remove_confirm_title">移除白名单</string>
+    <string name="security_scanner_remove_confirm_message">确定将此技能从白名单中移除？移除后该技能将同时被禁用。</string>
+    <string name="security_scanner_entry_deleted">已删除该告警</string>
     <string name="security_scanner_more">显示更多（还剩 %1$d 条）</string>
     <string name="security_scanner_action_blocked">已拦截</string>
-    <string name="security_scanner_action_warned">已告警</string>
-    <string name="security_scanner_findings">问题 %1$d 项</string>
-    <string name="security_scanner_whitelist_empty">白名单为空</string>
-    <string name="security_scanner_whitelist_placeholder">输入技能名</string>
+    <string name="security_scanner_action_warned">已提醒</string>
+    <string name="security_scanner_whitelist_empty">暂无白名单技能</string>
 
+    <string name="security_not_loaded">安全配置尚未加载</string>
     <string name="security_allow_hosts_note">未开启 Web 登录认证时，免认证名单不生效</string>
 </resources>

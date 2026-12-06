@@ -20,7 +20,6 @@
     <string name="runtime_acp_filter_all">全部</string>
     <string name="runtime_acp_filter_preset">预设</string>
     <string name="runtime_acp_filter_custom">自定义</string>
-    <string name="runtime_action_clear_notice">清除提示</string>
     <string name="runtime_section_node_runtime">Node 运行时</string>
     <string name="runtime_node_effective">当前生效：%1$s</string>
     <string name="runtime_node_path_label">Node 路径</string>
@@ -123,8 +122,8 @@
     <string name="security_pair">%1$s · %2$s</string>
     <string name="security_rules_limited">仅显示前 30 条，完整规则请在 Web 控制台查看。</string>
     <string name="security_section_file_guard">文件防护</string>
-    <string name="security_file_guard_title">保护敏感文件</string>
-    <string name="security_file_guard_hint">限制工作区外敏感文件的读写与预览</string>
+    <string name="security_file_guard_title">启用文件防护</string>
+    <string name="security_file_guard_hint">工作区外的读写需要检查</string>
     <string name="security_protected_paths">受保护路径</string>
     <string name="security_no_extra_paths">未配置额外路径</string>
     <plurals name="security_more_paths">
@@ -137,11 +136,9 @@
     <string name="security_sandbox_effective">当前已生效</string>
     <string name="security_sandbox_ineffective">当前未生效</string>
     <string name="security_section_skill_scanner">技能扫描器</string>
-    <string name="security_skill_scanner_hint">导入技能时检查其中的脚本与配置。阻止模式会拒绝不安全技能，警告模式只记录。</string>
-    <string name="security_scanner_block">阻止</string>
-    <string name="security_scanner_warn">警告</string>
+    <string name="security_scanner_block">拦截</string>
+    <string name="security_scanner_warn">仅提醒</string>
     <string name="security_scanner_off">关闭</string>
-    <string name="security_action_clear_notice">清除提示</string>
     <string name="security_disable_title">关闭防护</string>
     <string name="security_disable_impact_immediate">该修改立即生效，无需重启服务端。</string>
     <string name="security_disable_impact_reopen">可在本页重新开启。</string>
@@ -337,7 +334,6 @@
     <string name="runconfig_loop_new">新建模板</string>
     <string name="runconfig_loop_edit">编辑模板参数</string>
     <string name="runconfig_loop_selected">%1$s（%2$s）</string>
-    <string name="runconfig_action_clear_notice">点此清除提示</string>
     <string name="runconfig_retries_label">重试次数</string>
     <string name="runconfig_error_timeout_nan">命令超时必须是数字</string>
     <string name="runconfig_error_timeout_positive">命令超时必须大于 0</string>
@@ -524,13 +520,6 @@
     <string name="models_llm_mode_cloud">云端优先</string>
 
     <!-- 沙箱拒绝路径保护（0.7.6） -->
-    <string name="security_deny_paths_title">拒绝路径保护</string>
-    <string name="security_deny_paths_hint">对敏感路径设置拒绝 ACL，仅 Windows 服务端可用。</string>
-    <string name="security_deny_paths_unread">未读取</string>
-    <string name="security_deny_paths_unsupported">当前服务端平台不支持</string>
-    <string name="security_deny_paths_protected">已保护 %1$d 条路径</string>
-        <string name="cfgvm_deny_paths_on">已开启拒绝路径保护</string>
-    <string name="cfgvm_deny_paths_off">已关闭拒绝路径保护</string>
 
     <!-- 运行时页「智能体」页签（0.7.6） -->
     <string name="runtime_tab_agent">智能体</string>
@@ -569,15 +558,14 @@
     <string name="runtime_notice_language_saved">智能体 MD 文件语言已更新</string>
 
     <!-- 技能扫描拦截历史与白名单（0.7.6） -->
-    <string name="security_scanner_admin">拦截历史与白名单</string>
     <string name="security_scanner_history_title">扫描告警</string>
-    <string name="security_scanner_history_count">共 %1$d 条</string>
-    <string name="security_scanner_history_empty">没有拦截记录</string>
-    <string name="security_scanner_history_clear">清空</string>
-    <string name="security_scanner_history_cleared">拦截历史已清空</string>
+    <string name="security_scanner_history_count">共 %1$d 条告警</string>
+    <string name="security_scanner_history_empty">暂无安全告警</string>
+    <string name="security_scanner_history_clear">清除全部</string>
+    <string name="security_scanner_history_cleared">已清除全部扫描告警</string>
     <string name="security_scanner_history_remove">删除</string>
     <string name="security_scanner_whitelist_title">白名单</string>
-    <string name="security_scanner_whitelist_hint">填写技能名加入白名单；白名单中的技能不再被扫描拦截。</string>
+    <string name="security_scanner_whitelist_hint">白名单只能从扫描告警加入；移除白名单会同时禁用该技能。</string>
     <string name="security_scanner_whitelist_add">加入白名单</string>
     <string name="security_scanner_whitelist_added">%1$s 已加入白名单</string>
     <string name="security_scanner_whitelist_removed">%1$s 已移出白名单</string>

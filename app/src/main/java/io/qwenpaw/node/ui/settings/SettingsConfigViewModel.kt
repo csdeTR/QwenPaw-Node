@@ -1,7 +1,6 @@
 package io.qwenpaw.node.ui.settings
 
 import io.qwenpaw.node.R
-import io.qwenpaw.node.data.model.DenyPathsProtectionDto
 import io.qwenpaw.node.data.model.EnvCatalogDto
 import io.qwenpaw.node.data.model.EnvVarDto
 import io.qwenpaw.node.data.model.FileGuardDto
@@ -130,6 +129,16 @@ data class ToolGuardRuleItem(
     val autoDeny: Boolean,
 )
 
+/** 扫描告警中的一条问题。字段与 `blocked-history` 的 `findings[]` 一一对应。 */
+data class SkillScanFinding(
+    val severity: String = "",
+    val title: String = "",
+    val description: String = "",
+    val filePath: String = "",
+    val lineNumber: Int? = null,
+    val ruleId: String = "",
+)
+
 /** 一条技能扫描告警。[index] 是服务端数组下标，删除单条时原样回传。 */
 data class SkillScanRecord(
     val index: Int,
@@ -139,7 +148,8 @@ data class SkillScanRecord(
     /** ISO 8601 字符串，界面用 TimeLabels 转成本地时刻。 */
     val blockedAt: String,
     val maxSeverity: String,
-    val findingCount: Int,
+    val contentHash: String = "",
+    val findings: List<SkillScanFinding> = emptyList(),
 )
 
 /** 白名单条目。`contentHash` 为空表示允许同名技能的任何内容。 */
@@ -162,7 +172,6 @@ data class SecurityUiState(
     val shellEvasion: Map<String, Boolean> = emptyMap(),
     val fileGuard: FileGuardDto? = null,
     val sandbox: SandboxStatusDto? = null,
-    val denyPaths: DenyPathsProtectionDto? = null,
     val skillScanner: JsonObject? = null,
     val skillScannerMode: String = SKILL_SCANNER_WARN,
     val skillScannerTimeout: Int = DEFAULT_SKILL_SCAN_TIMEOUT,
@@ -711,8 +720,6 @@ class SettingsConfigViewModel(
                         rules = rules,
                         fileGuard = api.fileGuard(conn),
                         sandbox = api.sandboxStatus(conn),
-                        // 2.2.2 没有这个端点；取不到只影响这一行，不拖垮整页安全配置。
-                        denyPaths = runCatching { api.denyPathsProtection(conn) }.getOrNull(),
                         skillScanner = api.skillScanner(conn),
                         blockedHistory = runCatching { api.blockedSkillHistory(conn) }
                             .getOrDefault(kotlinx.serialization.json.JsonArray(emptyList())),
@@ -723,15 +730,15 @@ class SettingsConfigViewModel(
                     builtinRules = snap.rules,
                     fileGuard = snap.fileGuard,
                     sandbox = snap.sandbox,
-                    denyPaths = snap.denyPaths,
                     blockedHistory = snap.blockedHistory,
                     scanRecords = parseScanRecords(snap.blockedHistory),
                     loaded = true,
                 ).withToolGuard(snap.toolGuard)
                     .withSkillScanner(snap.skillScanner)
             }.onFailure { e ->
+                // 失败不标记 loaded：离开再进入或点重试时会重新拉取。
                 _security.update {
-                    it.copy(loading = false, loaded = true, error = ErrorText.of(e))
+                    it.copy(loading = false, loaded = false, error = ErrorText.of(e))
                 }
             }
         }
@@ -808,33 +815,6 @@ class SettingsConfigViewModel(
                 .onFailure { e ->
                     _security.update { it.copy(saving = false, error = ErrorText.of(e)) }
                 }
-        }
-    }
-
-    /** 拒绝路径保护依赖 Windows ACL；其他平台保存会原样返回 `platformSupported=false`。 */
-    fun saveDenyPathsProtection(enabled: Boolean) {
-        val conn = connection() ?: return
-        _security.update { it.copy(saving = true, error = null, notice = null) }
-        scope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) { api.setDenyPathsProtection(conn, enabled) }
-            }.onSuccess { status ->
-                _security.update {
-                    it.copy(
-                        denyPaths = status,
-                        saving = false,
-                        notice = Texts.get(
-                            if (enabled) {
-                                R.string.cfgvm_deny_paths_on
-                            } else {
-                                R.string.cfgvm_deny_paths_off
-                            },
-                        ),
-                    )
-                }
-            }.onFailure { e ->
-                _security.update { it.copy(saving = false, error = ErrorText.of(e)) }
-            }
         }
     }
 
@@ -1062,6 +1042,7 @@ class SettingsConfigViewModel(
                                 else record
                             },
                         saving = false,
+                        notice = Texts.get(R.string.security_scanner_entry_deleted),
                     )
                 }
             }.onFailure { e ->
@@ -1070,22 +1051,40 @@ class SettingsConfigViewModel(
         }
     }
 
-    fun addSkillWhitelist(name: String) {
+    /**
+     * 把一条告警对应的技能加入白名单。
+     *
+     * 原型在加入后会把该条告警从列表移除；服务端不会自动删除历史，
+     * 因此这里显式删除同一个下标，再重新读取扫描器配置与历史，
+     * 保证本地下标与刷新后的服务端一致。
+     */
+    fun addSkillWhitelist(record: SkillScanRecord) {
         val conn = connection() ?: return
-        val trimmed = name.trim()
-        if (trimmed.isEmpty()) return
+        val name = record.skillName.trim()
+        if (name.isEmpty()) return
         _security.update { it.copy(saving = true, error = null, notice = null) }
         scope.launch {
             runCatching {
-                withContext(Dispatchers.IO) { api.addSkillWhitelist(conn, trimmed) }
-            }.onSuccess {
-                val scanner = runCatching {
-                    withContext(Dispatchers.IO) { api.skillScanner(conn) }
-                }.getOrDefault(_security.value.skillScanner ?: JsonObject(emptyMap()))
-                _security.update {
-                    it.withSkillScanner(scanner).copy(
+                withContext(Dispatchers.IO) {
+                    api.addSkillWhitelist(conn, name, record.contentHash)
+                    // 删除失败不阻断白名单成功；刷新后的历史会如实反映结果。
+                    runCatching { api.removeBlockedSkillEntry(conn, record.index) }
+                    val scanner = runCatching { api.skillScanner(conn) }.getOrNull()
+                    val history = runCatching { api.blockedSkillHistory(conn) }.getOrNull()
+                    scanner to history
+                }
+            }.onSuccess { (scanner, history) ->
+                _security.update { current ->
+                    val next = if (scanner != null) {
+                        current.withSkillScanner(scanner)
+                    } else {
+                        current
+                    }
+                    next.copy(
+                        blockedHistory = history ?: current.blockedHistory,
+                        scanRecords = history?.let(::parseScanRecords) ?: current.scanRecords,
                         saving = false,
-                        notice = Texts.get(R.string.security_scanner_whitelist_added, trimmed),
+                        notice = Texts.get(R.string.security_scanner_whitelist_added, name),
                     )
                 }
             }.onFailure { e ->
@@ -1255,7 +1254,6 @@ class SettingsConfigViewModel(
         val rules: List<ToolGuardRuleDto>,
         val fileGuard: FileGuardDto,
         val sandbox: SandboxStatusDto,
-        val denyPaths: DenyPathsProtectionDto?,
         val skillScanner: JsonObject,
         val blockedHistory: kotlinx.serialization.json.JsonArray,
     )
@@ -1352,20 +1350,35 @@ private fun mergedRuleItems(
     return builtin.map { item(it, true) } + custom.map { item(it, false) }
 }
 
-private fun parseScanRecords(history: kotlinx.serialization.json.JsonArray): List<SkillScanRecord> =
-    history.mapIndexedNotNull { index, element ->
-        val obj = element as? JsonObject ?: return@mapIndexedNotNull null
-        SkillScanRecord(
-            index = index,
-            skillName = obj.text("skill_name"),
-            action = obj.text("action").ifBlank { "blocked" },
-            blockedAt = obj.text("blocked_at"),
-            maxSeverity = obj.text("max_severity"),
-            findingCount = (obj["findings"] as? kotlinx.serialization.json.JsonArray)?.size ?: 0,
-        )
-    }
+internal fun parseScanRecords(
+    history: kotlinx.serialization.json.JsonArray,
+): List<SkillScanRecord> = history.mapIndexedNotNull { index, element ->
+    val obj = element as? JsonObject ?: return@mapIndexedNotNull null
+    SkillScanRecord(
+        index = index,
+        skillName = obj.text("skill_name"),
+        action = obj.text("action").ifBlank { "blocked" },
+        blockedAt = obj.text("blocked_at"),
+        maxSeverity = obj.text("max_severity"),
+        contentHash = obj.text("content_hash"),
+        findings = parseFindings(obj),
+    )
+}
 
-private fun parseWhitelist(scanner: JsonObject): List<SkillWhitelistEntry> =
+private fun parseFindings(obj: JsonObject): List<SkillScanFinding> =
+    (obj["findings"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { element ->
+        val finding = element as? JsonObject ?: return@mapNotNull null
+        SkillScanFinding(
+            severity = finding.text("severity"),
+            title = finding.text("title"),
+            description = finding.text("description"),
+            filePath = finding.text("file_path"),
+            lineNumber = finding["line_number"]?.jsonPrimitive?.intOrNull,
+            ruleId = finding.text("rule_id"),
+        )
+    }.orEmpty()
+
+internal fun parseWhitelist(scanner: JsonObject): List<SkillWhitelistEntry> =
     (scanner["whitelist"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { element ->
         val obj = element as? JsonObject ?: return@mapNotNull null
         val name = obj.text("skill_name")

@@ -770,6 +770,8 @@ fun QwenChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
 ) {
     val background = if (selected) {
         MaterialTheme.colorScheme.secondaryContainer
@@ -786,20 +788,31 @@ fun QwenChip(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val contentColor = if (enabled) textColor else textColor.copy(alpha = 0.5f)
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .background(background)
             .border(1.dp, border, RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        icon?.let {
+            Icon(
+                imageVector = it,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier
+                    .padding(end = 4.dp)
+                    .size(14.dp),
+            )
+        }
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
-            color = textColor,
+            color = contentColor,
         )
     }
 }

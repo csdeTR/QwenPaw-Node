@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,13 +43,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.qwenpaw.node.R
-import io.qwenpaw.node.ui.TimeLabels
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
+import io.qwenpaw.node.ui.common.TransientNoticeHost
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenChip
 import io.qwenpaw.node.ui.design.QwenPage
@@ -77,21 +76,17 @@ private enum class SecurityTab(
     AUTH("auth", R.string.allow_hosts_section_auth),
 }
 
-private enum class ScannerTab { HISTORY, WHITELIST }
-
 /** 规则与记录的分页步长；一屏放不下时先给这一段，避免一次性铺开上百行。 */
 private const val RULES_PAGE = 40
-private const val RECORDS_PAGE = 20
 
 /**
  * 安全页：工具防护、文件防护、技能扫描器与免认证地址入口。
  *
  * 页面承担四件事：
  * - 工具防护：总开关、受保护与禁止工具的多选、内置与自建规则的分类计数与全文浏览、
- *   Shell 逃逸检测逐项开关；沙箱与拒绝路径保护并入同一张卡片的高级分组，
- *   因为三者的作用对象都是工具调用。
+ *   Shell 逃逸检测逐项开关；沙箱并入同一张卡片，因为两者的作用对象都是工具调用。
  * - 文件防护：总开关、工作区外文件预览开关、受保护路径的增删。
- * - 技能扫描器：模式、扫描超时，以及可搜索、可分页查看的拦截历史与白名单。
+ * - 技能扫描器：模式、扫描超时，以及可分页查看的告警与白名单。
  * - 免认证地址：只放入口，名单编辑在独立页面完成。
  *
  * 关闭任一组防护都要二次确认，因为这些开关关闭后不会立刻有可见变化，
@@ -106,19 +101,17 @@ fun SecurityScreen(
     onToolGuard: (Boolean) -> Unit,
     onFileGuard: (Boolean) -> Unit,
     onSandbox: (Boolean) -> Unit,
-    /** 拒绝路径保护；仅 Windows 服务端可切换。 */
-    onDenyPaths: (Boolean) -> Unit = {},
     onSkillScanner: (String) -> Unit,
     onDismissNotice: () -> Unit,
-    onClearBlockedHistory: () -> Unit = {},
-    onRemoveBlockedEntry: (Int) -> Unit = {},
-    onAddWhitelist: (String) -> Unit = {},
-    onRemoveWhitelist: (String) -> Unit = {},
+    onClearBlockedHistory: () -> Unit,
+    onRemoveBlockedEntry: (Int) -> Unit,
+    onAddWhitelist: (SkillScanRecord) -> Unit,
+    onRemoveWhitelist: (String) -> Unit,
     /** 需要整份回写的编辑：工具集合、Shell 逃逸检测、预览开关与扫描超时。 */
-    onEdit: (SecurityEdit) -> Unit = {},
-    /** 受保护路径的增删；重复与空值由 ViewModel 先行拦下。 */
-    onAddFileGuardPath: (String) -> Unit = {},
-    onRemoveFileGuardPath: (String) -> Unit = {},
+    onEdit: (SecurityEdit) -> Unit,
+    /** 受保护路径的移除；新增走远端目录选择页，结果由上层写回。 */
+    onRemoveFileGuardPath: (String) -> Unit,
+    onRequestPickFileGuardPath: () -> Unit,
     /** 免认证主机白名单；名单在页内编辑，保存时整份提交。 */
     noAuthHosts: AllowNoAuthHostsUiState = AllowNoAuthHostsUiState(),
     onEnsureHostsLoaded: () -> Unit = {},
@@ -137,10 +130,7 @@ fun SecurityScreen(
     var rulesAdding by remember { mutableStateOf(false) }
     var scopeKind by remember { mutableStateOf<Boolean?>(null) }
     var addingHost by remember { mutableStateOf(false) }
-    var addingPath by remember { mutableStateOf(false) }
-    var scannerTab by remember { mutableStateOf(ScannerTab.HISTORY) }
-    var scannerLimit by remember { mutableStateOf(RECORDS_PAGE) }
-    var tab by remember { mutableStateOf(initialTab) }
+    var tab by rememberSaveable { mutableStateOf(initialTab) }
 
     LaunchedEffect(Unit) { onEnsureLoaded() }
     LaunchedEffect(tab) {
@@ -195,16 +185,6 @@ fun SecurityScreen(
             onDismiss = { addingHost = false },
         )
     }
-    if (addingPath) {
-        AddPathDialog(
-            saving = state.saving,
-            onAdd = {
-                onAddFileGuardPath(it)
-                addingPath = false
-            },
-            onDismiss = { addingPath = false },
-        )
-    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -227,6 +207,11 @@ fun SecurityScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
+            TransientNoticeHost(
+                error = state.error,
+                notice = state.notice,
+                onDismiss = onDismissNotice,
+            )
             if (state.loading && !state.loaded) {
                 Row(
                     modifier = Modifier
@@ -236,23 +221,19 @@ fun SecurityScreen(
                 ) {
                     CircularProgressIndicator()
                 }
-            }
-
-            state.error?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                )
-            }
-            state.notice?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                )
+            } else if (!state.loaded) {
+                QwenCard {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = stringResource(R.string.security_not_loaded),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = onEnsureLoaded) {
+                            Text(stringResource(R.string.action_retry))
+                        }
+                    }
+                }
             }
 
             QwenTabs(
@@ -306,40 +287,6 @@ fun SecurityScreen(
                         sandbox?.reason?.takeIf { it.isNotBlank() }?.let { reason ->
                             Text(
                                 text = reason,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Divider()
-                    val deny = state.denyPaths
-                    if (deny?.platformSupported == true) {
-                        SwitchRow(
-                            title = stringResource(R.string.security_deny_paths_title),
-                            subtitle = if (deny.active) {
-                                stringResource(
-                                    R.string.security_deny_paths_protected,
-                                    deny.protectedPaths.size,
-                                )
-                            } else {
-                                stringResource(R.string.security_deny_paths_hint)
-                            },
-                            checked = deny.active,
-                            enabled = !state.saving,
-                            onCheckedChange = onDenyPaths,
-                        )
-                    } else {
-                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                            Text(
-                                text = stringResource(R.string.security_deny_paths_title),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            Text(
-                                text = if (deny == null) {
-                                    stringResource(R.string.security_deny_paths_unread)
-                                } else {
-                                    stringResource(R.string.security_deny_paths_unsupported)
-                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -447,7 +394,9 @@ fun SecurityScreen(
             QwenSectionHeader(stringResource(R.string.security_protected_paths)) {
                 QwenTextAction(
                     label = stringResource(R.string.action_add),
-                    onClick = { addingPath = true },
+                    onClick = {
+                        if (!state.saving) onRequestPickFileGuardPath()
+                    },
                 )
             }
             QwenCard {
@@ -466,125 +415,15 @@ fun SecurityScreen(
 
             }
             SecurityTab.SCANNER.key -> {
-            QwenCard {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                    Text(
-                        text = stringResource(R.string.security_skill_scanner_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    var modeMenu by remember { mutableStateOf(false) }
-                    Box {
-                        val modeLabel = when (state.skillScannerMode) {
-                            SKILL_SCANNER_BLOCK -> stringResource(R.string.security_scanner_block)
-                            SKILL_SCANNER_WARN -> stringResource(R.string.security_scanner_warn)
-                            else -> stringResource(R.string.security_scanner_off)
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable { modeMenu = true }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = modeLabel,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Icon(
-                                imageVector = QwenIcons.chevronDown,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        androidx.compose.material3.DropdownMenu(
-                            expanded = modeMenu,
-                            onDismissRequest = { modeMenu = false },
-                        ) {
-                            listOf(
-                                SKILL_SCANNER_BLOCK to R.string.security_scanner_block,
-                                SKILL_SCANNER_WARN to R.string.security_scanner_warn,
-                                SKILL_SCANNER_OFF to R.string.security_scanner_off,
-                            ).forEach { (key, label) ->
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(stringResource(label)) },
-                                    onClick = {
-                                        modeMenu = false
-                                        onSkillScanner(key)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    TimeoutEditor(
-                        state = state,
-                        enabled = state.skillScannerMode != SKILL_SCANNER_OFF,
-                        onSave = { onEdit(SecurityEdit.ScanTimeout(it)) },
-                    )
-                }
-            }
-
-            val records = state.scanRecords
-            val whitelist = state.whitelistEntries
-            Spacer(Modifier.height(10.dp))
-            QwenTabs(
-                segments = listOf(
-                    QwenSegment(
-                        ScannerTab.HISTORY.name,
-                        stringResource(R.string.security_scanner_history_title) +
-                            " ${state.scanRecords.size}",
-                    ),
-                    QwenSegment(
-                        ScannerTab.WHITELIST.name,
-                        stringResource(R.string.security_scanner_whitelist_title),
-                    ),
-                ),
-                selected = scannerTab.name,
-                onSelect = { key ->
-                    scannerTab = ScannerTab.entries.firstOrNull { it.name == key } ?: scannerTab
-                    scannerLimit = RECORDS_PAGE
-                },
-                modifier = Modifier.padding(vertical = 2.dp),
-            )
-            Spacer(Modifier.height(8.dp))
-            QwenCard {
-                Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    when (scannerTab) {
-                        ScannerTab.HISTORY -> HistorySection(
-                            state = state,
-                            records = records,
-                            limit = scannerLimit,
-                            onClearHistory = onClearBlockedHistory,
-                            onRemoveEntry = onRemoveBlockedEntry,
-                            onAddWhitelist = onAddWhitelist,
-                            onMore = { scannerLimit += RECORDS_PAGE },
-                        )
-                        ScannerTab.WHITELIST -> WhitelistSection(
-                            state = state,
-                            entries = whitelist,
-                            limit = scannerLimit,
-                            onRemove = onRemoveWhitelist,
-                            onMore = { scannerLimit += RECORDS_PAGE },
-                        )
-                    }
-                }
-            }
-            Text(
-                text = stringResource(R.string.security_scanner_whitelist_hint),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
-            )
-
+                SecurityScannerSection(
+                    state = state,
+                    onSkillScanner = onSkillScanner,
+                    onSaveTimeout = { onEdit(SecurityEdit.ScanTimeout(it)) },
+                    onClearHistory = onClearBlockedHistory,
+                    onRemoveEntry = onRemoveBlockedEntry,
+                    onAddWhitelist = onAddWhitelist,
+                    onRemoveWhitelist = onRemoveWhitelist,
+                )
             }
             SecurityTab.AUTH.key -> {
             if (!noAuthHosts.loaded) {
@@ -619,12 +458,11 @@ fun SecurityScreen(
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                     )
                 }
-                noAuthHosts.error?.let { message ->
-                    HostMessageBanner(text = message, danger = true, onDismiss = onDismissHostsNotice)
-                }
-                noAuthHosts.notice?.let { message ->
-                    HostMessageBanner(text = message, danger = false, onDismiss = onDismissHostsNotice)
-                }
+                TransientNoticeHost(
+                    error = noAuthHosts.error,
+                    notice = noAuthHosts.notice,
+                    onDismiss = onDismissHostsNotice,
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -676,14 +514,6 @@ fun SecurityScreen(
             }
 
             }
-            }
-            if (state.notice != null || state.error != null) {
-                TextButton(
-                    onClick = onDismissNotice,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                ) {
-                    Text(stringResource(R.string.security_action_clear_notice))
-                }
             }
         }
     }
@@ -848,13 +678,14 @@ private fun ruleCategoryLabel(category: String): String = when (category) {
     "code_execution" -> stringResource(R.string.security_rule_category_code_execution)
     "network_abuse" -> stringResource(R.string.security_rule_category_network_abuse)
     "sensitive_file_access" -> stringResource(R.string.security_rule_category_sensitive_file_access)
+    "privilege_escalation" -> stringResource(R.string.security_rule_category_privilege_escalation)
     "other" -> stringResource(R.string.security_rule_category_other)
     else -> category
 }
 
 /** 规则的严重程度标签；未知值原样显示，空值回落到「规则」。 */
 @Composable
-private fun severityLabel(raw: String): String = when (raw.lowercase()) {
+internal fun severityLabel(raw: String): String = when (raw.lowercase()) {
     "critical" -> stringResource(R.string.security_rule_severity_critical)
     "high" -> stringResource(R.string.security_rule_severity_high)
     "medium" -> stringResource(R.string.security_rule_severity_medium)
@@ -878,7 +709,10 @@ private fun ToolScopeDialog(
     onDismiss: () -> Unit,
 ) {
     var guardedTab by remember { mutableStateOf(guarded) }
+    var custom by remember { mutableStateOf("") }
     val current = if (guardedTab) state.guardedTools else state.deniedTools
+    val options = (TOOL_GUARD_TOOL_OPTIONS + current.filterNot { it in TOOL_GUARD_TOOL_OPTIONS }.sorted())
+        .distinct()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -907,7 +741,7 @@ private fun ToolScopeDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    TOOL_GUARD_TOOL_OPTIONS.forEach { option ->
+                    options.forEach { option ->
                         QwenChip(
                             label = option,
                             selected = option in current,
@@ -928,6 +762,42 @@ private fun ToolScopeDialog(
                                 }
                             },
                         )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = custom,
+                        onValueChange = { custom = it },
+                        singleLine = true,
+                        enabled = !state.saving,
+                        label = { Text(stringResource(R.string.security_scope_custom_label)) },
+                        placeholder = {
+                            Text(stringResource(R.string.security_scope_custom_placeholder))
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(
+                        enabled = custom.isNotBlank() &&
+                            custom.trim() !in current &&
+                            !state.saving,
+                        onClick = {
+                            val name = custom.trim()
+                            if (name.isNotEmpty()) {
+                                onEdit(
+                                    if (guardedTab) {
+                                        SecurityEdit.GuardedTools(current + name)
+                                    } else {
+                                        SecurityEdit.DeniedTools(current + name)
+                                    },
+                                )
+                                custom = ""
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.action_add))
                     }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -1068,45 +938,6 @@ private fun FileGuardPathsList(
 }
 
 @Composable
-private fun AddPathDialog(
-    saving: Boolean,
-    onAdd: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var draft by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.security_protected_paths)) },
-        text = {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                singleLine = true,
-                enabled = !saving,
-                placeholder = {
-                    Text(stringResource(R.string.security_file_guard_path_placeholder))
-                },
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            TextButton(
-                enabled = draft.isNotBlank() && !saving,
-                onClick = { onAdd(draft.trim()) },
-            ) {
-                Text(stringResource(R.string.action_add))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
-}
-
-@Composable
 private fun AddHostDialog(
     saving: Boolean,
     onAdd: (String) -> Unit,
@@ -1190,87 +1021,6 @@ private fun HostRow(
     }
 }
 
-@Composable
-private fun HostMessageBanner(text: String, danger: Boolean, onDismiss: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(start = 12.dp, top = 2.dp, bottom = 2.dp, end = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (danger) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = onDismiss) {
-            Text(
-                text = stringResource(R.string.action_close),
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
-    }
-}
-
-/**
- * 扫描超时的编辑行。
- *
- * 服务端约束为 5–300 秒，越界时不发请求：Pydantic 会以 422 拒绝，
- * 返回的错误对用户没有意义。草稿在服务端值变化时重置，保存后立即回到新值。
- */
-@Composable
-private fun TimeoutEditor(
-    state: SecurityUiState,
-    enabled: Boolean = true,
-    onSave: (Int) -> Unit,
-) {
-    var draft by remember(state.skillScannerTimeout) {
-        mutableStateOf(state.skillScannerTimeout.toString())
-    }
-    val parsed = draft.trim().toIntOrNull()
-    val canSave = parsed != null &&
-        parsed in SKILL_SCAN_TIMEOUT_MIN..SKILL_SCAN_TIMEOUT_MAX &&
-        parsed != state.skillScannerTimeout &&
-        enabled &&
-        !state.saving
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.security_scanner_timeout_title),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                singleLine = true,
-                enabled = enabled && !state.saving,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(8.dp))
-            TextButton(
-                enabled = canSave,
-                onClick = { parsed?.let(onSave) },
-            ) {
-                Text(stringResource(R.string.security_scanner_timeout_save))
-            }
-        }
-        Text(
-            text = stringResource(R.string.security_scanner_timeout_hint),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
 
 /** 全文规则浏览：搜索规则名称、类别与说明，按固定步长分页。 */
 @Composable
@@ -1463,303 +1213,6 @@ private fun RuleRow(item: ToolGuardRuleItem, onToggle: (Boolean) -> Unit) {
     }
 }
 
-/**
- * 拦截历史与白名单。
- *
- * 两段各自可搜索、可翻页：历史记录在长时间运行的服务端上可能积累上百条，
- * 一次性铺开会把对话框撑到无法操作。历史按下标删除，页码只影响本地展示。
- */
-@Composable
-private fun ScannerAdminDialog(
-    state: SecurityUiState,
-    onClearHistory: () -> Unit,
-    onRemoveEntry: (Int) -> Unit,
-    onAddWhitelist: (String) -> Unit,
-    onRemoveWhitelist: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var tab by remember { mutableStateOf(ScannerTab.HISTORY) }
-    var query by remember { mutableStateOf("") }
-    var limit by remember { mutableStateOf(RECORDS_PAGE) }
-    val keyword = query.trim()
-    val records = remember(state.scanRecords, keyword) {
-        if (keyword.isEmpty()) {
-            state.scanRecords
-        } else {
-            state.scanRecords.filter { it.skillName.contains(keyword, ignoreCase = true) }
-        }
-    }
-    val whitelist = remember(state.whitelistEntries, keyword) {
-        if (keyword.isEmpty()) {
-            state.whitelistEntries
-        } else {
-            state.whitelistEntries.filter { it.skillName.contains(keyword, ignoreCase = true) }
-        }
-    }
-    var draft by remember { mutableStateOf("") }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .heightIn(max = 620.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                DialogHeader(
-                    title = stringResource(R.string.security_scanner_admin),
-                    onDismiss = onDismiss,
-                )
-                QwenSegmented(
-                    segments = listOf(
-                        QwenSegment(
-                            ScannerTab.HISTORY.name,
-                            stringResource(R.string.security_scanner_history_title),
-                        ),
-                        QwenSegment(
-                            ScannerTab.WHITELIST.name,
-                            stringResource(R.string.security_scanner_whitelist_title),
-                        ),
-                    ),
-                    selected = tab.name,
-                    onSelect = { key ->
-                        tab = ScannerTab.entries.firstOrNull { it.name == key } ?: tab
-                        limit = RECORDS_PAGE
-                    },
-                )
-                QwenSearchField(
-                    value = query,
-                    onValueChange = {
-                        query = it
-                        limit = RECORDS_PAGE
-                    },
-                    placeholder = stringResource(R.string.security_scanner_search_hint),
-                )
-                when (tab) {
-                    ScannerTab.HISTORY -> HistorySection(
-                        state = state,
-                        records = records,
-                        limit = limit,
-                        onClearHistory = onClearHistory,
-                        onRemoveEntry = onRemoveEntry,
-                        onAddWhitelist = onAddWhitelist,
-                        onMore = { limit += RECORDS_PAGE },
-                    )
-                    ScannerTab.WHITELIST -> WhitelistSection(
-                        state = state,
-                        entries = whitelist,
-                        limit = limit,
-                        onRemove = onRemoveWhitelist,
-                        onMore = { limit += RECORDS_PAGE },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HistorySection(
-    state: SecurityUiState,
-    records: List<SkillScanRecord>,
-    limit: Int,
-    onClearHistory: () -> Unit,
-    onRemoveEntry: (Int) -> Unit,
-    onAddWhitelist: (String) -> Unit,
-    onMore: () -> Unit,
-) {
-    if (state.scanRecords.isEmpty()) {
-        Text(
-            text = stringResource(R.string.security_scanner_history_empty),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        return
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = stringResource(R.string.security_scanner_history_count, state.scanRecords.size),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        if (!state.saving) {
-            QwenTextAction(
-                label = stringResource(R.string.security_scanner_history_clear),
-                onClick = onClearHistory,
-            )
-        }
-    }
-    if (records.isEmpty()) {
-        Text(
-            text = stringResource(R.string.security_scanner_empty_match),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        return
-    }
-    records.take(limit).forEach { record ->
-        ScanRecordRow(
-            record = record,
-            enabled = !state.saving,
-            onRemove = { onRemoveEntry(record.index) },
-            onAddWhitelist = { onAddWhitelist(record.skillName) },
-        )
-    }
-    if (records.size > limit) {
-        QwenTextAction(
-            label = stringResource(R.string.security_scanner_more, records.size - limit),
-            onClick = onMore,
-        )
-    }
-}
-
-@Composable
-private fun ScanRecordRow(
-    record: SkillScanRecord,
-    enabled: Boolean,
-    onRemove: () -> Unit,
-    onAddWhitelist: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = record.skillName.ifBlank { "-" },
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Row {
-                Text(
-                    text = stringResource(
-                        if (record.action == "warned") {
-                            R.string.security_scanner_action_warned
-                        } else {
-                            R.string.security_scanner_action_blocked
-                        },
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (record.action == "warned") {
-                        MaterialTheme.colorScheme.secondary
-                    } else {
-                        MaterialTheme.colorScheme.error
-                    },
-                )
-                if (record.maxSeverity.isNotBlank()) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = severityLabel(record.maxSeverity),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (record.findingCount > 0) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(
-                            R.string.security_scanner_findings,
-                            record.findingCount,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            TimeLabels.fullStamp(record.blockedAt)?.let { stamp ->
-                Text(
-                    text = stamp,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        TextButton(
-            enabled = enabled && record.skillName.isNotBlank(),
-            onClick = onAddWhitelist,
-        ) {
-            Text(stringResource(R.string.security_scanner_whitelist_add))
-        }
-        TextButton(enabled = enabled, onClick = onRemove) {
-            Text(stringResource(R.string.security_scanner_history_remove))
-        }
-    }
-}
-
-@Composable
-private fun WhitelistSection(
-    state: SecurityUiState,
-    entries: List<SkillWhitelistEntry>,
-    limit: Int,
-    onRemove: (String) -> Unit,
-    onMore: () -> Unit,
-) {
-    if (state.whitelistEntries.isEmpty()) {
-        Text(
-            text = stringResource(R.string.security_scanner_whitelist_empty),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    } else if (entries.isEmpty()) {
-        Text(
-            text = stringResource(R.string.security_scanner_empty_match),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    } else {
-        entries.take(limit).forEach { entry ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = entry.skillName,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    if (entry.contentHash.isNotBlank()) {
-                        Text(
-                            text = entry.contentHash,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TimeLabels.fullStamp(entry.addedAt)?.let { stamp ->
-                        Text(
-                            text = stamp,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                TextButton(enabled = !state.saving, onClick = { onRemove(entry.skillName) }) {
-                    Text(stringResource(R.string.security_scanner_history_remove))
-                }
-            }
-        }
-        if (entries.size > limit) {
-            QwenTextAction(
-                label = stringResource(R.string.security_scanner_more, entries.size - limit),
-                onClick = onMore,
-            )
-        }
-    }
-    Text(
-        text = stringResource(R.string.security_scanner_whitelist_hint),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
 
 /** 全宽对话框的标题行：左侧标题、右侧关闭按钮，与项目其他全宽弹层一致。 */
 @Composable

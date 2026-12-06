@@ -81,31 +81,6 @@ class P1UpgradeApiTest {
     }
 
     @Test
-    fun `deny paths round trip`() = runBlocking {
-        server.enqueue(
-            MockResponse().setBody(
-                """{"active":false,"protected_paths":[],"failed_paths":[],
-                   "platform_supported":false,"message":"only windows"}""",
-            ),
-        )
-        val status = api.denyPathsProtection(conn)
-        assertFalse(status.platformSupported)
-        assertEquals("only windows", status.message)
-        server.takeRequest() // consume GET
-
-        server.enqueue(
-            MockResponse().setBody(
-                """{"active":true,"protected_paths":["C:/x"],"failed_paths":[],
-                   "platform_supported":true}""",
-            ),
-        )
-        val enabled = api.setDenyPathsProtection(conn, true)
-        assertTrue(enabled.active)
-        val body = server.takeRequest().body.readUtf8()
-        assertTrue(body.contains("\"enabled\":true"))
-    }
-
-    @Test
     fun `update profile returns rotated token and omits empty password`() = runBlocking {
         server.enqueue(
             MockResponse().setBody("""{"token":"new-token","username":"alice2"}"""),

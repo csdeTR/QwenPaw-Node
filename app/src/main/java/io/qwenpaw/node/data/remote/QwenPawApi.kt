@@ -154,7 +154,6 @@ import io.qwenpaw.node.data.model.TranscribeResultDto
 import io.qwenpaw.node.data.model.AudioModeDto
 import io.qwenpaw.node.data.model.BatchSkillResultsDto
 import io.qwenpaw.node.data.model.CodingModeDto
-import io.qwenpaw.node.data.model.DenyPathsProtectionDto
 import io.qwenpaw.node.data.model.TranscriptionModelDto
 import io.qwenpaw.node.data.model.TranscriptionProvidersDto
 import io.qwenpaw.node.data.model.TranscriptionProviderTypeDto
@@ -3533,25 +3532,6 @@ class QwenPawApi(
         return decode(
             request(conn, "PUT", "/api/config/security/sandbox", body),
             SandboxStatusDto.serializer(),
-        )
-    }
-
-    /**
-     * `GET /api/config/security/sandbox/deny-paths-protection`。
-     *
-     * 依赖 Windows ACL；其他平台返回 `platformSupported=false`，
-     * 此时 [DenyPathsProtectionDto.active] 恒为 false，不能当开关状态。
-     */
-    fun denyPathsProtection(conn: Connection): DenyPathsProtectionDto = decode(
-        request(conn, "GET", "/api/config/security/sandbox/deny-paths-protection"),
-        DenyPathsProtectionDto.serializer(),
-    )
-
-    fun setDenyPathsProtection(conn: Connection, enabled: Boolean): DenyPathsProtectionDto {
-        val body = buildJsonObject { put("enabled", enabled) }
-        return decode(
-            request(conn, "PUT", "/api/config/security/sandbox/deny-paths-protection", body),
-            DenyPathsProtectionDto.serializer(),
         )
     }
 

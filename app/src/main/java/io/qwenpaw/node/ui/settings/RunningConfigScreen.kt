@@ -68,6 +68,7 @@ import io.qwenpaw.node.ui.design.QwenTextAction
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.chat.APPROVAL_OPTIONS
 import io.qwenpaw.node.ui.chat.approvalVisual
+import io.qwenpaw.node.ui.common.TransientNoticeHost
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.theme.QwenIcons
 import kotlinx.serialization.json.add
@@ -231,22 +232,11 @@ fun RunningConfigScreen(
                 }
             }
 
-            state.error?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                )
-            }
-            state.notice?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                )
-            }
+            TransientNoticeHost(
+                error = state.error,
+                notice = state.notice,
+                onDismiss = onDismissNotice,
+            )
 
             when (RunningTab.entries.firstOrNull { it.key == tab } ?: RunningTab.WORKSPACE) {
                 RunningTab.WORKSPACE -> ReactTab(
@@ -308,16 +298,6 @@ fun RunningConfigScreen(
                 )
             }
 
-            if (state.notice != null || state.error != null) {
-                Text(
-                    text = stringResource(R.string.runconfig_action_clear_notice),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                        .clickable(onClick = onDismissNotice),
-                )
-            }
         }
     }
 
