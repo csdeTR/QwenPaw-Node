@@ -66,6 +66,7 @@ import io.qwenpaw.node.ui.common.SecretVisibilityTrailingIcon
 import io.qwenpaw.node.ui.common.rememberSecretVisibility
 import io.qwenpaw.node.ui.design.QwenFieldHeader
 import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.i18n.Texts
 import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
@@ -1150,7 +1151,7 @@ fun ConnectScreen(
             io.qwenpaw.node.ui.settings.ConnectEntryStage.SCANNING,
             -> {
                 // 首启先选路径：扫码需要服务端装配套插件，交互式不依赖任何插件。
-                SectionHeader(stringResource(R.string.connect_section_choose))
+                QwenSectionHeader(stringResource(R.string.connect_section_choose))
                 val choosing = entryStage ==
                     io.qwenpaw.node.ui.settings.ConnectEntryStage.CHOOSER
                 ConnectEntryCard(
@@ -1219,7 +1220,7 @@ fun ConnectScreen(
 
         if (saved.isNotEmpty()) {
             Spacer(Modifier.height(24.dp))
-            SectionHeader(stringResource(R.string.connect_saved_instances))
+            QwenSectionHeader(stringResource(R.string.connect_saved_instances))
             saved.forEach { instance ->
                 SavedInstanceRow(instance = instance, onClick = { onUseSaved(instance) })
                 Spacer(Modifier.height(8.dp))

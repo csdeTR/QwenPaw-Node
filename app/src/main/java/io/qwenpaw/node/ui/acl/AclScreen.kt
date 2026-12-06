@@ -195,7 +195,7 @@ fun AclScreen(
                 onDismiss = onDismissNotice,
             )
 
-            SectionTitle(stringResource(R.string.acl_pending_title))
+            QwenSectionHeader(stringResource(R.string.acl_pending_title))
             if (state.pending.isEmpty()) {
                 EmptyHint(stringResource(R.string.acl_pending_empty))
             } else {
@@ -247,7 +247,7 @@ fun AclScreen(
                 }
             }
 
-            SectionTitle(stringResource(R.string.acl_lists_title))
+            QwenSectionHeader(stringResource(R.string.acl_lists_title))
             if (groups.isEmpty()) {
                 EmptyHint(stringResource(R.string.acl_lists_empty))
             } else {
@@ -710,11 +710,6 @@ private data class ListEntryTarget(
     val blacklist: Boolean,
     val mail: Boolean,
 )
-
-@Composable
-private fun SectionTitle(text: String) {
-    QwenSectionHeader(text)
-}
 
 @Composable
 private fun EmptyHint(text: String) {

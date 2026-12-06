@@ -109,16 +109,22 @@ fun SearchScreen(
                     )
                 }
                 when {
-                    state.loading && state.items.isEmpty() -> item { LoadingBlock() }
-                    state.error != null && state.items.isEmpty() -> item { HintBlock(state.error) }
+                    state.loading && state.items.isEmpty() -> item {
+                        Box(Modifier.fillParentMaxHeight().fillMaxWidth()) { LoadingBlock() }
+                    }
+                    state.error != null && state.items.isEmpty() -> item {
+                        Box(Modifier.fillParentMaxHeight().fillMaxWidth()) { HintBlock(state.error) }
+                    }
                     state.items.isEmpty() -> item {
-                        HintBlock(
-                            if (state.query.isEmpty()) {
-                                stringResource(R.string.chatsearch_empty_prompt)
-                            } else {
-                                stringResource(R.string.chatsearch_empty_result)
-                            },
-                        )
+                        Box(Modifier.fillParentMaxHeight().fillMaxWidth()) {
+                            HintBlock(
+                                if (state.query.isEmpty()) {
+                                    stringResource(R.string.chatsearch_empty_prompt)
+                                } else {
+                                    stringResource(R.string.chatsearch_empty_result)
+                                },
+                            )
+                        }
                     }
                     else -> {
                         item {

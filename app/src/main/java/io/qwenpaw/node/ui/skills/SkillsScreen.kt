@@ -62,6 +62,7 @@ import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.common.bottomBarInsets
 import io.qwenpaw.node.ui.design.QwenChip
 import io.qwenpaw.node.ui.design.QwenSearchField
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.design.QwenTopBar
@@ -582,9 +583,9 @@ private fun SkillList(
                 }
             }
         }
-        SectionTitle(
+        QwenSectionHeader(
             title = stringResource(R.string.skills_section_current),
-            trailing = pluralStringResource(
+            trailingText = pluralStringResource(
                 R.plurals.skills_count,
                 visible.size,
                 visible.size,
@@ -1054,29 +1055,6 @@ private fun ActionButton(text: String, primary: Boolean, modifier: Modifier = Mo
                 MaterialTheme.colorScheme.onSurface
             },
         )
-    }
-}
-
-@Composable
-private fun SectionTitle(title: String, trailing: String?) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        trailing?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
 

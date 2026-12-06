@@ -90,44 +90,6 @@ fun DebugScreen(
         },
     ) { padding ->
         QwenPage(modifier = Modifier.padding(padding)) {
-            Column {
-                QwenSearchField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = stringResource(R.string.debug_search),
-                )
-                Spacer(Modifier.height(6.dp))
-                QwenSegmented(
-                    segments = listOf(
-                        QwenSegment("all", stringResource(R.string.debug_level_all)),
-                        QwenSegment("info", "INFO"),
-                        QwenSegment("warn", "WARN"),
-                        QwenSegment("error", "ERROR"),
-                    ),
-                    selected = level,
-                    onSelect = { level = it },
-                )
-            }
-            SwitchRow(
-                title = stringResource(R.string.debug_latest_first),
-                subtitle = "",
-                checked = latestFirst,
-                onCheckedChange = { latestFirst = it },
-            )
-            SwitchRow(
-                title = stringResource(R.string.debug_auto_refresh),
-                subtitle = "",
-                checked = autoRefresh,
-                onCheckedChange = { autoRefresh = it },
-            )
-            state.error?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(vertical = 6.dp),
-                )
-            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -135,6 +97,46 @@ fun DebugScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                item(key = "filters") {
+                    Column {
+                        QwenSearchField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = stringResource(R.string.debug_search),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        QwenSegmented(
+                            segments = listOf(
+                                QwenSegment("all", stringResource(R.string.debug_level_all)),
+                                QwenSegment("info", "INFO"),
+                                QwenSegment("warn", "WARN"),
+                                QwenSegment("error", "ERROR"),
+                            ),
+                            selected = level,
+                            onSelect = { level = it },
+                        )
+                        SwitchRow(
+                            title = stringResource(R.string.debug_latest_first),
+                            subtitle = "",
+                            checked = latestFirst,
+                            onCheckedChange = { latestFirst = it },
+                        )
+                        SwitchRow(
+                            title = stringResource(R.string.debug_auto_refresh),
+                            subtitle = "",
+                            checked = autoRefresh,
+                            onCheckedChange = { autoRefresh = it },
+                        )
+                        state.error?.let { message ->
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
                 items(filtered) { line ->
                     Text(
                         text = line,

@@ -42,11 +42,10 @@ import io.qwenpaw.node.data.model.BackupScopeDto
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
+import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTopBar
-import io.qwenpaw.node.ui.settings.Card
-import io.qwenpaw.node.ui.settings.SectionHeader
 
 /** 创建备份独立页：表单、执行中与成功三态。 */
 @Composable
@@ -95,7 +94,7 @@ fun BackupCreateScreen(
 
 @Composable
 private fun RunningState(job: BackupJobSnapshotDto?) {
-    Card {
+    QwenCard {
         Column(modifier = Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
             Spacer(Modifier.height(12.dp))
@@ -127,7 +126,7 @@ private fun RunningState(job: BackupJobSnapshotDto?) {
 
 @Composable
 private fun DoneState(job: BackupJobSnapshotDto?, onBack: () -> Unit) {
-    Card {
+    QwenCard {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -165,7 +164,7 @@ private fun CreateForm(
     val selectedAgents = state.createAgentIds.count { it in agentIds }
     val full = state.createScope.isFullBackup()
     QwenSectionHeader(stringResource(R.string.backup_create_section))
-    Card {
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = state.createName,
@@ -230,7 +229,7 @@ private fun CreateForm(
     )
 
     if (full) {
-        Card {
+        QwenCard {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -255,7 +254,7 @@ private fun CreateForm(
             }
         }
     } else {
-        Card {
+        QwenCard {
             Column {
                 ScopeRow(
                     title = if (state.createScope.includeAgents) {
@@ -337,7 +336,7 @@ private fun CreateForm(
         }
     }
 
-    Card {
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             HorizontalDivider()
             Text(

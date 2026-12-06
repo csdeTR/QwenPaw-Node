@@ -166,7 +166,7 @@ fun SshProfileScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        SectionLabel(stringResource(R.string.sshprofile_addresses_title))
+        QwenSectionHeader(stringResource(R.string.sshprofile_addresses_title))
         if (profile.addresses.isEmpty()) {
             Text(
                 stringResource(R.string.sshprofile_addresses_empty),
@@ -231,7 +231,7 @@ fun SshProfileScreen(
         )
 
         Divider()
-        SectionLabel(stringResource(R.string.sshprofile_auth_title))
+        QwenSectionHeader(stringResource(R.string.sshprofile_auth_title))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SelectPill(
                 text = stringResource(R.string.sshprofile_auth_key),
@@ -245,9 +245,9 @@ fun SshProfileScreen(
             )
         }
         if (profile.auth == SshAuthType.KEY) {
-            FieldLabel(
-                title = stringResource(R.string.sshprofile_key_title),
-                state = stringResource(
+            QwenFieldHeader(
+                label = stringResource(R.string.sshprofile_key_title),
+                hint = stringResource(
                     if (hasKey) R.string.sshprofile_key_state_saved
                     else R.string.sshprofile_key_state_missing,
                 ),
@@ -273,9 +273,9 @@ fun SshProfileScreen(
                 accent = true,
                 onClick = { showKey = !showKey },
             )
-            FieldLabel(
-                title = stringResource(R.string.sshprofile_passphrase_label),
-                state = stringResource(R.string.connect_optional),
+            QwenFieldHeader(
+                label = stringResource(R.string.sshprofile_passphrase_label),
+                hint = stringResource(R.string.connect_optional),
             )
             OutlinedTextField(
                 value = passphraseInput,
@@ -297,9 +297,9 @@ fun SshProfileScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
-            FieldLabel(
-                title = stringResource(R.string.sshprofile_password_label),
-                state = stringResource(
+            QwenFieldHeader(
+                label = stringResource(R.string.sshprofile_password_label),
+                hint = stringResource(
                     if (hasPassword) R.string.sshprofile_password_state_saved
                     else R.string.sshprofile_password_state_missing,
                 ),
@@ -365,7 +365,7 @@ fun SshProfileScreen(
         }
 
         Divider()
-        SectionLabel(stringResource(R.string.sshprofile_behavior_title))
+        QwenSectionHeader(stringResource(R.string.sshprofile_behavior_title))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -383,7 +383,7 @@ fun SshProfileScreen(
                 onCheckedChange = { profile = profile.copy(sameHost = it) },
             )
         }
-        FieldLabel(stringResource(R.string.sshprofile_platform_title), state = "")
+        QwenFieldHeader(stringResource(R.string.sshprofile_platform_title))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
                 TerminalPlatform.AUTO to stringResource(R.string.sshprofile_platform_auto),
@@ -398,7 +398,7 @@ fun SshProfileScreen(
             }
         }
         val targetPlatform = ShellBootstrap.resolve(profile.platform, null)
-        FieldLabel(stringResource(R.string.sshprofile_shell_title), state = "")
+        QwenFieldHeader(stringResource(R.string.sshprofile_shell_title))
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -481,18 +481,6 @@ fun SshProfileScreen(
             },
         )
     }
-}
-
-/** 与实例表单同款的分区标题。 */
-@Composable
-private fun SectionLabel(text: String) {
-    QwenSectionHeader(text)
-}
-
-/** 输入框上方的标签行：标题 + 可选的状态小字。 */
-@Composable
-private fun FieldLabel(title: String, state: String) {
-    QwenFieldHeader(label = title, hint = state.ifBlank { null })
 }
 
 /** 行内文字动作。不用 Material 按钮，避免和输入框的描边堆在一起。 */

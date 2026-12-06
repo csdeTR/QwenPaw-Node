@@ -828,10 +828,11 @@ private fun StepServer(
     val proxyPasswordVisibility = rememberSecretVisibility()
     // 名称在上、地址与别名收在同一个灰框里：与填表添加的步骤 1 同构，
     // 两处填的是同一批字段，排版不同会让人以为其中一个少填了什么。
-    FieldLabel(
-        title = stringResource(R.string.wizard_server_name),
+    QwenFieldHeader(
+        label = stringResource(R.string.wizard_server_name),
         hint = stringResource(R.string.wizard_optional),
     )
+    Spacer(Modifier.height(6.dp))
     OutlinedTextField(
         value = instanceName,
         onValueChange = onInstanceName,
@@ -848,10 +849,11 @@ private fun StepServer(
     )
     Spacer(Modifier.height(14.dp))
 
-    FieldLabel(
-        title = stringResource(R.string.wizard_server_address),
+    QwenFieldHeader(
+        label = stringResource(R.string.wizard_server_address),
         hint = stringResource(R.string.wizard_required),
     )
+    Spacer(Modifier.height(6.dp))
     AddressListEditor(
         entries = addresses,
         onChange = { next, _ -> onAddresses(next) },
@@ -1181,10 +1183,11 @@ private fun StepLogin(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(Modifier.height(14.dp))
-    FieldLabel(
-        title = stringResource(R.string.wizard_username),
+    QwenFieldHeader(
+        label = stringResource(R.string.wizard_username),
         hint = stringResource(R.string.wizard_required),
     )
+    Spacer(Modifier.height(6.dp))
     OutlinedTextField(
         value = username,
         onValueChange = onUsername,
@@ -1193,10 +1196,11 @@ private fun StepLogin(
         modifier = Modifier.fillMaxWidth(),
     )
     Spacer(Modifier.height(12.dp))
-    FieldLabel(
-        title = stringResource(R.string.wizard_password),
+    QwenFieldHeader(
+        label = stringResource(R.string.wizard_password),
         hint = stringResource(R.string.wizard_required),
     )
+    Spacer(Modifier.height(6.dp))
     OutlinedTextField(
         value = password,
         onValueChange = onPassword,
@@ -1362,13 +1366,6 @@ private fun WizardAgentRow(agent: AgentDto, selected: Boolean, onClick: () -> Un
             )
         }
     }
-}
-
-/** 一行字段标签。引导页里每个字段都带说明，避免用户猜「这个填什么」。 */
-@Composable
-private fun FieldLabel(title: String, hint: String) {
-    QwenFieldHeader(label = title, hint = hint)
-    Spacer(Modifier.height(6.dp))
 }
 
 /** 主按钮。不可点时会明显变灰，而不是只说「未完成」。 */

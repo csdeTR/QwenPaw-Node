@@ -49,6 +49,7 @@ import io.qwenpaw.node.data.model.ProviderScope
 import io.qwenpaw.node.data.model.ProviderSections
 import io.qwenpaw.node.data.model.providerDisplayName
 import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.chat.OptionDialog
 import io.qwenpaw.node.ui.chat.OptionItem
@@ -269,7 +270,7 @@ private fun LazyListScope.cloudTabItems(
     val hasConfigured = sections.configured.isNotEmpty() || sections.configuredGroups.isNotEmpty()
     if (hasConfigured) {
         item(key = "cloud-configured-header") {
-            SectionHeader(stringResource(R.string.models_rework_section_configured))
+            QwenSectionHeader(stringResource(R.string.models_rework_section_configured))
         }
         items(sections.configuredGroups, key = { "cg:${it.key}" }) { group ->
             val selectedId = variantSelection[group.key]
@@ -296,7 +297,7 @@ private fun LazyListScope.cloudTabItems(
 
     if (sections.available.isNotEmpty() || sections.availableGroups.isNotEmpty()) {
         item(key = "cloud-available-header") {
-            SectionHeader(stringResource(R.string.models_rework_section_available))
+            QwenSectionHeader(stringResource(R.string.models_rework_section_available))
         }
         items(sections.availableGroups, key = { "ag:${it.key}" }) { group ->
             AvailableGroupRow(group = group, onPick = { onPickVariants(group) })
@@ -334,7 +335,7 @@ private fun LazyListScope.localTabItems(
 
     if (configured.isNotEmpty()) {
         item(key = "local-configured-header") {
-            SectionHeader(stringResource(R.string.models_rework_section_configured))
+            QwenSectionHeader(stringResource(R.string.models_rework_section_configured))
         }
         localFirst?.let { provider ->
             item(key = "local-embedded") {
@@ -357,7 +358,7 @@ private fun LazyListScope.localTabItems(
 
     if (available.isNotEmpty()) {
         item(key = "local-available-header") {
-            SectionHeader(stringResource(R.string.models_rework_section_available))
+            QwenSectionHeader(stringResource(R.string.models_rework_section_available))
         }
         items(available, key = { "la:${it.id}" }) { provider ->
             AvailableRow(
@@ -399,17 +400,6 @@ private fun ScopeTab(label: String, selected: Boolean, onClick: () -> Unit) {
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
         )
     }
-}
-
-@Composable
-private fun SectionHeader(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 2.dp, top = 6.dp, bottom = 2.dp),
-    )
 }
 
 @Composable

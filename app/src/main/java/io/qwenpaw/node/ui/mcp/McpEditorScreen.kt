@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.design.QwenFieldHeader
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.common.ChoiceDialog
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
@@ -176,7 +177,7 @@ internal fun McpImportScreen(
         ) {
             CardBox {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    SectionTitle(stringResource(R.string.mcp_import_formats_title))
+                    QwenSectionHeader(stringResource(R.string.mcp_import_formats_title))
                     Text(
                         text = stringResource(R.string.mcp_import_hint),
                         style = MaterialTheme.typography.labelSmall,
@@ -228,7 +229,7 @@ internal fun McpImportScreen(
 
             CardBox {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    SectionTitle(stringResource(R.string.mcp_import_editor_label))
+                    QwenSectionHeader(stringResource(R.string.mcp_import_editor_label))
                     OutlinedTextField(
                         value = importing.text,
                         onValueChange = onTextChange,
@@ -354,7 +355,7 @@ private fun IdentitySection(
 ) {
     CardBox {
         Column(modifier = Modifier.padding(14.dp)) {
-            SectionTitle(stringResource(R.string.mcp_admin_label_identity))
+            QwenSectionHeader(stringResource(R.string.mcp_admin_label_identity))
             if (draft.isNew) {
                 Field(
                     label = stringResource(R.string.mcp_admin_label_key),
@@ -411,7 +412,7 @@ private fun IdentitySection(
 private fun TransportSection(draft: McpDraftState, onDraftChange: (McpDraftState) -> Unit) {
     CardBox {
         Column(modifier = Modifier.padding(14.dp)) {
-            SectionTitle(stringResource(R.string.mcp_admin_label_transport))
+            QwenSectionHeader(stringResource(R.string.mcp_admin_label_transport))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 McpEditDraft.transports.forEach { transport ->
                     TabChip(
@@ -435,7 +436,7 @@ private fun ConnectionSection(
 ) {
     CardBox {
         Column(modifier = Modifier.padding(14.dp)) {
-            SectionTitle(stringResource(R.string.mcp_admin_label_connection))
+            QwenSectionHeader(stringResource(R.string.mcp_admin_label_connection))
             if (draft.transport == McpEditDraft.STDIO) {
                 Field(
                     label = stringResource(R.string.mcp_admin_label_command),
@@ -555,17 +556,6 @@ private fun ReadOnlyRow(label: String, value: String, hint: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
-    Spacer(Modifier.height(8.dp))
 }
 
 @Composable

@@ -93,51 +93,37 @@ fun ModelDefaultsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = io.qwenpaw.node.ui.common.pageContentInsets(),
         topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background),
-            ) {
-                QwenTopBar(
-                    title = stringResource(R.string.models_rework_defaults_title),
-                    onBack = onBack,
-                    action = if (state.agentTabVisible && state.tab == DefaultsTab.AGENT) {
-                        stringResource(R.string.action_save)
-                    } else {
-                        null
-                    },
-                    busy = state.saving,
-                    onAction = onSave,
-                )
-                if (state.agentTabVisible) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TabChip(
-                            label = stringResource(R.string.models_rework_defaults_tab_global),
-                            selected = state.tab == DefaultsTab.GLOBAL,
-                            onClick = { onSelectTab(DefaultsTab.GLOBAL) },
-                        )
-                        TabChip(
-                            label = stringResource(R.string.models_rework_defaults_tab_agent),
-                            selected = state.tab == DefaultsTab.AGENT,
-                            onClick = { onSelectTab(DefaultsTab.AGENT) },
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
-                )
-            }
+            QwenTopBar(
+                title = stringResource(R.string.models_rework_defaults_title),
+                onBack = onBack,
+                action = if (state.agentTabVisible && state.tab == DefaultsTab.AGENT) {
+                    stringResource(R.string.action_save)
+                } else {
+                    null
+                },
+                busy = state.saving,
+                onAction = onSave,
+            )
         },
     ) { padding ->
         QwenPage(modifier = Modifier.padding(padding)) {
+            if (state.agentTabVisible) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TabChip(
+                        label = stringResource(R.string.models_rework_defaults_tab_global),
+                        selected = state.tab == DefaultsTab.GLOBAL,
+                        onClick = { onSelectTab(DefaultsTab.GLOBAL) },
+                    )
+                    TabChip(
+                        label = stringResource(R.string.models_rework_defaults_tab_agent),
+                        selected = state.tab == DefaultsTab.AGENT,
+                        onClick = { onSelectTab(DefaultsTab.AGENT) },
+                    )
+                }
+            }
             when {
                 state.loading && !state.loaded -> Column(
                     modifier = Modifier.fillMaxSize(),
