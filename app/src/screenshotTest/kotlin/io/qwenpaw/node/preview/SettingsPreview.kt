@@ -1,13 +1,18 @@
 package io.qwenpaw.node.preview
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import io.qwenpaw.node.data.VerifyResult
 import io.qwenpaw.node.ui.common.LocalSuppressWebEntryDialog
+import io.qwenpaw.node.ui.design.QwenFieldHeader
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.settings.InstanceSubPage
 import io.qwenpaw.node.ui.settings.SettingsPage
 import io.qwenpaw.node.ui.settings.SettingsScreen
 import io.qwenpaw.node.ui.theme.QwenPawTheme
@@ -47,6 +52,36 @@ private fun SettingsShell(page: SettingsPage) {
                 onKeepScreenOn = {},
                 initialPage = page,
             )
+        }
+    }
+}
+
+@PreviewTest
+@Preview(name = "Instance subpage 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun InstanceSubPagePreview() {
+    val resources = LocalContext.current.resources
+    Texts.installResolver { id, args ->
+        if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
+    }
+    CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
+        QwenPawTheme(mode = ThemeMode.LIGHT) {
+            InstanceSubPage(subtitle = "反向代理认证", onBack = {}) {
+                QwenFieldHeader(label = "用户名")
+                OutlinedTextField(
+                    value = "",
+                    onValueChange = {},
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                QwenFieldHeader(label = "密码")
+                OutlinedTextField(
+                    value = "",
+                    onValueChange = {},
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

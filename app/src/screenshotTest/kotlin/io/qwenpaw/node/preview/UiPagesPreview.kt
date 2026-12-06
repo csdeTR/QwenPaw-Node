@@ -5,8 +5,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
+import androidx.compose.runtime.remember
+import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.ui.acl.AclScreen
 import io.qwenpaw.node.ui.acl.AclUiState
+import io.qwenpaw.node.ui.agents.AgentPresentationStore
+import io.qwenpaw.node.ui.agents.AgentProfileScreen
+import io.qwenpaw.node.ui.agents.PortabilityImportScreen
+import io.qwenpaw.node.ui.agents.PortabilityUiState
 import io.qwenpaw.node.ui.common.LocalSuppressWebEntryDialog
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.mcp.McpActions
@@ -107,6 +113,46 @@ fun ProviderAddPreview() {
             onProtocol = {},
             onSave = {},
             onSaved = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Agent profile 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun AgentProfilePreview() {
+    Shell {
+        val context = LocalContext.current
+        val store = remember(context) { AgentPresentationStore(context) }
+        AgentProfileScreen(
+            agent = AgentDto(id = "main", name = "主智能体", description = "默认智能体"),
+            presentationStore = store,
+            onRename = { _, _, _, done -> done(false) },
+            onBack = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Portability import 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun PortabilityImportPreview() {
+    Shell {
+        PortabilityImportScreen(
+            state = PortabilityUiState(),
+            onBack = {},
+            onEnsureLoaded = {},
+            onToggleSource = {},
+            onCreateJob = {},
+            onToggleAsset = {},
+            onSessions = { _, _ -> },
+            onAllowPluginExecution = {},
+            onToReview = {},
+            onStartImport = {},
+            onRetryFailed = {},
+            onCancel = {},
+            onStopPolling = {},
+            onDismissNotice = {},
         )
     }
 }
