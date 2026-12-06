@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import io.qwenpaw.node.ui.backup.BackupActions
+import io.qwenpaw.node.ui.backup.BackupCreateScreen
 import io.qwenpaw.node.ui.backup.BackupScreen
 import io.qwenpaw.node.ui.backup.BackupUiState
 import io.qwenpaw.node.ui.channels.ChannelConfigScreen
@@ -162,6 +163,19 @@ private val previewBackupActions = BackupActions(
 fun BackupPreview() {
     Shell {
         BackupScreen(
+            state = BackupUiState(loaded = true),
+            actions = previewBackupActions,
+            onBack = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Backup create 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun BackupCreatePreview() {
+    Shell {
+        BackupCreateScreen(
             state = BackupUiState(loaded = true),
             actions = previewBackupActions,
             onBack = {},
