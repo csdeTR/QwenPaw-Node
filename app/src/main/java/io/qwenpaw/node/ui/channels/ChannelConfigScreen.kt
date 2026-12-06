@@ -49,6 +49,8 @@ import io.qwenpaw.node.data.channel.isChannelFieldHidden
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.workspace.IconCircle
 
@@ -85,50 +87,20 @@ fun ChannelConfigScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = pageContentInsets(),
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding()
-                    .padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconCircle(
-                    icon = QwenIcons.arrowLeft,
-                    description = stringResource(R.string.action_back),
-                    onClick = onBack,
-                )
-                Spacer(Modifier.width(4.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.channel_config_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (state.label.isNotBlank()) {
-                        Text(
-                            text = state.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                TextButton(
-                    onClick = onSave,
-                    enabled = state.fields.isNotEmpty() &&
-                        !state.saving &&
-                        !state.busy &&
-                        !state.missingPlugin,
-                ) {
-                    Text(
-                        if (state.saving) {
-                            stringResource(R.string.channel_config_busy)
-                        } else {
-                            stringResource(R.string.channel_config_save)
-                        },
-                    )
-                }
-            }
+            QwenTopBar(
+                title = stringResource(R.string.channel_config_title),
+                subtitle = state.label.takeIf { it.isNotBlank() },
+                onBack = onBack,
+                action = if (state.fields.isNotEmpty() && !state.missingPlugin) {
+                    stringResource(R.string.channel_config_save)
+                } else {
+                    null
+                },
+                busy = state.saving || state.busy,
+                onAction = {
+                    if (!state.busy && !state.missingPlugin && state.fields.isNotEmpty()) onSave()
+                },
+            )
         },
     ) { padding ->
         Box(
@@ -178,11 +150,10 @@ fun ChannelConfigScreen(
                     }
                 }
 
-                else -> Column(
+                else -> QwenPage(
                     modifier = Modifier
-                        .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                        .padding(vertical = 6.dp)
                         .padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -402,11 +373,10 @@ private fun MissingPluginPanel(
     onDismissNotice: () -> Unit,
     onOpenConsole: (() -> Unit)?,
 ) {
-    Column(
+    QwenPage(
         modifier = Modifier
-            .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)

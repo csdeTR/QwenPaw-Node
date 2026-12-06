@@ -126,7 +126,7 @@ internal fun LanguageSection(
         }
     }
 
-    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+    Column {
         Text(
             text = stringResource(R.string.settings_app_language_hint),
             style = MaterialTheme.typography.labelSmall,

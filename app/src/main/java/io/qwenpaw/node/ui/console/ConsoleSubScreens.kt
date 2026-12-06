@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.data.model.CronDispatchTargetItemDto
 import io.qwenpaw.node.data.model.CronJobSpecDto
@@ -37,11 +39,11 @@ private fun ConsoleSubPage(
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = pageContentInsets(),
         topBar = { QwenTopBar(title = title, onBack = onBack) },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),

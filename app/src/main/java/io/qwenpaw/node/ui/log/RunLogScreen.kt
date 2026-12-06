@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +43,10 @@ import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.log.LogEntry
 import io.qwenpaw.node.log.LogKind
+import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenTextAction
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.LocalCaptionColor
 import kotlinx.coroutines.flow.StateFlow
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -74,52 +79,29 @@ fun RunLogScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = QwenIcons.arrowLeft,
-                    contentDescription = stringResource(R.string.action_back),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.runlogui_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = pluralStringResource(R.plurals.runlogui_subtitle, list.size, list.size),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LocalCaptionColor.current,
-                )
-            }
-            SmallAction(stringResource(R.string.action_clear), onClick = onClear)
-            Spacer(Modifier.width(6.dp))
-            SmallAction(stringResource(R.string.runlogui_import), onClick = onImport)
-            Spacer(Modifier.width(6.dp))
-            SmallAction(stringResource(R.string.runlogui_export), onClick = onExport)
-            Spacer(Modifier.width(4.dp))
-        }
-
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = pageContentInsets(),
+        topBar = {
+            QwenTopBar(
+                title = stringResource(R.string.runlogui_title),
+                subtitle = pluralStringResource(R.plurals.runlogui_subtitle, list.size, list.size),
+                onBack = onBack,
+                actions = {
+                    QwenTextAction(stringResource(R.string.action_clear), onClick = onClear)
+                    QwenTextAction(stringResource(R.string.runlogui_import), onClick = onImport)
+                    QwenTextAction(stringResource(R.string.runlogui_export), onClick = onExport)
+                },
+            )
+        },
+    ) { padding ->
+        QwenPage(modifier = Modifier.padding(padding)) {
         // 开关与类型过滤。放在页内而不是只放设置里，是为了让「看不到日志」
         // 时的第一反应（开关没开）能在同一屏解决。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -139,7 +121,7 @@ fun RunLogScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             LogKind.entries.forEach { kind ->
@@ -169,7 +151,7 @@ fun RunLogScreen(
         } else {
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -181,6 +163,7 @@ fun RunLogScreen(
                     LogRow(entry)
                 }
             }
+        }
         }
     }
 }

@@ -45,6 +45,8 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.SkillWorkspaceDto
 import io.qwenpaw.node.ui.common.bottomBarInsets
 import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.workspace.IconCircle
 
@@ -90,27 +92,10 @@ fun SkillPoolImportScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = pageContentInsets(),
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding()
-                    .padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconCircle(
-                    icon = QwenIcons.arrowLeft,
-                    description = stringResource(R.string.action_back),
-                    onClick = ::goBack,
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.skill_pool_upload_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            QwenTopBar(
+                title = stringResource(R.string.skill_pool_upload_title),
+                onBack = ::goBack,
+            )
         },
         bottomBar = {
             if (step == STEP_SKILLS && workspace != null) {
@@ -124,18 +109,14 @@ fun SkillPoolImportScreen(
             }
         },
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
+        QwenPage(modifier = Modifier.padding(padding)) {
             state.message?.let { message ->
-                Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                Box(modifier = Modifier.padding(vertical = 4.dp)) {
                     NoticeBanner(message, error = false, onDismiss = onDismissNotice)
                 }
             }
             state.error?.let { message ->
-                Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                Box(modifier = Modifier.padding(vertical = 4.dp)) {
                     NoticeBanner(message, error = true, onDismiss = onDismissNotice)
                 }
             }
@@ -197,7 +178,7 @@ private fun WorkspaceStep(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(workspaces, key = { it.agentId }) { workspace ->
@@ -253,7 +234,7 @@ private fun SkillStep(
             ),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            modifier = Modifier.padding(vertical = 6.dp),
         )
         ImportSearch(
             value = state.uploadSkillQuery,
@@ -291,7 +272,7 @@ private fun SkillStep(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(skills, key = { it }) { name ->
@@ -343,7 +324,7 @@ private fun ImportSearch(
         singleLine = true,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(vertical = 6.dp),
     )
 }
 
@@ -356,7 +337,7 @@ private fun ImportEmpty(@StringRes text: Int) {
         textAlign = TextAlign.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 32.dp),
+            .padding(vertical = 32.dp),
     )
 }
 
@@ -374,7 +355,7 @@ private fun ImportActions(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(bottomBarInsets())
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+                .padding(vertical = 6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

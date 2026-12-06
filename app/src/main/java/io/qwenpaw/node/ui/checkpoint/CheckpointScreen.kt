@@ -47,12 +47,15 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.CheckpointNodeDto
 import io.qwenpaw.node.data.model.CheckpointSessionDto
 import io.qwenpaw.node.data.model.ChatSpecDto
+import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.TimeLabels
 import io.qwenpaw.node.ui.chat.ChatRowContent
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
-import io.qwenpaw.node.ui.settings.Card
-import io.qwenpaw.node.ui.settings.SectionHeader
+
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.workspace.IconCircle
 
@@ -127,6 +130,7 @@ fun CheckpointScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = pageContentInsets(),
         topBar = {
             QwenTopBar(
                 title = stringResource(R.string.checkpoint_title),
@@ -150,15 +154,14 @@ fun CheckpointScreen(
             ) { CircularProgressIndicator() }
             return@Scaffold
         }
+        QwenPage(modifier = Modifier.padding(padding)) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 32.dp),
         ) {
             state.error?.let { message ->
                 item {
-                    Card {
+                    QwenCard {
                         Column(Modifier.padding(14.dp)) {
                             Text(
                                 text = stringResource(R.string.checkpoint_load_failed),
@@ -182,8 +185,8 @@ fun CheckpointScreen(
 
             if (!state.writesDisabled) {
                 item {
-                    SectionHeader(stringResource(R.string.checkpoint_auto_header))
-                    Card {
+                    QwenSectionHeader(stringResource(R.string.checkpoint_auto_header))
+                    QwenCard {
                         Column(Modifier.padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -233,8 +236,8 @@ fun CheckpointScreen(
 
             if (!state.writesDisabled) {
                 item {
-                    SectionHeader(stringResource(R.string.checkpoint_manual_header))
-                    Card {
+                    QwenSectionHeader(stringResource(R.string.checkpoint_manual_header))
+                    QwenCard {
                         Column(Modifier.padding(14.dp)) {
                             Text(
                                 text = stringResource(R.string.checkpoint_manual_hint),
@@ -320,16 +323,16 @@ fun CheckpointScreen(
                         text = stringResource(R.string.checkpoint_timeline_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(vertical = 8.dp),
                     )
                 }
             }
 
             state.groups.forEach { group ->
                 item(key = "header-${group.sessionKey}") {
-                    SectionHeader(
+                    QwenSectionHeader(
                         title = group.title,
-                        trailing = if (group.archived) stringResource(R.string.checkpoint_archived) else null,
+                        trailingText = if (group.archived) stringResource(R.string.checkpoint_archived) else null,
                     )
                 }
                 items(group.nodes, key = { "node-${it.commit}" }) { node ->
@@ -343,8 +346,8 @@ fun CheckpointScreen(
 
             if (!state.writesDisabled) {
                 item {
-                    SectionHeader(stringResource(R.string.checkpoint_gc_header))
-                    Card {
+                    QwenSectionHeader(stringResource(R.string.checkpoint_gc_header))
+                    QwenCard {
                         Column(Modifier.padding(14.dp)) {
                             Text(
                                 text = stringResource(R.string.checkpoint_gc_hint),
@@ -439,8 +442,8 @@ fun CheckpointScreen(
                     }
                 }
                 item {
-                    SectionHeader(stringResource(R.string.checkpoint_danger_header))
-                    Card {
+                    QwenSectionHeader(stringResource(R.string.checkpoint_danger_header))
+                    QwenCard {
                         Column(Modifier.padding(14.dp)) {
                             Text(
                                 text = stringResource(R.string.checkpoint_reset_heading),
@@ -462,6 +465,7 @@ fun CheckpointScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -495,7 +499,7 @@ fun CheckpointScreen(
 
 @Composable
 private fun CheckpointNodeRow(node: CheckpointNodeDto, onRestore: () -> Unit, enabled: Boolean) {
-    Card {
+    QwenCard {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -53,6 +53,7 @@ import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.ui.common.SecretVisibilityTrailingIcon
 import io.qwenpaw.node.ui.common.rememberSecretVisibility
 import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenFieldHeader
 import kotlinx.coroutines.launch
 import io.qwenpaw.node.ui.theme.QwenIcons
 
@@ -117,7 +118,7 @@ fun InstanceWizard(
      */
     scrollable: Boolean = true,
     /** 首启外层已有 16dp 时传 8dp，使卡片距屏边与设置入口一致为 24dp。 */
-    horizontalPadding: androidx.compose.ui.unit.Dp = 24.dp,
+    horizontalPadding: androidx.compose.ui.unit.Dp = 16.dp,
     /** 该主机已在「受信任的连接」里时返回 true，此时不弹安全提示。 */
     isTrustedHost: (String) -> Boolean = { false },
     /** 扫码得到的配对码；非空时填入令牌并切到扫码登录。 */
@@ -1366,19 +1367,7 @@ private fun WizardAgentRow(agent: AgentDto, selected: Boolean, onClick: () -> Un
 /** 一行字段标签。引导页里每个字段都带说明，避免用户猜「这个填什么」。 */
 @Composable
 private fun FieldLabel(title: String, hint: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = hint,
-            style = MaterialTheme.typography.labelSmall,
-            color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
-        )
-    }
+    QwenFieldHeader(label = title, hint = hint)
     Spacer(Modifier.height(6.dp))
 }
 

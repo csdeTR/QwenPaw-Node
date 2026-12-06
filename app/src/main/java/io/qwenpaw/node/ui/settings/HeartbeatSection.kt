@@ -37,6 +37,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.common.PlainTextEditor
+import io.qwenpaw.node.ui.design.QwenCard
 
 /** 心跳设置：开关、间隔、回复目标、活跃时段与超时，以及 HEARTBEAT.md 的编辑入口。 */
 @Composable
@@ -63,7 +64,7 @@ internal fun HeartbeatSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -102,7 +103,7 @@ internal fun HeartbeatSection(
         return
     }
 
-    Card {
+    QwenCard {
         SwitchRow(
             title = stringResource(R.string.heartbeat_enabled_title),
             subtitle = stringResource(R.string.heartbeat_enabled_hint),

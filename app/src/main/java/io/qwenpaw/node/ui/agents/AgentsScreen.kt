@@ -66,10 +66,10 @@ import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.ui.backup.AgentExportUiState
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTextAction
 import io.qwenpaw.node.ui.design.QwenTopBar
-import io.qwenpaw.node.ui.settings.Card
-import io.qwenpaw.node.ui.settings.SectionHeader
 import io.qwenpaw.node.ui.settings.SwitchRow
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.workspace.DownloadSink
@@ -147,9 +147,7 @@ fun AgentsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            io.qwenpaw.node.ui.design.CollapsibleHeader(
-                // 管理页是二级页，顶栏直接收成单行，避免占掉首屏。
-                collapsed = onBack != null || scrollState.value > 72,
+            QwenTopBar(
                 title = stringResource(
                     if (onBack != null) R.string.agents_title_manage else R.string.tab_agents,
                 ),
@@ -161,7 +159,7 @@ fun AgentsScreen(
                 onBack = onBack,
                 actions = {
                     if (onBack == null) {
-                        io.qwenpaw.node.ui.design.QwenTextAction(
+                        QwenTextAction(
                             label = stringResource(R.string.home_manage),
                             onClick = onOpenManage,
                         )
@@ -179,12 +177,10 @@ fun AgentsScreen(
             )
         },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
         ) {
             Text(
@@ -209,8 +205,8 @@ fun AgentsScreen(
             }
 
             exportState?.let { export ->
-                SectionHeader(stringResource(R.string.agents_section_export))
-                Card {
+                QwenSectionHeader(stringResource(R.string.agents_section_export))
+                QwenCard {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
                             text = when (export.stage) {
@@ -247,9 +243,9 @@ fun AgentsScreen(
                 }
             }
 
-            SectionHeader(
+            QwenSectionHeader(
                 title = stringResource(R.string.agents_section_agents),
-                trailing = pluralStringResource(
+                trailingText = pluralStringResource(
                     R.plurals.agents_count,
                     state.rows.size,
                     state.rows.size,

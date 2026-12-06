@@ -40,6 +40,8 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.workspace.IconCircle
 
@@ -69,44 +71,14 @@ fun SkillConfigScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = pageContentInsets(),
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding()
-                    .padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconCircle(
-                    icon = QwenIcons.arrowLeft,
-                    description = stringResource(R.string.action_back),
-                    onClick = onBack,
-                )
-                Spacer(Modifier.width(4.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.skill_config_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (state.label.isNotBlank()) {
-                        Text(
-                            text = state.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                TextButton(onClick = onSave, enabled = !state.saving && !state.loading) {
-                    Text(
-                        if (state.saving) {
-                            stringResource(R.string.skill_config_busy)
-                        } else {
-                            stringResource(R.string.skill_config_save)
-                        },
-                    )
-                }
-            }
+            QwenTopBar(
+                title = stringResource(R.string.skill_config_title),
+                subtitle = state.label.takeIf { it.isNotBlank() },
+                onBack = onBack,
+                action = stringResource(R.string.skill_config_save),
+                busy = state.saving || state.loading,
+                onAction = onSave,
+            )
         },
     ) { padding ->
         Box(
@@ -134,11 +106,10 @@ fun SkillConfigScreen(
                     }
                 }
 
-                else -> Column(
+                else -> QwenPage(
                     modifier = Modifier
-                        .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                        .padding(vertical = 6.dp)
                         .padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {

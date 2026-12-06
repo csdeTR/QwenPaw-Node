@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.remote.UploadConflictPolicy
 import io.qwenpaw.node.ui.common.ChoiceDialog
-import io.qwenpaw.node.ui.common.PlainTextEditor
+import io.qwenpaw.node.ui.common.FullScreenTextEditor
 
 /**
  * 纯文本编辑页。
@@ -33,9 +33,8 @@ internal fun WorkspaceEditor(
     edit: EditState,
     actions: WorkspaceWriteActions,
 ) {
-    PlainTextEditor(
+    FullScreenTextEditor(
         title = edit.title,
-        backDescription = stringResource(R.string.workspace_edit_back),
         draft = edit.draft,
         dirty = edit.dirty,
         saving = edit.saving,

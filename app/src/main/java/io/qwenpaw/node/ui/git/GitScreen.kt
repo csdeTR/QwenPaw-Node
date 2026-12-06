@@ -54,6 +54,7 @@ import io.qwenpaw.node.data.model.GitLogEntryDto
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.design.QwenTopBar
@@ -166,16 +167,18 @@ fun GitScreen(
         ) {
             val diff = state.diff
             when {
-                diff != null -> GitDiffScreen(
-                    diff = diff,
-                    busy = state.busy,
-                    error = state.error,
-                    onDismissError = actions.dismissError,
-                    onStage = { change -> actions.stage(listOf(change.path)) },
-                    onUnstage = { change -> actions.unstage(listOf(change.path)) },
-                    onDiscard = { change -> actions.requestDiscard(listOf(change.path)) },
-                    onRevert = actions.requestRevert,
-                )
+                diff != null -> QwenPage(horizontalPadding = 0.dp) {
+                    GitDiffScreen(
+                        diff = diff,
+                        busy = state.busy,
+                        error = state.error,
+                        onDismissError = actions.dismissError,
+                        onStage = { change -> actions.stage(listOf(change.path)) },
+                        onUnstage = { change -> actions.unstage(listOf(change.path)) },
+                        onDiscard = { change -> actions.requestDiscard(listOf(change.path)) },
+                        onRevert = actions.requestRevert,
+                    )
+                }
 
                 !state.acknowledged -> GitIntro(
                     dismissed = noticeDismissed,
@@ -192,7 +195,7 @@ fun GitScreen(
                     onRetry = actions.refresh,
                 )
 
-                else -> Column(modifier = Modifier.fillMaxSize()) {
+                else -> QwenPage(modifier = Modifier.fillMaxSize()) {
                     if (state.loading) {
                         LinearProgressIndicator(
                             modifier = Modifier
@@ -203,7 +206,7 @@ fun GitScreen(
                         )
                     }
                     state.error?.let { message ->
-                        Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        Box(modifier = Modifier.padding(vertical = 4.dp)) {
                             GitBanner(
                                 text = message,
                                 isError = true,

@@ -48,6 +48,7 @@ import io.qwenpaw.node.data.model.ProviderGroup
 import io.qwenpaw.node.data.model.ProviderScope
 import io.qwenpaw.node.data.model.ProviderSections
 import io.qwenpaw.node.data.model.providerDisplayName
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.chat.OptionDialog
 import io.qwenpaw.node.ui.chat.OptionItem
@@ -124,11 +125,7 @@ fun ModelsScreen(
             )
         },
     ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
+        QwenPage(modifier = Modifier.padding(padding)) {
             when {
                 state.loading && !state.loaded -> Column(
                     modifier = Modifier.fillMaxSize(),
@@ -158,8 +155,6 @@ fun ModelsScreen(
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        start = 12.dp,
-                        end = 12.dp,
                         top = 10.dp,
                         bottom = 20.dp,
                     ),

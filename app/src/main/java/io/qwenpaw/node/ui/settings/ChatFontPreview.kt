@@ -54,7 +54,7 @@ internal fun ChatFontPreview(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(vertical = 10.dp),
         ) {
             ChatFontScale {
                 samples.forEach { message ->

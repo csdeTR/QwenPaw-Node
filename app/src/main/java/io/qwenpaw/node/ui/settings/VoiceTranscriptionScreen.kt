@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTopBar
 
 /** 控制台「语音转写」：只管理服务端侧设置，本机识别仍留在本机设置。 */
@@ -42,9 +45,8 @@ fun VoiceTranscriptionScreen(
             )
         },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = 8.dp),
@@ -65,8 +67,8 @@ fun VoiceTranscriptionScreen(
 
 @Composable
 private fun VoiceCapabilityCard(state: VoiceServerUiState) {
-    SectionHeader(stringResource(R.string.voice_capability_title))
-    Card {
+    QwenSectionHeader(stringResource(R.string.voice_capability_title))
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CapabilityLine(
                 label = stringResource(R.string.voice_capability_ffmpeg),

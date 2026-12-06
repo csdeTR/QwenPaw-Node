@@ -38,6 +38,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenFieldHeader
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.data.terminal.SshAddress
 import io.qwenpaw.node.data.terminal.SshAuthType
 import io.qwenpaw.node.data.terminal.SshConnectionTester
@@ -481,34 +483,16 @@ fun SshProfileScreen(
     }
 }
 
-/** 与实例表单同款的分区标题：小号、加粗一档、正文色。 */
+/** 与实例表单同款的分区标题。 */
 @Composable
 private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
+    QwenSectionHeader(text)
 }
 
 /** 输入框上方的标签行：标题 + 可选的状态小字。 */
 @Composable
 private fun FieldLabel(title: String, state: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        if (state.isNotBlank()) {
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = state,
-                style = MaterialTheme.typography.labelSmall,
-                color = LocalCaptionColor.current,
-            )
-        }
-    }
+    QwenFieldHeader(label = title, hint = state.ifBlank { null })
 }
 
 /** 行内文字动作。不用 Material 按钮，避免和输入框的描边堆在一起。 */

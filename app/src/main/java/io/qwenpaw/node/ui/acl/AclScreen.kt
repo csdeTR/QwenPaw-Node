@@ -39,6 +39,8 @@ import io.qwenpaw.node.data.model.AclPendingDto
 import io.qwenpaw.node.data.model.MailAclPauseDto
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.TransientNoticeHost
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.common.WebEntryDialog
 import androidx.compose.ui.res.stringResource
 import java.time.Instant
@@ -116,9 +118,8 @@ fun AclScreen(
             )
         },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
@@ -144,7 +145,7 @@ fun AclScreen(
                 onSelect = { next ->
                     AclTab.entries.firstOrNull { it.name == next }?.let(onSetTab)
                 },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(vertical = 8.dp),
             )
 
             if (state.tab == AclTab.MAIL) {
@@ -155,13 +156,13 @@ fun AclScreen(
                         text = stringResource(R.string.acl_mail_agents_title),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 20.dp, top = 12.dp),
+                        modifier = Modifier.padding(top = 12.dp),
                     )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                            .padding(vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         FilterChip(
@@ -712,12 +713,7 @@ private data class ListEntryTarget(
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 6.dp),
-    )
+    QwenSectionHeader(text)
 }
 
 @Composable
@@ -726,7 +722,7 @@ private fun EmptyHint(text: String) {
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        modifier = Modifier.padding(vertical = 8.dp),
     )
 }
 

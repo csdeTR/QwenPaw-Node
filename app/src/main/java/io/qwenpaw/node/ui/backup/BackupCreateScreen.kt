@@ -42,6 +42,8 @@ import io.qwenpaw.node.data.model.BackupScopeDto
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.settings.Card
 import io.qwenpaw.node.ui.settings.SectionHeader
@@ -68,12 +70,11 @@ fun BackupCreateScreen(
             )
         },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(vertical = 8.dp),
         ) {
             when {
                 running -> RunningState(job)
@@ -163,7 +164,7 @@ private fun CreateForm(
     val agentIds = remember(state.agents) { state.agents.map { it.id }.toSet() }
     val selectedAgents = state.createAgentIds.count { it in agentIds }
     val full = state.createScope.isFullBackup()
-    SectionHeader(stringResource(R.string.backup_create_section))
+    QwenSectionHeader(stringResource(R.string.backup_create_section))
     Card {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -190,7 +191,7 @@ private fun CreateForm(
         }
     }
 
-    SectionHeader(stringResource(R.string.backup_create_scope_title))
+    QwenSectionHeader(stringResource(R.string.backup_create_scope_title))
     QwenSegmented(
         segments = listOf(
             QwenSegment("full", stringResource(R.string.backup_scope_full)),

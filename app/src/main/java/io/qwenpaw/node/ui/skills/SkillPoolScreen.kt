@@ -59,6 +59,7 @@ import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.design.QwenActionSheet
 import io.qwenpaw.node.ui.design.QwenBatchBar
 import io.qwenpaw.node.ui.design.QwenChip
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSearchField
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
@@ -316,11 +317,7 @@ fun SkillPoolScreen(
             }
         },
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
+        QwenPage(modifier = Modifier.padding(padding)) {
             // 结果与错误提示是操作后的即时反馈，固定在列表上方；下载进度带取消按钮，同样固定。
             state.message?.let { NoticeBanner(it, false, onDismissMessage) }
             state.error?.let { NoticeBanner(it, true, onDismissMessage) }
@@ -330,7 +327,7 @@ fun SkillPoolScreen(
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                        .padding(vertical = 4.dp),
                 ) {
                     Row(
                         modifier = Modifier.padding(10.dp),

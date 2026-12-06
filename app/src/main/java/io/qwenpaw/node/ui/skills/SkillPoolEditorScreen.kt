@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.SkillWorkspaceDto
 import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.workspace.IconCircle
 
@@ -80,45 +82,26 @@ fun SkillPoolEditorScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = pageContentInsets(),
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding()
-                    .padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconCircle(
-                    icon = QwenIcons.arrowLeft,
-                    description = stringResource(R.string.action_back),
-                    onClick = ::requestExit,
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(
-                        if (editor.renameFrom == null) {
-                            R.string.skill_pool_editor_title_new
-                        } else {
-                            R.string.skill_pool_editor_title_edit
-                        },
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    onClick = { onSave(editor.suggestedName != null) },
-                    enabled = !editor.saving,
-                ) { Text(stringResource(R.string.skill_pool_save)) }
-            }
+            QwenTopBar(
+                title = stringResource(
+                    if (editor.renameFrom == null) {
+                        R.string.skill_pool_editor_title_new
+                    } else {
+                        R.string.skill_pool_editor_title_edit
+                    },
+                ),
+                onBack = ::requestExit,
+                action = stringResource(R.string.skill_pool_save),
+                busy = editor.saving,
+                onAction = { onSave(editor.suggestedName != null) },
+            )
         },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .padding(vertical = 8.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

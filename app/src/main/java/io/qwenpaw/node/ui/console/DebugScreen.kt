@@ -25,6 +25,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSearchField
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
@@ -69,6 +71,7 @@ fun DebugScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = pageContentInsets(),
         topBar = {
             QwenTopBar(
                 title = stringResource(R.string.console_entry_debug),
@@ -86,12 +89,8 @@ fun DebugScreen(
             )
         },
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+        QwenPage(modifier = Modifier.padding(padding)) {
+            Column {
                 QwenSearchField(
                     value = query,
                     onValueChange = { query = it },
@@ -126,14 +125,12 @@ fun DebugScreen(
                     text = message,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(vertical = 6.dp),
                 )
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
                     bottom = 24.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(2.dp),

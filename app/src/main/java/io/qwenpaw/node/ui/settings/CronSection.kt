@@ -41,6 +41,8 @@ import io.qwenpaw.node.data.model.CRON_TIMEZONE
 import io.qwenpaw.node.data.model.CronExecutionRecordDto
 import io.qwenpaw.node.data.model.CronJobSpecDto
 import io.qwenpaw.node.data.model.CronJobStateDto
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
@@ -111,7 +113,7 @@ internal fun CronSection(
             value = query,
             onValueChange = { query = it },
             placeholder = stringResource(R.string.cron_search_hint),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            modifier = Modifier.padding(vertical = 4.dp),
         )
         io.qwenpaw.node.ui.design.QwenSegmented(
             segments = listOf(
@@ -121,13 +123,13 @@ internal fun CronSection(
             ),
             selected = typeFilter,
             onSelect = { typeFilter = it },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            modifier = Modifier.padding(vertical = 4.dp),
         )
-        SectionHeader(
+        QwenSectionHeader(
             stringResource(R.string.cron_header_jobs),
             pluralStringResource(R.plurals.cron_count, visibleJobs.size, visibleJobs.size),
         )
-        Card {
+        QwenCard {
             if (visibleJobs.isEmpty()) {
                 Text(
                     text = when {
@@ -302,8 +304,8 @@ internal fun CronSection(
 
 @Composable
 private fun CronError(text: String, onDismiss: () -> Unit) {
-    SectionHeader(stringResource(R.string.action_failed))
-    Card {
+    QwenSectionHeader(stringResource(R.string.action_failed))
+    QwenCard {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -348,8 +350,8 @@ private fun CronTimezoneHint(
             .minOrNull()
     }
 
-    SectionHeader(stringResource(R.string.cron_header_timezone_compare))
-    Card {
+    QwenSectionHeader(stringResource(R.string.cron_header_timezone_compare))
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             if (next != null) {
                 Text(

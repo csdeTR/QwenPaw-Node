@@ -68,6 +68,7 @@ import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenSwitchRow
 import io.qwenpaw.node.ui.design.QwenDivider
 import io.qwenpaw.node.ui.design.QwenGroupCard
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.design.QwenTokens
@@ -398,12 +399,10 @@ fun AgentCreateScreen(
         },
     ) { padding ->
         if (subPage == AgentCreateSubPage.MAIN) {
-        Column(
+        QwenPage(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = QwenTokens.pagePadding),
+                .verticalScroll(rememberScrollState()),
         ) {
             state.error?.let { message ->
                 Spacer(Modifier.height(8.dp))
@@ -725,23 +724,16 @@ fun AgentCreateScreen(
             Spacer(Modifier.height(28.dp))
         }
         } else if (subPage == AgentCreateSubPage.MAIL) {
-            Column(
+            QwenPage(
                 modifier = Modifier
-                    .fillMaxSize()
                     .padding(padding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = QwenTokens.pagePadding),
+                    .verticalScroll(rememberScrollState()),
             ) {
                 mailContent()
                 Spacer(Modifier.height(28.dp))
             }
         } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = QwenTokens.pagePadding),
-            ) {
+            QwenPage(modifier = Modifier.padding(padding)) {
                 skillsContent(Modifier.weight(1f))
                 Spacer(Modifier.height(8.dp))
             }

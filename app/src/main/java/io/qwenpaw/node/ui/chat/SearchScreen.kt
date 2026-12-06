@@ -51,6 +51,9 @@ import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.SearchHitDto
 import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSearchField
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 
 /**
@@ -87,70 +90,88 @@ fun SearchScreen(
     Scaffold(
         contentWindowInsets = pageContentInsets(),
         topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding()
-                    .padding(start = 4.dp, end = 12.dp, bottom = 8.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = QwenIcons.arrowLeft,
-                            contentDescription = stringResource(R.string.action_back),
-                            tint = MaterialTheme.colorScheme.onBackground,
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.chatsearch_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    placeholder = { Text(stringResource(R.string.chatsearch_hint)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = QwenIcons.search,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { submit() }),
-                    shape = RoundedCornerShape(12.dp),
-                )
-            }
+            QwenTopBar(
+                title = stringResource(R.string.chatsearch_title),
+                onBack = onBack,
+            )
         },
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
-            when {
-                state.loading && state.items.isEmpty() -> LoadingBlock()
-                state.error != null && state.items.isEmpty() -> HintBlock(state.error)
-                state.items.isEmpty() -> HintBlock(
-                    if (state.query.isEmpty()) {
-                        stringResource(R.string.chatsearch_empty_prompt)
-                    } else {
-                        stringResource(R.string.chatsearch_empty_result)
-                    },
-                )
-                else -> Results(
-                    state = state,
-                    chatNames = chatNames,
-                    onLoadMore = onLoadMore,
-                    onOpenHit = onOpenHit,
-                )
+        QwenPage(modifier = Modifier.padding(padding)) {
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                item(key = "search") {
+                    QwenSearchField(
+                        value = input,
+                        onValueChange = { input = it },
+                        placeholder = stringResource(R.string.chatsearch_hint),
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { submit() }),
+                    )
+                }
+                when {
+                    state.loading && state.items.isEmpty() -> item { LoadingBlock() }
+                    state.error != null && state.items.isEmpty() -> item { HintBlock(state.error) }
+                    state.items.isEmpty() -> item {
+                        HintBlock(
+                            if (state.query.isEmpty()) {
+                                stringResource(R.string.chatsearch_empty_prompt)
+                            } else {
+                                stringResource(R.string.chatsearch_empty_result)
+                            },
+                        )
+                    }
+                    else -> {
+                        item {
+                            Text(
+                                text = pluralStringResource(
+                                    R.plurals.chatsearch_total_hits,
+                                    state.total,
+                                    state.total,
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.padding(vertical = 10.dp),
+                            )
+                        }
+                        items(state.items, key = { it.sessionId + "|" + it.msgId }) { hit ->
+                            HitCard(
+                                hit = hit,
+                                chatName = chatNames[hit.sessionId],
+                                onClick = { onOpenHit(hit) },
+                            )
+                        }
+                        item {
+                            if (state.nextCursor != null) {
+                                TextButton(
+                                    onClick = onLoadMore,
+                                    enabled = !state.loading,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 6.dp),
+                                ) {
+                                    if (state.loading) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                    }
+                                    Text(stringResource(R.string.chatsearch_load_more))
+                                }
+                            } else if (state.items.isNotEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.chatsearch_end),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.outline,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 14.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -214,7 +235,7 @@ private fun HitCard(hit: SearchHitDto, chatName: String?, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .padding(vertical = 5.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
             .clickable(onClick = onClick)

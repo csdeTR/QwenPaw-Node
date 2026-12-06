@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 
 /**
  * 后台策略：工具超时后默认怎么处理。
@@ -32,8 +34,8 @@ internal fun OffloadPolicySection(
         modifier = modifier
             .fillMaxWidth(),
     ) {
-        SectionHeader(stringResource(R.string.offload_header_timeout))
-        Card {
+        QwenSectionHeader(stringResource(R.string.offload_header_timeout))
+        QwenCard {
             SwitchRow(
                 title = stringResource(R.string.offload_switch_title),
                 subtitle = stringResource(R.string.offload_switch_subtitle),
@@ -44,12 +46,12 @@ internal fun OffloadPolicySection(
                 },
             )
         }
-        SectionHeader(stringResource(R.string.offload_header_notes))
+        QwenSectionHeader(stringResource(R.string.offload_header_notes))
         Text(
             text = stringResource(R.string.offload_notes),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp),
+            modifier = Modifier.padding(0.dp),
         )
         error?.let {
             Spacer(Modifier.height(12.dp))
@@ -57,7 +59,7 @@ internal fun OffloadPolicySection(
                 text = it,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 20.dp),
+                modifier = Modifier.padding(0.dp),
             )
         }
         Spacer(Modifier.height(24.dp))

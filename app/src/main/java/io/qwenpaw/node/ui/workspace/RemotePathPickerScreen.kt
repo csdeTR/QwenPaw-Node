@@ -167,11 +167,10 @@ fun RemotePathPickerScreen(
             }
         },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(vertical = 8.dp),
         ) {
             if (allowFile && allowDir) {
                 QwenTabs(

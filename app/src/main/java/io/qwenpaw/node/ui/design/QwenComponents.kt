@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -50,9 +52,11 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.common.bottomBarInsets
+import io.qwenpaw.node.ui.theme.LocalCaptionColor
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
 
@@ -221,6 +225,8 @@ fun QwenSearchField(
     placeholder: String,
     modifier: Modifier = Modifier,
     trailing: @Composable (() -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     Row(
         modifier = modifier
@@ -255,6 +261,8 @@ fun QwenSearchField(
                     color = MaterialTheme.colorScheme.onSurface,
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -402,12 +410,17 @@ fun QwenDivider() {
 @Composable
 fun QwenPage(
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp = QwenTokens.pagePadding,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = QwenTokens.pagePadding),
+            .padding(horizontal = horizontalPadding),
+        horizontalAlignment = horizontalAlignment,
+        verticalArrangement = verticalArrangement,
         content = content,
     )
 }
@@ -443,7 +456,11 @@ fun QwenFieldHeader(
 }
 
 @Composable
-fun QwenSectionHeader(title: String, trailing: @Composable RowScope.() -> Unit = {}) {
+fun QwenSectionHeader(
+    title: String,
+    trailingText: String? = null,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -455,8 +472,16 @@ fun QwenSectionHeader(title: String, trailing: @Composable RowScope.() -> Unit =
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
         )
+        if (trailingText != null) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = trailingText,
+                style = MaterialTheme.typography.labelSmall,
+                color = LocalCaptionColor.current,
+            )
+        }
+        Spacer(Modifier.weight(1f))
         trailing()
     }
 }

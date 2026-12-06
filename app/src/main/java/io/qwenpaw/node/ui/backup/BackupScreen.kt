@@ -58,11 +58,13 @@ import io.qwenpaw.node.data.remote.SafZipSource
 import io.qwenpaw.node.ui.TimeLabels
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSearchField
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
-import io.qwenpaw.node.ui.settings.Card
-import io.qwenpaw.node.ui.settings.SectionHeader
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.workspace.DownloadPolicy
 import io.qwenpaw.node.ui.workspace.DownloadSink
@@ -208,30 +210,10 @@ fun BackupScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = pageContentInsets(),
         topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconCircle(
-                        icon = QwenIcons.arrowLeft,
-                        description = stringResource(R.string.action_back),
-                        onClick = onBack,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.backup_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
+            QwenTopBar(
+                title = stringResource(R.string.backup_title),
+                onBack = onBack,
+                actions = {
                     IconCircle(
                         icon = QwenIcons.download,
                         description = stringResource(R.string.backup_import_section),
@@ -261,8 +243,8 @@ fun BackupScreen(
                         description = stringResource(R.string.action_refresh),
                         onClick = actions.refresh,
                     )
-                }
-            }
+                },
+            )
         },
     ) { padding ->
         if (state.loading && !state.loaded) {
@@ -274,10 +256,9 @@ fun BackupScreen(
             ) { CircularProgressIndicator() }
             return@Scaffold
         }
+        QwenPage(modifier = Modifier.padding(padding)) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 18.dp),
         ) {
             item {
@@ -285,7 +266,7 @@ fun BackupScreen(
                     text = stringResource(R.string.backup_intro),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(vertical = 8.dp),
                 )
             }
             state.error?.let { message ->
@@ -310,7 +291,7 @@ fun BackupScreen(
             state.export?.let { transfer ->
                 item {
                     val total = transfer.total
-                    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Column(Modifier.padding(vertical = 8.dp)) {
                         Text(
                             text = if (total != null && total > 0) {
                                 stringResource(
@@ -341,7 +322,7 @@ fun BackupScreen(
             }
 
             item {
-                SectionHeader(
+                QwenSectionHeader(
                     stringResource(R.string.backup_list_section),
                     pluralStringResource(
                         R.plurals.backup_list_count,
@@ -358,7 +339,7 @@ fun BackupScreen(
                         pageIndex = 0
                     },
                     placeholder = stringResource(R.string.backup_search_hint),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(vertical = 4.dp),
                 )
             }
             when {
@@ -392,6 +373,7 @@ fun BackupScreen(
                     )
                 }
             }
+        }
         }
     }
 
@@ -455,7 +437,7 @@ private fun ListHint(text: String) {
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        modifier = Modifier.padding(vertical = 8.dp),
     )
 }
 
@@ -469,7 +451,7 @@ private fun BackupPager(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp),
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -491,8 +473,8 @@ private fun BackupPager(
 @Composable
 private fun JobCard(state: BackupUiState, actions: BackupActions) {
     val job = state.job ?: return
-    SectionHeader(stringResource(R.string.backup_job_section))
-    Card {
+    QwenSectionHeader(stringResource(R.string.backup_job_section))
+    QwenCard {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             val statusText = when (job.status) {
                 "pending" -> stringResource(R.string.backup_job_pending)
@@ -575,7 +557,7 @@ private fun BackupRow(
     onRestore: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Card {
+    QwenCard {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text(
                 text = backup.name.ifBlank { backup.id },
@@ -1321,7 +1303,7 @@ private fun ScopeSwitch(
 
 @Composable
 private fun NoticeCard(message: String, danger: Boolean, onDismiss: () -> Unit) {
-    Card {
+    QwenCard {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,

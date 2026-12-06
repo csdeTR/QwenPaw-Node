@@ -40,7 +40,9 @@ import io.qwenpaw.node.ui.ToolCopy
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.design.QwenChip
 import io.qwenpaw.node.ui.design.QwenSearchField
+import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenSegment
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
 
@@ -107,8 +109,8 @@ internal fun ToolsSection(
             .fillMaxWidth(),
     ) {
         if (tools.isEmpty()) {
-            SectionHeader(stringResource(R.string.tools_header))
-            Card {
+            QwenSectionHeader(stringResource(R.string.tools_header))
+            QwenCard {
                 Text(
                     text = when {
                         loading -> stringResource(R.string.action_loading)
@@ -128,7 +130,7 @@ internal fun ToolsSection(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = stringResource(R.string.tools_filter_search),
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.padding(0.dp),
             )
             Spacer(Modifier.height(10.dp))
             QwenSegmented(
@@ -141,13 +143,13 @@ internal fun ToolsSection(
                 onSelect = { key ->
                     ToolsFilter.entries.firstOrNull { it.key == key }?.let { filter = it }
                 },
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.padding(0.dp),
             )
             Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(0.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // 计数按全部工具算，不受搜索与筛选影响：它的用途是代替用户数一遍。
@@ -192,12 +194,12 @@ internal fun ToolsSection(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(0.dp),
                 )
             }
             if (visible.isEmpty()) {
-                SectionHeader(stringResource(R.string.tools_header))
-                Card {
+                QwenSectionHeader(stringResource(R.string.tools_header))
+                QwenCard {
                     Text(
                         text = stringResource(R.string.tools_filter_no_match),
                         style = MaterialTheme.typography.bodySmall,
@@ -207,11 +209,11 @@ internal fun ToolsSection(
                 }
             } else {
                 grouped.forEach { (category, list) ->
-                    SectionHeader(
+                    QwenSectionHeader(
                         ToolCopy.category(category),
-                        trailing = pluralStringResource(R.plurals.tools_count, list.size, list.size),
+                        trailingText = pluralStringResource(R.plurals.tools_count, list.size, list.size),
                     )
-                    Card {
+                    QwenCard {
                         list.forEachIndexed { index, tool ->
                             ToolRow(
                                 tool = tool,
@@ -263,7 +265,7 @@ internal fun ToolsSection(
                 text = it,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 20.dp),
+                modifier = Modifier.padding(0.dp),
             )
         }
         Spacer(Modifier.height(24.dp))

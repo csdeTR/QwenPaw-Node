@@ -57,7 +57,7 @@ import io.qwenpaw.node.data.remote.SafZipSource
 import io.qwenpaw.node.ui.chat.MarkdownText
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
-import io.qwenpaw.node.ui.common.PlainTextEditor
+import io.qwenpaw.node.ui.common.FullScreenTextEditor
 import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.common.bottomBarInsets
 import io.qwenpaw.node.ui.design.QwenChip
@@ -167,6 +167,23 @@ fun SkillsScreen(
         }
     }
 
+    val editing = state.edit
+    if (editing != null) {
+        FullScreenTextEditor(
+            title = editing.name,
+            draft = editing.draft,
+            dirty = editing.dirty,
+            saving = editing.saving,
+            saved = editing.saved,
+            error = editing.error,
+            onDraftChange = onUpdateDraft,
+            onSave = onSaveEdit,
+            onExit = onCancelEdit,
+            hint = SkillCopy.frontmatterHint(editing.draft),
+        )
+        return
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -234,21 +251,6 @@ fun SkillsScreen(
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             when {
-                // 编辑态整页交给编辑器：它有顶栏与保存按钮，再套一层页面壳会多出一条返回。
-                state.edit != null -> PlainTextEditor(
-                    title = state.edit.name,
-                    backDescription = stringResource(R.string.skills_back_to_detail),
-                    draft = state.edit.draft,
-                    dirty = state.edit.dirty,
-                    saving = state.edit.saving,
-                    saved = state.edit.saved,
-                    error = state.edit.error,
-                    onDraftChange = onUpdateDraft,
-                    onSave = onSaveEdit,
-                    onExit = onCancelEdit,
-                    hint = SkillCopy.frontmatterHint(state.edit.draft),
-                )
-
                 showDetail -> SkillDetail(
                     state = state,
                     onBeginEdit = onBeginEdit,

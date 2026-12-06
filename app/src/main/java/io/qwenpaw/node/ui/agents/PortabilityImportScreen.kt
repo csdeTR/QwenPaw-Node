@@ -52,9 +52,9 @@ import io.qwenpaw.node.data.model.PortabilityJobDto
 import io.qwenpaw.node.data.model.PortabilityProviderDto
 import io.qwenpaw.node.ui.common.TransientNoticeHost
 import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTopBar
-import io.qwenpaw.node.ui.settings.Card
-import io.qwenpaw.node.ui.settings.SectionHeader
 import io.qwenpaw.node.ui.settings.SwitchRow
 
 /**
@@ -124,9 +124,8 @@ fun PortabilityImportScreen(
             )
         },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 20.dp),
@@ -237,7 +236,7 @@ private fun AppsStep(
 ) {
     var pickingAgent by remember { mutableStateOf(false) }
     val candidates = agents.filter { it.backend == "qwenpaw" }
-    SectionHeader(stringResource(R.string.import_target_title))
+    QwenSectionHeader(stringResource(R.string.import_target_title))
     QwenCard(
         onClick = if (candidates.isNotEmpty()) {
             { pickingAgent = true }
@@ -274,7 +273,7 @@ private fun AppsStep(
         val blockedText = state.targetBackend?.takeIf { it.isNotBlank() }
             ?.let { stringResource(R.string.import_backend_blocked_current, it) }
             ?: stringResource(R.string.import_backend_blocked)
-        Card {
+        QwenCard {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
                     text = blockedText,
@@ -291,13 +290,13 @@ private fun AppsStep(
         }
     }
 
-    SectionHeader(stringResource(R.string.import_apps_title))
+    QwenSectionHeader(stringResource(R.string.import_apps_title))
     if (state.sources.isEmpty()) {
         Text(
             text = stringResource(R.string.portability_empty_sources),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            modifier = Modifier.padding(vertical = 8.dp),
         )
     }
     state.sources.forEach { source ->
@@ -431,7 +430,7 @@ private fun ContentStep(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp),
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -493,8 +492,8 @@ private fun ReviewStep(
     }
     val hasPlugins = typeCounts.containsKey("plugins")
 
-    SectionHeader(stringResource(R.string.import_summary_title))
-    Card {
+    QwenSectionHeader(stringResource(R.string.import_summary_title))
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SummaryLine(
                 label = stringResource(R.string.import_summary_sources),
@@ -515,7 +514,7 @@ private fun ReviewStep(
         }
     }
     Spacer(Modifier.height(8.dp))
-    Card {
+    QwenCard {
         Text(
             text = stringResource(R.string.import_summary_warning),
             style = MaterialTheme.typography.labelSmall,
@@ -524,8 +523,8 @@ private fun ReviewStep(
         )
     }
     if (hasPlugins) {
-        SectionHeader(stringResource(R.string.portability_section_plugin_execution))
-        Card {
+        QwenSectionHeader(stringResource(R.string.portability_section_plugin_execution))
+        QwenCard {
             SwitchRow(
                 title = stringResource(R.string.portability_allow_plugin_title),
                 subtitle = stringResource(R.string.portability_allow_plugin_subtitle),
@@ -619,7 +618,7 @@ private fun ScanningStep(
     onCancel: () -> Unit,
 ) {
     val job = state.job
-    Card {
+    QwenCard {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -642,7 +641,7 @@ private fun ScanningStep(
         }
     }
     job?.providers?.forEach { provider ->
-        Card {
+        QwenCard {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(provider.source, style = MaterialTheme.typography.bodyLarge)
                 Text(
@@ -694,8 +693,8 @@ private fun ProviderInventory(
     onToggleAsset: (String) -> Unit,
     onSessions: (Boolean) -> Unit,
 ) {
-    SectionHeader(provider.source)
-    Card {
+    QwenSectionHeader(provider.source)
+    QwenCard {
         Column(modifier = Modifier.padding(8.dp)) {
             if (provider.error.isNotBlank()) {
                 Text(
@@ -802,7 +801,7 @@ private fun RunningStep(state: PortabilityUiState, onCancel: () -> Unit) {
         )
     }
     job.providers.forEach { provider ->
-        Card {
+        QwenCard {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(provider.source, style = MaterialTheme.typography.bodyLarge)
                 Text(
@@ -820,8 +819,8 @@ private fun RunningStep(state: PortabilityUiState, onCancel: () -> Unit) {
         Spacer(Modifier.height(8.dp))
     }
     if (job.logs.isNotEmpty()) {
-        SectionHeader(stringResource(R.string.portability_section_recent_logs))
-        Card {
+        QwenSectionHeader(stringResource(R.string.portability_section_recent_logs))
+        QwenCard {
             Column(modifier = Modifier.padding(14.dp)) {
                 job.logs.takeLast(6).forEach { line ->
                     Text(line, style = MaterialTheme.typography.labelSmall)
@@ -842,8 +841,8 @@ private fun ResultStep(
     onDone: () -> Unit,
 ) {
     val job = state.job ?: return
-    SectionHeader(stringResource(R.string.portability_section_result))
-    Card {
+    QwenSectionHeader(stringResource(R.string.portability_section_result))
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(resultNotice(job), style = MaterialTheme.typography.bodyLarge)
             job.providers.forEach { provider ->
@@ -864,7 +863,7 @@ private fun ResultStep(
     // 重试应该重新扫描，而不是走只对已开始任务有效的「重试失败项」。
     val scanFailed = job.state == "failed" && job.providers.all { it.assets.isEmpty() }
     if (scanFailed) {
-        SectionHeader(stringResource(R.string.portability_section_failures))
+        QwenSectionHeader(stringResource(R.string.portability_section_failures))
         FailureReasonsCard(job)
         Row(modifier = Modifier.padding(16.dp)) {
             TextButton(enabled = !state.loading, onClick = onRetryScan) {
@@ -878,7 +877,7 @@ private fun ResultStep(
         provider.assets.filter { it.state == "failed" }.map { provider.source to it }
     }
     if (job.state == "failed" && failures.isEmpty()) {
-        SectionHeader(stringResource(R.string.portability_section_failures))
+        QwenSectionHeader(stringResource(R.string.portability_section_failures))
         FailureReasonsCard(job)
         Row(modifier = Modifier.padding(16.dp)) {
             TextButton(enabled = !state.loading, onClick = onRetry) {
@@ -889,15 +888,15 @@ private fun ResultStep(
         return
     }
     if (failures.isNotEmpty()) {
-        SectionHeader(
+        QwenSectionHeader(
             title = stringResource(R.string.portability_section_failures),
-            trailing = pluralStringResource(
+            trailingText = pluralStringResource(
                 R.plurals.portability_failures_count,
                 failures.size,
                 failures.size,
             ),
         )
-        Card {
+        QwenCard {
             Column(modifier = Modifier.padding(14.dp)) {
                 failures.take(20).forEach { (source, asset) ->
                     val typeLabel = assetTypeLabel(asset.assetType)
@@ -946,7 +945,7 @@ private fun isSelectableAsset(asset: PortabilityAssetDto): Boolean =
 /** 任务级失败的说明卡：逐来源列出错误，没有错误时退回最后一条日志。 */
 @Composable
 private fun FailureReasonsCard(job: PortabilityJobDto) {
-    Card {
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             val reasons = scanFailureReasons(job)
             if (reasons.isEmpty()) {

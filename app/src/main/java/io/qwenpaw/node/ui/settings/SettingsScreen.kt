@@ -71,8 +71,13 @@ import io.qwenpaw.node.data.local.InstanceConfig
 import io.qwenpaw.node.font.FontState
 import io.qwenpaw.node.font.MiSansSource
 import io.qwenpaw.node.ui.VoiceTrigger
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenFieldHeader
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
+import io.qwenpaw.node.ui.design.QwenTokens
 import io.qwenpaw.node.ui.theme.SystemFontScope
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.common.pageImePadding
@@ -792,9 +797,13 @@ fun SettingsScreen(
                     sectionTitle(page)
                 },
             )
-            Column(
+            QwenPage(
+                horizontalPadding = if (page == SettingsPage.APPEARANCE_PREVIEW) {
+                    12.dp
+                } else {
+                    QwenTokens.pagePadding
+                },
                 modifier = Modifier
-                    .fillMaxSize()
                     // 顶栏在正文之上不随键盘上移，只把滚动区让开键盘：
                     // 关键词在页内的定时任务、工具与环境变量表单滑到底才看得见保存。
                     .pageImePadding()
@@ -812,7 +821,7 @@ fun SettingsScreen(
                 SettingsPage.MAIN -> {
                     // 一级列表：每行一个入口，副标题直接给出当前状态，
                     // 不必点进去才知道「语音是开还是关」。
-                    Card {
+                    QwenCard {
                         NavRow(
                             icon = QwenIcons.panelsTopLeft,
                             title = stringResource(R.string.home_settings_title),
@@ -834,8 +843,8 @@ fun SettingsScreen(
                             onClick = { section = SettingsPage.SERVER },
                         )
                     }
-                    SectionHeader(stringResource(R.string.settings_section_profile_appearance))
-                    Card {
+                    QwenSectionHeader(stringResource(R.string.settings_section_profile_appearance))
+                    QwenCard {
                         NavRow(
                             icon = QwenIcons.user,
                             title = stringResource(R.string.settings_nav_profile),
@@ -857,8 +866,8 @@ fun SettingsScreen(
                             onClick = { section = SettingsPage.MESSAGES },
                         )
                     }
-                    SectionHeader(stringResource(R.string.settings_section_this_phone))
-                    Card {
+                    QwenSectionHeader(stringResource(R.string.settings_section_this_phone))
+                    QwenCard {
                         NavRow(
                             icon = QwenIcons.languages,
                             title = languageRowTitle(
@@ -902,8 +911,8 @@ fun SettingsScreen(
                             onClick = onOpenBrowserDiagnostics,
                         )
                     }
-                    SectionHeader(stringResource(R.string.settings_nav_about))
-                    Card {
+                    QwenSectionHeader(stringResource(R.string.settings_nav_about))
+                    QwenCard {
                         NavRow(
                             icon = QwenIcons.info,
                             title = stringResource(R.string.settings_nav_about),
@@ -915,7 +924,7 @@ fun SettingsScreen(
 
                 // 服务器实例
                 SettingsPage.SERVER -> {
-                SectionHeader(
+                QwenSectionHeader(
                     stringResource(R.string.settings_section_server_instances),
                     pluralStringResource(
                         R.plurals.settings_item_count_summary,
@@ -923,7 +932,7 @@ fun SettingsScreen(
                         instances.size,
                     ),
                 )
-                Card {
+                QwenCard {
                     instances.forEachIndexed { index, instance ->
                         InstanceRow(
                             instance = instance,
@@ -949,8 +958,8 @@ fun SettingsScreen(
 
                 // 改密属于当前账号，不属于某个实例卡片；单独成区，多实例时不会误读。
                 if (activeInstance?.token?.isNotBlank() == true) {
-                    SectionHeader(stringResource(R.string.settings_section_account))
-                    Card {
+                    QwenSectionHeader(stringResource(R.string.settings_section_account))
+                    QwenCard {
                         NavRow(
                             icon = QwenIcons.user,
                             title = stringResource(R.string.settings_update_profile_action),
@@ -963,8 +972,8 @@ fun SettingsScreen(
                     }
                 }
 
-                SectionHeader(stringResource(R.string.settings_section_connections))
-                Card {
+                QwenSectionHeader(stringResource(R.string.settings_section_connections))
+                QwenCard {
                     NavRow(
                         icon = QwenIcons.shieldCheck,
                         title = stringResource(R.string.settings_nav_trusted),
@@ -979,8 +988,8 @@ fun SettingsScreen(
 
                 // 配套插件总开关：没有它，导入、浏览器诊断、全文检索等入口永远不会出现。
                 // 未安装时点开关先走安装引导，不能只把开关拨成开却没有任何能力。
-                SectionHeader(stringResource(R.string.settings_bridge_title))
-                Card {
+                QwenSectionHeader(stringResource(R.string.settings_bridge_title))
+                QwenCard {
                     val bridgeReady = bridgeStatus as? io.qwenpaw.node.data.plugin.BridgeStatus.Ready
                     SwitchRow(
                         title = stringResource(R.string.settings_bridge_enable_title),
@@ -1029,7 +1038,7 @@ fun SettingsScreen(
                 }
 
                 SettingsPage.APPEARANCE -> {
-                Card {
+                QwenCard {
                     // 主题不另起一行标题：三张预览卡下方各自写着「跟随系统」「浅色」「深色」，
                     // 选中的那张有描边，再加一行说明只是把同一件事说第二遍。
                     ThemeSelector(
@@ -1094,7 +1103,7 @@ fun SettingsScreen(
                     config?.let { cfg ->
                         androidx.compose.runtime.LaunchedEffect(Unit) { cfg.onLoadServerSettings() }
                         Spacer(Modifier.height(12.dp))
-                        Card {
+                        QwenCard {
                             NavRow(
                                 icon = QwenIcons.globe,
                                 title = stringResource(R.string.settings_nav_server_language),
@@ -1129,7 +1138,7 @@ fun SettingsScreen(
                         avatarStore?.fileFor(io.qwenpaw.node.avatar.AvatarStore.KIND_USER)
                     }.getOrNull() != null
                 }
-                Card {
+                QwenCard {
                     AvatarRow(
                         title = stringResource(R.string.settings_avatar_user_title),
                         subtitle = stringResource(R.string.settings_avatar_user_subtitle),
@@ -1162,7 +1171,7 @@ fun SettingsScreen(
                     NicknameRow(value = userName, onCommit = onUserName)
                 }
                 Spacer(Modifier.height(12.dp))
-                Card {
+                QwenCard {
                     AvatarRow(
                         title = stringResource(R.string.settings_avatar_agent_title),
                         subtitle = stringResource(R.string.settings_avatar_agent_subtitle),
@@ -1182,7 +1191,7 @@ fun SettingsScreen(
                 }
 
                 SettingsPage.MESSAGES -> {
-                Card {
+                QwenCard {
                     SettingLabel(
                         stringResource(R.string.settings_message_width_title),
                         stringResource(R.string.settings_message_width_subtitle),
@@ -1283,7 +1292,7 @@ fun SettingsScreen(
                 }
 
                 SettingsPage.BEHAVIOR -> {
-                Card {
+                QwenCard {
                     SettingLabel(
                         stringResource(R.string.settings_notify_title),
                         stringResource(R.string.settings_notify_subtitle),
@@ -1310,7 +1319,7 @@ fun SettingsScreen(
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                Card {
+                QwenCard {
                     SwitchRow(
                         title = stringResource(R.string.settings_compact_list_title),
                         subtitle = stringResource(R.string.settings_compact_list_subtitle),
@@ -1328,7 +1337,7 @@ fun SettingsScreen(
                 }
 
                 SettingsPage.VOICE -> {
-                    Card {
+                    QwenCard {
                         SwitchRow(
                             title = stringResource(R.string.settings_voice_enabled_title),
                             subtitle = stringResource(R.string.settings_voice_enabled_subtitle),
@@ -1439,7 +1448,7 @@ fun SettingsScreen(
                 }
 
                 SettingsPage.LOGS -> {
-                    Card {
+                    QwenCard {
                         SwitchRow(
                             title = stringResource(R.string.settings_log_enabled_title),
                             subtitle = stringResource(R.string.settings_log_enabled_subtitle),
@@ -1478,7 +1487,7 @@ fun SettingsScreen(
 
                 SettingsPage.ABOUT -> {
                 // 检查更新放在最前：用户点进「关于」多半就是为了这一件事。
-                Card {
+                QwenCard {
                     LinkRow(
                         title = stringResource(R.string.settings_update_check_title),
                         subtitle = stringResource(R.string.settings_update_check_subtitle),
@@ -1494,7 +1503,7 @@ fun SettingsScreen(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                Card {
+                QwenCard {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -2402,7 +2411,7 @@ private fun TrustedHostsPage(
     }
 
     Column {
-        Card {
+        QwenCard {
             SwitchRow(
                 title = stringResource(R.string.settings_security_hints_title),
                 subtitle = stringResource(R.string.settings_security_hints_subtitle),
@@ -2416,12 +2425,12 @@ private fun TrustedHostsPage(
             text = stringResource(R.string.settings_trusted_page_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            modifier = Modifier.padding(vertical = 12.dp),
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             OutlinedTextField(
@@ -2464,10 +2473,10 @@ private fun TrustedHostsPage(
                 text = errorText,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                modifier = Modifier.padding(vertical = 6.dp),
             )
         }
-        SectionHeader(
+        QwenSectionHeader(
             stringResource(R.string.settings_section_trusted_added),
             pluralStringResource(
                 R.plurals.settings_item_count_summary,
@@ -2475,7 +2484,7 @@ private fun TrustedHostsPage(
                 hosts.size,
             ),
         )
-        Card {
+        QwenCard {
             val sorted = hosts.sorted()
             if (sorted.isEmpty()) {
                 Text(
@@ -2655,7 +2664,7 @@ private fun TrustedHostsPage(
 @Composable
 private fun SettingLabel(title: String, subtitle: String) {
     Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 8.dp)) {
-        Text(text = title, style = MaterialTheme.typography.bodyLarge)
+        QwenFieldHeader(label = title)
         Text(
             text = subtitle,
             style = MaterialTheme.typography.labelSmall,
@@ -2975,11 +2984,10 @@ private enum class AddMode { FORM, WIZARD }
 /** 添加实例的方式选择：两种形态各自一句话说明，避免用户猜。 */
 @Composable
 private fun AddModeChooser(onPickFill: () -> Unit, onPickWizard: () -> Unit) {
-    Column(
+    QwenPage(
         modifier = Modifier
-            .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(vertical = 12.dp),
     ) {
         ModeCard(
             title = stringResource(R.string.settings_add_mode_form_title),
@@ -3441,7 +3449,7 @@ internal fun VoiceServerSettingsCard(
     onTranscriptionProvider: (String) -> Unit,
     onTranscriptionModel: (String) -> Unit,
 ) {
-    Card {
+    QwenCard {
         SettingLabel(
             stringResource(R.string.settings_audio_mode_title),
             stringResource(R.string.settings_audio_mode_hint),

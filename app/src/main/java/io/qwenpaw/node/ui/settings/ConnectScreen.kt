@@ -64,6 +64,8 @@ import io.qwenpaw.node.data.local.InstanceDraft
 import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.ui.common.SecretVisibilityTrailingIcon
 import io.qwenpaw.node.ui.common.rememberSecretVisibility
+import io.qwenpaw.node.ui.design.QwenFieldHeader
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.i18n.Texts
 import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
@@ -445,11 +447,10 @@ fun InstanceForm(
     // 表单与反代验证二级页共用同一块画面：二级页覆盖在表单之上，
     // 表单的输入、验证结果与滚动位置都不随页面切换丢失。
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(
+        QwenPage(
             modifier = Modifier
-                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (showHeader) {
@@ -658,19 +659,10 @@ fun InstanceForm(
                             hasSavedToken = !verifyToken.isNullOrBlank(),
                         )
                     } else {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = stringResource(R.string.connect_username),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.connect_optional),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
-                            )
-                        }
+                        QwenFieldHeader(
+                            label = stringResource(R.string.connect_username),
+                            hint = stringResource(R.string.connect_optional),
+                        )
                         Spacer(Modifier.height(4.dp))
                         OutlinedTextField(
                             value = username,
@@ -680,19 +672,10 @@ fun InstanceForm(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(10.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = stringResource(R.string.connect_password),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.connect_optional),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
-                            )
-                        }
+                        QwenFieldHeader(
+                            label = stringResource(R.string.connect_password),
+                            hint = stringResource(R.string.connect_optional),
+                        )
                         Spacer(Modifier.height(4.dp))
                         OutlinedTextField(
                             value = password,

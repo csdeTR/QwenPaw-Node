@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.data.model.ActiveModelDto
 import io.qwenpaw.node.ui.chat.ModelChoice
@@ -136,11 +137,7 @@ fun ModelDefaultsScreen(
             }
         },
     ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
+        QwenPage(modifier = Modifier.padding(padding)) {
             when {
                 state.loading && !state.loaded -> Column(
                     modifier = Modifier.fillMaxSize(),
@@ -239,7 +236,7 @@ private fun GlobalTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         NoticeBlock(state = state, onDismissNotice = onDismissNotice)
@@ -338,7 +335,7 @@ private fun AgentTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         NoticeBlock(state = state, onDismissNotice = onDismissNotice)

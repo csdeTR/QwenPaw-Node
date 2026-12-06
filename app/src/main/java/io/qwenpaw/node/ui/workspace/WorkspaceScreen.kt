@@ -201,6 +201,57 @@ fun WorkspaceScreen(
         uploadLauncher.launch(Unit)
     }
 
+    val editing = state.edit
+    if (editing != null) {
+        WorkspaceEditor(edit = editing, actions = write)
+        return
+    }
+    val previewing = state.preview
+    if (previewing != null) {
+        PreviewContent(
+            preview = previewing,
+            entry = openedEntry,
+            canEdit = state.canEdit,
+            editBlockedReason = state.editBlockedReason,
+            onBack = {
+                openedEntry = null
+                onClosePreview()
+            },
+            onLoadMore = onLoadMoreContent,
+            onDownload = { entry -> entry?.let(onRequestDownload) },
+            onEdit = write.beginEdit,
+            onOpenExternal = openedEntry?.let { entry ->
+                {
+                    scope.launch {
+                        val bytes = onBinaryFile(entry) ?: return@launch
+                        val mime = android.webkit.MimeTypeMap.getSingleton()
+                            .getMimeTypeFromExtension(
+                                entry.name.substringAfterLast('.', "").lowercase(),
+                            )
+                            ?: "application/octet-stream"
+                        val file = kotlinx.coroutines.withContext(
+                            kotlinx.coroutines.Dispatchers.IO,
+                        ) {
+                            val dir = java.io.File(context.cacheDir, "external")
+                                .apply { mkdirs() }
+                            java.io.File(dir, entry.name).also { it.writeBytes(bytes) }
+                        }
+                        val uri = androidx.core.content.FileProvider.getUriForFile(
+                            context,
+                            context.packageName + ".fileprovider",
+                            file,
+                        )
+                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                            .setDataAndType(uri, mime)
+                            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        runCatching { context.startActivity(intent) }
+                    }
+                }
+            },
+        )
+        return
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -1053,61 +1104,53 @@ private fun PreviewContent(
     onEdit: () -> Unit,
     onOpenExternal: (() -> Unit)? = null,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = io.qwenpaw.node.ui.common.pageContentInsets(),
+        topBar = {
+            QwenTopBar(
+                title = preview.title,
+                onBack = onBack,
+                actions = {
+                    if (preview is WorkspacePreview.Text) {
+                        IconCircle(
+                            icon = QwenIcons.pencil,
+                            description = stringResource(R.string.action_edit),
+                            onClick = onEdit,
+                            enabled = canEdit,
+                        )
+                    }
+                    if (entry != null) {
+                        IconCircle(
+                            icon = QwenIcons.download,
+                            description = stringResource(R.string.workspace_download),
+                            onClick = { onDownload(entry) },
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        QwenPage(
+            horizontalPadding = 12.dp,
+            modifier = Modifier.padding(padding),
         ) {
-            IconCircle(
-                icon = QwenIcons.arrowLeft,
-                description = stringResource(R.string.workspace_back_to_directory),
-                onClick = onBack,
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = preview.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (preview is WorkspacePreview.Text) {
-                IconCircle(
-                    icon = QwenIcons.pencil,
-                    description = stringResource(R.string.action_edit),
-                    onClick = onEdit,
-                    enabled = canEdit,
+            when (preview) {
+                is WorkspacePreview.Text -> TextPreview(
+                    preview = preview,
+                    onLoadMore = onLoadMore,
+                    blockedReason = editBlockedReason,
+                )
+                is WorkspacePreview.Image -> ImagePreview(
+                    preview = preview,
+                    onDownload = { onDownload(entry) },
+                )
+                is WorkspacePreview.Unsupported -> UnsupportedPreview(
+                    preview = preview,
+                    onDownload = { onDownload(entry) },
+                    onOpenExternal = onOpenExternal,
                 )
             }
-            if (entry != null) {
-                IconCircle(
-                    icon = QwenIcons.download,
-                    description = stringResource(R.string.workspace_download),
-                    onClick = { onDownload(entry) },
-                )
-            }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant),
-        )
-        when (preview) {
-            is WorkspacePreview.Text -> TextPreview(
-                preview = preview,
-                onLoadMore = onLoadMore,
-                blockedReason = editBlockedReason,
-            )
-            is WorkspacePreview.Image -> ImagePreview(preview = preview, onDownload = { onDownload(entry) })
-            is WorkspacePreview.Unsupported -> UnsupportedPreview(
-                preview = preview,
-                onDownload = { onDownload(entry) },
-                onOpenExternal = onOpenExternal,
-            )
         }
     }
 }
@@ -1128,7 +1171,7 @@ private fun TextPreview(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(vertical = 8.dp),
         ) {
             SelectionContainer {
                 Text(
@@ -1144,14 +1187,14 @@ private fun TextPreview(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier.padding(vertical = 4.dp),
             )
         }
         if (!preview.eof && preview.error == null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (preview.loadingMore) {

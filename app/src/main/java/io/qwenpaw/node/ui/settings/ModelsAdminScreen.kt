@@ -50,6 +50,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.WebEntryDialog
@@ -148,33 +150,17 @@ fun ModelsAdminScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = io.qwenpaw.node.ui.common.pageContentInsets(),
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding()
-                    .padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconCircle(
-                    icon = QwenIcons.arrowLeft,
-                    description = stringResource(R.string.action_back),
-                    onClick = if (detail != null) onCloseModelDetail else onBack,
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = if (detail != null) detail.name.ifBlank { detail.id } else state.providerName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    onClick = if (detail != null) onSaveModelDetail else onSave,
-                    enabled = !state.saving && !state.busy,
-                ) {
-                    Text(stringResource(R.string.models_admin_save))
-                }
-            }
+            QwenTopBar(
+                title = if (detail != null) {
+                    detail.name.ifBlank { detail.id }
+                } else {
+                    state.providerName
+                },
+                onBack = if (detail != null) onCloseModelDetail else onBack,
+                action = stringResource(R.string.models_admin_save),
+                busy = state.saving || state.busy,
+                onAction = if (detail != null) onSaveModelDetail else onSave,
+            )
         },
     ) { padding ->
         Box(
@@ -334,11 +320,10 @@ private fun ConfigTab(
     onDelete: () -> Unit,
     onStartOAuth: () -> Unit,
 ) {
-    Column(
+    QwenPage(
         modifier = Modifier
-            .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(14.dp),
+            .padding(vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         header()

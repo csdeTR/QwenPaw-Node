@@ -41,6 +41,8 @@ import io.qwenpaw.node.data.model.CronJobSpecDto
 import io.qwenpaw.node.data.model.CronRuntimeDto
 import io.qwenpaw.node.data.model.CronScheduleDto
 import io.qwenpaw.node.data.model.CronTargetDto
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.i18n.Texts
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -256,12 +258,12 @@ internal fun CronEditorSection(
                 text = it,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.padding(vertical = 8.dp),
             )
         }
 
-        SectionHeader(stringResource(R.string.cronedit_header_basic))
-        Card {
+        QwenSectionHeader(stringResource(R.string.cronedit_header_basic))
+        QwenCard {
             Column(modifier = Modifier.padding(14.dp)) {
                 OutlinedTextField(
                     value = draft.name,
@@ -310,8 +312,8 @@ internal fun CronEditorSection(
             }
         }
 
-        SectionHeader(stringResource(R.string.cronedit_header_schedule))
-        Card {
+        QwenSectionHeader(stringResource(R.string.cronedit_header_schedule))
+        QwenCard {
             Column(modifier = Modifier.padding(14.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Chip(stringResource(R.string.cronedit_schedule_cron), draft.scheduleType == "cron") {
@@ -566,8 +568,8 @@ internal fun CronEditorSection(
             }
         }
 
-        SectionHeader(stringResource(R.string.cronedit_header_dispatch))
-        Card {
+        QwenSectionHeader(stringResource(R.string.cronedit_header_dispatch))
+        QwenCard {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
                     stringResource(R.string.cronedit_field_channel),
@@ -642,8 +644,8 @@ internal fun CronEditorSection(
             }
         }
 
-        SectionHeader(stringResource(R.string.cronedit_header_advanced))
-        Card {
+        QwenSectionHeader(stringResource(R.string.cronedit_header_advanced))
+        QwenCard {
             SwitchRow(
                 title = stringResource(R.string.cronedit_advanced_title),
                 subtitle = stringResource(R.string.cronedit_advanced_subtitle),
@@ -709,7 +711,7 @@ internal fun CronEditorSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(vertical = 12.dp),
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {

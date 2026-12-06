@@ -33,6 +33,8 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.EnvCatalogDto
 import io.qwenpaw.node.data.model.EnvVarDto
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.i18n.Texts
 
 /** 服务端 `mutability` 取值，可热改的那一类。 */
@@ -97,14 +99,14 @@ internal fun EnvironmentsSection(
             value = query,
             onValueChange = { query = it },
             placeholder = stringResource(R.string.env_search_hint),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            modifier = Modifier.padding(vertical = 4.dp),
         )
         if (pinAuth) {
-            SectionHeader(
+            QwenSectionHeader(
                 stringResource(R.string.env_header_auth),
                 stringResource(R.string.env_desc_auth_enabled),
             )
-            Card {
+            QwenCard {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -139,11 +141,11 @@ internal fun EnvironmentsSection(
         // 未启用时才常驻置顶；已开启后回到普通列表，仍然可以编辑。
         val visibleVars = (if (pinAuth) vars.filter { it.key != authKey } else vars)
             .filter { it.key.contains(query, ignoreCase = true) }
-        SectionHeader(
+        QwenSectionHeader(
             stringResource(R.string.env_header_configured),
             pluralStringResource(R.plurals.env_count, visibleVars.size, visibleVars.size),
         )
-        Card {
+        QwenCard {
             if (visibleVars.isEmpty()) {
                 Text(
                     text = when {
@@ -177,11 +179,11 @@ internal fun EnvironmentsSection(
             ActionRow(text = stringResource(R.string.env_action_add), onClick = { adding = true })
         }
 
-        SectionHeader(
+        QwenSectionHeader(
             stringResource(R.string.env_header_live),
             stringResource(R.string.env_live_hint),
         )
-        Card {
+        QwenCard {
             if (liveSpecs.isEmpty()) {
                 Text(
                     text = if (loading) {
@@ -209,11 +211,11 @@ internal fun EnvironmentsSection(
             }
         }
 
-        SectionHeader(
+        QwenSectionHeader(
             stringResource(R.string.env_header_readonly),
             stringResource(R.string.env_readonly_tag),
         )
-        Card {
+        QwenCard {
             if (readonlySpecs.isEmpty()) {
                 Text(
                     text = if (loading) {
@@ -233,12 +235,12 @@ internal fun EnvironmentsSection(
             }
         }
 
-        SectionHeader(stringResource(R.string.env_header_notes))
+        QwenSectionHeader(stringResource(R.string.env_header_notes))
         Text(
             text = stringResource(R.string.env_notes_body),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp),
+            modifier = Modifier.padding(0.dp),
         )
         error?.let {
             Spacer(Modifier.height(12.dp))
@@ -246,7 +248,7 @@ internal fun EnvironmentsSection(
                 text = it,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 20.dp),
+                modifier = Modifier.padding(0.dp),
             )
         }
         Spacer(Modifier.height(14.dp))

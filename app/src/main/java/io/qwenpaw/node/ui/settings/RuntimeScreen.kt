@@ -38,6 +38,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.data.model.HarnessProviderDto
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
@@ -119,9 +122,8 @@ fun RuntimeScreen(
             )
         },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
@@ -252,8 +254,8 @@ private fun AcpTab(
         byFilter && (query.isBlank() || form.name.contains(query, ignoreCase = true))
     }
 
-    SectionHeader(stringResource(R.string.runtime_section_note))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runtime_section_note))
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = stringResource(R.string.runtime_acp_notice),
@@ -269,8 +271,8 @@ private fun AcpTab(
         onDismiss = onDismissNotice,
     )
 
-    SectionHeader(stringResource(R.string.runtime_section_node_runtime))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runtime_section_node_runtime))
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             state.nodeRuntime?.effectiveNodePath?.takeIf { it.isNotBlank() }?.let {
                 Text(
@@ -324,7 +326,7 @@ private fun AcpTab(
         }
     }
 
-    SectionHeader(
+    QwenSectionHeader(
         stringResource(R.string.runtime_section_builtin_agents),
         pluralStringResource(
             R.plurals.runtime_item_count,
@@ -336,7 +338,7 @@ private fun AcpTab(
         value = query,
         onValueChange = { query = it },
         placeholder = stringResource(R.string.runtime_acp_search),
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier.padding(vertical = 4.dp),
     )
     io.qwenpaw.node.ui.design.QwenSegmented(
         segments = listOf(
@@ -346,10 +348,10 @@ private fun AcpTab(
         ),
         selected = filter,
         onSelect = { filter = it },
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier.padding(vertical = 4.dp),
     )
     visibleAgents.forEach { form ->
-        Card {
+        QwenCard {
             Column(modifier = Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -439,12 +441,11 @@ private fun AcpAgentEditPage(
             )
         },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(vertical = 8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -752,8 +753,8 @@ private fun AgentExtrasTab(
         onDismiss = onDismissNotice,
     )
 
-    SectionHeader(stringResource(R.string.runtime_agent_prompt_title))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runtime_agent_prompt_title))
+    QwenCard {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text(
                 text = stringResource(R.string.runtime_agent_prompt_hint),
@@ -791,8 +792,8 @@ private fun AgentExtrasTab(
         }
     }
 
-    SectionHeader(stringResource(R.string.runtime_agent_language_title))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runtime_agent_language_title))
+    QwenCard {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             var draft by remember(state.language) { mutableStateOf(state.language) }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -819,8 +820,8 @@ private fun AgentExtrasTab(
         }
     }
 
-    SectionHeader(stringResource(R.string.runtime_agent_modes_title))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runtime_agent_modes_title))
+    QwenCard {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -938,8 +939,8 @@ private fun AgentExtrasTab(
         }
     }
 
-    SectionHeader(stringResource(R.string.runtime_agent_loops_title))
-    Card {
+    QwenSectionHeader(stringResource(R.string.runtime_agent_loops_title))
+    QwenCard {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Text(
                 text = stringResource(R.string.runtime_agent_loops_hint),

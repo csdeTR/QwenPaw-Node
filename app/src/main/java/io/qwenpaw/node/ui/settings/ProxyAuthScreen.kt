@@ -18,6 +18,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenFieldHeader
 import io.qwenpaw.node.ui.common.SecretVisibilityTrailingIcon
 import io.qwenpaw.node.ui.common.rememberSecretVisibility
 import io.qwenpaw.node.ui.theme.LocalCaptionColor
@@ -57,11 +58,7 @@ fun ProxyAuthScreen(
             color = LocalCaptionColor.current,
         )
         // 标签在框上方、框内只放占位提示，和实例表单的字段写法一致。
-        Text(
-            text = stringResource(R.string.connect_proxy_user),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        QwenFieldHeader(label = stringResource(R.string.connect_proxy_user))
         OutlinedTextField(
             value = user,
             onValueChange = {
@@ -72,11 +69,7 @@ fun ProxyAuthScreen(
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.fillMaxWidth(),
         )
-        Text(
-            text = stringResource(R.string.connect_proxy_password),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        QwenFieldHeader(label = stringResource(R.string.connect_proxy_password))
         OutlinedTextField(
             value = password,
             onValueChange = {

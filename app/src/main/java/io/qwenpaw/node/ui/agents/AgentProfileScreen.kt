@@ -57,6 +57,7 @@ import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenChip
 import io.qwenpaw.node.ui.design.QwenListRow
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenStickyActionBar
 import io.qwenpaw.node.ui.design.QwenTopBar
@@ -154,11 +155,10 @@ fun AgentProfileScreen(
             subtitle = stringResource(R.string.agent_profile_subtitle),
             onBack = onBack,
         )
-        Column(
+        QwenPage(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
                 .padding(top = 12.dp, bottom = 20.dp),
         ) {
             QwenSectionHeader(stringResource(R.string.agents_dialog_edit))

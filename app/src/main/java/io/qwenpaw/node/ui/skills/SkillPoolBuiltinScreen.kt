@@ -32,6 +32,9 @@ import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.BuiltinSourceDto
 import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenTextAction
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.workspace.IconCircle
 
@@ -50,51 +53,34 @@ fun SkillPoolBuiltinScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = pageContentInsets(),
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding()
-                    .padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconCircle(
-                    icon = QwenIcons.arrowLeft,
-                    description = stringResource(R.string.action_back),
-                    onClick = onBack,
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.skill_pool_builtin_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    onClick = {
-                        state.builtinSources
-                            .filter { it.name !in state.builtinSelection }
-                            .forEach { onToggle(it.name) }
-                    },
-                ) { Text(stringResource(R.string.skill_pool_builtin_select_all)) }
-                TextButton(
-                    onClick = {
-                        state.builtinSelection.forEach { onToggle(it) }
-                    },
-                ) { Text(stringResource(R.string.skill_pool_builtin_clear)) }
-            }
+            QwenTopBar(
+                title = stringResource(R.string.skill_pool_builtin_title),
+                onBack = onBack,
+                actions = {
+                    QwenTextAction(
+                        label = stringResource(R.string.skill_pool_builtin_select_all),
+                        onClick = {
+                            state.builtinSources
+                                .filter { it.name !in state.builtinSelection }
+                                .forEach { onToggle(it.name) }
+                        },
+                    )
+                    QwenTextAction(
+                        label = stringResource(R.string.skill_pool_builtin_clear),
+                        onClick = {
+                            state.builtinSelection.forEach { onToggle(it) }
+                        },
+                    )
+                },
+            )
         },
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
+        QwenPage(modifier = Modifier.padding(padding)) {
             Text(
                 text = stringResource(R.string.skill_pool_builtin_hint),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier.padding(vertical = 6.dp),
             )
             state.message?.let { message ->
                 BuiltinNotice(message, error = false, onDismiss = onDismissMessage)
@@ -113,7 +99,6 @@ fun SkillPoolBuiltinScreen(
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        horizontal = 14.dp,
                         vertical = 4.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(6.dp),

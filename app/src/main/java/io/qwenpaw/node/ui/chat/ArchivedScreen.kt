@@ -41,6 +41,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.ChatSpecDto
+import io.qwenpaw.node.ui.design.QwenBatchBar
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 
 /** 已归档对话列表：可恢复或删除，支持多选批量恢复。 */
@@ -72,92 +75,76 @@ fun ArchivedScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    // 自定义顶栏自行让开状态栏，否则会被通知栏压住。
-                    .statusBarsPadding(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onBack),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = QwenIcons.arrowLeft,
-                            contentDescription = stringResource(R.string.action_back),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
+            QwenTopBar(
+                title = stringResource(R.string.chatarchive_title),
+                subtitle = if (selecting) {
+                    pluralStringResource(
+                        R.plurals.chatarchive_selected_count,
+                        selected.size,
+                        selected.size,
+                    )
+                } else {
+                    pluralStringResource(
+                        R.plurals.chatarchive_total_count,
+                        chats.size,
+                        chats.size,
+                    )
+                },
+                onBack = onBack,
+                action = if (chats.isNotEmpty()) {
+                    if (selecting) {
+                        stringResource(R.string.action_cancel)
+                    } else {
+                        stringResource(R.string.chatarchive_select)
                     }
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.chatarchive_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (selecting) {
-                            pluralStringResource(
-                                R.plurals.chatarchive_selected_count,
-                                selected.size,
-                                selected.size,
-                            )
+                } else {
+                    null
+                },
+                onAction = {
+                    selecting = !selecting
+                    if (!selecting) selected = emptySet()
+                },
+            )
+        },
+        bottomBar = {
+            if (selecting) {
+                QwenBatchBar(
+                    selectedCount = selected.size,
+                    onSelectAll = {
+                        selected = if (selected.size == chats.size) {
+                            emptySet()
                         } else {
-                            pluralStringResource(
-                                R.plurals.chatarchive_total_count,
-                                chats.size,
-                                chats.size,
-                            )
+                            chats.map { it.id }.toSet()
+                        }
+                    },
+                    onClear = { selected = emptySet() },
+                    onExit = {
+                        selecting = false
+                        selected = emptySet()
+                    },
+                ) {
+                    TextButton(
+                        enabled = selected.isNotEmpty(),
+                        onClick = {
+                            onBatchUnarchive(selected.toList())
+                            selected = emptySet()
+                            selecting = false
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    if (chats.isNotEmpty()) {
+                    ) { Text(stringResource(R.string.chatarchive_restore)) }
+                    TextButton(
+                        enabled = selected.isNotEmpty(),
+                        onClick = { batchDeleteConfirm = true },
+                    ) {
                         Text(
-                            text = if (selecting) {
-                                stringResource(R.string.action_cancel)
-                            } else {
-                                stringResource(R.string.chatarchive_select)
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    selecting = !selecting
-                                    if (!selecting) selected = emptySet()
-                                }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            text = stringResource(R.string.action_delete),
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant),
-                )
             }
         },
     ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
+        QwenPage(modifier = Modifier.padding(padding)) {
             if (chats.isEmpty()) {
                 Column(
                     modifier = Modifier.fillMaxSize(),
@@ -177,8 +164,7 @@ fun ArchivedScreen(
                     )
                 }
             } else {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(modifier = Modifier.weight(1f)) {
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
                         items(chats, key = { it.id }) { chat ->
                             ArchivedRow(
                                 chat = chat,
@@ -196,29 +182,9 @@ fun ArchivedScreen(
                             )
                         }
                     }
-                    if (selecting) {
-                        BatchActionBar(
-                            count = selected.size,
-                            allSelected = selected.size == chats.size,
-                            onToggleAll = {
-                                selected = if (selected.size == chats.size) {
-                                    emptySet()
-                                } else {
-                                    chats.map { it.id }.toSet()
-                                }
-                            },
-                            onRestore = {
-                                onBatchUnarchive(selected.toList())
-                                selected = emptySet()
-                                selecting = false
-                            },
-                            onDelete = { batchDeleteConfirm = true },
-                        )
-                    }
                 }
             }
         }
-    }
 
     deleting?.let { chat ->
         io.qwenpaw.node.ui.common.DestructiveActionDialog(

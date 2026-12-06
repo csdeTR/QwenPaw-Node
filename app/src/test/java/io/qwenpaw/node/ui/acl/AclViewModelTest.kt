@@ -69,12 +69,19 @@ class AclViewModelTest {
         viewModel.addMember("console", "user-1", "", mail = false)
 
         val posted = withTimeoutOrNull(5_000) {
-            while (paths.none { it.startsWith("/api/access-control/whitelist/add") }) {
+            while (synchronized(paths) {
+                    paths.none { it.startsWith("/api/access-control/whitelist/add") }
+                }
+            ) {
                 delay(20)
             }
             true
         }
         assertTrue("应请求聊天频道白名单端点", posted == true)
-        assertFalse(paths.any { it.startsWith("/api/mail-access-control/whitelist/add") })
+        assertFalse(
+            synchronized(paths) {
+                paths.any { it.startsWith("/api/mail-access-control/whitelist/add") }
+            },
+        )
     }
 }
