@@ -862,6 +862,8 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 
 `QwenPage` 的参数是页面边距的唯一入口：默认 16dp，代码预览确需满宽时显式传 `horizontalPadding = 0.dp`（Git diff），工作区文本预览传 12dp；不要再在手写 `Column` 上补横向 padding。段头带计数时用 `QwenSectionHeader(trailingText = ...)`，不要在标题后手写 `padding(start = 20.dp)`。
 
+**段头与字段标题不再保留私有包装。** 页面和卡片内的段头一律直接调用 `QwenSectionHeader`，字段标题一律直接调用 `QwenFieldHeader`；此前各页私有的 `SectionTitle`、`SectionLabel`、`FieldLabel` 会逐渐长出不同的字号与间距，已全部删除。筛选区默认随内容滚动（调试日志的搜索与级别筛选放进列表首项）；页签属于页面内容，不放在顶栏下方另画分隔线（默认模型页）。
+
 **原型对齐按 section 与状态验收。** 每页先列原型 section、字段、空态、错误态、长文本/大字号，逐项对照；入口能进、单测通过都不等于页面完成。
 
 **新改页面必须有预览截图。** 在 `app/src/screenshotTest/kotlin` 添加带 `@PreviewTest` 与 `@Preview` 的预览，运行 `./gradlew :app:updateFullDebugScreenshotTest` 生成参考图，`validateFullDebugScreenshotTest` 校验；参考图在 `app/src/screenshotTestFullDebug/reference` 入库。首张邮件预览就发现过状态文案重复两次的缺陷。
