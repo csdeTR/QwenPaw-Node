@@ -265,6 +265,16 @@ fun WorkspaceScreen(
                 actions = {
                     if (!state.fromChat && state.root == WorkspaceRoot.WORKSPACE) {
                         IconCircle(
+                            icon = QwenIcons.workflow,
+                            description = stringResource(R.string.workspace_git_commit),
+                            onClick = onOpenGit,
+                        )
+                        IconCircle(
+                            icon = QwenIcons.clock,
+                            description = stringResource(R.string.workspace_checkpoint),
+                            onClick = onOpenCheckpoint,
+                        )
+                        IconCircle(
                             icon = QwenIcons.settings,
                             description = stringResource(R.string.workspace_agent_settings),
                             onClick = onOpenAgentSettings,
