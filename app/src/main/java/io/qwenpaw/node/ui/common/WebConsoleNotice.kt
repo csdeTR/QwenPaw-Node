@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -23,6 +24,9 @@ import io.qwenpaw.node.ui.design.QwenNoticeCard
  */
 private val seenPages = mutableSetOf<String>()
 
+/** 截图预览与预览容器不弹首次进入的 Web 提示，避免弹层遮住页面本身。 */
+val LocalSuppressWebEntryDialog = staticCompositionLocalOf { false }
+
 /**
  * Web 管理页的首次进入提示。
  *
@@ -31,6 +35,7 @@ private val seenPages = mutableSetOf<String>()
  */
 @Composable
 fun WebEntryDialog(pageKey: String, onOpenConsole: (() -> Unit)? = null) {
+    if (LocalSuppressWebEntryDialog.current) return
     var visible by remember(pageKey) { mutableStateOf(pageKey !in seenPages) }
     if (!visible) return
     fun dismiss() {
