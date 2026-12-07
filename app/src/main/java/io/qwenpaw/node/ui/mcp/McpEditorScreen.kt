@@ -39,8 +39,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.design.QwenFieldHeader
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTopBar
+import io.qwenpaw.node.ui.theme.LocalPagePadding
 import io.qwenpaw.node.ui.common.ChoiceDialog
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
 
@@ -87,10 +89,13 @@ internal fun McpEditorScreen(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(
+                    horizontal = LocalPagePadding.current,
+                    vertical = 8.dp,
+                ),
             )
         }
-        Column(
+        QwenPage(
             modifier = Modifier
                 .fillMaxSize()
                 // 顶栏在正文之上不随键盘上移，只把表单区让开键盘；
@@ -98,7 +103,7 @@ internal fun McpEditorScreen(
                 // 这一页没有 Scaffold 预留手势条，因此只补键盘，不减导航栏。
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             IdentitySection(
@@ -167,12 +172,12 @@ internal fun McpImportScreen(
             // 导入进行中不允许退出：请求已经在发，半途关掉会让结果无处可看。
             onBack = { if (!importing.running) onExit() },
         )
-        Column(
+        QwenPage(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             CardBox {

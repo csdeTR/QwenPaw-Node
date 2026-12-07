@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.common.WebEntryDialog
 
@@ -70,17 +71,17 @@ fun DependencyUpgradeScreen(
             )
         },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (state.operationId.isBlank()) {
                 Hint(stringResource(R.string.plugin_admin_dep_empty_operation))
-                return@Column
+                return@QwenPage
             }
 
             if (state.unsupported) {
@@ -119,7 +120,7 @@ fun DependencyUpgradeScreen(
                         )
                     }
                 }
-                return@Column
+                return@QwenPage
             }
 
             CardBox {

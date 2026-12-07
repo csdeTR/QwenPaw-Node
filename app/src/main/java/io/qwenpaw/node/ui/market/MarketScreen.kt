@@ -55,6 +55,7 @@ import io.qwenpaw.node.data.model.PluginCatalogEntryDto
 import io.qwenpaw.node.data.model.PluginListItemDto
 import io.qwenpaw.node.data.model.PluginMarketEntryDto
 import io.qwenpaw.node.data.remote.SafZipSource
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.common.pageContentInsets
 import kotlinx.coroutines.launch
@@ -436,11 +437,11 @@ private fun SkillMarket(
     onOpenResult: (MarketResultDto) -> Unit,
     onImport: (MarketResultDto) -> Unit,
 ) {
-    Column(
+    QwenPage(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         OutlinedTextField(
@@ -600,11 +601,11 @@ private fun PluginMarket(
     onManagePlugin: (String) -> Unit,
     onRefreshPlugins: () -> Unit,
 ) {
-    Column(
+    QwenPage(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

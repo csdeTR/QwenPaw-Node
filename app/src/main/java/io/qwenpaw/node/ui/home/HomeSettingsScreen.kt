@@ -43,6 +43,7 @@ import io.qwenpaw.node.ui.design.QwenDivider
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenSwitchRow
 import io.qwenpaw.node.ui.design.QwenTokens
+import io.qwenpaw.node.ui.theme.LocalPagePadding
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 import java.time.LocalDateTime
@@ -53,6 +54,8 @@ fun HomeSettingsScreen(
     preferences: HomePreferences,
     onPreferencesChange: (HomePreferences) -> Unit,
     onBack: () -> Unit,
+    /** 预览可注入固定时间；正常运行时使用当前时间。 */
+    nowProvider: () -> LocalDateTime = { LocalDateTime.now() },
 ) {
     fun apply(next: HomePreferences) = onPreferencesChange(next.normalized())
 
@@ -69,10 +72,10 @@ fun HomeSettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = QwenTokens.pagePadding)
+                .padding(horizontal = LocalPagePadding.current)
                 .padding(top = 12.dp, bottom = 28.dp),
         ) {
-            HomePreview(preferences)
+            HomePreview(preferences, nowProvider)
             Spacer(Modifier.height(QwenTokens.sectionGap))
             QwenSectionHeader(stringResource(R.string.home_settings_section_greeting))
             PreferenceCard {
@@ -662,8 +665,11 @@ private fun PickerGroup(
 }
 
 @Composable
-private fun HomePreview(preferences: HomePreferences) {
-    val now = remember { LocalDateTime.now() }
+private fun HomePreview(
+    preferences: HomePreferences,
+    nowProvider: () -> LocalDateTime,
+) {
+    val now = remember { nowProvider() }
     val labels = previewDateLabels()
     QwenSectionHeader(stringResource(R.string.home_settings_preview))
     QwenCard {
@@ -675,7 +681,7 @@ private fun HomePreview(preferences: HomePreferences) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = previewGreeting(preferences),
+                text = previewGreeting(preferences, now.hour),
                 fontSize = preferences.greetingSizeSp.sp,
                 fontWeight = FontWeight(preferences.greetingWeight),
                 lineHeight = (preferences.greetingSizeSp * 1.2f).sp,
@@ -715,8 +721,7 @@ internal fun homeSubtitlePreview(preferences: HomePreferences): String =
     }
 
 @Composable
-private fun previewGreeting(preferences: HomePreferences): String {
-    val hour = LocalDateTime.now().hour
+private fun previewGreeting(preferences: HomePreferences, hour: Int): String {
     if (preferences.greetingMode == HomeGreetingMode.FIXED) {
         return preferences.fixedGreeting.ifBlank {
             stringResource(R.string.home_default_greeting)

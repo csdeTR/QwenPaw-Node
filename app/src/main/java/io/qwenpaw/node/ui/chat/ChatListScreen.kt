@@ -57,6 +57,7 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.avatar.resolveChatIcon
 import io.qwenpaw.node.data.model.ChatSpecDto
 import io.qwenpaw.node.ui.common.bottomBarInsets
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.theme.QwenIcons
 
@@ -320,14 +321,17 @@ fun ChatListScreen(
             }
         },
     ) { padding ->
+        QwenPage(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
         // 下拉刷新：Material3 的 PullToRefreshBox 直接包住内容，
         // 指示器由框架画出，不需要自己维护下拉位移。
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             isRefreshing = loading,
             onRefresh = onRefresh,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier = Modifier.fillMaxSize(),
         ) {
             when {
                 loading && chats.isEmpty() -> Column(
@@ -412,11 +416,7 @@ fun ChatListScreen(
                         }
                         item(key = "card:${section.key}") {
                             io.qwenpaw.node.ui.design.QwenCard(
-                                modifier = Modifier.padding(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    bottom = 12.dp,
-                                ),
+                                modifier = Modifier.padding(bottom = 12.dp),
                             ) {
                                 section.chats.forEachIndexed { index, chat ->
                                     ChatRow(
@@ -468,6 +468,7 @@ fun ChatListScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -934,7 +935,7 @@ private fun ChatListControls(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+            .padding(top = 4.dp, bottom = 8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

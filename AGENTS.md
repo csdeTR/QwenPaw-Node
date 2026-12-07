@@ -93,7 +93,7 @@
 
 **未经用户明确确认，不得 `git push`、不得打 tag 或发布 Release。** 本地提交可以；推送、tag 与 Release 必须逐次确认。撤回步骤见 [internal/release.md](internal/release.md)。
 ## 7、界面
-- **页面边距只由 `QwenPage` 定义（16dp），字段标题用 `QwenFieldHeader`；页面级禁止手写横向 padding。** 卡片内边距与列表 contentPadding 另算，不强行 16dp。细则见 [docs/ui-guidelines.md](docs/ui-guidelines.md) 第 9.29 节。
+- **页面边距只由 `QwenPage` / `LocalPagePadding` 定义：默认 16dp，可在外观页调整为 0–32dp；字段标题用 `QwenFieldHeader`；页面级禁止手写横向 padding。** 卡片内边距、列表 contentPadding、顶栏与例外页另算。细则见 [docs/ui-guidelines.md](docs/ui-guidelines.md) 第 9.29 节。
 - **原型对齐按 section 与状态逐项验收；入口能进、单测通过不算完成。**
 - **新改页面必须有 `screenshotTest` 预览截图，并通过 `validateFullDebugScreenshotTest`；参考图入库。**
 - **不复用旧页面承载新入口；新页通过预览与设备验收后再删旧页，按页迁移，不整批重写。**

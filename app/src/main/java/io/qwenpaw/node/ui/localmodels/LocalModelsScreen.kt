@@ -53,8 +53,9 @@ import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.common.pageContentInsets
-import io.qwenpaw.node.ui.settings.Card
-import io.qwenpaw.node.ui.settings.SectionHeader
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.workspace.DownloadPolicy
 
 /**
@@ -104,14 +105,14 @@ fun LocalModelsScreen(
         contentWindowInsets = pageContentInsets(),
         topBar = { QwenTopBar(title = stringResource(R.string.local_models_title), onBack = onBack) },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
-            ConsoleHint(onOpenConsole = onOpenConsole)
+            ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
 
             if (state.loading && !state.loaded) {
                 Row(
@@ -127,11 +128,11 @@ fun LocalModelsScreen(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(vertical = 10.dp),
                 )
             }
 
-            SectionHeader(stringResource(R.string.local_models_section_server))
+            QwenSectionHeader(stringResource(R.string.local_models_section_server))
             RuntimeCard(
                 state = state,
                 onInstallRuntime = onInstallRuntime,
@@ -141,7 +142,7 @@ fun LocalModelsScreen(
                 onRequestUpdate = { confirmUpdate = true },
             )
 
-            SectionHeader(stringResource(R.string.local_models_admin_section_config))
+            QwenSectionHeader(stringResource(R.string.local_models_admin_section_config))
             ConfigCard(
                 state = state,
                 onDraftChange = onConfigDraftChange,
@@ -149,7 +150,7 @@ fun LocalModelsScreen(
                 onReload = onReloadConfig,
             )
 
-            SectionHeader(stringResource(R.string.local_models_section_models))
+            QwenSectionHeader(stringResource(R.string.local_models_section_models))
             ModelsCard(
                 models = state.models,
                 loaded = state.loaded,
@@ -163,13 +164,13 @@ fun LocalModelsScreen(
                     text = message,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(vertical = 6.dp),
                 )
             }
 
             val progress = currentProgress(state)
             if (progress != null) {
-                SectionHeader(stringResource(R.string.local_models_section_progress))
+                QwenSectionHeader(stringResource(R.string.local_models_section_progress))
                 ProgressCard(
                     progress = progress,
                     isRuntime = state.activeSource == DownloadSource.SERVER ||
@@ -184,7 +185,7 @@ fun LocalModelsScreen(
                 text = stringResource(R.string.local_models_admin_hint),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier.padding(vertical = 12.dp),
             )
         }
     }
@@ -266,7 +267,7 @@ private fun RuntimeCard(
 ) {
     val server = state.server
     val hasModel = state.downloadedModels.isNotEmpty()
-    Card {
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             when {
                 server == null -> Text(
@@ -435,7 +436,7 @@ private fun ConfigCard(
     onReload: () -> Unit,
 ) {
     val draft = state.configDraft
-    Card {
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             if (draft == null) {
                 Text(
@@ -664,7 +665,7 @@ private fun ModelsCard(
     onDownloadModel: (String) -> Unit,
     onRequestDelete: (LocalModelDto) -> Unit,
 ) {
-    Card {
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             if (models.isEmpty()) {
                 Text(
@@ -749,7 +750,7 @@ private fun ProgressCard(
     busy: Boolean,
     onCancel: () -> Unit,
 ) {
-    Card {
+    QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

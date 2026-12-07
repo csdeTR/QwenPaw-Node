@@ -85,6 +85,8 @@ data class AppState(
     val uiScale: Float = io.qwenpaw.node.ui.theme.FontScaling.DEFAULT,
     /** 聊天正文的额外缩放。 */
     val chatScale: Float = io.qwenpaw.node.ui.theme.FontScaling.DEFAULT,
+    /** 页面内容水平边距；0 表示水平铺满。 */
+    val pagePadding: Int = io.qwenpaw.node.ui.theme.PagePadding.DEFAULT_DP,
     /**
      * 是否启用 MiSans。字体不再随 APK 打包，需先下载；
      * 这里只记录用户意愿，实际可用的字体族由 AppViewModel 的 miSansFamily 决定。
@@ -396,6 +398,9 @@ class AppViewModel(
             themeMode = ThemeMode.valueOf(prefs.getString(KEY_THEME, ThemeMode.SYSTEM.name)!!),
             uiScale = prefs.getFloat(KEY_UI_SCALE, io.qwenpaw.node.ui.theme.FontScaling.DEFAULT),
             chatScale = prefs.getFloat(KEY_CHAT_SCALE, io.qwenpaw.node.ui.theme.FontScaling.DEFAULT),
+            pagePadding = io.qwenpaw.node.ui.theme.PagePadding.clamp(
+                prefs.getInt(KEY_PAGE_PADDING, io.qwenpaw.node.ui.theme.PagePadding.DEFAULT_DP),
+            ),
             // 默认关闭：老用户升级后也不会突然多占 15MB，需要自己开启。
             useMiSans = prefs.getBoolean(KEY_MISANS, false),
             miSansSource = io.qwenpaw.node.font.MiSansSource.fromStored(
@@ -1380,6 +1385,12 @@ class AppViewModel(
         val clamped = io.qwenpaw.node.ui.theme.FontScaling.chat(scale)
         prefs.edit().putFloat(KEY_CHAT_SCALE, clamped).apply()
         _state.update { it.copy(chatScale = clamped) }
+    }
+
+    fun setPagePadding(dp: Int) {
+        val clamped = io.qwenpaw.node.ui.theme.PagePadding.clamp(dp)
+        prefs.edit().putInt(KEY_PAGE_PADDING, clamped).apply()
+        _state.update { it.copy(pagePadding = clamped) }
     }
 
     fun setUseMiSans(enabled: Boolean) {
@@ -2622,6 +2633,7 @@ class AppViewModel(
         private const val KEY_THEME = "theme_mode"
         private const val KEY_UI_SCALE = "ui_scale"
         private const val KEY_CHAT_SCALE = "chat_scale"
+        private const val KEY_PAGE_PADDING = "page_padding_dp"
         private const val KEY_MISANS = "use_misans"
         private const val KEY_MISANS_SOURCE = "mi_sans_source"
         private const val KEY_COMPACT = "compact_list"

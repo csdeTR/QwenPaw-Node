@@ -76,6 +76,8 @@ object AppRoutes {
     const val CONSOLE_CHANNELS = "console/channels"
     const val CONSOLE_CHANNEL_CONFIG = "console/channels/{key}?name={name}"
     const val CONSOLE_CHANNEL_DETAIL = "console/channels/{key}/detail?name={name}"
+    const val CONSOLE_CHANNEL_ACL_PENDING = "console/channels/acl/pending?channel={channel}"
+    const val CONSOLE_CHANNEL_ACL_ACCESS = "console/channels/acl/access?channel={channel}"
     const val CONSOLE_SECURITY = "console/security"
     const val CONSOLE_ACL = "console/acl"
     const val CONSOLE_MAIL = "console/mail"
@@ -136,6 +138,12 @@ object AppRoutes {
 
     fun channelDetail(key: String, name: String? = null): String =
         "console/channels/${encodeArg(key)}/detail?name=${encodeArg(name.orEmpty())}"
+
+    fun channelAclPending(channel: String? = null): String =
+        "console/channels/acl/pending?channel=${encodeArg(channel.orEmpty())}"
+
+    fun channelAclAccess(channel: String? = null): String =
+        "console/channels/acl/access?channel=${encodeArg(channel.orEmpty())}"
 
 
     fun modelProvider(id: String): String =

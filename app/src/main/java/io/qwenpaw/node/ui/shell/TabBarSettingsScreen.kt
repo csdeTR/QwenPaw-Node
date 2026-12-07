@@ -27,6 +27,7 @@ import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenDivider
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTokens
+import io.qwenpaw.node.ui.theme.LocalPagePadding
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 
@@ -51,7 +52,7 @@ fun TabBarSettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = QwenTokens.pagePadding)
+                .padding(horizontal = LocalPagePadding.current)
                 .padding(top = 12.dp, bottom = 28.dp),
         ) {
             QwenSectionHeader(stringResource(R.string.tabbar_settings_active))

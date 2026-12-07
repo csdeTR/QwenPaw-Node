@@ -24,10 +24,11 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.data.model.PawAppDto
-import io.qwenpaw.node.ui.settings.Card
-import io.qwenpaw.node.ui.settings.SectionHeader
 
 /**
  * App 中心：列出服务端已安装的 PawApp，点开用系统浏览器打开。
@@ -51,7 +52,7 @@ fun AppCenterScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { QwenTopBar(title = stringResource(R.string.appcenter_title), onBack = onBack) },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
@@ -72,13 +73,13 @@ fun AppCenterScreen(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(vertical = 10.dp),
                 )
             }
 
             if (state.loaded && state.apps.isEmpty()) {
-                SectionHeader(stringResource(R.string.appcenter_section_empty))
-                Card {
+                QwenSectionHeader(stringResource(R.string.appcenter_section_empty))
+                QwenCard {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
                             text = stringResource(R.string.appcenter_empty_hint),
@@ -92,12 +93,12 @@ fun AppCenterScreen(
                         ) { Text(stringResource(R.string.appcenter_action_open_console)) }
                     }
                 }
-                return@Column
+                return@QwenPage
             }
 
-            SectionHeader(
+            QwenSectionHeader(
                 title = stringResource(R.string.appcenter_section_installed),
-                trailing = pluralStringResource(
+                trailingText = pluralStringResource(
                     R.plurals.appcenter_count,
                     state.apps.size,
                     state.apps.size,
@@ -120,7 +121,7 @@ fun AppCenterScreen(
 
 @Composable
 private fun AppRow(app: PawAppDto, enabled: Boolean, onOpen: () -> Unit) {
-    Card {
+    QwenCard {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

@@ -858,9 +858,9 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 
 ### 9.29 页面骨架、边距与视觉验收
 
-**页面水平边距只能出现一次。** 统一由 `QwenPage` 给 16dp；字段标题用 `QwenFieldHeader`，不再单独写 `padding(start = ...)`。卡片内部约 14dp、列表 `contentPadding` 12dp 属于容器内部间距，不是页面边距，**不要全局把 12/14/20 改成 16**。曾出现「登录与凭据」在居中的 `Column` 里既加 `fillMaxWidth` 又保留 `start = 20.dp`，看起来像被硬编码到另一个坐标。
+**页面水平边距只能出现一次。** 统一由 `QwenPage` 从 `LocalPagePadding` 读取：默认 16dp，可在「本机设置 → 外观」调到 0–32dp，0dp 表示内容水平铺满。字段标题用 `QwenFieldHeader`，不再单独写 `padding(start = ...)`。卡片内部约 14dp、列表 `contentPadding` 12dp 属于容器内部间距，不是页面边距，**不要全局把 12/14/20 改成 16**。曾出现「登录与凭据」在居中的 `Column` 里既加 `fillMaxWidth` 又保留 `start = 20.dp`，看起来像被硬编码到另一个坐标。
 
-`QwenPage` 的参数是页面边距的唯一入口：默认 16dp，代码预览确需满宽时显式传 `horizontalPadding = 0.dp`（Git diff），工作区文本预览传 12dp；不要再在手写 `Column` 上补横向 padding。段头带计数时用 `QwenSectionHeader(trailingText = ...)`，不要在标题后手写 `padding(start = 20.dp)`。
+`QwenPage` 的参数是页面边距的唯一入口，默认读取外观设置；显式传参只用于例外：代码预览 0dp（Git diff）、工作区文本/图片预览与字号预览 12dp。不要再在手写 `Column` 上补横向 padding。段头带计数时用 `QwenSectionHeader(trailingText = ...)`，不要在标题后手写 `padding(start = 20.dp)`。
 
 **段头与字段标题不再保留私有包装。** 页面和卡片内的段头一律直接调用 `QwenSectionHeader`，字段标题一律直接调用 `QwenFieldHeader`；此前各页私有的 `SectionTitle`、`SectionLabel`、`FieldLabel` 会逐渐长出不同的字号与间距，已全部删除。筛选区默认随内容滚动（调试日志的搜索与级别筛选放进列表首项）；页签属于页面内容，不放在顶栏下方另画分隔线（默认模型页）。
 
@@ -869,5 +869,7 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 **新改页面必须有预览截图。** 在 `app/src/screenshotTest/kotlin` 添加带 `@PreviewTest` 与 `@Preview` 的预览，运行 `./gradlew :app:updateFullDebugScreenshotTest` 生成参考图，`validateFullDebugScreenshotTest` 校验；参考图在 `app/src/screenshotTestFullDebug/reference` 入库。首张邮件预览就发现过状态文案重复两次的缺陷。
 
 **按页迁移，不复用旧页。** 新页面使用 `QwenPage`、`QwenFieldHeader` 与统一卡片；旧页保留到新页通过预览截图和设备交互验收，再删除。不要在一个旧页面上继续叠新入口，也不要用一批页面同时重写。
+
+**消息流与沉浸式页面保留自身边距。** `ChatScreen`（消息列表 `contentPadding` 16dp、输入条自身 12dp）、`CheckpointChatScreen`（复用同一消息列表与 16dp 底栏）、`InboxScreen`（列表、筛选行与行内统一 12dp）属于消息流或收件箱型页面，不使用 `QwenPage`，水平边距由列表 `contentPadding` 与输入区自行承担。终端、Git diff、扫码、语言门、头像裁剪等沉浸式或满宽页面同样不套；字号预览、工作区预览、插件配置编辑与心跳文档编辑保持固定 12dp。完整清单以「本机设置 → 外观」页展示的「不受影响的页面」为准；全屏弹层、图片查看器与对话框由自身控制内边距，也不在该设置范围内。对话列表与社区页按普通列表页处理：`QwenPage` 包住列表，`contentPadding` 只保留纵向。
 
 **设备只验证预览覆盖不到的部分。** 交互、键盘、系统栏、真实接口与权限走 redroid；视觉与布局先由 360×800 预览截图和原型对比确认。

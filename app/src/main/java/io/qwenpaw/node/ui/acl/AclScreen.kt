@@ -124,7 +124,7 @@ fun AclScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
-            ConsoleHint(onOpenConsole = onOpenConsole)
+            ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
             io.qwenpaw.node.ui.design.QwenSegmented(
                 segments = listOf(
                     io.qwenpaw.node.ui.design.QwenSegment(

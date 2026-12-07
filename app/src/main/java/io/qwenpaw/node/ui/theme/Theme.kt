@@ -12,6 +12,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -21,6 +22,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
@@ -142,6 +144,18 @@ object FontScaling {
 /** 聊天正文的额外缩放系数，由 [QwenPawTheme] 提供。 */
 val LocalChatFontScale = staticCompositionLocalOf { FontScaling.DEFAULT }
 
+/** 页面内容水平边距。0dp 为水平铺满，32dp 为最宽。 */
+object PagePadding {
+    const val MIN_DP = 0
+    const val MAX_DP = 32
+    const val DEFAULT_DP = 16
+
+    fun clamp(dp: Int): Int = dp.coerceIn(MIN_DP, MAX_DP)
+}
+
+/** 当前页面水平边距，由 [QwenPawTheme] 提供。 */
+val LocalPagePadding = compositionLocalOf { PagePadding.DEFAULT_DP.dp }
+
 /**
  * 注释级小字的颜色。
  *
@@ -173,6 +187,8 @@ fun QwenPawTheme(
     uiScale: Float = FontScaling.DEFAULT,
     /** 聊天正文的额外缩放，只影响消息气泡里的文字。 */
     chatScale: Float = FontScaling.DEFAULT,
+    /** 页面内容水平边距；0dp 为水平铺满。 */
+    pagePadding: Dp = PagePadding.DEFAULT_DP.dp,
     /**
      * MiSans 字体族。字体是运行时按需下载的，没下载时传 null，
      * 交给系统默认字体——所以这里不再引用打包期资源。
@@ -207,6 +223,7 @@ fun QwenPawTheme(
     CompositionLocalProvider(
         LocalQwenDarkTheme provides dark,
         LocalChatFontScale provides FontScaling.chat(chatScale),
+        LocalPagePadding provides pagePadding.coerceIn(PagePadding.MIN_DP.dp, PagePadding.MAX_DP.dp),
         // 注释色跟着明暗走：深色主题下用 60% 白，否则用 54% 黑。
         LocalCaptionColor provides if (dark) Color(0x99FFFFFF) else Color(0x8A141413),
         LocalTextSelectionColors provides sel,

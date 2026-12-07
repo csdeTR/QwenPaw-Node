@@ -19,10 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,7 +27,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.channel.channelDisplayNameRes
-import io.qwenpaw.node.ui.acl.AclUiState
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
@@ -47,11 +42,9 @@ fun ChannelDetailScreen(
     aclCount: Int,
     onBack: () -> Unit,
     onOpenConfig: () -> Unit,
-    acl: AclUiState = AclUiState(),
-    aclActions: ChannelAclActions? = null,
-    channels: List<ChannelRow> = emptyList(),
+    onOpenAclPending: (() -> Unit)? = null,
+    onOpenAclAccess: (() -> Unit)? = null,
 ) {
-    var aclSheet by rememberSaveable { mutableStateOf<ChannelAclSheet?>(null) }
     val builtin = row?.let { channelDisplayNameRes(it.key) != null } == true
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -117,8 +110,8 @@ fun ChannelDetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = aclActions != null) {
-                                aclSheet = ChannelAclSheet.ACCESS
+                            .clickable(enabled = onOpenAclAccess != null) {
+                                onOpenAclAccess?.invoke()
                             }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -154,8 +147,8 @@ fun ChannelDetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = aclActions != null) {
-                                aclSheet = ChannelAclSheet.PENDING
+                            .clickable(enabled = onOpenAclPending != null) {
+                                onOpenAclPending?.invoke()
                             }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -202,20 +195,9 @@ fun ChannelDetailScreen(
                 text = stringResource(R.string.channels_detail_note),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                modifier = Modifier.padding(vertical = 10.dp),
             )
         }
-    }
-
-    if (aclActions != null) {
-        ChannelAclHost(
-            sheet = aclSheet,
-            initialChannel = row?.key,
-            channels = channels.ifEmpty { listOfNotNull(row) },
-            state = acl,
-            actions = aclActions,
-            onDismiss = { aclSheet = null },
-        )
     }
 }
 

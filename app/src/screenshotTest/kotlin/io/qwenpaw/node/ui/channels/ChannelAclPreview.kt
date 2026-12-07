@@ -35,23 +35,29 @@ private val previewChannels = listOf(
     ),
 )
 
+private val previewPending = AclPendingDto(
+    userId = "wefd",
+    channel = "qwr",
+    firstMessage = "你好，我想加入这个频道",
+    remark = "来自群聊",
+    username = "wffdf",
+)
+
+private val previewWhitelist = (1..12).associate { index ->
+    "user$index" to AclUserInfoDto(
+        username = "成员$index",
+        remark = if (index == 1) "老成员" else "第 $index 位成员",
+    )
+}
+
 private val previewState = AclUiState(
-    chatPending = listOf(
-        AclPendingDto(
-            userId = "wefd",
-            channel = "qwr",
-            firstMessage = "你好，我想加入这个频道",
-            remark = "来自群聊",
-            username = "wffdf",
-        ),
-    ),
+    chatPending = listOf(previewPending),
     chatChannels = mapOf(
         "qwr" to AclChannelDto(
-            whitelist = mapOf(
-                "wefd" to AclUserInfoDto(username = "wffdf", remark = "老成员"),
-                "xg" to AclUserInfoDto(username = "g"),
+            whitelist = previewWhitelist,
+            blacklist = mapOf(
+                "bx" to AclUserInfoDto(username = "hhfcg", remark = "spam"),
             ),
-            blacklist = mapOf("bx" to AclUserInfoDto(username = "hhfcg", remark = "spam")),
         ),
     ),
 )
@@ -68,30 +74,37 @@ private val previewActions = ChannelAclActions(
     editEntry = { _, _, _, _, _ -> },
 )
 
+@Composable
+private fun PreviewShell(content: @Composable () -> Unit) {
+    QwenPawTheme(mode = ThemeMode.LIGHT) { content() }
+}
+
 @PreviewTest
 @Preview(name = "Pending 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
 fun ChannelAclPendingPreview() {
-    QwenPawTheme(mode = ThemeMode.LIGHT) {
-        ChannelAclPendingContent(
+    PreviewShell {
+        ChannelAclPendingScreen(
             state = previewState,
             channels = previewChannels,
             initialChannel = null,
             actions = previewActions,
+            onBack = {},
         )
     }
 }
 
 @PreviewTest
-@Preview(name = "Access 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Preview(name = "Pending selected 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
-fun ChannelAclAccessPreview() {
-    QwenPawTheme(mode = ThemeMode.LIGHT) {
-        ChannelAclAccessContent(
-            state = previewState,
+fun ChannelAclPendingSelectedPreview() {
+    PreviewShell {
+        ChannelAclPendingScreen(
+            state = previewState.copy(selected = setOf(previewPending.key)),
             channels = previewChannels,
             initialChannel = "qwr",
             actions = previewActions,
+            onBack = {},
         )
     }
 }
@@ -100,26 +113,28 @@ fun ChannelAclAccessPreview() {
 @Preview(name = "Pending empty 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
 fun ChannelAclPendingEmptyPreview() {
-    QwenPawTheme(mode = ThemeMode.LIGHT) {
-        ChannelAclPendingContent(
+    PreviewShell {
+        ChannelAclPendingScreen(
             state = AclUiState(),
             channels = previewChannels,
             initialChannel = null,
             actions = previewActions,
+            onBack = {},
         )
     }
 }
 
 @PreviewTest
-@Preview(name = "Access empty 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Preview(name = "Pending loading 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
-fun ChannelAclAccessEmptyPreview() {
-    QwenPawTheme(mode = ThemeMode.LIGHT) {
-        ChannelAclAccessContent(
-            state = AclUiState(),
+fun ChannelAclPendingLoadingPreview() {
+    PreviewShell {
+        ChannelAclPendingScreen(
+            state = AclUiState(loading = true),
             channels = previewChannels,
-            initialChannel = "qwr",
+            initialChannel = null,
             actions = previewActions,
+            onBack = {},
         )
     }
 }
@@ -128,12 +143,43 @@ fun ChannelAclAccessEmptyPreview() {
 @Preview(name = "Pending 600", widthDp = 600, heightDp = 800, showBackground = true)
 @Composable
 fun ChannelAclPendingWidePreview() {
-    QwenPawTheme(mode = ThemeMode.LIGHT) {
-        ChannelAclPendingContent(
+    PreviewShell {
+        ChannelAclPendingScreen(
             state = previewState,
             channels = previewChannels,
             initialChannel = null,
             actions = previewActions,
+            onBack = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Access 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun ChannelAclAccessPreview() {
+    PreviewShell {
+        ChannelAclAccessScreen(
+            state = previewState,
+            channels = previewChannels,
+            initialChannel = "qwr",
+            actions = previewActions,
+            onBack = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Access empty 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun ChannelAclAccessEmptyPreview() {
+    PreviewShell {
+        ChannelAclAccessScreen(
+            state = AclUiState(),
+            channels = previewChannels,
+            initialChannel = "qwr",
+            actions = previewActions,
+            onBack = {},
         )
     }
 }
@@ -142,12 +188,13 @@ fun ChannelAclPendingWidePreview() {
 @Preview(name = "Access 600", widthDp = 600, heightDp = 800, showBackground = true)
 @Composable
 fun ChannelAclAccessWidePreview() {
-    QwenPawTheme(mode = ThemeMode.LIGHT) {
-        ChannelAclAccessContent(
+    PreviewShell {
+        ChannelAclAccessScreen(
             state = previewState,
             channels = previewChannels,
             initialChannel = "qwr",
             actions = previewActions,
+            onBack = {},
         )
     }
 }

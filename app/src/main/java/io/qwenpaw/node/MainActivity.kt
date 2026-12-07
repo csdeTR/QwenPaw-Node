@@ -144,6 +144,7 @@ class MainActivity : ComponentActivity() {
                 mode = appState.themeMode,
                 uiScale = appState.uiScale,
                 chatScale = appState.chatScale,
+                pagePadding = appState.pagePadding.dp,
                 misans = activeMiSans,
             ) {
                 if (appState.appLanguage == null) {
@@ -274,6 +275,11 @@ private fun QwenPawNav(
     }
     // 参数页在进程重建后从路由参数恢复；正常跳转时由调用点先写入 ViewModel。
     val channelConfigKey = routeArgs?.getString("key")?.takeIf { currentPage == AppPage.CHANNEL_CONFIG }
+    val channelAclChannel = routeArgs?.getString("channel")?.ifBlank { null }
+        ?.takeIf {
+            currentPage == AppPage.CHANNEL_ACL_PENDING ||
+                currentPage == AppPage.CHANNEL_ACL_ACCESS
+        }
     val skillConfigKey = routeArgs?.getString("name")?.takeIf { currentPage == AppPage.SKILL_CONFIG }
     val modelAdminKey = routeArgs?.getString("id")?.takeIf { currentPage == AppPage.MODEL_ADMIN }
     val managedPluginId = routeArgs?.getString("id")?.takeIf { currentPage == AppPage.PLUGIN_MANAGE }
@@ -1244,6 +1250,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     },
                     onUiScale = viewModel::setUiScale,
                     onChatScale = viewModel::setChatScale,
+                    onPagePadding = viewModel::setPagePadding,
                     onUseMiSans = viewModel::setUseMiSans,
                     onCompactList = viewModel::setCompactList,
                     onKeepScreenOn = viewModel::setKeepScreenOn,
@@ -1772,7 +1779,12 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.CHAT)
                         viewModel.acl.refresh()
                     },
-                    aclActions = channelAclActions(viewModel),
+                    onOpenAclPending = {
+                        navigator.open(AppRoutes.channelAclPending())
+                    },
+                    onOpenAclAccess = {
+                        navigator.open(AppRoutes.channelAclAccess())
+                    },
                 )
             }
 
@@ -1792,11 +1804,26 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         viewModel.channelConfig.open(key, name)
                         navigator.open(AppRoutes.channelConfig(key, name))
                     },
-                    acl = aclState,
-                    aclActions = channelAclActions(viewModel),
-                    channels = channelState.channels,
+                    onOpenAclPending = {
+                        navigator.open(AppRoutes.channelAclPending(key))
+                    },
+                    onOpenAclAccess = {
+                        navigator.open(AppRoutes.channelAclAccess(key))
+                    },
                 )
             }
+
+            AppPage.CHANNEL_ACL_PENDING -> ChannelAclPendingRoute(
+                viewModel = viewModel,
+                initialChannel = channelAclChannel,
+                onBack = { navigator.back() },
+            )
+
+            AppPage.CHANNEL_ACL_ACCESS -> ChannelAclAccessRoute(
+                viewModel = viewModel,
+                initialChannel = channelAclChannel,
+                onBack = { navigator.back() },
+            )
 
             AppPage.CHANNEL_CONFIG -> ChannelConfigPage(
                 viewModel = viewModel,
@@ -3301,6 +3328,40 @@ private fun channelAclActions(viewModel: AppViewModel): io.qwenpaw.node.ui.chann
             )
         },
     )
+
+@Composable
+private fun ChannelAclPendingRoute(
+    viewModel: AppViewModel,
+    initialChannel: String?,
+    onBack: () -> Unit,
+) {
+    val state by viewModel.acl.state.collectAsState()
+    val channels by viewModel.channels.state.collectAsState()
+    io.qwenpaw.node.ui.channels.ChannelAclPendingScreen(
+        state = state,
+        channels = channels.channels,
+        initialChannel = initialChannel,
+        actions = channelAclActions(viewModel),
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun ChannelAclAccessRoute(
+    viewModel: AppViewModel,
+    initialChannel: String?,
+    onBack: () -> Unit,
+) {
+    val state by viewModel.acl.state.collectAsState()
+    val channels by viewModel.channels.state.collectAsState()
+    io.qwenpaw.node.ui.channels.ChannelAclAccessScreen(
+        state = state,
+        channels = channels.channels,
+        initialChannel = initialChannel,
+        actions = channelAclActions(viewModel),
+        onBack = onBack,
+    )
+}
 
 /** 邮件页。单独成函数，避免导航 lambda 超过 JVM 方法大小上限。 */
 @Composable

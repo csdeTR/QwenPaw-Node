@@ -79,6 +79,9 @@ import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.design.QwenTokens
 import io.qwenpaw.node.ui.theme.SystemFontScope
+import io.qwenpaw.node.ui.theme.LocalPagePadding
+import io.qwenpaw.node.ui.theme.PagePadding
+import kotlin.math.roundToInt
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.common.pageImePadding
 import io.qwenpaw.node.ui.i18n.LanguageCatalog
@@ -202,6 +205,7 @@ internal fun SettingsScreen(
     onThemeMode: (ThemeMode) -> Unit,
     onUiScale: (Float) -> Unit,
     onChatScale: (Float) -> Unit,
+    onPagePadding: (Int) -> Unit,
     onUseMiSans: (Boolean) -> Unit,
     onCompactList: (Boolean) -> Unit,
     onKeepScreenOn: (Boolean) -> Unit,
@@ -807,7 +811,7 @@ internal fun SettingsScreen(
                 horizontalPadding = if (page == SettingsPage.APPEARANCE_PREVIEW) {
                     12.dp
                 } else {
-                    QwenTokens.pagePadding
+                    LocalPagePadding.current
                 },
                 modifier = Modifier
                     // 顶栏在正文之上不随键盘上移，只把滚动区让开键盘：
@@ -1077,6 +1081,11 @@ internal fun SettingsScreen(
                         onPreview = { section = SettingsPage.APPEARANCE_PREVIEW },
                     )
                     Divider()
+                    PageMarginSlider(
+                        valueDp = LocalPagePadding.current.value.roundToInt(),
+                        onValueChange = onPagePadding,
+                    )
+                    Divider()
                     // MiSans 与字号同属「字怎么显示」，放在外观组而不是通知组。
                     MiSansSection(
                         useMiSans = useMiSans,
@@ -1098,6 +1107,8 @@ internal fun SettingsScreen(
                         onCheckedChange = onLockPortrait,
                     )
                 }
+                Spacer(Modifier.height(12.dp))
+                PagePaddingExceptionList()
                 }
 
                 SettingsPage.LANGUAGE -> {
@@ -2861,6 +2872,44 @@ private fun ScaleSlider(
             valueRange = min..max,
             // 步进 5%，避免拖出 1.037 这种没意义的精度。
             steps = (((max - min) / 0.05f).toInt() - 1).coerceAtLeast(0),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun PageMarginSlider(
+    valueDp: Int,
+    onValueChange: (Int) -> Unit,
+) {
+    Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_page_margin_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = stringResource(R.string.settings_page_margin_subtitle, valueDp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = stringResource(R.string.settings_action_reset),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onValueChange(PagePadding.DEFAULT_DP) }
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+        Slider(
+            value = valueDp.toFloat(),
+            onValueChange = { onValueChange(it.roundToInt()) },
+            valueRange = PagePadding.MIN_DP.toFloat()..PagePadding.MAX_DP.toFloat(),
+            steps = PagePadding.MAX_DP - PagePadding.MIN_DP - 1,
             modifier = Modifier.fillMaxWidth(),
         )
     }

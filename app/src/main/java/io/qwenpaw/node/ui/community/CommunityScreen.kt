@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.settings.Chip
@@ -65,7 +66,7 @@ fun CommunityScreen(
             )
         },
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        QwenPage(modifier = Modifier.fillMaxSize().padding(padding)) {
             when {
                 state.detailLoading -> Center { CircularProgressIndicator() }
 
@@ -124,12 +125,11 @@ private fun ListContent(
             label = { Text(stringResource(R.string.community_search_hint)) },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+                .padding(vertical = 6.dp),
         )
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp),
+                .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             listOf(
@@ -148,7 +148,7 @@ private fun ListContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 4.dp),
+                .padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             listOf(
@@ -190,8 +190,6 @@ private fun ListContent(
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 14.dp,
-                    end = 14.dp,
                     top = 6.dp,
                     bottom = 20.dp,
                 ),
@@ -280,7 +278,7 @@ private fun DetailContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(vertical = 10.dp),
     ) {
         Text(
             text = detail.str("title"),

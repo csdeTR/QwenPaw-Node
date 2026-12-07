@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.common.bottomBarInsets
 import io.qwenpaw.node.ui.theme.LocalCaptionColor
+import io.qwenpaw.node.ui.theme.LocalPagePadding
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
 
@@ -406,11 +407,11 @@ fun QwenDivider() {
     )
 }
 
-/** 页面统一横向边距。新页面只在外层用一次，卡片内部与列表内边距另算。 */
+/** 页面统一横向边距，默认读取外观设置。新页面只在外层用一次，卡片内部与列表内边距另算。 */
 @Composable
 fun QwenPage(
     modifier: Modifier = Modifier,
-    horizontalPadding: Dp = QwenTokens.pagePadding,
+    horizontalPadding: Dp = LocalPagePadding.current,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     content: @Composable ColumnScope.() -> Unit,

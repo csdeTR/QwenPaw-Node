@@ -125,6 +125,7 @@ class UiRegressionTest {
                     onThemeMode = {},
                     onUiScale = {},
                     onChatScale = {},
+                    onPagePadding = {},
                     onUseMiSans = {},
                     onCompactList = {},
                     onKeepScreenOn = {},

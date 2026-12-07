@@ -61,6 +61,7 @@ import io.qwenpaw.node.ui.common.FullScreenTextEditor
 import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.common.bottomBarInsets
 import io.qwenpaw.node.ui.design.QwenChip
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSearchField
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenSegment
@@ -518,11 +519,11 @@ private fun SkillList(
 ) {
     val visible = state.visibleSkills()
     val tags = state.tagOptions()
-    Column(
+    QwenPage(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
@@ -684,11 +685,11 @@ private fun SkillDetail(
     val content = detail?.content ?: poolDetail!!.content
     val requirements = detail?.requirements ?: poolDetail!!.requirements
 
-    Column(
+    QwenPage(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         CardBox {

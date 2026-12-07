@@ -68,6 +68,7 @@ import io.qwenpaw.node.ui.design.QwenListRow
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTextAction
 import io.qwenpaw.node.ui.design.QwenTokens
+import io.qwenpaw.node.ui.theme.LocalPagePadding
 import io.qwenpaw.node.ui.theme.QwenIcons
 import java.io.File
 import java.time.LocalDateTime
@@ -77,14 +78,16 @@ fun HomeScreen(
     state: HomeUiState,
     actions: HomeActions,
     modifier: Modifier = Modifier,
+    /** 预览可注入固定时间；正常运行时使用当前时间。 */
+    nowProvider: () -> LocalDateTime = { LocalDateTime.now() },
 ) {
     val preferences = state.preferences
     val scrollState = rememberScrollState()
     val compact by remember { derivedStateOf { scrollState.value > 72 } }
-    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    var now by remember { mutableStateOf(nowProvider()) }
     LaunchedEffect(preferences.date.second) {
         while (true) {
-            now = LocalDateTime.now()
+            now = nowProvider()
             delay(if (preferences.date.second) 1_000L else 30_000L)
         }
     }
@@ -103,7 +106,7 @@ fun HomeScreen(
                 .fillMaxSize()
                 .verticalScroll(scrollState)
                 .statusBarsPadding()
-                .padding(horizontal = QwenTokens.pagePadding),
+                .padding(horizontal = LocalPagePadding.current),
         ) {
             HomeHeader(
                 dateText = dateText,
@@ -515,7 +518,7 @@ private fun HomeCompactBar(
                     .fillMaxWidth()
                     .statusBarsPadding()
                     .height(52.dp)
-                    .padding(horizontal = QwenTokens.pagePadding),
+                    .padding(horizontal = LocalPagePadding.current),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {

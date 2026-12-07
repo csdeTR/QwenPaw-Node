@@ -17,6 +17,8 @@ class AppPageRouteCoverageTest {
         AppPage.AGENT_PROFILE,
         AppPage.SKILL_CONFIG,
         AppPage.CHANNEL_CONFIG,
+        AppPage.CHANNEL_ACL_PENDING,
+        AppPage.CHANNEL_ACL_ACCESS,
         AppPage.MODEL_ADMIN,
         AppPage.PLUGIN_MANAGE,
     )
@@ -34,6 +36,12 @@ class AppPageRouteCoverageTest {
         assertTrue(AppRoutes.agentProfile("x").startsWith("agents/profile/"))
         assertTrue(AppRoutes.skillConfig("x").startsWith("console/skills/config/"))
         assertTrue(AppRoutes.channelConfig("x").startsWith("console/channels/"))
+        assertTrue(
+            AppRoutes.channelAclPending("x").startsWith("console/channels/acl/pending?channel="),
+        )
+        assertTrue(
+            AppRoutes.channelAclAccess("x").startsWith("console/channels/acl/access?channel="),
+        )
         assertTrue(AppRoutes.modelProvider("x").startsWith("console/models/provider/"))
         assertTrue(AppRoutes.plugin("x").startsWith("console/plugin/"))
     }

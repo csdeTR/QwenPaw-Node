@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import io.qwenpaw.node.data.VerifyResult
 import io.qwenpaw.node.data.local.AddressEntry
@@ -31,13 +32,14 @@ private fun SettingsShell(
     initialAdding: Boolean = false,
     initialAddMode: AddMode? = null,
     initialEditing: InstanceConfig? = null,
+    pagePadding: Int = 16,
 ) {
     val resources = LocalContext.current.resources
     Texts.installResolver { id, args ->
         if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
     }
     CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
-        QwenPawTheme(mode = ThemeMode.LIGHT) {
+        QwenPawTheme(mode = ThemeMode.LIGHT, pagePadding = pagePadding.dp) {
             SettingsScreen(
                 instances = emptyList(),
                 activeId = null,
@@ -59,6 +61,7 @@ private fun SettingsShell(
                 onThemeMode = {},
                 onUiScale = {},
                 onChatScale = {},
+                onPagePadding = {},
                 onUseMiSans = {},
                 onCompactList = {},
                 onKeepScreenOn = {},
@@ -113,6 +116,27 @@ fun SettingsMainPreview() {
 @Composable
 fun SettingsAppearancePreview() {
     SettingsShell(SettingsPage.APPEARANCE)
+}
+
+@PreviewTest
+@Preview(name = "Settings appearance full 360", widthDp = 360, heightDp = 2000, showBackground = true)
+@Composable
+fun SettingsAppearanceFullPreview() {
+    SettingsShell(SettingsPage.APPEARANCE)
+}
+
+@PreviewTest
+@Preview(name = "Settings margin 0 360", widthDp = 360, heightDp = 1400, showBackground = true)
+@Composable
+fun SettingsPagePaddingZeroPreview() {
+    SettingsShell(SettingsPage.APPEARANCE, pagePadding = 0)
+}
+
+@PreviewTest
+@Preview(name = "Settings margin 32 360", widthDp = 360, heightDp = 1400, showBackground = true)
+@Composable
+fun SettingsPagePaddingWidePreview() {
+    SettingsShell(SettingsPage.APPEARANCE, pagePadding = 32)
 }
 
 @PreviewTest

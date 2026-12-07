@@ -1,6 +1,5 @@
 package io.qwenpaw.node.ui.channels
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,18 +20,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
@@ -53,14 +50,13 @@ import io.qwenpaw.node.data.channel.channelDisplayNameRes
 import io.qwenpaw.node.data.model.AclPendingDto
 import io.qwenpaw.node.data.model.AclUserInfoDto
 import io.qwenpaw.node.ui.acl.AclUiState
-import io.qwenpaw.node.ui.design.qwenSheetMaxHeight
 import io.qwenpaw.node.ui.design.QwenDivider
 import io.qwenpaw.node.ui.design.QwenEmptyState
+import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenTabs
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
-
-enum class ChannelAclSheet { PENDING, ACCESS }
 
 /** 频道页与频道详情共用的 ACL 动作，全部显式按聊天渠道路由。 */
 data class ChannelAclActions(
@@ -75,101 +71,74 @@ data class ChannelAclActions(
     val editEntry: (String, String, String, String, Boolean) -> Unit,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChannelAclHost(
-    sheet: ChannelAclSheet?,
-    initialChannel: String?,
-    channels: List<ChannelRow>,
+fun ChannelAclPendingScreen(
     state: AclUiState,
+    channels: List<ChannelRow>,
+    initialChannel: String?,
     actions: ChannelAclActions,
-    onDismiss: () -> Unit,
+    onBack: () -> Unit,
 ) {
-    if (sheet == null) return
-    LaunchedEffect(sheet) { actions.clearSelection() }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        when (sheet) {
-            ChannelAclSheet.PENDING -> ChannelAclPendingContent(
-                state = state,
-                channels = channels,
-                initialChannel = initialChannel,
-                actions = actions,
-                onClose = onDismiss,
+    LaunchedEffect(Unit) {
+        actions.clearSelection()
+        actions.refresh()
+    }
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            QwenTopBar(
+                title = stringResource(R.string.channels_acl_pending_title),
+                onBack = onBack,
             )
-            ChannelAclSheet.ACCESS -> ChannelAclAccessContent(
-                state = state,
-                channels = channels,
-                initialChannel = initialChannel,
-                actions = actions,
-                onClose = onDismiss,
-            )
+        },
+    ) { padding ->
+        QwenPage(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(bottom = 24.dp),
+        ) {
+            if (state.loading && state.chatPending.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) { CircularProgressIndicator() }
+            } else {
+                ChannelAclPendingBody(state, channels, initialChannel, actions)
+            }
         }
     }
 }
 
+/** 访问控制按频道隔离，没有「全部」视图；从频道列表进入时落到频道选项的第一项。 */
 @Composable
-fun ChannelAclPendingContent(
+fun ChannelAclAccessScreen(
     state: AclUiState,
     channels: List<ChannelRow>,
     initialChannel: String?,
     actions: ChannelAclActions,
-    onClose: (() -> Unit)? = null,
+    onBack: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .qwenSheetMaxHeight(0.9f)
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 16.dp),
-    ) {
-        SheetHeader(stringResource(R.string.channels_acl_pending_title), onClose)
-        QwenDivider()
-        PendingSheet(state, channels, initialChannel, actions)
+    LaunchedEffect(Unit) {
+        actions.clearSelection()
+        actions.refresh()
     }
-}
-
-@Composable
-fun ChannelAclAccessContent(
-    state: AclUiState,
-    channels: List<ChannelRow>,
-    initialChannel: String?,
-    actions: ChannelAclActions,
-    onClose: (() -> Unit)? = null,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .qwenSheetMaxHeight(0.9f)
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 16.dp),
-    ) {
-        SheetHeader(stringResource(R.string.channels_acl_title), onClose)
-        QwenDivider()
-        AccessSheet(state, channels, initialChannel, actions)
-    }
-}
-
-@Composable
-private fun SheetHeader(title: String, onClose: (() -> Unit)?) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
-        )
-        onClose?.let {
-            TextButton(onClick = it) {
-                Text(stringResource(R.string.action_close))
-            }
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            QwenTopBar(
+                title = stringResource(R.string.channels_acl_title),
+                onBack = onBack,
+            )
+        },
+    ) { padding ->
+        QwenPage(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(bottom = 24.dp),
+        ) {
+            ChannelAclAccessBody(state, channels, initialChannel, actions)
         }
     }
 }
@@ -205,7 +174,7 @@ private fun pendingFor(
 }
 
 @Composable
-private fun ColumnScope.PendingSheet(
+private fun ColumnScope.ChannelAclPendingBody(
     state: AclUiState,
     channels: List<ChannelRow>,
     initialChannel: String?,
@@ -507,7 +476,7 @@ private fun PendingStackedRow(
 }
 
 @Composable
-private fun ColumnScope.AccessSheet(
+private fun ColumnScope.ChannelAclAccessBody(
     state: AclUiState,
     channels: List<ChannelRow>,
     initialChannel: String?,

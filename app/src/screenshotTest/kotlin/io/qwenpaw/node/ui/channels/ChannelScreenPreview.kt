@@ -3,6 +3,10 @@ package io.qwenpaw.node.ui.channels
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
+import io.qwenpaw.node.data.model.AclChannelDto
+import io.qwenpaw.node.data.model.AclPendingDto
+import io.qwenpaw.node.data.model.AclUserInfoDto
+import io.qwenpaw.node.ui.acl.AclUiState
 import io.qwenpaw.node.ui.theme.QwenPawTheme
 import io.qwenpaw.node.ui.theme.ThemeMode
 
@@ -31,6 +35,15 @@ private val previewRows = listOf(
     ),
 )
 
+private val previewAcl = AclUiState(
+    chatPending = listOf(AclPendingDto(userId = "wefd", channel = "qwr")),
+    chatChannels = mapOf(
+        "qwr" to AclChannelDto(
+            whitelist = mapOf("wefd" to AclUserInfoDto(username = "wffdf")),
+        ),
+    ),
+)
+
 @PreviewTest
 @Preview(name = "Channels 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
@@ -46,6 +59,9 @@ fun ChannelScreenPreview() {
             onOpenDetail = { _, _ -> },
             onConsumeNotice = {},
             showWebNotice = false,
+            acl = previewAcl,
+            onOpenAclPending = {},
+            onOpenAclAccess = {},
         )
     }
 }
@@ -62,7 +78,8 @@ fun ChannelDetailScreenPreview() {
             aclCount = 2,
             onBack = {},
             onOpenConfig = {},
-            channels = previewRows,
+            onOpenAclPending = {},
+            onOpenAclAccess = {},
         )
     }
 }

@@ -47,8 +47,9 @@ import io.qwenpaw.node.data.model.BrowserSelfTestDto
 import io.qwenpaw.node.ui.TimeLabels
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.WebEntryDialog
-import io.qwenpaw.node.ui.settings.Card
-import io.qwenpaw.node.ui.settings.SectionHeader
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.theme.LocalCaptionColor
 import kotlin.math.roundToInt
 
@@ -135,13 +136,13 @@ fun BrowserDiagnosticsScreen(
             )
         },
     ) { padding ->
-        Column(
+        QwenPage(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
             // 常驻说明不随内容滚动，否则页面拉到底部后就看不出这是 Web 更适合的操作。
-            ConsoleHint(onOpenConsole)
+            ConsoleHint(onOpenConsole, modifier = Modifier)
 
             Column(
                 modifier = Modifier
@@ -174,23 +175,23 @@ fun BrowserDiagnosticsScreen(
                             NoticeBanner(text = message, onDismiss = onConsumeMessage)
                         }
 
-                        SectionHeader(stringResource(R.string.browser_section_status))
+                        QwenSectionHeader(stringResource(R.string.browser_section_status))
                         StatusCard(status)
 
-                        SectionHeader(stringResource(R.string.browser_section_self_test))
+                        QwenSectionHeader(stringResource(R.string.browser_section_self_test))
                         SelfTestCard(
                             selfTest = state.selfTest ?: status.lastSelfTest,
                             running = state.selfTestRunning,
                             onSelfTest = onSelfTest,
                         )
 
-                        SectionHeader(stringResource(R.string.browser_section_limits))
+                        QwenSectionHeader(stringResource(R.string.browser_section_limits))
                         BodyCard(stringResource(R.string.browser_limits_body))
 
-                        SectionHeader(stringResource(R.string.browser_section_traces))
+                        QwenSectionHeader(stringResource(R.string.browser_section_traces))
                         BodyCard(stringResource(R.string.browser_traces_body))
 
-                        SectionHeader(stringResource(R.string.browser_section_bridge))
+                        QwenSectionHeader(stringResource(R.string.browser_section_bridge))
                         BridgeCard(
                             supported = bridgeSupported,
                             repairing = state.repairing,
@@ -202,8 +203,8 @@ fun BrowserDiagnosticsScreen(
                             onOpenMarket = onOpenMarket,
                         )
 
-                        SectionHeader(stringResource(R.string.browser_backend_logs_section))
-                        Card {
+                        QwenSectionHeader(stringResource(R.string.browser_backend_logs_section))
+                        QwenCard {
                             Column(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -232,7 +233,7 @@ fun BrowserDiagnosticsScreen(
 
 @Composable
 private fun StatusCard(status: BrowserChromeStatusDto) {
-    Card {
+    QwenCard {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -334,7 +335,7 @@ private fun SelfTestCard(
     running: Boolean,
     onSelfTest: () -> Unit,
 ) {
-    Card {
+    QwenCard {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -457,7 +458,7 @@ private fun BridgeCard(
     onRepair: () -> Unit,
     onOpenMarket: () -> Unit,
 ) {
-    Card {
+    QwenCard {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -500,7 +501,7 @@ private fun BridgeCard(
 
 @Composable
 private fun BodyCard(text: String) {
-    Card {
+    QwenCard {
         Text(
             text = text,
             style = MaterialTheme.typography.bodySmall,
@@ -512,7 +513,7 @@ private fun BodyCard(text: String) {
 
 @Composable
 private fun UnsupportedCard() {
-    Card {
+    QwenCard {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -533,7 +534,7 @@ private fun UnsupportedCard() {
 
 @Composable
 private fun LoadFailedCard(message: String, onRetry: () -> Unit) {
-    Card {
+    QwenCard {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -555,7 +556,7 @@ private fun NoticeBanner(text: String, onDismiss: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .padding(vertical = 6.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),

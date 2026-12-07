@@ -70,13 +70,12 @@ fun ChannelScreen(
     onOpenConsole: (() -> Unit)? = null,
     acl: AclUiState = AclUiState(),
     onRefreshAcl: () -> Unit = {},
-    aclActions: ChannelAclActions? = null,
+    onOpenAclPending: (() -> Unit)? = null,
+    onOpenAclAccess: (() -> Unit)? = null,
     showWebNotice: Boolean = true,
 ) {
     val context = LocalContext.current
     var filter by rememberSaveable { mutableStateOf("all") }
-    var aclSheet by rememberSaveable { mutableStateOf<ChannelAclSheet?>(null) }
-    var aclChannel by rememberSaveable { mutableStateOf<String?>(null) }
 
     if (showWebNotice) WebEntryDialog(pageKey = "channels", onOpenConsole = onOpenConsole)
     LaunchedEffect(Unit) {
@@ -139,22 +138,18 @@ fun ChannelScreen(
                     icon = QwenIcons.clipboardList,
                     label = stringResource(R.string.channels_entry_pending),
                     count = pendingTotal,
-                    enabled = aclActions != null,
+                    enabled = onOpenAclPending != null,
                     modifier = Modifier.weight(1f),
-                ) {
-                    aclChannel = null
-                    aclSheet = ChannelAclSheet.PENDING
-                }
+                    onClick = onOpenAclPending ?: {},
+                )
                 AclEntryButton(
                     icon = QwenIcons.shield,
                     label = stringResource(R.string.channels_entry_access),
                     count = acl.chatChannels.values.sumOf { it.whitelist.size },
-                    enabled = aclActions != null,
+                    enabled = onOpenAclAccess != null,
                     modifier = Modifier.weight(1f),
-                ) {
-                    aclChannel = null
-                    aclSheet = ChannelAclSheet.ACCESS
-                }
+                    onClick = onOpenAclAccess ?: {},
+                )
             }
 
             if (state.loading && !state.loaded) {
@@ -218,17 +213,6 @@ fun ChannelScreen(
                 EmptyRow(stringResource(R.string.channels_empty_inactive))
             }
         }
-    }
-
-    if (aclActions != null) {
-        ChannelAclHost(
-            sheet = aclSheet,
-            initialChannel = aclChannel,
-            channels = state.channels,
-            state = acl,
-            actions = aclActions,
-            onDismiss = { aclSheet = null },
-        )
     }
 }
 

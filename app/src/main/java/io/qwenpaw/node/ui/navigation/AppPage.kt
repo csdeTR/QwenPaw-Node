@@ -64,6 +64,8 @@ enum class AppPage {
     APP_CENTER,
     CHANNEL,
     CHANNEL_CONFIG,
+    CHANNEL_ACL_PENDING,
+    CHANNEL_ACL_ACCESS,
     LOCAL_MODELS,
     TERMINAL,
     GIT,
