@@ -11,9 +11,9 @@
 A third-party Android client for QwenPaw, a faster and better-looking way to reach your instances. Works for you, grows with you.
 
 <p align="center">
-  <a href="docs/media/chat-demo.mp4"><img src="docs/media/chat-demo-poster.jpg" width="620" alt="Chat feature demo video cover"></a>
+  <img src="docs/media/chat-demo.gif" width="620" alt="Chat feature demo">
   <br>
-  <sub>Click the cover to watch the chat demo (about 50 seconds). Left: Web console. Right: QwenPaw Node.</sub>
+  <sub>Chat demo at 2× speed (about 25 seconds). Left: Web console. Right: QwenPaw Node.</sub>
 </p>
 
 The app runs on your phone and connects directly to the QwenPaw instance on your own machine; data does not pass through any third-party service. Built with Kotlin and Jetpack Compose.

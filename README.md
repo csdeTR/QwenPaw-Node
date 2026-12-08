@@ -11,9 +11,9 @@
 QwenPaw 的第三方 Android 客户端，随时以更美观高效的方式访问实例，使 AI 助理达成“懂你所需，伴你左右。”
 
 <p align="center">
-  <a href="docs/media/chat-demo.mp4"><img src="docs/media/chat-demo-poster.jpg" width="620" alt="对话功能演示视频封面"></a>
+  <img src="docs/media/chat-demo.gif" width="620" alt="对话功能演示">
   <br>
-  <sub>点击封面观看对话功能演示，约 50 秒。左侧为 Web 控制台，右侧为 QwenPaw Node。</sub>
+  <sub>对话功能演示（2 倍速，约 25 秒）。左侧为 Web 控制台，右侧为 QwenPaw Node。</sub>
 </p>
 
 应用安装在手机上，直接连接你自己机器上运行的 QwenPaw，数据不经过任何第三方服务。技术栈为 Kotlin 与 Jetpack Compose。
