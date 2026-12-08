@@ -143,7 +143,7 @@ private val editPreviewState = AgentCreateUiState(
     draft = AgentCreateDraft(
         name = "test",
         description = "测试智能体",
-        workspaceDir = "/home/csdetr/.qwenpaw/workspaces/test",
+        workspaceDir = "/home/user/.qwenpaw/workspaces/test",
     ),
     skills = previewState.skills,
     skillsLoaded = true,

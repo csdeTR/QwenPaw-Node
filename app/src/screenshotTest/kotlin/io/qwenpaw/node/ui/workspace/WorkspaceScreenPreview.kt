@@ -87,7 +87,7 @@ fun WorkspaceChatPreview() {
             state = WorkspaceUiState(
                 fromChat = true,
                 scopeChatId = "chat-1",
-                scopePath = "/home/csdetr/test",
+                scopePath = "/home/user/test",
                 scopeName = "test",
                 loaded = true,
                 entries = previewEntries,
@@ -123,7 +123,7 @@ fun WorkspaceLongPathPreview() {
             state = WorkspaceUiState(
                 fromChat = true,
                 scopeChatId = "chat-1",
-                scopePath = "/home/csdetr/.qwenpaw/workspaces/default/a-very-long-project-name/another/nested/directory/for/checking/path-wrapping",
+                scopePath = "/home/user/.qwenpaw/workspaces/default/a-very-long-project-name/another/nested/directory/for/checking/path-wrapping",
                 scopeName = "path-wrapping",
                 loaded = true,
                 entries = previewEntries,

@@ -26,7 +26,7 @@ class AgentEditDraftTest {
                 """
                 {
                   "id":"test","name":"test","description":"测试智能体",
-                  "workspace_dir":"/home/csdetr/.qwenpaw/workspaces/test",
+                  "workspace_dir":"/home/user/.qwenpaw/workspaces/test",
                   "backend":"qwenpaw","skill_names":["docx"],
                   "mail":{"is_new_account":false,
                     "credential":{"name":"me","domain":"163.com","provider":""},
@@ -38,7 +38,7 @@ class AgentEditDraftTest {
             ),
         )
         assertEquals("测试智能体", draft.description)
-        assertEquals("/home/csdetr/.qwenpaw/workspaces/test", draft.workspaceDir)
+        assertEquals("/home/user/.qwenpaw/workspaces/test", draft.workspaceDir)
         assertEquals(AgentMailMode.PERSONAL, draft.mailMode)
         assertEquals("me", draft.mailAccount)
         assertEquals("163.com", draft.mailDomain)

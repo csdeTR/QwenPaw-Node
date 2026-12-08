@@ -32,7 +32,7 @@ class ShellBootstrapTest {
         )
         assertEquals(
             TerminalPlatform.POSIX,
-            ShellBootstrap.resolve(TerminalPlatform.AUTO, "/home/csdetr"),
+            ShellBootstrap.resolve(TerminalPlatform.AUTO, "/home/user"),
         )
         assertEquals(
             TerminalPlatform.POSIX,
@@ -177,7 +177,7 @@ class ShellBootstrapTest {
     fun `workspace command is skipped for other hosts or unsafe paths`() {
         assertNull(
             ShellBootstrap.workspaceCommand(
-                "/home/csdetr",
+                "/home/user",
                 TerminalShell.BASH,
                 TerminalPlatform.POSIX,
                 sameHost = false,

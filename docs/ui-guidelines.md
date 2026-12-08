@@ -163,7 +163,7 @@ debug 构建下的 atrace 分片可以印证这一点：`AndroidOwner:measureAnd
 
 在宿主机这种较快的 CPU 上，debug 的 p50 只有 1.4–1.75ms，看起来无碍。但换算到中低端手机的 CPU 上，这个基数会被成倍放大，一旦跨过 16.67ms 的帧预算，用户就会感知到卡顿。
 
-> `scripts/e2e_acceptance.sh` 安装的是 **debug** 包。因此「脚本通过」不等于「用户手上流畅」。
+> 设备验收脚本安装的是 **debug** 包。因此「脚本通过」不等于「用户手上流畅」。
 
 ### 5.2 已被实测排除的方向
 
@@ -866,7 +866,7 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 
 **原型对齐按 section 与状态验收。** 每页先列原型 section、字段、空态、错误态、长文本/大字号，逐项对照；入口能进、单测通过都不等于页面完成。
 
-**新改页面必须有预览截图。** 在 `app/src/screenshotTest/kotlin` 添加带 `@PreviewTest` 与 `@Preview` 的预览，运行 `./gradlew :app:updateFullDebugScreenshotTest` 生成参考图，`validateFullDebugScreenshotTest` 校验；参考图在 `app/src/screenshotTestFullDebug/reference` 入库。首张邮件预览就发现过状态文案重复两次的缺陷。
+**新改页面必须有预览截图。** 在 `app/src/screenshotTest/kotlin` 添加带 `@PreviewTest` 与 `@Preview` 的预览，运行 `./gradlew :app:updateFullDebugScreenshotTest` 生成参考图，`validateFullDebugScreenshotTest` 校验；参考图只保留在本机，不随仓库发布。首张邮件预览就发现过状态文案重复两次的缺陷。
 
 **按页迁移，不复用旧页。** 新页面使用 `QwenPage`、`QwenFieldHeader` 与统一卡片；旧页保留到新页通过预览截图和设备交互验收，再删除。不要在一个旧页面上继续叠新入口，也不要用一批页面同时重写。
 

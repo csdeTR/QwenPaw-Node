@@ -27,8 +27,7 @@ keystore.properties
 # MiSans 字体不在仓库内分发（许可禁止再分发字体本体），运行时按需下载
 app/src/main/res/font/*.ttf
 app/src/main/res/font/*.otf
-prototype/assets/*.ttf
-prototype/assets/*.otf
+
 # 每轮改动的草稿，正式文档写完后删除，不纳入版本管理
 draft/
 # 内部文档：开发日志、环境操作、写作约定、发版流程与待办清单。
@@ -38,6 +37,8 @@ internal/
 .trae/
 # 实机截图暂不入库
 .screenshots/
+# 截图参考图含本机测试环境数据，只保留在本机
+app/src/screenshotTestFullDebug/reference
 # 调试产物
 *.log
 *.hprof

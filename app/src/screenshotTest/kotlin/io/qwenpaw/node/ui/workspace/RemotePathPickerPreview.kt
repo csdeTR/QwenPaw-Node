@@ -12,7 +12,7 @@ import io.qwenpaw.node.ui.theme.ThemeMode
 fun RemotePathDirsPreview() {
     QwenPawTheme(mode = ThemeMode.LIGHT) {
         RemotePathPickerScreen(
-            request = RemotePathRequest(initialPath = "/home/csdetr/test"),
+            request = RemotePathRequest(initialPath = "/home/user/test"),
             onBack = {},
             onBrowseDir = { _, _ -> null },
             onLoadTree = { _, _, _ -> null },
@@ -31,7 +31,7 @@ fun RemotePathFilesPreview() {
                 allowDir = false,
                 allowFile = true,
                 root = "project",
-                rootAbsolutePath = "/home/csdetr/test",
+                rootAbsolutePath = "/home/user/test",
             ),
             onBack = {},
             onBrowseDir = { _, _ -> null },

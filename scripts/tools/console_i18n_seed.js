@@ -17,13 +17,17 @@
 "use strict";
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const vm = require("vm");
 const { execFileSync } = require("child_process");
 
 const ASSETS =
   process.env.QWENPAW_CONSOLE_ASSETS ||
-  "/home/csdetr/.qwenpaw/venv/lib/python3.12/site-packages/qwenpaw/console/assets";
+  path.join(
+    os.homedir(),
+    ".qwenpaw/venv/lib/python3.12/site-packages/qwenpaw/console/assets",
+  );
 const ROOT = path.resolve(__dirname, "..", "..");
 const VALUES_DIR = path.join(ROOT, "app", "src", "main", "res", "values");
 

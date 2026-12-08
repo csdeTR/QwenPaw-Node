@@ -23,7 +23,7 @@
 3. **用完即关，不要保留常驻进程。** 测试设备与测试服务端都按需启动，用完立即关闭。
    - Gradle daemon：`./gradlew --stop`
    - Kotlin daemon：`pkill -f KotlinCompileDaemon`
-   - redroid 容器：`docker compose -f scripts/redroid/docker-compose.yml down`
+   - redroid 容器：`docker compose -f internal/scripts/redroid/docker-compose.yml down`
    - LXC 测试容器：`lxc stop qp-test qp-test-prerelease`（只停容器，LXD 服务与 `lxdbr0` 保留，下次直接 `lxc start`）
    - AVD：`~/Android/Sdk/platform-tools/adb -s emulator-5554 emu kill`
 
@@ -32,7 +32,7 @@
 5. **优先增量构建。** 装包用 `./gradlew installFullDebug`，单测用 `:app:testFullDebugUnitTest` / `testNosherpaDebugUnitTest`。不要敲 `build`（连带 lint、release 与全部测试），也不要 `assembleDebug` / `assembleRelease`（一次构建 8 个包）。
 6. **单测优先于设备测试。** 设备端测试启动成本高、失败信息差，能覆盖的逻辑一律写成 JVM 单测。
 7. **不要同时启动多个 Gradle 实例。** 命令排队执行，不要并行开多个终端运行 `./gradlew`。
-8. **设备验收一次只跑一个场景。** `scripts/e2e_acceptance.sh` 用 `--only A4` 形式的单场景参数，跑完检查 `free -h`；整轮跑完再统一收尾会让测试容器与构建叠加，极易拖垮桌面环境。
+8. **设备验收一次只跑一个场景。** `internal/scripts/e2e_acceptance.sh` 用 `--only A4` 形式的单场景参数，跑完检查 `free -h`；整轮跑完再统一收尾会让测试容器与构建叠加，极易拖垮桌面环境。
 ## 2、服务端：只用测试容器
 
 **测试一律使用 LXC 容器，不使用本机的 `:8088` 实例。** 本机实例承载用户的真实会话与记忆，在上面做写操作会污染真实数据，历史上有过误归档真实会话的教训。
@@ -43,7 +43,7 @@
 | `qp-test-prerelease` | `10.10.0.220:8088` | `2.3.0.post1` | 预发布通道；2026-11-19 更新后暂时同版本 |
 
 - 启动、停止、探活、`lxdbr0` 排查、审批档位与还原核对：见[internal/test-env.md](internal/test-env.md) 第 1 节。
-- **在 Qoder 沙箱里用 `scripts/lxd.sh` 代替 `lxc`**（`/snap/bin/lxc` 会因 `snap-confine` 缺权限直接失败）；原因与用法见 test-env 第 1.1 节。
+- **在 Qoder 沙箱里用 `internal/scripts/lxd.sh` 代替 `lxc`**（`/snap/bin/lxc` 会因 `snap-confine` 缺权限直接失败）；原因与用法见 test-env 第 1.1 节。
 - 两版端点差异、404 与 405 判据、无数据实例上的 `null` 形状见[docs/protocol.md](docs/protocol.md) 第 17 节。客户端使用的核心路径在各版本一致（2026-11-19 复测 156 组），**不做运行时版本分支**。
 ## 3、测试设备
 
@@ -95,6 +95,6 @@
 ## 7、界面
 - **页面边距只由 `QwenPage` / `LocalPagePadding` 定义：默认 16dp，可在外观页调整为 0–32dp；字段标题用 `QwenFieldHeader`；页面级禁止手写横向 padding。** 卡片内边距、列表 contentPadding、顶栏与例外页另算。细则见 [docs/ui-guidelines.md](docs/ui-guidelines.md) 第 9.29 节。
 - **原型对齐按 section 与状态逐项验收；入口能进、单测通过不算完成。**
-- **新改页面必须有 `screenshotTest` 预览截图，并通过 `validateFullDebugScreenshotTest`；参考图入库。**
+- **新改页面必须有 `screenshotTest` 预览截图，并通过 `validateFullDebugScreenshotTest`；参考图只保留本机，不随仓库发布。**
 - **不复用旧页面承载新入口；新页通过预览与设备验收后再删旧页，按页迁移，不整批重写。**
 - 窄屏只固定应用顶栏，筛选、搜索、提示与页签随内容滚动；高频容器先用 Qwen 模板。细则见 [docs/ui-guidelines.md](docs/ui-guidelines.md) 第 9.28 节。

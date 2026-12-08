@@ -294,7 +294,7 @@ val remotePathCase = PreviewCase(
     title = "选择远端目录",
 ) { log ->
     RemotePathPickerScreen(
-        request = RemotePathRequest(initialPath = "/home/csdetr/test"),
+        request = RemotePathRequest(initialPath = "/home/user/test"),
         onBack = { log.event("返回") },
         onBrowseDir = { _, _ -> null },
         onLoadTree = { _, _, _ -> null },

@@ -57,7 +57,7 @@ fun RunconfigLanguageSheetPreview() {
 fun RunconfigWorkspaceSheetPreview() {
     SheetPreview {
         WorkspaceSheetContent(
-            current = "/home/csdetr/.qwenpaw/workspaces/test",
+            current = "/home/user/.qwenpaw/workspaces/test",
             onApply = {},
             onDismiss = {},
         )

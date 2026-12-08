@@ -13,12 +13,12 @@ import kotlinx.serialization.json.putJsonArray
 
 private val agentPickerState = WorkspaceUiState(
     projectDirs = buildJsonObject {
-        put("workspace_dir", "/home/csdetr/.qwenpaw/workspaces/default")
+        put("workspace_dir", "/home/user/.qwenpaw/workspaces/default")
         putJsonArray("project_dirs") {
-            add(buildJsonObject { put("path", "/home/csdetr/test") })
+            add(buildJsonObject { put("path", "/home/user/test") })
             add(
                 buildJsonObject {
-                    put("path", "/home/csdetr/.qwenpaw/workspaces/default/testtest")
+                    put("path", "/home/user/.qwenpaw/workspaces/default/testtest")
                 },
             )
         }
@@ -27,10 +27,10 @@ private val agentPickerState = WorkspaceUiState(
 
 private val chatPickerState = ChatUiState(
     currentChatId = "chat-1",
-    sessionProjectDirs = listOf(ChatWorkspaceDir("/home/csdetr/test")),
+    sessionProjectDirs = listOf(ChatWorkspaceDir("/home/user/test")),
     workspacePickerDraft = listOf(
-        ChatWorkspaceDir("/home/csdetr/test"),
-        ChatWorkspaceDir("/home/csdetr/.qwenpaw/workspaces/default/testtest"),
+        ChatWorkspaceDir("/home/user/test"),
+        ChatWorkspaceDir("/home/user/.qwenpaw/workspaces/default/testtest"),
     ),
     workspacePickerLoaded = true,
     workspacePickerDraftPrepared = true,
