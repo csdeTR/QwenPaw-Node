@@ -163,6 +163,31 @@ private fun channelOptions(
     }.filter { it.first.isNotBlank() }.distinctBy { it.first }
 }
 
+/**
+ * 访问控制只列 `/api/access-control` 已有渠道，与 console 同源。
+ *
+ * console 的下拉禁用条件是选项为空；Node 早先把配置里的全部频道并进来，
+ * 于是既能选出没有 ACL 数据的频道，也永远不会置灰。
+ */
+@Composable
+private fun accessChannelOptions(
+    channels: List<ChannelRow>,
+    state: AclUiState,
+): List<Pair<String, String>> {
+    val context = LocalContext.current
+    fun name(key: String): String {
+        val row = channels.firstOrNull { it.key == key }
+        return row?.let {
+            channelDisplayNameRes(it.key)?.let { res -> context.getString(res) }
+                ?: it.label?.takeIf { label -> label.isNotBlank() }
+        } ?: channelDisplayNameRes(key)?.let { context.getString(it) } ?: key
+    }
+    return state.chatChannels.keys
+        .filter { it.isNotBlank() }
+        .distinct()
+        .map { it to name(it) }
+}
+
 @Composable
 private fun pendingFor(
     state: AclUiState,
@@ -482,9 +507,20 @@ private fun ColumnScope.ChannelAclAccessBody(
     initialChannel: String?,
     actions: ChannelAclActions,
 ) {
-    val options = channelOptions(channels, state)
+    val options = accessChannelOptions(channels, state)
     var channel by rememberSaveable(initialChannel) {
-        mutableStateOf(initialChannel ?: options.firstOrNull()?.first.orEmpty())
+        mutableStateOf(initialChannel.orEmpty())
+    }
+    LaunchedEffect(options, initialChannel) {
+        if (options.none { it.first == channel }) {
+            val keys = options.map { it.first }
+            channel = when {
+                options.isEmpty() -> ""
+                initialChannel == null -> keys.first()
+                initialChannel in keys -> initialChannel
+                else -> ""
+            }
+        }
     }
     var blacklist by rememberSaveable { mutableStateOf(false) }
     var channelMenu by remember { mutableStateOf(false) }
@@ -523,23 +559,32 @@ private fun ColumnScope.ChannelAclAccessBody(
     ) {
         Box {
             OutlinedButton(
-                onClick = { channelMenu = true },
+                onClick = { if (options.isNotEmpty()) channelMenu = true },
+                enabled = options.isNotEmpty(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     horizontal = 10.dp,
                     vertical = 4.dp,
                 ),
             ) {
-                Text(channelName.ifBlank { stringResource(R.string.channels_acl_filter_all) })
+                Text(
+                    text = channelName.ifBlank {
+                        stringResource(R.string.channels_acl_filter_by_channel)
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            DropdownMenu(expanded = channelMenu, onDismissRequest = { channelMenu = false }) {
-                options.forEach { (key, name) ->
-                    DropdownMenuItem(
-                        text = { Text(name) },
-                        onClick = {
-                            channel = key
-                            channelMenu = false
-                        },
-                    )
+            if (options.isNotEmpty()) {
+                DropdownMenu(expanded = channelMenu, onDismissRequest = { channelMenu = false }) {
+                    options.forEach { (key, name) ->
+                        DropdownMenuItem(
+                            text = { Text(name) },
+                            onClick = {
+                                channel = key
+                                channelMenu = false
+                            },
+                        )
+                    }
                 }
             }
         }

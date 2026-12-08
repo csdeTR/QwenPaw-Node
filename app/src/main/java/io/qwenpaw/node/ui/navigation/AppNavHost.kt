@@ -45,6 +45,7 @@ private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.AGENT_MANAGE, AppPage.AGENT_MANAGE),
     PageDestination(AppRoutes.AGENT_PORTABILITY, AppPage.PORTABILITY, listOf("agentId")),
     PageDestination(AppRoutes.AGENT_PROFILE_PATTERN, AppPage.AGENT_PROFILE, listOf("agentId")),
+    PageDestination(AppRoutes.AGENT_EDIT_PATTERN, AppPage.AGENT_EDIT, listOf("agentId")),
     PageDestination(AppRoutes.CONSOLE_AGENT, AppPage.CONSOLE_AGENT),
     PageDestination(AppRoutes.CONSOLE_GLOBAL, AppPage.CONSOLE_GLOBAL),
     PageDestination(AppRoutes.CONSOLE_EXTENSIONS, AppPage.CONSOLE_EXTENSIONS),
@@ -83,7 +84,6 @@ private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.CONSOLE_CHANNEL_ACL_ACCESS, AppPage.CHANNEL_ACL_ACCESS, listOf("channel")),
     PageDestination(AppRoutes.CONSOLE_SECURITY, AppPage.SECURITY),
     PageDestination(AppRoutes.CONSOLE_ACL, AppPage.ACL),
-    PageDestination(AppRoutes.CONSOLE_MAIL, AppPage.MAIL),
     PageDestination(AppRoutes.CONSOLE_BACKUP, AppPage.BACKUP),
     PageDestination(AppRoutes.CONSOLE_BACKUP_CREATE, AppPage.BACKUP_CREATE),
     PageDestination(AppRoutes.CONSOLE_BROWSER, AppPage.BROWSER_DIAGNOSTICS),
@@ -189,7 +189,6 @@ object AppPageRoutes {
         AppPage.CHANNEL_DETAIL -> AppRoutes.CONSOLE_CHANNEL_DETAIL
         AppPage.SECURITY -> AppRoutes.CONSOLE_SECURITY
         AppPage.ACL -> AppRoutes.CONSOLE_ACL
-        AppPage.MAIL -> AppRoutes.CONSOLE_MAIL
         AppPage.BACKUP -> AppRoutes.CONSOLE_BACKUP
         AppPage.BACKUP_CREATE -> AppRoutes.CONSOLE_BACKUP_CREATE
         AppPage.BROWSER_DIAGNOSTICS -> AppRoutes.CONSOLE_BROWSER
@@ -201,6 +200,7 @@ object AppPageRoutes {
         AppPage.TOKEN_USAGE -> AppRoutes.TOKEN_USAGE
         AppPage.PORTABILITY -> AppRoutes.agentPortability()
         AppPage.AGENT_PROFILE,
+        AppPage.AGENT_EDIT,
         AppPage.SKILL_CONFIG,
         AppPage.CHANNEL_CONFIG,
         AppPage.CHANNEL_ACL_PENDING,

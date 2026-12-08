@@ -203,6 +203,13 @@ fun SettingsAboutPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Settings about credits 360", widthDp = 360, heightDp = 1400, showBackground = true)
+@Composable
+fun SettingsAboutCreditsPreview() {
+    SettingsShell(SettingsPage.ABOUT)
+}
+
+@PreviewTest
 @Preview(name = "Settings appearance preview 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
 fun SettingsAppearancePreviewPage() {

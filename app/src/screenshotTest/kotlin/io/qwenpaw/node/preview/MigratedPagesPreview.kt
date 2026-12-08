@@ -153,6 +153,42 @@ fun HomePreview() {
 }
 
 @PreviewTest
+@Preview(name = "Home long model 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun HomeLongModelPreview() {
+    PreviewShell {
+        HomeScreen(
+            state = HomeUiState(
+                preferences = HomePreferences(fixedGreeting = "你好"),
+                server = HomeServerUi(
+                    name = "qp-test",
+                    address = "10.10.0.211:8088",
+                    version = "2.3.0.post1",
+                    pluginVersion = "1.0.0",
+                    connected = true,
+                    link = ServerLinkState.ONLINE,
+                ),
+                agent = HomeAgentUi(
+                    id = "qa",
+                    name = "QA Agent",
+                    role = "负责整理资料、核对配置并与服务端排查连接问题的助手",
+                    model = "provider-with-a-very-long-name/model-with-a-very-long-id-2026-12",
+                    approvalLabel = "自动模式",
+                    thinkingLabel = "中",
+                    avatarFile = null,
+                    backgroundFile = null,
+                    brightness = 0f,
+                    blurDp = 0f,
+                ),
+                userName = "测试用户",
+            ),
+            actions = HomeActions(),
+            nowProvider = { LocalDateTime.of(2026, 12, 8, 9, 0) },
+        )
+    }
+}
+
+@PreviewTest
 @Preview(name = "Home settings 360", widthDp = 360, heightDp = 1000, showBackground = true)
 @Composable
 fun HomeSettingsPreview() {

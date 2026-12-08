@@ -333,6 +333,7 @@
     <string name="acl_blacklist_empty">黑名单为空</string>
     <string name="acl_add_confirm">添加</string>
     <string name="channels_acl_filter_all">全部渠道</string>
+    <string name="channels_acl_filter_by_channel">按渠道筛选</string>
     <string name="channels_acl_batch_approve">批量通过</string>
     <string name="channels_acl_batch_deny">批量拉黑</string>
     <string name="channels_acl_batch_dismiss">批量忽略</string>

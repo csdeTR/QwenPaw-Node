@@ -52,6 +52,20 @@ class QwenPawApiTest {
         assertTrue(content[1].jsonObject.containsKey("image_url"))
     }
 
+    @Test
+    fun `chat body carries the selected chat channel`() {
+        val body = api.buildChatBody(
+            sessionId = "s",
+            userId = "u",
+            parts = listOf(api.textPart("hi")),
+            channel = "web",
+        )
+        val root = json.parseToJsonElement(body).jsonObject
+        assertEquals("s", root["session_id"]?.jsonPrimitive?.content)
+        assertEquals("u", root["user_id"]?.jsonPrimitive?.content)
+        assertEquals("web", root["channel"]?.jsonPrimitive?.content)
+    }
+
     /**
      * 新建会话时必须带上 `meta.console_placeholder_name`。
      *

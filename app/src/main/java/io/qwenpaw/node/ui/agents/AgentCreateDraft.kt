@@ -4,6 +4,15 @@ import io.qwenpaw.node.data.model.AgentCreateRequestDto
 import io.qwenpaw.node.data.model.AgentMailConfigDto
 import io.qwenpaw.node.data.model.AgentMailCredentialDto
 import io.qwenpaw.node.data.model.AgentMailPushConfigDto
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /** 邮箱模式：不配、个人邮箱、专用邮箱。 */
 enum class AgentMailMode { NONE, PERSONAL, DEDICATED }
@@ -92,7 +101,7 @@ data class AgentCreateDraft(
     val credentialKind: MailCredentialKind get() = mailCredentialKind(mailDomain)
 
     /** 名字必填；id 留空由服务端生成；第三方必须选定 provider。 */
-    fun validate(): AgentCreateValidation {
+    fun validate(keepExistingMailSecret: Boolean = false): AgentCreateValidation {
         val nameError = if (name.isBlank()) AgentNameError.MISSING else null
         val idError = validateAgentId(id)
         val backendError = if (isThirdParty && backend.isBlank()) {
@@ -100,7 +109,7 @@ data class AgentCreateDraft(
         } else {
             null
         }
-        val mail = validateMail()
+        val mail = validateMail(keepExistingMailSecret)
         return AgentCreateValidation(
             nameError = nameError,
             idError = idError,
@@ -110,14 +119,14 @@ data class AgentCreateDraft(
         )
     }
 
-    private fun validateMail(): AgentMailError? {
+    private fun validateMail(keepExistingMailSecret: Boolean = false): AgentMailError? {
         if (!isQwenPaw || mailMode == AgentMailMode.NONE) return null
         if (mailDomain.isBlank()) return AgentMailError.DOMAIN_MISSING
         if (mailDomain.trim() !in KnownMailDomains) return AgentMailError.DOMAIN_INVALID
         if (isCustomMailDomain && mailProvider !in CustomMailProviders) {
             return AgentMailError.PROVIDER_MISSING
         }
-        val authCodeRequired = mailMode == AgentMailMode.PERSONAL
+        val authCodeRequired = mailMode == AgentMailMode.PERSONAL && !keepExistingMailSecret
         if (mailMode == AgentMailMode.PERSONAL && mailAccount.isBlank()) {
             return AgentMailError.ACCOUNT_MISSING
         }
@@ -206,6 +215,171 @@ data class AgentCreateDraft(
             if (!Regex(ID_PATTERN).matches(id)) return AgentIdError.CHARACTERS
             return null
         }
+    }
+}
+
+/** 编辑保存时哪些块被用户改过；未改的块不写回，避免覆盖密钥与规则。 */
+data class AgentEditTouched(
+    val backend: Boolean = false,
+    val mail: Boolean = false,
+    val skills: Boolean = false,
+)
+
+internal fun mailFieldsChanged(a: AgentCreateDraft, b: AgentCreateDraft): Boolean =
+    a.mailMode != b.mailMode ||
+        a.mailAccount != b.mailAccount ||
+        a.mailDomain != b.mailDomain ||
+        a.mailProvider != b.mailProvider ||
+        a.mailAuthCode != b.mailAuthCode ||
+        a.mailPushMode != b.mailPushMode ||
+        a.mailAccessControl != b.mailAccessControl ||
+        a.mailPollSeconds != b.mailPollSeconds
+
+/** 原邮箱身份；`is_new_account=true` 表示尚未完成注册，没有可保留的密钥。 */
+internal fun agentMailIdentity(raw: JsonObject): Triple<String, String, String>? {
+    val mail = raw["mail"] as? JsonObject ?: return null
+    if (mail["is_new_account"]?.jsonPrimitive?.booleanOrNull == true) return null
+    val credential = mail["credential"] as? JsonObject ?: return null
+    val name = credential["name"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+    val domain = credential["domain"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+    if (name.isBlank() || domain.isBlank()) return null
+    val provider = credential["provider"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+    return Triple(name, domain, provider)
+}
+
+/** 把 `GET /api/agents/{id}` 的完整配置映射成编辑表单。 */
+internal fun agentDraftFromRaw(raw: JsonObject): AgentCreateDraft {
+    fun text(key: String): String = raw[key]?.jsonPrimitive?.contentOrNull.orEmpty()
+    val mail = raw["mail"] as? JsonObject
+    val credential = mail?.get("credential") as? JsonObject
+    val push = mail?.get("push") as? JsonObject
+    val skills = (raw["skill_names"] as? JsonArray)
+        ?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf(String::isNotBlank) }
+        .orEmpty()
+    val backendSettings = (raw["backend_settings"] as? JsonObject)
+        ?.mapNotNull { (key, value) ->
+            value.jsonPrimitive.contentOrNull?.let { key to it }
+        }
+        ?.toMap()
+        .orEmpty()
+    return AgentCreateDraft(
+        backend = text("backend").ifBlank { AgentCreateDraft.QWENPAW_BACKEND },
+        // 编辑态 id 只展示、不参与保存；留空可跳过新建时的 id 规则校验。
+        id = "",
+        name = text("name"),
+        description = text("description"),
+        workspaceDir = text("workspace_dir"),
+        mailMode = when {
+            mail == null -> AgentMailMode.NONE
+            mail["is_new_account"]?.jsonPrimitive?.booleanOrNull == true -> AgentMailMode.DEDICATED
+            else -> AgentMailMode.PERSONAL
+        },
+        mailAccount = credential?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty(),
+        mailDomain = credential?.get("domain")?.jsonPrimitive?.contentOrNull
+            .orEmpty().ifBlank { "163.com" },
+        mailProvider = credential?.get("provider")?.jsonPrimitive?.contentOrNull.orEmpty(),
+        mailAuthCode = "",
+        mailPushMode = MailPushMode.fromWire(
+            push?.get("mode")?.jsonPrimitive?.contentOrNull,
+        ),
+        mailAccessControl = push?.get("access_control_enabled")
+            ?.jsonPrimitive?.booleanOrNull == true,
+        mailPollSeconds = push?.get("poll_interval_seconds")
+            ?.jsonPrimitive?.intOrNull ?: 60,
+        initialSkills = InitialSkillChoice.NONE,
+        selectedSkills = skills.toSet(),
+        backendSettings = backendSettings,
+        importAfterCreate = false,
+    )
+}
+
+/**
+ * 在完整配置原文上只覆盖用户改过的块。
+ *
+ * 服务端要求整份回写；未改的邮箱与技能必须原样保留。第三方后端必须没有
+ * mail / skill_names，因此切到第三方时要显式写 null。
+ */
+internal fun buildAgentUpdateBody(
+    raw: JsonObject,
+    draft: AgentCreateDraft,
+    touched: AgentEditTouched,
+): JsonObject {
+    val dropMail = touched.mail || (touched.backend && draft.backend != AgentCreateDraft.QWENPAW_BACKEND)
+    val dropSkills = touched.skills || (touched.backend && draft.backend != AgentCreateDraft.QWENPAW_BACKEND)
+    val skip = buildSet {
+        add("name")
+        add("description")
+        if (touched.backend) {
+            add("backend")
+            add("backend_settings")
+        }
+        if (dropMail) add("mail")
+        if (dropSkills) add("skill_names")
+    }
+    return buildJsonObject {
+        raw.forEach { (key, value) -> if (key !in skip) put(key, value) }
+        put("name", JsonPrimitive(draft.name.trim()))
+        put("description", JsonPrimitive(draft.description.trim()))
+        if (touched.backend) {
+            put("backend", JsonPrimitive(draft.backend))
+            put(
+                "backend_settings",
+                if (draft.isQwenPaw) {
+                    JsonObject(emptyMap())
+                } else {
+                    JsonObject(draft.backendSettings.mapValues { JsonPrimitive(it.value) })
+                },
+            )
+        }
+        if (dropMail) {
+            put(
+                "mail",
+                if (draft.mailMode == AgentMailMode.NONE ||
+                    draft.backend != AgentCreateDraft.QWENPAW_BACKEND
+                ) {
+                    JsonNull
+                } else {
+                    mailJson(draft, raw)
+                },
+            )
+        }
+        if (dropSkills) {
+            put(
+                "skill_names",
+                if (draft.backend != AgentCreateDraft.QWENPAW_BACKEND) {
+                    JsonNull
+                } else {
+                    JsonArray(draft.selectedSkills.sorted().map { JsonPrimitive(it) })
+                },
+            )
+        }
+    }
+}
+
+private fun mailJson(draft: AgentCreateDraft, raw: JsonObject): JsonObject {
+    val rawPush = (raw["mail"] as? JsonObject)?.get("push") as? JsonObject
+    return buildJsonObject {
+        put("is_new_account", JsonPrimitive(draft.mailMode == AgentMailMode.DEDICATED))
+        put(
+            "credential",
+            buildJsonObject {
+                put("name", JsonPrimitive(draft.mailAccount.trim()))
+                put("domain", JsonPrimitive(draft.mailDomain.trim()))
+                put("provider", JsonPrimitive(draft.mailProvider.trim()))
+                if (draft.mailAuthCode.isNotBlank()) {
+                    put("auth_code", JsonPrimitive(draft.mailAuthCode.trim()))
+                }
+            },
+        )
+        put(
+            "push",
+            buildJsonObject {
+                put("mode", JsonPrimitive(draft.mailPushMode.wire))
+                put("poll_interval_seconds", JsonPrimitive(draft.mailPollSeconds.coerceAtLeast(1)))
+                put("access_control_enabled", JsonPrimitive(draft.mailAccessControl))
+                rawPush?.get("rules")?.let { put("rules", it) }
+            },
+        )
     }
 }
 

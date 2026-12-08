@@ -65,7 +65,6 @@ internal fun consoleEntryIcon(id: ConsoleEntryId): ImageVector = when (id) {
     ConsoleEntryId.LOCAL_MODELS -> QwenIcons.server
     ConsoleEntryId.SKILL_POOL -> QwenIcons.library
     ConsoleEntryId.SECURITY -> QwenIcons.shieldCheck
-    ConsoleEntryId.MAIL -> QwenIcons.mailCheck
     ConsoleEntryId.ENVIRONMENTS -> QwenIcons.fileCode
     ConsoleEntryId.OFFLOAD -> QwenIcons.archive
     ConsoleEntryId.TOKEN_USAGE -> QwenIcons.barChart

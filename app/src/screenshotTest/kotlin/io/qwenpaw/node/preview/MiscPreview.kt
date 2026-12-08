@@ -143,7 +143,6 @@ fun AgentsPreview() {
             onEnsureLoaded = {},
             onOpenCreate = {},
             onCopy = { _, _, _, _, done -> done(false) },
-            onRename = { _, _, _, done -> done(false) },
             onSetEnabled = { _, _ -> },
             onSetPinned = { _, _ -> },
             onMove = { _, _ -> },

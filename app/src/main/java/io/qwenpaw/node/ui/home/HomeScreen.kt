@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.agents.AgentBackgroundImage
 import io.qwenpaw.node.ui.ServerLinkState
 import io.qwenpaw.node.ui.console.AgentSwitchDialog
 import io.qwenpaw.node.ui.design.QwenCard
@@ -565,19 +566,6 @@ private fun HomeCurrentCard(
 ) {
     val shape = RoundedCornerShape(QwenTokens.cardRadius)
     val surface = MaterialTheme.colorScheme.surface
-    val brightness = agent.brightness.coerceIn(0.5f, 1.4f)
-    val filter = remember(brightness) {
-        ColorFilter.colorMatrix(
-            ColorMatrix(
-                floatArrayOf(
-                    brightness, 0f, 0f, 0f, 0f,
-                    0f, brightness, 0f, 0f, 0f,
-                    0f, 0f, brightness, 0f, 0f,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            ),
-        )
-    }
 
     Box(
         modifier = Modifier
@@ -594,20 +582,12 @@ private fun HomeCurrentCard(
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
     ) {
         if (agent.backgroundFile != null) {
-            AsyncImage(
-                model = agent.backgroundFile,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                colorFilter = if (brightness != 1f) filter else null,
-                modifier = Modifier
-                    .matchParentSize()
-                    .then(
-                        if (agent.blurDp > 0f) {
-                            Modifier.blur(agent.blurDp.coerceIn(0f, 10f).dp)
-                        } else {
-                            Modifier
-                        },
-                    ),
+            AgentBackgroundImage(
+                file = agent.backgroundFile,
+                frame = agent.backgroundFrame,
+                brightness = agent.brightness,
+                blurDp = agent.blurDp,
+                modifier = Modifier.matchParentSize(),
             )
         }
         Box(
@@ -704,14 +684,16 @@ private fun HomeCurrentCard(
                         )
                         Spacer(Modifier.width(7.dp))
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = agent.role,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (agent.role.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = agent.role,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     val pills = buildList {
                         if (agent.approvalLabel.isNotBlank()) add(agent.approvalLabel)
                         if (agent.model.isNotBlank()) add(agent.model)
@@ -719,7 +701,10 @@ private fun HomeCurrentCard(
                     }
                     if (pills.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             pills.forEach { AgentTag(it) }
                         }
                     }
@@ -1109,9 +1094,6 @@ private fun AgentTag(label: String) {
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 160.dp),
         )
     }
 }

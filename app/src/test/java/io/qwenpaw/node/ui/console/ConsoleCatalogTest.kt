@@ -39,7 +39,6 @@ class ConsoleCatalogTest {
             listOf(
                 ConsoleEntryId.CRON,
                 ConsoleEntryId.CHANNELS,
-                ConsoleEntryId.MAIL,
                 ConsoleEntryId.HEARTBEAT,
                 ConsoleEntryId.SKILLS,
                 ConsoleEntryId.TOOLS,

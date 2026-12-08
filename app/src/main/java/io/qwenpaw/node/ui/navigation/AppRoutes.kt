@@ -38,6 +38,7 @@ object AppRoutes {
     const val AGENT_MANAGE = "agents/manage"
     const val AGENT_PORTABILITY = "agents/portability?agentId={agentId}"
     const val AGENT_PROFILE_PATTERN = "agents/profile/{agentId}"
+    const val AGENT_EDIT_PATTERN = "agents/edit/{agentId}"
 
     // 控制台壳与三个作用域。
     const val CONSOLE_AGENT = "console/agent"
@@ -80,7 +81,6 @@ object AppRoutes {
     const val CONSOLE_CHANNEL_ACL_ACCESS = "console/channels/acl/access?channel={channel}"
     const val CONSOLE_SECURITY = "console/security"
     const val CONSOLE_ACL = "console/acl"
-    const val CONSOLE_MAIL = "console/mail"
     const val CONSOLE_BACKUP = "console/backup"
     const val CONSOLE_BACKUP_CREATE = "console/backup/create"
     const val CONSOLE_BROWSER = "console/browser-diagnostics"
@@ -120,6 +120,9 @@ object AppRoutes {
 
     fun agentProfile(agentId: String): String =
         "agents/profile/${encodeArg(agentId)}"
+
+    fun agentEdit(agentId: String): String =
+        "agents/edit/${encodeArg(agentId)}"
 
     fun agentPortability(targetAgentId: String? = null): String =
         "agents/portability?agentId=${encodeArg(targetAgentId.orEmpty())}"

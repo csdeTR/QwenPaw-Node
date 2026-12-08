@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,8 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -52,7 +53,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import io.qwenpaw.node.R
+import io.qwenpaw.node.avatar.AgentBackgroundFrame
 import io.qwenpaw.node.avatar.AvatarIntake
+import io.qwenpaw.node.avatar.AvatarStore
+import io.qwenpaw.node.avatar.FrameCropMode
+import io.qwenpaw.node.avatar.FrameCropResult
+import io.qwenpaw.node.avatar.FrameCropScreen
 import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenChip
@@ -69,35 +75,35 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
+private data class FrameCropRequest(
+    val kind: AgentPresentationStore.Kind,
+    val bitmap: Bitmap,
+    val mode: FrameCropMode,
+    val initialFrame: AgentBackgroundFrame,
+)
+
 @Composable
 fun AgentProfileScreen(
     agent: AgentDto,
     presentationStore: AgentPresentationStore,
     defaultAgentAvatarFile: java.io.File? = null,
     chats: List<io.qwenpaw.node.data.model.ChatSpecDto> = emptyList(),
-    onRename: (
-        agentId: String,
-        name: String,
-        description: String,
-        onResult: (Boolean) -> Unit,
-    ) -> Unit,
     onBack: () -> Unit,
 ) {
-    androidx.activity.compose.BackHandler(onBack = onBack)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var presentation by remember(agent.id) { mutableStateOf(presentationStore.get(agent.id)) }
-    var name by remember(agent.id) { mutableStateOf(agent.name) }
-    var description by remember(agent.id) { mutableStateOf(agent.description) }
+    val presentationVersion by presentationStore.version.collectAsState()
+    var presentation by remember(agent.id, presentationVersion) {
+        mutableStateOf(presentationStore.get(agent.id))
+    }
     var darkPreview by remember { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var pendingKind by remember { mutableStateOf<AgentPresentationStore.Kind?>(null) }
+    var cropRequest by remember { mutableStateOf<FrameCropRequest?>(null) }
     var enterSheet by remember { mutableStateOf(false) }
     var chatSheet by remember { mutableStateOf(false) }
-    val emptyName = stringResource(R.string.agent_profile_invalid_name)
     val readFailed = stringResource(R.string.agent_profile_read_failed)
-    val saveFailed = stringResource(R.string.agent_profile_save_failed)
+    androidx.activity.compose.BackHandler(enabled = cropRequest == null, onBack = onBack)
 
     fun setEnterMode(newChat: Boolean, chatId: String?) {
         presentationStore.update(agent.id) {
@@ -106,28 +112,82 @@ fun AgentProfileScreen(
         presentation = presentationStore.get(agent.id)
     }
 
-    fun importImage(kind: AgentPresentationStore.Kind, bytes: ByteArray, maxSize: Int) {
-        scope.launch {
-            val jpeg = withContext(Dispatchers.IO) {
-                val bitmap = AvatarIntake.decode(bytes, maxSize) ?: return@withContext null
+    suspend fun saveCrop(request: FrameCropRequest, result: FrameCropResult) {
+        val isAvatar = request.kind == AgentPresentationStore.Kind.AVATAR
+        val bytes = withContext(Dispatchers.IO) {
+            runCatching {
                 val out = ByteArrayOutputStream()
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
-                bitmap.recycle()
+                if (isAvatar) {
+                    val rect = result.sourceRect ?: return@runCatching null
+                    val square = Bitmap.createBitmap(
+                        request.bitmap,
+                        rect[0],
+                        rect[1],
+                        rect[2],
+                        rect[3],
+                    )
+                    val scaled = Bitmap.createScaledBitmap(
+                        square,
+                        AvatarStore.OUTPUT_SIZE,
+                        AvatarStore.OUTPUT_SIZE,
+                        true,
+                    )
+                    scaled.compress(Bitmap.CompressFormat.PNG, 100, out)
+                } else {
+                    request.bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                }
                 out.toByteArray()
+            }.getOrNull()
+        }
+        val updated = bytes?.let {
+            withContext(Dispatchers.IO) {
+                presentationStore.saveImage(
+                    agentId = agent.id,
+                    kind = request.kind,
+                    bytes = it,
+                    frame = if (isAvatar) null else result.frame,
+                )
             }
-            if (jpeg == null) {
+        }
+        if (updated == null) {
+            error = readFailed
+        } else {
+            presentation = updated
+            error = null
+        }
+        cropRequest = null
+        request.bitmap.recycle()
+    }
+
+    fun openAdjust(kind: AgentPresentationStore.Kind) {
+        val name = when (kind) {
+            AgentPresentationStore.Kind.LIGHT_BACKGROUND -> presentation.lightBackgroundFile
+            AgentPresentationStore.Kind.DARK_BACKGROUND -> presentation.darkBackgroundFile
+            else -> null
+        }
+        val file = presentationStore.file(name) ?: return
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching { file.readBytes() }.getOrNull()
+            }
+            if (bytes == null) {
                 error = readFailed
                 return@launch
             }
-            val updated = withContext(Dispatchers.IO) {
-                presentationStore.saveImage(agent.id, kind, jpeg)
-            }
-            if (updated == null) {
+            val bitmap = withContext(Dispatchers.IO) { AvatarIntake.decode(bytes, 2560) }
+            if (bitmap == null) {
                 error = readFailed
-            } else {
-                presentation = updated
-                error = null
+                return@launch
             }
+            cropRequest = FrameCropRequest(
+                kind = kind,
+                bitmap = bitmap,
+                mode = FrameCropMode.BACKGROUND,
+                initialFrame = presentationStore.backgroundFrame(
+                    agentId = agent.id,
+                    darkTheme = kind == AgentPresentationStore.Kind.DARK_BACKGROUND,
+                ),
+            )
         }
     }
 
@@ -143,16 +203,51 @@ fun AgentProfileScreen(
             }
             if (bytes == null) {
                 error = readFailed
-            } else {
-                importImage(kind, bytes, if (kind == AgentPresentationStore.Kind.AVATAR) 512 else 1600)
+                return@launch
             }
+            val maxSize = if (kind == AgentPresentationStore.Kind.AVATAR) 1024 else 2560
+            val bitmap = withContext(Dispatchers.IO) { AvatarIntake.decode(bytes, maxSize) }
+            if (bitmap == null) {
+                error = readFailed
+                return@launch
+            }
+            cropRequest = FrameCropRequest(
+                kind = kind,
+                bitmap = bitmap,
+                mode = if (kind == AgentPresentationStore.Kind.AVATAR) {
+                    FrameCropMode.AVATAR
+                } else {
+                    FrameCropMode.BACKGROUND
+                },
+                initialFrame = AgentBackgroundFrame.DEFAULT,
+            )
         }
+    }
+
+    val crop = cropRequest
+    if (crop != null) {
+        val cropImage = remember(crop) { crop.bitmap.asImageBitmap() }
+        FrameCropScreen(
+            image = cropImage,
+            mode = crop.mode,
+            title = stringResource(
+                if (crop.mode == FrameCropMode.AVATAR) {
+                    R.string.avatar_crop_title
+                } else {
+                    R.string.agent_profile_background_crop_title
+                },
+            ),
+            initialFrame = crop.initialFrame,
+            onCancel = { cropRequest = null },
+            onConfirm = { result -> saveCrop(crop, result) },
+        )
+        return
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
         QwenTopBar(
-            title = stringResource(R.string.agent_profile_title),
-            subtitle = stringResource(R.string.agent_profile_subtitle),
+            title = stringResource(R.string.agent_edit_scope_local),
+            subtitle = stringResource(R.string.agent_edit_scope_local_hint),
             onBack = onBack,
         )
         QwenPage(
@@ -161,27 +256,7 @@ fun AgentProfileScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(top = 12.dp, bottom = 20.dp),
         ) {
-            QwenSectionHeader(stringResource(R.string.agents_dialog_edit))
-            QwenCard {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it; error = null },
-                        label = { Text(stringResource(R.string.agent_profile_name)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = description,
-                        onValueChange = { description = it },
-                        label = { Text(stringResource(R.string.agent_profile_description)) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(8.dp))
             val hasCustomAvatar = presentation.avatarFile != null
             ImageSettingRow(
                 label = stringResource(R.string.agent_profile_avatar),
@@ -212,6 +287,7 @@ fun AgentProfileScreen(
                 label = stringResource(R.string.agent_profile_light_bg),
                 model = presentationStore.file(presentation.lightBackgroundFile),
                 circular = false,
+                onAdjust = { openAdjust(AgentPresentationStore.Kind.LIGHT_BACKGROUND) },
                 onPick = {
                     pendingKind = AgentPresentationStore.Kind.LIGHT_BACKGROUND
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -226,6 +302,7 @@ fun AgentProfileScreen(
                 label = stringResource(R.string.agent_profile_dark_bg),
                 model = presentationStore.file(presentation.darkBackgroundFile),
                 circular = false,
+                onAdjust = { openAdjust(AgentPresentationStore.Kind.DARK_BACKGROUND) },
                 onPick = {
                     pendingKind = AgentPresentationStore.Kind.DARK_BACKGROUND
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -269,7 +346,7 @@ fun AgentProfileScreen(
                 presentationStore = presentationStore,
                 defaultAgentAvatarFile = defaultAgentAvatarFile,
                 dark = darkPreview,
-                name = name.ifBlank { agent.id },
+                name = agent.name.ifBlank { agent.id },
             )
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -320,24 +397,6 @@ fun AgentProfileScreen(
                 )
             }
         }
-        QwenStickyActionBar(
-            primaryLabel = if (saving) stringResource(R.string.agent_profile_save) else stringResource(R.string.agent_profile_save),
-            onPrimary = {
-                if (name.isBlank()) {
-                    error = emptyName
-                    return@QwenStickyActionBar
-                }
-                saving = true
-                onRename(agent.id, name.trim(), description) { ok ->
-                    saving = false
-                    if (ok) onBack() else error = saveFailed
-                }
-            },
-            modifier = Modifier
-                .navigationBarsPadding()
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            primaryEnabled = !saving,
-        )
     }
 
     if (enterSheet) {
@@ -401,22 +460,8 @@ private fun ProfilePreview(
     dark: Boolean,
     name: String,
 ) {
-    val background = presentationStore.file(
-        if (dark) presentation.darkBackgroundFile ?: presentation.lightBackgroundFile
-        else presentation.lightBackgroundFile ?: presentation.darkBackgroundFile,
-    )
+    val background = presentationStore.backgroundSelection(agent.id, dark)
     val avatar = presentationStore.file(presentation.avatarFile) ?: defaultAgentAvatarFile
-    val brightness = presentation.brightness.coerceIn(0.5f, 1.4f)
-    val filter = ColorFilter.colorMatrix(
-        ColorMatrix(
-            floatArrayOf(
-                brightness, 0f, 0f, 0f, 0f,
-                0f, brightness, 0f, 0f, 0f,
-                0f, 0f, brightness, 0f, 0f,
-                0f, 0f, 0f, 1f, 0f,
-            ),
-        ),
-    )
     val shape = RoundedCornerShape(16.dp)
     val surface = MaterialTheme.colorScheme.surface
     Box(
@@ -431,20 +476,12 @@ private fun ProfilePreview(
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
     ) {
         if (background != null) {
-            AsyncImage(
-                model = background,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                colorFilter = if (brightness != 1f) filter else null,
-                modifier = Modifier
-                    .matchParentSize()
-                    .then(
-                        if (presentation.blurDp > 0f) {
-                            Modifier.blur(presentation.blurDp.coerceIn(0f, 10f).dp)
-                        } else {
-                            Modifier
-                        },
-                    ),
+            AgentBackgroundImage(
+                file = background.file,
+                frame = background.frame,
+                brightness = presentation.brightness,
+                blurDp = presentation.blurDp,
+                modifier = Modifier.matchParentSize(),
             )
         }
         Box(
@@ -484,6 +521,11 @@ private fun ProfilePreview(
                     )
                 }
             }
+            val previewDescription = if (" | " in agent.description) {
+                agent.description.substringBefore(" | ")
+            } else {
+                agent.description
+            }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -493,9 +535,9 @@ private fun ProfilePreview(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (agent.description.isNotBlank()) {
+                if (previewDescription.isNotBlank()) {
                     Text(
-                        text = agent.description,
+                        text = previewDescription,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -514,6 +556,7 @@ private fun ImageSettingRow(
     circular: Boolean,
     hasCustom: Boolean = model != null,
     removeLabel: String? = null,
+    onAdjust: (() -> Unit)? = null,
     onPick: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -562,6 +605,19 @@ private fun ImageSettingRow(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
+            if (hasCustom && onAdjust != null) {
+                Icon(
+                    imageVector = QwenIcons.settings,
+                    contentDescription = stringResource(R.string.agent_profile_adjust_frame),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(onClick = onAdjust)
+                        .padding(7.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+            }
             if (hasCustom) {
                 TextButton(onClick = onRemove) {
                     Text(removeLabel ?: stringResource(R.string.agent_profile_remove))

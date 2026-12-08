@@ -237,6 +237,8 @@ fun InstanceForm(
     var verifyingAt by remember { mutableStateOf<VerifyAttempt?>(null) }
     var verifyMessage by remember { mutableStateOf<String?>(null) }
     var verifyFailed by remember { mutableStateOf(false) }
+    /** 验证失败且地址是未使用 8088 的 IP 时，待确认改写的原始地址。 */
+    var portFixTargets by remember { mutableStateOf<List<String>>(emptyList()) }
     // 验证通过后检测到的安全风险。非空时弹窗，用户点「知道了」才清空。
     // 与引导式添加共用同一个对话框：两条添加路径都要提示，否则用户只会
     // 在恰好选了引导式的那一次看到提醒。
@@ -286,16 +288,17 @@ fun InstanceForm(
     }
 
     /** 只验证地址可达，不拉智能体列表。多个地址时按顺序回退。 */
-    fun verifyHosts() {
-        if (hostBlank || verifying) return
+    fun verifyHosts(urls: List<String> = effectiveUrls) {
+        if (urls.isEmpty() || verifying) return
         verifying = true
         verifyMessage = null
         verifyFailed = false
+        portFixTargets = emptyList()
         verifyingAt = null
         versionWarning = null
         scope.launch {
             runCatching {
-                onVerifyHosts(effectiveUrls, proxyAuth(), { attempt -> verifyingAt = attempt }, activeToken())
+                onVerifyHosts(urls, proxyAuth(), { attempt -> verifyingAt = attempt }, activeToken())
             }
                 .onSuccess { result ->
                     identityWarning =
@@ -314,7 +317,7 @@ fun InstanceForm(
                     // result.baseUrl 已补齐协议，直接比字符串会把「未回退」误报成「已回退」。
                     val primaryNormalized = runCatching {
                         io.qwenpaw.node.data.InstanceRepository.normalizeBaseUrl(
-                            effectiveUrls.first(),
+                            urls.first(),
                         )
                     }.getOrNull()
                     verifyMessage = buildString {
@@ -359,13 +362,36 @@ fun InstanceForm(
                     verifyMessage = io.qwenpaw.node.data.remote.ErrorText.ofWithHint(
                         e,
                         io.qwenpaw.node.data.InstanceRepository.usesHttps(
-                            effectiveUrls.firstOrNull().orEmpty(),
+                            urls.firstOrNull().orEmpty(),
                         ),
                     )
+                    portFixTargets = urls.filter {
+                        io.qwenpaw.node.data.AddressPortFix.needsPortFix(it)
+                    }
                 }
             verifying = false
             verifyingAt = null
         }
+    }
+
+    /**
+     * 把需要补端口的地址改成 8088，并立即用新地址重试。
+     *
+     * 只改目标地址，保留别名与其他地址；地址列表变体较多，不能用「取第一个再写回」。
+     */
+    fun applyPortFix(targets: List<String>) {
+        if (targets.isEmpty()) return
+        val targetSet = targets.toSet()
+        val next = addresses.map { entry ->
+            if (entry.url.trim() in targetSet) {
+                entry.copy(url = io.qwenpaw.node.data.AddressPortFix.withDefaultPort(entry.url))
+            } else {
+                entry
+            }
+        }
+        addresses = next
+        onAddressesChange(next)
+        verifyHosts(next.map { it.url.trim() }.filter { it.isNotBlank() })
     }
 
     fun fetchAgents() {
@@ -995,6 +1021,36 @@ fun InstanceForm(
             }
         }
 
+        if (portFixTargets.isNotEmpty()) {
+            AlertDialog(
+                onDismissRequest = { portFixTargets = emptyList() },
+                title = { Text(stringResource(R.string.connect_port_fix_title)) },
+                text = {
+                    Text(
+                        stringResource(
+                            R.string.connect_port_fix_message,
+                            portFixTargets.first(),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val targets = portFixTargets
+                            portFixTargets = emptyList()
+                            applyPortFix(targets)
+                        },
+                    ) { Text(stringResource(R.string.connect_port_fix_apply)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { portFixTargets = emptyList() }) {
+                        Text(stringResource(R.string.connect_port_fix_keep))
+                    }
+                },
+            )
+        }
+
         if (proxyAuthOpen) {
             ProxyAuthScreen(
                 initialUser = basicUser,
@@ -1096,6 +1152,8 @@ fun ConnectScreen(
     var entryStage by rememberSaveable {
         mutableStateOf(io.qwenpaw.node.ui.settings.ConnectEntryStage.CHOOSER)
     }
+    var bridgeNoticeOpen by rememberSaveable { mutableStateOf(false) }
+    val confirmBrowser = io.qwenpaw.node.ui.common.rememberBrowserConfirm()
     // 扫到码先切到向导，再让向导消费配对码；取消扫码则回选择页。
     LaunchedEffect(scanning, scannedPair) {
         entryStage = nextEntryStage(
@@ -1161,11 +1219,7 @@ fun ConnectScreen(
                     badge = null,
                     subtitle = stringResource(R.string.connect_entry_scan_sub),
                     onClick = if (choosing) {
-                        {
-                            entryStage =
-                                io.qwenpaw.node.ui.settings.ConnectEntryStage.SCANNING
-                            onOpenScanner?.invoke()
-                        }
+                        { bridgeNoticeOpen = true }
                     } else {
                         null
                     },
@@ -1214,6 +1268,55 @@ fun ConnectScreen(
                 onLoadAgentsWithToken = onLoadAgentsWithToken,
                 onExit = {
                     entryStage = io.qwenpaw.node.ui.settings.ConnectEntryStage.CHOOSER
+                },
+            )
+        }
+
+        if (bridgeNoticeOpen) {
+            AlertDialog(
+                onDismissRequest = { bridgeNoticeOpen = false },
+                title = {
+                    Text(
+                        text = stringResource(R.string.wizard_scan_bridge_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                },
+                text = {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.wizard_scan_bridge_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.wizard_scan_bridge_repo),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    confirmBrowser(io.qwenpaw.node.BuildConfig.BRIDGE_REPO_URL)
+                                }
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            bridgeNoticeOpen = false
+                            entryStage =
+                                io.qwenpaw.node.ui.settings.ConnectEntryStage.SCANNING
+                            onOpenScanner?.invoke()
+                        },
+                    ) { Text(stringResource(R.string.connect_scan_continue)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { bridgeNoticeOpen = false }) {
+                        Text(stringResource(R.string.connect_scan_cancel))
+                    }
                 },
             )
         }

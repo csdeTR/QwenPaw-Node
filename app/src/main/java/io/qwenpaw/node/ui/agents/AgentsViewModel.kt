@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /** 列表里的一行：智能体本身加上它的运行时状态。 */
 data class AgentRow(
@@ -35,6 +37,13 @@ data class AgentsUiState(
     val currentAgentId: String? = null,
     /** 可选后端；`qwenpaw` 与插件提供的第三方后端。 */
     val backends: List<AgentBackendDto> = emptyList(),
+    /**
+     * 完整配置里的纯描述，key 为智能体 id。
+     *
+     * `GET /api/agents` 的 description 是「用户描述 | profile.md 内容」的拼接，
+     * 首页只能显示这里读取到的纯描述。
+     */
+    val descriptions: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -54,8 +63,12 @@ class AgentsViewModel(
     private val _state = MutableStateFlow(AgentsUiState())
     val state: StateFlow<AgentsUiState> = _state.asStateFlow()
 
+    /** 防止同一 id 在刷新与切智能体两条路径上重复请求。 */
+    private val descriptionLoading = mutableSetOf<String>()
+
     fun setCurrentAgent(agentId: String?) {
         _state.update { it.copy(currentAgentId = agentId) }
+        loadDescription(agentId)
     }
 
     fun refresh() {
@@ -91,12 +104,52 @@ class AgentsViewModel(
                         error = null,
                     )
                 }
+                _state.value.currentAgentId?.let { loadDescription(it, force = true) }
             } catch (e: Exception) {
                 _state.update {
                     it.copy(loading = false, loaded = true, error = ErrorText.of(e))
                 }
             }
         }
+    }
+
+    /**
+     * 读取完整配置里的纯描述。
+     *
+     * 列表接口把描述与 profile.md 拼在一起，首页不能直接用。请求失败时只取
+     * 列表字段第一个 `" | "` 之前的部分；没有分隔符说明拿不到纯描述，宁可留空。
+     */
+    fun loadDescription(agentId: String?, force: Boolean = false) {
+        if (agentId.isNullOrBlank()) return
+        if (!force && (_state.value.descriptions.containsKey(agentId) || agentId in descriptionLoading)) {
+            return
+        }
+        val conn = connection() ?: return
+        descriptionLoading += agentId
+        scope.launch {
+            try {
+                val raw = runCatching {
+                    withContext(Dispatchers.IO) { api.agentRaw(conn, agentId) }
+                }.getOrNull()
+                val description = if (raw != null) {
+                    raw["description"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                } else {
+                    val listed = _state.value.rows
+                        .firstOrNull { it.agent.id == agentId }
+                        ?.agent?.description.orEmpty()
+                    if (" | " in listed) listed.substringBefore(" | ") else ""
+                }
+                _state.update { it.copy(descriptions = it.descriptions + (agentId to description)) }
+            } finally {
+                descriptionLoading -= agentId
+            }
+        }
+    }
+
+    /** 编辑保存后让首页尽快拿到新描述。 */
+    fun invalidateDescription(agentId: String) {
+        _state.update { it.copy(descriptions = it.descriptions - agentId) }
+        loadDescription(agentId, force = true)
     }
 
     /**
@@ -129,6 +182,39 @@ class AgentsViewModel(
                 val message = ErrorText.of(e)
                 _state.update { it.copy(busy = false, error = message) }
                 onResult(null, message)
+            }
+        }
+    }
+
+    /**
+     * 保存编辑中的智能体。只覆盖用户改过的块，其余字段从完整配置原文保留。
+     */
+    fun updateAgent(
+        agentId: String,
+        draft: AgentCreateDraft,
+        touched: AgentEditTouched,
+        onResult: (String?) -> Unit,
+    ) {
+        val conn = connection() ?: return
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, error = null, notice = null) }
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val raw = api.agentRaw(conn, agentId)
+                    api.updateAgentRaw(conn, agentId, buildAgentUpdateBody(raw, draft, touched))
+                }
+            }.onSuccess {
+                _state.update {
+                    it.copy(busy = false, notice = Texts.get(R.string.agents_notice_saved))
+                }
+                refresh()
+                invalidateDescription(agentId)
+                onResult(null)
+            }.onFailure { e ->
+                val message = ErrorText.of(e)
+                _state.update { it.copy(busy = false, error = message) }
+                onResult(message)
             }
         }
     }

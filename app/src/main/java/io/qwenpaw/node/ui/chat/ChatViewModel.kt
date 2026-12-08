@@ -271,6 +271,33 @@ internal fun resolveChatId(chats: List<io.qwenpaw.node.data.model.ChatSpecDto>, 
         ?: chats.firstOrNull { it.sessionId == sessionId }?.id
         ?: sessionId
 
+/** 发消息时服务端按 `session_id + user_id + channel` 认会话，三者都必须取自所选会话。 */
+internal data class ChatSendIdentity(
+    val sessionId: String,
+    val userId: String,
+    val channel: String,
+)
+
+/**
+ * console 建立的会话记录的是 console 侧的 `user_id`（实测有 default / tester /
+ * mobile-user），Node 若固定用实例用户名发送，服务端找不到会话就会新建一个。
+ * 因此已有会话必须沿用其自身的 `user_id` 与 `channel`。
+ */
+internal fun chatSendIdentity(
+    chats: List<io.qwenpaw.node.data.model.ChatSpecDto>,
+    chatId: String?,
+    fallbackUserId: String,
+): ChatSendIdentity {
+    val chat = chatId?.takeIf { it.isNotBlank() }?.let { id ->
+        chats.firstOrNull { it.id == id }
+    }
+    return ChatSendIdentity(
+        sessionId = chat?.sessionId?.takeIf { it.isNotBlank() } ?: chatId.orEmpty(),
+        userId = chat?.userId?.takeIf { it.isNotBlank() } ?: fallbackUserId,
+        channel = chat?.channel?.takeIf { it.isNotBlank() } ?: "console",
+    )
+}
+
 /** 从 `/project-directory/dirs` 或 `/chats/{id}/project-dirs` 的响应里取目录列表。 */
 internal fun parseWorkspaceDirs(obj: JsonObject?): List<ChatWorkspaceDir> {
     val items = obj?.get("project_dirs") as? JsonArray ?: return emptyList()
@@ -2427,9 +2454,11 @@ class ChatViewModel(
                 add(api.mediaPart(kind, url, name))
             }
         }
+        val identity = _sendIdentityOf(chatId)
         val body = api.buildChatBody(
-            sessionId = _sessionIdOf(chatId),
-            userId = userId,
+            sessionId = identity.sessionId,
+            userId = identity.userId,
+            channel = identity.channel,
             parts = parts,
         )
 
@@ -2658,7 +2687,14 @@ class ChatViewModel(
      */
     private fun attachRunningStream(chatId: String) {
         val conn = currentConnection ?: return
-        val body = api.buildChatBody(_sessionIdOf(chatId), userId, emptyList(), reconnect = true)
+        val identity = _sendIdentityOf(chatId)
+        val body = api.buildChatBody(
+            identity.sessionId,
+            identity.userId,
+            emptyList(),
+            reconnect = true,
+            channel = identity.channel,
+        )
         accumulator = StreamAccumulator()
         // 历史消息已渲染在界面上，重连只接收后续增量。
         streamJob?.cancel()
@@ -2770,7 +2806,7 @@ class ChatViewModel(
                 val chatId = _state.value.currentChatId
                 if (conn != null) {
                     runCatching {
-                        withContext(Dispatchers.IO) { api.pendingApprovals(conn, _sessionIdOf(chatId)) }
+                        withContext(Dispatchers.IO) { api.pendingApprovals(conn, _sendIdentityOf(chatId).sessionId) }
                     }.onSuccess { approvals ->
                         if (failures >= 10) {
                             io.qwenpaw.node.log.RunLog.d(
@@ -3051,11 +3087,8 @@ class ChatViewModel(
         return IMAGE_EXTENSIONS.any { lower.endsWith(it) }
     }
 
-    private fun _sessionIdOf(chatId: String?): String {
-        if (chatId.isNullOrBlank()) return ""
-        return _state.value.chats.firstOrNull { it.id == chatId }?.sessionId
-            ?: chatId
-    }
+    private fun _sendIdentityOf(chatId: String?): ChatSendIdentity =
+        chatSendIdentity(_state.value.chats + _state.value.archivedChats, chatId, userId)
 
     private fun friendly(e: Throwable): String = ErrorText.of(e)
 

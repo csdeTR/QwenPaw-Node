@@ -98,10 +98,6 @@ val agentProfileCase = PreviewCase(
     AgentProfileScreen(
         agent = AgentDto(id = "main", name = "主智能体", description = "默认智能体"),
         presentationStore = store,
-        onRename = { _, _, _, done ->
-            done(false)
-            log.event("重命名")
-        },
         onBack = { log.event("返回") },
     )
 }

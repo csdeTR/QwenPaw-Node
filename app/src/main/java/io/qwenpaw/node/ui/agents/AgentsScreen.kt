@@ -38,17 +38,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import android.widget.Toast
@@ -74,6 +72,7 @@ import io.qwenpaw.node.ui.settings.SwitchRow
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.workspace.DownloadSink
 import io.qwenpaw.node.ui.workspace.SingleFileSink
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * 智能体管理。
@@ -94,7 +93,6 @@ fun AgentsScreen(
     /** 新建走独立页面，不再用三字段弹窗。 */
     onOpenCreate: () -> Unit,
     onCopy: (sourceId: String, name: String, copySkills: Boolean, copyJobs: Boolean, onResult: (Boolean) -> Unit) -> Unit,
-    onRename: (agentId: String, name: String, description: String, onResult: (Boolean) -> Unit) -> Unit,
     onSetEnabled: (String, Boolean) -> Unit,
     onSetPinned: (String, Boolean) -> Unit,
     onMove: (String, Int) -> Unit,
@@ -103,6 +101,7 @@ fun AgentsScreen(
     /** 进入控制台的智能体配置；回调负责先把该智能体设为当前。 */
     onOpenConfig: (String) -> Unit = {},
     onOpenProfile: (String) -> Unit = {},
+    onOpenAgentEdit: (String) -> Unit = {},
     /** 已是当前智能体时再次点击卡片：进入已设置的会话。 */
     chats: List<io.qwenpaw.node.data.model.ChatSpecDto> = emptyList(),
     onOpenChat: (String) -> Unit = {},
@@ -118,11 +117,13 @@ fun AgentsScreen(
 ) {
     val context = LocalContext.current
     var backendTarget by remember { mutableStateOf<AgentDto?>(null) }
-    var editing by remember { mutableStateOf<AgentDto?>(null) }
     var copying by remember { mutableStateOf<AgentDto?>(null) }
     var deleting by remember { mutableStateOf<AgentDto?>(null) }
     var exportTarget by remember { mutableStateOf<AgentDto?>(null) }
     var chatPickerAgent by remember { mutableStateOf<AgentDto?>(null) }
+    val versionFlow = remember(presentationStore) { presentationStore?.version }
+    val fallbackVersion = remember { MutableStateFlow(0L) }
+    val presentationVersion by (versionFlow ?: fallbackVersion).collectAsState()
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
@@ -268,6 +269,7 @@ fun AgentsScreen(
                     onMoveDown = { onMove(row.agent.id, 1) },
                     darkTheme = darkTheme,
                     presentationStore = presentationStore,
+                    presentationVersion = presentationVersion,
                     onUse = { onUseAsCurrent(row.agent.id) },
                     onEnterChat = {
                         val saved = presentationStore?.get(row.agent.id)
@@ -280,7 +282,7 @@ fun AgentsScreen(
                     onConfig = { onOpenConfig(row.agent.id) },
                     onProfile = { onOpenProfile(row.agent.id) },
                     onImport = { onOpenPortability(row.agent.id) },
-                    onEdit = { editing = row.agent },
+                    onEditData = { onOpenAgentEdit(row.agent.id) },
                     onBackend = { backendTarget = row.agent },
                     onCopy = { copying = row.agent },
                     onExport = {
@@ -307,21 +309,6 @@ fun AgentsScreen(
                 }
             }
         }
-    }
-
-    editing?.let { agent ->
-        AgentEditDialog(
-            initialName = agent.name,
-            initialDescription = agent.description,
-            busy = state.busy,
-            onDismiss = { editing = null },
-            onConfirm = { name, description, done ->
-                onRename(agent.id, name, description) { ok ->
-                    if (ok) editing = null
-                    done(ok)
-                }
-            },
-        )
     }
 
     copying?.let { agent ->
@@ -451,6 +438,7 @@ private fun AgentCard(
     portabilityReady: Boolean,
     darkTheme: Boolean,
     presentationStore: AgentPresentationStore?,
+    presentationVersion: Long = 0L,
     onSetEnabled: (Boolean) -> Unit,
     onSetPinned: (Boolean) -> Unit,
     onMoveUp: () -> Unit,
@@ -459,7 +447,7 @@ private fun AgentCard(
     onEnterChat: () -> Unit,
     onConfig: () -> Unit,
     onProfile: () -> Unit,
-    onEdit: () -> Unit,
+    onEditData: () -> Unit,
     onBackend: () -> Unit,
     onImport: () -> Unit,
     onCopy: () -> Unit,
@@ -469,29 +457,17 @@ private fun AgentCard(
     val agent = row.agent
     val isDefault = agent.id == "default"
     var menuOpen by remember { mutableStateOf(false) }
+    var editScopeOpen by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
     val surface = MaterialTheme.colorScheme.surface
     val avatarFile = remember(agent.id, defaultAgentAvatarFile) {
         presentationStore?.avatar(agent.id) ?: defaultAgentAvatarFile
     }
-    val backgroundFile = remember(agent.id, darkTheme) {
-        presentationStore?.background(agent.id, darkTheme)
+    val background = remember(agent.id, darkTheme, presentationVersion) {
+        presentationStore?.backgroundSelection(agent.id, darkTheme)
     }
-    val presentation = remember(agent.id) {
+    val presentation = remember(agent.id, presentationVersion) {
         presentationStore?.get(agent.id) ?: AgentPresentation()
-    }
-    val brightness = presentation.brightness.coerceIn(0.5f, 1.4f)
-    val filter = remember(brightness) {
-        ColorFilter.colorMatrix(
-            ColorMatrix(
-                floatArrayOf(
-                    brightness, 0f, 0f, 0f, 0f,
-                    0f, brightness, 0f, 0f, 0f,
-                    0f, 0f, brightness, 0f, 0f,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            ),
-        )
     }
     val status = statusText(row)
 
@@ -512,21 +488,13 @@ private fun AgentCard(
                 if (current) onEnterChat() else onUse()
             },
     ) {
-        if (backgroundFile != null) {
-            AsyncImage(
-                model = backgroundFile,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                colorFilter = if (brightness != 1f) filter else null,
-                modifier = Modifier
-                    .matchParentSize()
-                    .then(
-                        if (presentation.blurDp > 0f) {
-                            Modifier.blur(presentation.blurDp.coerceIn(0f, 10f).dp)
-                        } else {
-                            Modifier
-                        },
-                    ),
+        if (background != null) {
+            AgentBackgroundImage(
+                file = background.file,
+                frame = background.frame,
+                brightness = presentation.brightness,
+                blurDp = presentation.blurDp,
+                modifier = Modifier.matchParentSize(),
             )
         }
         Box(
@@ -634,7 +602,7 @@ private fun AgentCard(
                                     io.qwenpaw.node.ui.design.QwenSheetAction(
                                         label = stringResource(R.string.agent_profile_open),
                                         icon = QwenIcons.pencil,
-                                        onClick = onProfile,
+                                        onClick = { editScopeOpen = true },
                                     ),
                                 )
                                 if (management) {
@@ -687,6 +655,26 @@ private fun AgentCard(
                                 }
                             },
                             onDismiss = { menuOpen = false },
+                        )
+                    }
+                    if (editScopeOpen) {
+                        io.qwenpaw.node.ui.design.QwenActionSheet(
+                            title = stringResource(R.string.agent_profile_open),
+                            actions = listOf(
+                                io.qwenpaw.node.ui.design.QwenSheetAction(
+                                    label = stringResource(R.string.agent_edit_scope_local),
+                                    subtitle = stringResource(R.string.agent_edit_scope_local_hint),
+                                    icon = QwenIcons.pencil,
+                                    onClick = onProfile,
+                                ),
+                                io.qwenpaw.node.ui.design.QwenSheetAction(
+                                    label = stringResource(R.string.agent_edit_scope_agent),
+                                    subtitle = stringResource(R.string.agent_edit_scope_agent_hint),
+                                    icon = QwenIcons.blocks,
+                                    onClick = onEditData,
+                                ),
+                            ),
+                            onDismiss = { editScopeOpen = false },
                         )
                     }
                 }
@@ -833,78 +821,6 @@ private fun statusText(row: AgentRow): String {
         )
         status == null -> stringResource(R.string.agents_status_unknown)
         else -> stringResource(R.string.agents_status_idle)
-    }
-}
-
-/** 已存在智能体的名称与描述编辑。新建走独立页面，不再复用这个弹窗。 */
-@Composable
-private fun AgentEditDialog(
-    busy: Boolean,
-    initialName: String = "",
-    initialDescription: String = "",
-    onDismiss: () -> Unit,
-    onConfirm: (name: String, description: String, onResult: (Boolean) -> Unit) -> Unit,
-) {
-    var name by remember { mutableStateOf(initialName) }
-    var description by remember { mutableStateOf(initialDescription) }
-    var error by remember { mutableStateOf<String?>(null) }
-    // 提交回调不在组合上下文里，文案先在组合期取好。
-    val operationFailedText = stringResource(R.string.agents_error_operation_failed)
-
-    fun submit() {
-        if (busy || name.isBlank()) return
-        onConfirm(name, description) { ok ->
-            if (!ok) error = operationFailedText
-        }
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            color = MaterialTheme.colorScheme.background,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                QwenTopBar(
-                    title = stringResource(R.string.agents_dialog_edit),
-                    onBack = onDismiss,
-                    action = stringResource(R.string.action_save),
-                    busy = busy,
-                    onAction = { submit() },
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it; error = null },
-                        label = { Text(stringResource(R.string.agents_field_name)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = description,
-                        onValueChange = { description = it },
-                        label = { Text(stringResource(R.string.agents_field_description_optional)) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    error?.let {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 

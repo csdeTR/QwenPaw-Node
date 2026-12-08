@@ -110,4 +110,105 @@ class CropGeometryTest {
         assertTrue(rect[0] >= 0)
         assertTrue(rect[1] >= 0)
     }
+
+    @Test
+    fun `rectangular base scale fills both edges`() {
+        assertEquals(0.28125f, CropGeometry.baseScale(1600, 800, 400f, 225f), 1e-6f)
+        assertEquals(0.28125f, CropGeometry.baseScale(800, 1600, 225f, 400f), 1e-6f)
+        assertEquals(1f, CropGeometry.baseScale(0, 800, 400f, 225f), 1e-6f)
+    }
+
+    @Test
+    fun `rectangular offset clamp keeps image covering frame`() {
+        val (x, y) = CropGeometry.clampOffset(
+            imageWidth = 1600,
+            imageHeight = 800,
+            frameWidth = 400f,
+            frameHeight = 225f,
+            userScale = 1f,
+            offsetX = 500f,
+            offsetY = 500f,
+        )
+        assertEquals(25f, x, 1e-6f)
+        assertEquals(0f, y, 1e-6f)
+    }
+
+    @Test
+    fun `selection maps frame center to image center`() {
+        val frame = CropGeometry.selectionFromView(
+            imageWidth = 1600,
+            imageHeight = 800,
+            frameWidth = 400f,
+            frameHeight = 225f,
+            userScale = 1f,
+            offsetX = 0f,
+            offsetY = 0f,
+        )
+        assertEquals(0.5f, frame.focusX, 1e-6f)
+        assertEquals(0.5f, frame.focusY, 1e-6f)
+        assertEquals(1f, frame.zoom, 1e-6f)
+    }
+
+    @Test
+    fun `selection moves with pan offset`() {
+        val frame = CropGeometry.selectionFromView(
+            imageWidth = 1600,
+            imageHeight = 800,
+            frameWidth = 400f,
+            frameHeight = 225f,
+            userScale = 1f,
+            offsetX = 25f,
+            offsetY = 0f,
+        )
+        assertTrue(frame.focusX < 0.5f)
+        assertEquals(0.5f, frame.focusY, 1e-6f)
+    }
+
+    @Test
+    fun `offset from selection round trips`() {
+        val source = AgentBackgroundFrame(0.6f, 0.4f, 2f)
+        val (x, y) = CropGeometry.offsetFromSelection(
+            imageWidth = 1600,
+            imageHeight = 800,
+            frameWidth = 400f,
+            frameHeight = 400f,
+            frame = source,
+        )
+        val frame = CropGeometry.selectionFromView(
+            imageWidth = 1600,
+            imageHeight = 800,
+            frameWidth = 400f,
+            frameHeight = 400f,
+            userScale = 2f,
+            offsetX = x,
+            offsetY = y,
+        )
+        assertEquals(source.focusX, frame.focusX, 1e-4f)
+        assertEquals(source.focusY, frame.focusY, 1e-4f)
+    }
+
+    @Test
+    fun `render transform covers viewport in three aspect ratios`() {
+        val frame = AgentBackgroundFrame(0.5f, 0.5f, 1f)
+        listOf(360f to 160f, 360f to 90f, 320f to 120f).forEach { (w, h) ->
+            val transform = CropGeometry.renderTransform(1600, 800, w, h, frame)
+            assertTrue(transform.left <= 0f)
+            assertTrue(transform.left + transform.width >= w)
+            assertTrue(transform.top <= 0f)
+            assertTrue(transform.top + transform.height >= h)
+        }
+    }
+
+    @Test
+    fun `render transform clamps focus to image edges`() {
+        val transform = CropGeometry.renderTransform(
+            imageWidth = 1600,
+            imageHeight = 800,
+            boxWidth = 360f,
+            boxHeight = 160f,
+            frame = AgentBackgroundFrame(0.5f, 1f, 1f),
+        )
+        assertTrue(transform.top <= 0f)
+        assertTrue(transform.top + transform.height >= 160f)
+    }
 }

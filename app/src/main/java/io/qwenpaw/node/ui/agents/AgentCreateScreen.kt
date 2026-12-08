@@ -101,6 +101,8 @@ fun AgentCreateScreen(
     onDismissHarnessLogin: () -> Unit = {},
     onOpenInstall: (String) -> Unit = {},
     initialSubPage: AgentCreateSubPage = AgentCreateSubPage.MAIN,
+    /** 编辑态在邮箱子页提供邮件访问控制入口。 */
+    onOpenMailAcl: () -> Unit = {},
 ) {
     LaunchedEffect(Unit) { onEnsureOptions() }
     LaunchedEffect(state.draft.backend) {
@@ -108,9 +110,17 @@ fun AgentCreateScreen(
     }
     val draft = state.draft
     val validation = state.validation
+    val editing = state.editingAgentId != null
     var saving by remember { mutableStateOf(false) }
     var skillQuery by remember { mutableStateOf("") }
-    var subPage by rememberSaveable { mutableStateOf(initialSubPage) }
+    var subPage by rememberSaveable {
+        mutableStateOf(if (editing) AgentCreateSubPage.MAIN else initialSubPage)
+    }
+    LaunchedEffect(subPage, editing) {
+        if (editing && subPage == AgentCreateSubPage.SKILLS) {
+            subPage = AgentCreateSubPage.MAIN
+        }
+    }
     BackHandler {
         if (subPage == AgentCreateSubPage.MAIN) onBack() else subPage = AgentCreateSubPage.MAIN
     }
@@ -226,6 +236,14 @@ fun AgentCreateScreen(
                                     else -> null
                                 },
                             )
+                            if (editing) {
+                                Text(
+                                    text = stringResource(R.string.agent_edit_mail_secret_hint),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
                             Spacer(Modifier.height(10.dp))
                             MailPushField(
                                 mode = draft.mailPushMode,
@@ -241,6 +259,33 @@ fun AgentCreateScreen(
                                     },
                                 )
                             }
+                            if (editing) {
+                                QwenDivider()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onOpenMailAcl() }
+                                        .padding(top = 10.dp, bottom = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.agent_edit_mail_acl),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.agent_edit_mail_acl_hint),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = QwenIcons.chevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -252,9 +297,10 @@ fun AgentCreateScreen(
                             .fillMaxSize()
                             .padding(QwenTokens.cardPadding),
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            QwenChip(
-                                label = stringResource(R.string.agent_create_skills_all),
+                        if (!editing) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                QwenChip(
+                                    label = stringResource(R.string.agent_create_skills_all),
                                 selected = draft.initialSkills == InitialSkillChoice.ALL &&
                                     draft.selectedSkills.isEmpty(),
                                 onClick = {
@@ -292,6 +338,7 @@ fun AgentCreateScreen(
                                     }
                                 },
                             )
+                        }
                         }
                         val effectiveSelected = when {
                             draft.selectedSkills.isNotEmpty() -> draft.selectedSkills
@@ -371,18 +418,29 @@ fun AgentCreateScreen(
         contentWindowInsets = io.qwenpaw.node.ui.common.pageContentInsets(),
         topBar = {
             QwenTopBar(
-                title = stringResource(
-                    when (subPage) {
-                        AgentCreateSubPage.MAIN -> R.string.agent_create_title
-                        AgentCreateSubPage.MAIL -> R.string.agent_create_section_mail
-                        AgentCreateSubPage.SKILLS -> R.string.agent_create_section_skills
-                    },
-                ),
+                title = if (subPage == AgentCreateSubPage.MAIN && editing) {
+                    stringResource(
+                        R.string.agent_edit_title,
+                        draft.name.ifBlank { state.editingAgentId.orEmpty() },
+                    )
+                } else {
+                    stringResource(
+                        when (subPage) {
+                            AgentCreateSubPage.MAIN -> R.string.agent_create_title
+                            AgentCreateSubPage.MAIL -> R.string.agent_create_section_mail
+                            AgentCreateSubPage.SKILLS -> R.string.agent_create_section_skills
+                        },
+                    )
+                },
                 subtitle = stringResource(
-                    when (subPage) {
-                        AgentCreateSubPage.MAIN -> R.string.agent_create_subtitle
-                        AgentCreateSubPage.MAIL -> R.string.agent_create_mail_subtitle
-                        AgentCreateSubPage.SKILLS -> R.string.agent_create_skills_subtitle
+                    if (subPage == AgentCreateSubPage.MAIN && editing) {
+                        R.string.agent_edit_subtitle
+                    } else {
+                        when (subPage) {
+                            AgentCreateSubPage.MAIN -> R.string.agent_create_subtitle
+                            AgentCreateSubPage.MAIL -> R.string.agent_create_mail_subtitle
+                            AgentCreateSubPage.SKILLS -> R.string.agent_create_skills_subtitle
+                        }
                     },
                 ),
                 onBack = {
@@ -598,23 +656,40 @@ fun AgentCreateScreen(
             QwenCard {
                 Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
                     OutlinedTextField(
-                        value = draft.id,
-                        onValueChange = { value -> onDraftChange { it.copy(id = value) }; onTouch() },
-                        label = { Text(stringResource(R.string.agents_field_id_optional)) },
+                        value = if (editing) state.editingAgentId.orEmpty() else draft.id,
+                        onValueChange = { value ->
+                            if (!editing) {
+                                onDraftChange { it.copy(id = value) }
+                                onTouch()
+                            }
+                        },
+                        enabled = !editing,
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (editing) R.string.agent_edit_field_id
+                                    else R.string.agents_field_id_optional,
+                                ),
+                            )
+                        },
                         supportingText = {
                             Text(
-                                text = when (validation.idError) {
-                                    AgentIdError.RESERVED ->
-                                        stringResource(R.string.agent_create_error_id_reserved)
-                                    AgentIdError.LENGTH ->
-                                        stringResource(R.string.agent_create_error_id_length)
-                                    AgentIdError.CHARACTERS ->
-                                        stringResource(R.string.agent_create_error_id_chars)
-                                    null -> stringResource(R.string.agents_field_id_hint)
+                                text = if (editing) {
+                                    stringResource(R.string.agent_edit_field_id_hint)
+                                } else {
+                                    when (validation.idError) {
+                                        AgentIdError.RESERVED ->
+                                            stringResource(R.string.agent_create_error_id_reserved)
+                                        AgentIdError.LENGTH ->
+                                            stringResource(R.string.agent_create_error_id_length)
+                                        AgentIdError.CHARACTERS ->
+                                            stringResource(R.string.agent_create_error_id_chars)
+                                        null -> stringResource(R.string.agents_field_id_hint)
+                                    }
                                 },
                             )
                         },
-                        isError = invalid(validation.idError?.name),
+                        isError = !editing && invalid(validation.idError?.name),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -644,10 +719,27 @@ fun AgentCreateScreen(
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = draft.workspaceDir,
-                        onValueChange = { value -> onDraftChange { it.copy(workspaceDir = value) } },
-                        label = { Text(stringResource(R.string.agent_create_section_workspace)) },
+                        onValueChange = { value ->
+                            if (!editing) {
+                                onDraftChange { it.copy(workspaceDir = value) }
+                            }
+                        },
+                        enabled = !editing,
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (editing) R.string.agent_edit_field_workspace
+                                    else R.string.agent_create_section_workspace,
+                                ),
+                            )
+                        },
                         supportingText = {
-                            Text(stringResource(R.string.agent_create_workspace_hint))
+                            Text(
+                                stringResource(
+                                    if (editing) R.string.agent_edit_field_workspace_hint
+                                    else R.string.agent_create_workspace_hint,
+                                ),
+                            )
                         },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -688,30 +780,32 @@ fun AgentCreateScreen(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    QwenDivider()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { subPage = AgentCreateSubPage.SKILLS }
-                            .padding(QwenTokens.cardPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.agent_create_section_skills),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                text = stringResource(R.string.agent_create_skills_row_hint),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (!editing) {
+                        QwenDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { subPage = AgentCreateSubPage.SKILLS }
+                                .padding(QwenTokens.cardPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.agent_create_section_skills),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    text = stringResource(R.string.agent_create_skills_row_hint),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                imageVector = QwenIcons.chevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Icon(
-                            imageVector = QwenIcons.chevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
 

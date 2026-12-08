@@ -3,6 +3,8 @@ package io.qwenpaw.node.font
 import android.content.Context
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.i18n.Texts
@@ -27,13 +29,12 @@ sealed interface FontState {
 /**
  * MiSans 字体管理。
  *
- * 字体体积约 15.8MB（两个字重各约 7.9MB），全部打进 APK 会让包体无谓变大，
- * 因此改为**按需下载**：默认用系统字体，用户在设置里主动下载后才会用上 MiSans。
+ * 字体是单个可变字体文件，约 20MB；全部打进 APK 会让包体无谓变大，
+ * 因此改为按需下载：默认用系统字体，用户在设置里主动下载后才会用上 MiSans。
  *
- * 字体文件来自 GitHub 上的第三方镜像仓库 `adivenxnataly/MiSans`，
- * 版权归小米科技有限责任公司所有，遵循 MiSans 字体知识产权许可协议
- * （允许免费商用，但**禁止再分发字体本体**）——所以这里只在运行时下载，
- * 不把字体文件放进本仓库、也不随 APK 分发。
+ * 字体文件来自 dist.csdetr.dpdns.org，版权归小米科技有限责任公司所有，
+ * 遵循 MiSans 字体知识产权许可协议（允许免费商用，但禁止再分发字体本体），
+ * 所以这里只在运行时下载，不把字体文件放进本仓库、也不随 APK 分发。
  */
 class FontManager(private val context: Context) {
 
@@ -50,52 +51,59 @@ class FontManager(private val context: Context) {
 
     private fun root(): File = File(context.filesDir, "fonts").apply { mkdirs() }
 
-    private fun regularFile(): File = File(root(), REGULAR_FILE)
-    private fun mediumFile(): File = File(root(), MEDIUM_FILE)
+    private fun fontFile(): File = File(root(), FILE)
 
-    fun isReady(): Boolean = regularFile().let { it.isFile && it.length() > MIN_SIZE } &&
-        mediumFile().let { it.isFile && it.length() > MIN_SIZE }
+    fun isReady(): Boolean = fontFile().let { it.isFile && it.length() > MIN_SIZE }
 
     /** 构造 Compose 字体族；字体没下载时返回 null，交给系统默认字体。 */
     fun family(): FontFamily? {
         if (!isReady()) return null
+        val file = fontFile()
         return FontFamily(
-            Font(regularFile(), FontWeight.Normal),
-            Font(mediumFile(), FontWeight.Medium),
+            Font(
+                file = file,
+                weight = FontWeight.Normal,
+                style = FontStyle.Normal,
+                variationSettings = FontVariation.Settings(FontVariation.weight(400)),
+            ),
+            Font(
+                file = file,
+                weight = FontWeight.Medium,
+                style = FontStyle.Normal,
+                variationSettings = FontVariation.Settings(FontVariation.weight(500)),
+            ),
         )
     }
 
     /**
-     * 下载两个字重到应用私有目录。
+     * 下载可变字体到应用私有目录。
      *
-     * 先都下到 `.tmp`，两个都成功后再原子改名，避免下载中途失败留下半个字体
+     * 先下到 `.tmp`，完整后再原子改名，避免下载中途失败留下半个字体
      * 让下次启动误判为「已安装」。
      */
     suspend fun download() = withContext(Dispatchers.IO) {
         try {
             _state.value = FontState.Downloading(0f)
-            val targets = listOf(
-                REGULAR_URL to File(root(), "$REGULAR_FILE.tmp"),
-                MEDIUM_URL to File(root(), "$MEDIUM_FILE.tmp"),
-            )
-            targets.forEachIndexed { index, (url, tmp) ->
-                fetch(url, tmp) { fraction ->
-                    // 两个字重各占一半进度。
-                    _state.value = FontState.Downloading((index + fraction) / targets.size)
-                }
+            val tmp = File(root(), "$FILE.tmp")
+            tmp.delete()
+            fetch(URL, tmp) { fraction ->
+                _state.value = FontState.Downloading(fraction)
             }
-            // 全部下完再落位。
-            File(root(), "$REGULAR_FILE.tmp").renameTo(regularFile())
-            File(root(), "$MEDIUM_FILE.tmp").renameTo(mediumFile())
-            if (!isReady()) throw IllegalStateException(Texts.get(R.string.font_error_incomplete))
+            if (!tmp.isFile || tmp.length() <= MIN_SIZE) {
+                throw IllegalStateException(Texts.get(R.string.font_error_incomplete))
+            }
+            if (!tmp.renameTo(fontFile())) {
+                throw IllegalStateException(Texts.get(R.string.font_error_incomplete))
+            }
+            File(root(), "misans_regular.ttf").delete()
+            File(root(), "misans_medium.ttf").delete()
             _state.value = FontState.Ready
         } catch (e: Exception) {
-            // 清掉半成品，保持「未安装」状态。
-            File(root(), "$REGULAR_FILE.tmp").delete()
-            File(root(), "$MEDIUM_FILE.tmp").delete()
-            regularFile().delete()
-            mediumFile().delete()
-            _state.value = FontState.Failed(e.message ?: Texts.get(R.string.font_error_download_incomplete))
+            File(root(), "$FILE.tmp").delete()
+            fontFile().delete()
+            _state.value = FontState.Failed(
+                e.message ?: Texts.get(R.string.font_error_download_incomplete),
+            )
         }
     }
 
@@ -103,14 +111,17 @@ class FontManager(private val context: Context) {
         val request = Request.Builder().url(url).build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw IllegalStateException(Texts.get(R.string.font_error_download_status, response.code))
+                throw IllegalStateException(
+                    Texts.get(R.string.font_error_download_status, response.code),
+                )
             }
-            val body = response.body ?: throw IllegalStateException(Texts.get(R.string.font_error_download_empty))
+            val body = response.body
+                ?: throw IllegalStateException(Texts.get(R.string.font_error_download_empty))
             val total = body.contentLength()
+            var written = 0L
             body.byteStream().use { input ->
                 target.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
-                    var written = 0L
                     while (true) {
                         val read = input.read(buffer)
                         if (read <= 0) break
@@ -122,6 +133,9 @@ class FontManager(private val context: Context) {
                     }
                 }
             }
+            if (total > 0 && written != total) {
+                throw IllegalStateException(Texts.get(R.string.font_error_incomplete))
+            }
         }
     }
 
@@ -132,28 +146,12 @@ class FontManager(private val context: Context) {
     }
 
     companion object {
-        private const val REGULAR_FILE = "misans_regular.ttf"
-        private const val MEDIUM_FILE = "misans_medium.ttf"
+        internal const val FILE = "misans_variable.ttf"
 
-        /** 小于这个体积一律视为损坏（正常单个字重约 7.9MB）。 */
-        private const val MIN_SIZE = 4L * 1024 * 1024
+        /** 小于这个体积一律视为损坏（完整文件约 20MB）。 */
+        internal const val MIN_SIZE = 8L * 1024 * 1024
 
-        /**
-         * 字体来源：GitHub 上的 MiSans 镜像仓库。
-         *
-         * 上游为小米官方发布的 MiSans，版权归小米科技有限责任公司，
-         * 遵循 MiSans 字体知识产权许可协议（免费商用，禁止再分发字体本体）。
-         */
-        private const val BASE =
-            "https://raw.githubusercontent.com/adivenxnataly/MiSans/main/MiSans"
-
-        /** MiSans-Static.ttf 的 usWeightClass = 400，对应 Regular。 */
-        private const val REGULAR_URL = "$BASE/MiSans-Static.ttf"
-
-        /** MiSans.ttf 的 usWeightClass = 500，对应 Medium。 */
-        private const val MEDIUM_URL = "$BASE/MiSans.ttf"
-
-        /** 字体来源仓库，用于在界面上标注出处。 */
-        const val SOURCE_REPO = "adivenxnataly/MiSans"
+        /** 单文件可变字体；HTTP 与 HTTPS 均可用，这里走 HTTPS。 */
+        internal const val URL = "https://dist.csdetr.dpdns.org/MiSansVF.ttf"
     }
 }

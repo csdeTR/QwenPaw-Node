@@ -1592,9 +1592,49 @@ internal fun SettingsScreen(
                             detail = stringResource(R.string.settings_about_credit_sherpa),
                         )
                         CreditLine(
-                            name = "adivenxnataly/MiSans",
-                            url = "https://github.com/adivenxnataly/MiSans",
-                            detail = stringResource(R.string.settings_about_credit_misans),
+                            name = "androidx/androidx",
+                            url = "https://github.com/androidx/androidx",
+                            detail = stringResource(R.string.settings_about_credit_androidx),
+                        )
+                        CreditLine(
+                            name = "JetBrains/kotlin",
+                            url = "https://github.com/JetBrains/kotlin",
+                            detail = stringResource(R.string.settings_about_credit_kotlin),
+                        )
+                        CreditLine(
+                            name = "square/okhttp",
+                            url = "https://github.com/square/okhttp",
+                            detail = stringResource(R.string.settings_about_credit_okhttp),
+                        )
+                        CreditLine(
+                            name = "patrykandpatrick/vico",
+                            url = "https://github.com/patrykandpatrick/vico",
+                            detail = stringResource(R.string.settings_about_credit_vico),
+                        )
+                        CreditLine(
+                            name = "connectbot/termlib",
+                            url = "https://github.com/connectbot/termlib",
+                            detail = stringResource(R.string.settings_about_credit_termlib),
+                        )
+                        CreditLine(
+                            name = "mwiede/jsch",
+                            url = "https://github.com/mwiede/jsch",
+                            detail = stringResource(R.string.settings_about_credit_jsch),
+                        )
+                        CreditLine(
+                            name = "Google ML Kit",
+                            url = "https://developers.google.com/ml-kit/terms",
+                            detail = stringResource(R.string.settings_about_credit_mlkit),
+                        )
+                        CreditLine(
+                            name = "apache/commons-compress",
+                            url = "https://github.com/apache/commons-compress",
+                            detail = stringResource(R.string.settings_about_credit_compress),
+                        )
+                        CreditLine(
+                            name = "lucide-icons/lucide",
+                            url = "https://github.com/lucide-icons/lucide",
+                            detail = stringResource(R.string.settings_about_credit_lucide),
                         )
                         CreditLine(
                             name = "coil-kt/coil",
@@ -2955,7 +2995,7 @@ private fun LinkRow(
  * 一条第三方资源。整行可点，跳转到 [url]。
  *
  * 显示的是 `仓库主人/仓库名称` 而不是项目的商品名：用户要判断「这条是谁的代码」，
- * 仓库路径比「MiSans」这种名字更能说明来源，点进去也必然落在真实存在的地址上。
+ * 仓库路径比商品名更能说明来源，点进去也必然落在真实存在的地址上。
  */
 @Composable
 private fun CreditLine(name: String, url: String, detail: String) {
@@ -3446,10 +3486,7 @@ private fun FontRow(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            text = stringResource(
-                R.string.settings_font_note,
-                io.qwenpaw.node.font.FontManager.SOURCE_REPO,
-            ),
+            text = stringResource(R.string.settings_font_note),
             style = MaterialTheme.typography.labelSmall,
             color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
         )
@@ -3521,12 +3558,20 @@ internal fun VoiceServerSettingsCard(
                 )
             }
         }
+        Text(
+            text = stringResource(
+                if (voiceServer.audioMode == "native") {
+                    R.string.settings_audio_mode_native_desc
+                } else {
+                    R.string.settings_audio_mode_auto_desc
+                },
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 4.dp),
+        )
         if (voiceServer.audioMode == "native") {
             Divider()
-            SettingLabel(
-                stringResource(R.string.settings_audio_native_title),
-                stringResource(R.string.settings_audio_native_hint),
-            )
             Text(
                 text = stringResource(
                     if (voiceServer.ffmpegInstalled) {
@@ -3562,6 +3607,18 @@ internal fun VoiceServerSettingsCard(
                 )
             }
         }
+        Text(
+            text = stringResource(
+                when (voiceServer.providerType) {
+                    "whisper_api" -> R.string.settings_transcription_type_whisper_api_desc
+                    "local_whisper" -> R.string.settings_transcription_type_local_whisper_desc
+                    else -> R.string.settings_transcription_type_disabled_desc
+                },
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+        )
         if (voiceServer.providerType == "whisper_api") {
             Divider()
             SettingLabel(
@@ -3655,6 +3712,27 @@ internal fun VoiceServerSettingsCard(
                 ),
             )
         }
+        }
+        if (voiceServer.providerType != "disabled") {
+            Divider()
+            Text(
+                text = stringResource(R.string.settings_transcription_info_title),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 2.dp),
+            )
+            Text(
+                text = stringResource(
+                    if (voiceServer.providerType == "local_whisper") {
+                        R.string.settings_transcription_info_desc_local
+                    } else {
+                        R.string.settings_transcription_info_desc
+                    },
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+            )
         }
         voiceServer.error?.takeIf { it.isNotBlank() }?.let { message ->
             Text(

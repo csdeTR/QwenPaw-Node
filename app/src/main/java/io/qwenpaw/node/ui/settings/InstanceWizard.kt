@@ -1051,50 +1051,7 @@ private fun StepLogin(
     if (mode == io.qwenpaw.node.data.CredentialMode.TOKEN) {
         // 首次使用的人容易以为 QwenPaw 本身就能发这枚令牌；把依赖放在最前面、
         // 用带底色与边框的提示卡，不依赖用户去读文档。
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(11.dp))
-                .background(MaterialTheme.colorScheme.secondaryContainer)
-                .border(
-                    1.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                    RoundedCornerShape(11.dp),
-                )
-                .padding(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = QwenIcons.info,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.wizard_scan_bridge_title),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.wizard_scan_bridge_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.wizard_scan_bridge_repo),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { confirmBrowser(BRIDGE_REPO_URL) }
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-            )
-        }
+        BridgeScanNotice(onOpenRepo = { confirmBrowser(BRIDGE_REPO_URL) })
         Spacer(Modifier.height(12.dp))
         if (canScan) {
             OutlinedTextField(

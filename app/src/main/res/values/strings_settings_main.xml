@@ -122,9 +122,9 @@
     <string name="settings_use_misans_title">强制使用 MiSans 字体</string>
     <string name="settings_use_misans_off">关闭时使用系统默认字体</string>
     <string name="settings_use_misans_system_ready">使用系统自带的 MiSans</string>
-    <string name="settings_use_misans_ready">使用已下载的 MiSans 字体包</string>
-    <string name="settings_use_misans_not_ready">字体包未下载，当前显示系统默认字体</string>
-    <string name="settings_use_misans_downloading">正在下载字体包</string>
+    <string name="settings_use_misans_ready">使用已下载的 MiSans 字体</string>
+    <string name="settings_use_misans_not_ready">字体未下载，当前显示系统默认字体</string>
+    <string name="settings_use_misans_downloading">正在下载字体</string>
     <string name="settings_misans_explain">自定义系统字体后，聊天中的富文本、公式与界面文字可能出现缺字或字形不一致，影响阅读。开启后统一使用 MiSans；系统已预装 MiSans 时可以直接使用，无需重复下载字体包。</string>
     <string name="settings_misans_source_title">字体来源</string>
     <string name="settings_misans_source_downloaded">字体包</string>
@@ -240,7 +240,15 @@
     <string name="settings_about_credit_openclaw">部分交互与节点能力的设计参考了它的 Android 客户端</string>
     <string name="settings_about_credit_termux">终端键盘抬升与后台会话保活方式的参考实现</string>
     <string name="settings_about_credit_sherpa">端上流式识别引擎（Apache-2.0），仅标准包内置；识别模型按需从该仓库下载</string>
-    <string name="settings_about_credit_misans">可选字体，版权归小米科技有限责任公司；遵循 MiSans 字体许可协议，按需从该仓库下载</string>
+    <string name="settings_about_credit_androidx">Compose、Room、CameraX、Navigation、Lifecycle、Security Crypto 等基础库（Apache-2.0）</string>
+    <string name="settings_about_credit_kotlin">Kotlin 标准库、协程与 JSON 序列化（Apache-2.0）</string>
+    <string name="settings_about_credit_okhttp">HTTP 客户端与 Okio 流式读写（Apache-2.0）</string>
+    <string name="settings_about_credit_vico">统计页趋势折线图（Apache-2.0）</string>
+    <string name="settings_about_credit_termlib">终端显示与 libvterm 渲染（Apache-2.0，含 libvterm MIT）</string>
+    <string name="settings_about_credit_jsch">客户端 SSH 会话（Revised BSD / ISC）</string>
+    <string name="settings_about_credit_mlkit">离线二维码识别，按 Google 条款分发</string>
+    <string name="settings_about_credit_compress">端上识别模型压缩包解压，仅标准包（Apache-2.0）</string>
+    <string name="settings_about_credit_lucide">界面图标（ISC），矢量路径内嵌在 QwenIcons</string>
     <string name="settings_about_credit_coil">头像图片加载与 GIF 逐帧解码（Apache-2.0）</string>
     <string name="settings_about_credits_footer">QwenPaw Node 的诞生离不开这些开源项目</string>
 
@@ -296,11 +304,11 @@
     <string name="settings_add_mode_ssh_note">SSH 直连在实例保存后，到该实例的编辑页配置。</string>
 
     <!-- MiSans 字体包 -->
-    <string name="settings_font_package_title">MiSans 字体包</string>
-    <string name="settings_font_not_installed">下载后可用，两个字重约 16MB</string>
-    <string name="settings_font_ready">已下载，占用约 16MB</string>
+    <string name="settings_font_package_title">MiSans 字体</string>
+    <string name="settings_font_not_installed">下载后可用，单文件约 20MB</string>
+    <string name="settings_font_ready">已下载，占用约 20MB</string>
     <string name="settings_font_downloading">正在下载 %1$d%%</string>
-    <string name="settings_font_note">字体版权归小米科技有限责任公司所有，遵循 MiSans 字体许可协议；应用内按需从 GitHub 项目 %1$s 下载，不随安装包分发。</string>
+    <string name="settings_font_note">字体版权归小米科技有限责任公司所有，遵循 MiSans 字体许可协议；应用内按需下载可变字体，不随安装包分发。</string>
 
     <!-- 智能体选择框（AgentPickerDialog.kt） -->
     <string name="agentpick_load_failed">无法读取智能体列表</string>
@@ -322,26 +330,34 @@
     <string name="serverlang_load_failed">服务端语言读取失败，点击重新选择</string>
 
     <!-- 语音页的服务端设置（0.7.6） -->
-    <string name="settings_audio_mode_title">入站音频模式</string>
-    <string name="settings_audio_mode_hint">「自动」在配置了转写时先把语音转成文字；「原生」把音频直接交给模型，需要服务端安装 ffmpeg，未安装时请改用自动模式。</string>
+    <string name="settings_audio_mode_title">音频模式</string>
+    <string name="settings_audio_mode_hint">选择来自频道（Discord、Telegram 等）的语音消息在发送给模型之前如何处理。</string>
     <string name="settings_audio_mode_auto">自动</string>
     <string name="settings_audio_mode_native">原生</string>
-    <string name="settings_audio_native_title">原生音频模式</string>
-    <string name="settings_audio_native_hint">原生模式由服务端直接处理音频，不使用转写提供商。</string>
-    <string name="settings_audio_ffmpeg_installed">ffmpeg 已安装</string>
-    <string name="settings_audio_ffmpeg_missing">ffmpeg 未安装，原生语音将无法处理；请安装后重试或改用自动模式。</string>
+    <string name="settings_audio_mode_auto_desc">使用所选转写提供商将音频转写为文字后发送给模型。如果转写未启用或不可用，则显示文件上传占位消息。此模式下音频不会直接发送给模型。适用于所有模型。</string>
+    <string name="settings_audio_mode_native_desc">直接将音频文件发送给模型，不进行转写。这是唯一会将音频发送给模型的模式。仅适用于特定的音频模型（如 gpt-4o-audio），大多数模型不支持此模式。</string>
+    <string name="settings_audio_native_title">原生音频</string>
+    <string name="settings_audio_native_hint">直接将音频文件发送给模型，不进行转写。这是唯一会将音频发送给模型的模式。仅适用于特定的音频模型（如 gpt-4o-audio），大多数模型不支持此模式。</string>
+    <string name="settings_audio_ffmpeg_installed">ffmpeg 已安装。原生模式音频格式转换可用。</string>
+    <string name="settings_audio_ffmpeg_missing">原生音频模式需要 ffmpeg 来转换音频格式（如 .ogg 转 .wav）。请安装 ffmpeg 系统包以启用此模式。</string>
     <string name="settings_transcription_type_title">转写提供商</string>
-    <string name="settings_transcription_type_hint">关闭后不再转写语音消息；本地 Whisper 需要服务端安装 ffmpeg 与 openai-whisper，缺依赖时转写会失败。</string>
-    <string name="settings_transcription_type_disabled">关闭</string>
+    <string name="settings_transcription_type_hint">选择转写后端。如果不需要语音转写，请选择「已禁用」。</string>
+    <string name="settings_transcription_type_disabled">已禁用</string>
     <string name="settings_transcription_type_whisper_api">Whisper API</string>
     <string name="settings_transcription_type_local_whisper">本地 Whisper</string>
+    <string name="settings_transcription_type_disabled_desc">不进行转写。语音消息将显示为文件上传占位消息。</string>
+    <string name="settings_transcription_type_whisper_api_desc">使用已配置提供商（如 OpenAI、Ollama）的 OpenAI 兼容 Whisper API 端点。</string>
+    <string name="settings_transcription_type_local_whisper_desc">使用本地安装的 openai-whisper Python 库进行转写。需要同时安装 ffmpeg 和 openai-whisper。</string>
     <string name="settings_transcription_provider_title">Whisper API 提供商</string>
-    <string name="settings_transcription_provider_hint">只有已配置凭据的提供商才会出现在这里。</string>
+    <string name="settings_transcription_provider_hint">选择用于 Whisper API 音频转写的提供商。仅显示支持 Whisper 端点的提供商。</string>
     <string name="settings_transcription_provider_none">未指定</string>
     <string name="settings_transcription_model_title">转写模型</string>
-    <string name="settings_transcription_model_hint">留空使用服务端默认 whisper-1。</string>
+    <string name="settings_transcription_model_hint">发送给 Whisper API 接口的模型名。请填写你所选服务商支持的模型 ID，例如 SiliconFlow 的 "FunAudioLLM/SenseVoiceSmall"。留空则使用默认值 "whisper-1"。</string>
     <string name="settings_transcription_model_placeholder">whisper-1</string>
     <string name="settings_transcription_model_save">保存</string>
+    <string name="settings_transcription_info_title">转写工作原理</string>
+    <string name="settings_transcription_info_desc">Whisper API 转写使用 OpenAI 兼容的 /v1/audio/transcriptions 端点。需要配置一个支持 Whisper 端点的提供商（如 OpenAI）。请在上方选择具体的提供商以启用转写。</string>
+    <string name="settings_transcription_info_desc_local">本地 Whisper 转写直接在您的设备上运行 openai-whisper 库。需要同时安装 ffmpeg（用于音频解码）和 openai-whisper Python 包。无需 API Key 或网络连接。</string>
 
     <!-- 修改账号密码（0.7.6） -->
     <string name="app_profile_updated">账号信息已更新</string>
@@ -373,5 +389,5 @@
     <string name="voice_capability_ready">已安装</string>
     <string name="voice_capability_missing">未安装</string>
     <string name="voice_native_hint">原生音频模式由客户端直接处理音频，不依赖服务端 ffmpeg。</string>
-    <string name="voice_local_missing">本地 Whisper 依赖不完整，请先安装 ffmpeg 与 Whisper 模型，或改用其他转写方式。</string>
+    <string name="voice_local_missing">本地 Whisper 未就绪，缺少必要依赖。请安装 ffmpeg 与 openai-whisper，或改用其他转写方式。</string>
 </resources>

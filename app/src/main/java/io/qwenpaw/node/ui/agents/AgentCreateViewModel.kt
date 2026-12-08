@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 
 data class AgentCreateUiState(
     val draft: AgentCreateDraft = AgentCreateDraft(),
@@ -26,15 +27,37 @@ data class AgentCreateUiState(
     val busy: Boolean = false,
     val error: String? = null,
     val fieldTouched: Boolean = false,
+    /** 非空时处于编辑态；保存走整份配置回写，而不是 POST /api/agents。 */
+    val editingAgentId: String? = null,
+    val editLoading: Boolean = false,
+    val editError: String? = null,
+    /** 编辑态的整份配置原文，保存时用于保留未改字段。 */
+    val editRaw: JsonObject? = null,
+    /** 原邮箱身份；账号/域名/服务商未变时授权码可留空保留旧密钥。 */
+    val editMailOriginal: Triple<String, String, String>? = null,
+    val backendTouched: Boolean = false,
+    val mailTouched: Boolean = false,
+    val skillsTouched: Boolean = false,
 ) {
     val allSkillNames: List<String> get() = skills.map { it.name }.filter { it.isNotBlank() }
     val builtinSkillNames: List<String>
         get() = skills.filter { it.isBuiltin }.map { it.name }.filter { it.isNotBlank() }
 
-    val validation: AgentCreateValidation get() = draft.validate()
+    val validation: AgentCreateValidation get() {
+        val keepSecret = editing && editMailOriginal != null &&
+            mailTriple() == editMailOriginal
+        return draft.validate(keepExistingMailSecret = keepSecret)
+    }
+    val editing: Boolean get() = editingAgentId != null
+
+    private fun mailTriple(): Triple<String, String, String> = Triple(
+        draft.mailAccount.trim(),
+        draft.mailDomain.trim(),
+        draft.mailProvider.trim(),
+    )
 
     /** 保存按钮只在名字与邮箱等硬性校验通过时可用。 */
-    val canSave: Boolean get() = validation.canSave && !busy
+    val canSave: Boolean get() = validation.canSave && !busy && !editLoading
 }
 
 /**
@@ -46,13 +69,69 @@ data class AgentCreateUiState(
 class AgentCreateViewModel(
     private val openSkills: suspend () -> List<PoolSkillDto>,
     private val openBackends: suspend () -> List<AgentBackendDto>,
+    private val openAgentRaw: suspend (String) -> JsonObject = { error("Agent edit: not configured") },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(AgentCreateUiState())
     val state: StateFlow<AgentCreateUiState> = _state.asStateFlow()
 
     fun updateDraft(transform: (AgentCreateDraft) -> AgentCreateDraft) {
-        _state.update { it.copy(draft = transform(it.draft), error = null) }
+        _state.update { current ->
+            val draft = transform(current.draft)
+            val editing = current.editing
+            current.copy(
+                draft = draft,
+                error = null,
+                backendTouched = current.backendTouched ||
+                    (editing && draft.backend != current.draft.backend),
+                mailTouched = current.mailTouched ||
+                    (editing && mailFieldsChanged(current.draft, draft)),
+                skillsTouched = current.skillsTouched ||
+                    (editing && (draft.selectedSkills != current.draft.selectedSkills ||
+                        draft.initialSkills != current.draft.initialSkills)),
+            )
+        }
+    }
+
+    /** 载入完整配置并预填编辑表单。id 与工作区只展示，不参与保存。 */
+    fun loadForEdit(agentId: String) {
+        if (agentId.isBlank()) return
+        _state.update {
+            it.copy(
+                editingAgentId = agentId,
+                draft = AgentCreateDraft(),
+                editRaw = null,
+                editLoading = true,
+                editError = null,
+                fieldTouched = false,
+                backendTouched = false,
+                mailTouched = false,
+                skillsTouched = false,
+            )
+        }
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { openAgentRaw(agentId) } }
+                .onSuccess { raw ->
+                    _state.update {
+                        it.copy(
+                            draft = agentDraftFromRaw(raw),
+                            editRaw = raw,
+                            editMailOriginal = agentMailIdentity(raw),
+                            editLoading = false,
+                            editError = null,
+                        )
+                    }
+                    loadOptions(force = true)
+                }
+                .onFailure { e ->
+                    _state.update {
+                        it.copy(
+                            editLoading = false,
+                            editError = ErrorText.of(e),
+                        )
+                    }
+                }
+        }
     }
 
     fun touch() {

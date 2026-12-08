@@ -60,6 +60,31 @@ fun VoiceWhisperApiPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Voice transcription page 360", widthDp = 360, heightDp = 900, showBackground = true)
+@Composable
+fun VoiceTranscriptionPagePreview() {
+    QwenPawTheme(mode = ThemeMode.LIGHT) {
+        VoiceTranscriptionScreen(
+            state = VoiceServerUiState(
+                audioMode = "auto",
+                providerType = "whisper_api",
+                configuredProviderId = "openai",
+                providers = providers,
+                model = "whisper-1",
+                ffmpegInstalled = true,
+                loaded = true,
+            ),
+            onBack = {},
+            onLoad = {},
+            onAudioMode = {},
+            onProviderType = {},
+            onProvider = {},
+            onModel = {},
+        )
+    }
+}
+
+@PreviewTest
 @Preview(name = "Voice native missing ffmpeg 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
 fun VoiceNativeMissingFfmpegPreview() {

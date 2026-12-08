@@ -808,7 +808,6 @@ private fun QwenPawNav(
             ConsoleEntryId.LOCAL_MODELS -> navigator.open(AppRoutes.CONSOLE_LOCAL_MODELS)
             ConsoleEntryId.SKILL_POOL -> navigator.open(AppRoutes.CONSOLE_SKILL_POOL)
             ConsoleEntryId.SECURITY -> navigator.open(AppRoutes.CONSOLE_SECURITY)
-            ConsoleEntryId.MAIL -> navigator.open(AppRoutes.CONSOLE_MAIL)
             ConsoleEntryId.ENVIRONMENTS -> navigator.open(AppRoutes.CONSOLE_ENVS)
             ConsoleEntryId.OFFLOAD -> navigator.open(AppRoutes.CONSOLE_OFFLOAD)
             ConsoleEntryId.TOKEN_USAGE -> {
@@ -1926,6 +1925,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     agentProfileParent.value = null
                     navigator.open(AppRoutes.agentProfile(id))
                 },
+                onOpenAgentEdit = { id -> navigator.open(AppRoutes.agentEdit(id)) },
                 onOpenChat = { chatId ->
                     chatVm.openChat(chatId)
                     navigator.open(AppRoutes.CHAT)
@@ -1952,6 +1952,16 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     agentProfileParent.value = null
                     if (parent == null || !navigator.popTo(parent)) navigator.back()
                 },
+            )
+            AppPage.AGENT_EDIT -> AgentEditRoute(
+                viewModel = viewModel,
+                agentId = routeArgs?.getString("agentId").orEmpty(),
+                onBack = { navigator.back() },
+                onOpenMailAcl = {
+                    viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.MAIL)
+                    navigator.open(AppRoutes.CONSOLE_ACL)
+                },
+                onOpenMarket = { navigator.open(AppRoutes.CONSOLE_MARKET) },
             )
             AppPage.RUNNING_CONFIG -> RunningConfigRoute(
                 viewModel = viewModel,
@@ -2140,15 +2150,6 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onRefreshPlugins = viewModel.market::refreshPlugins,
                 )
             }
-
-            AppPage.MAIL -> MailRoute(
-                viewModel = viewModel,
-                onBack = { navigator.back() },
-                onOpenAccessControl = {
-                    viewModel.acl.setTab(io.qwenpaw.node.ui.acl.AclTab.MAIL)
-                    navigator.open(AppRoutes.CONSOLE_ACL)
-                },
-            )
 
             AppPage.ACL -> {
                 LaunchedEffect(Unit) { viewModel.acl.refresh() }
@@ -2365,6 +2366,8 @@ settingsStateHolder.SaveableStateProvider("settings") {
             AppPage.SETTINGS -> settingsContent()
             // 智能体创建独立页在 S4 接入；在此之前路由存在但立即返回，避免不可达的空页。
             AppPage.AGENT_CREATE -> {
+                // 从编辑页返回后再进新建，必须清掉编辑态的预填与只读标记。
+                LaunchedEffect(Unit) { viewModel.agentCreate.reset() }
                 val createState by viewModel.agentCreate.state.collectAsState()
                 val harness by viewModel.runtime.harness.collectAsState()
                 val bridge = appState.bridgeStatus
@@ -3363,27 +3366,6 @@ private fun ChannelAclAccessRoute(
     )
 }
 
-/** 邮件页。单独成函数，避免导航 lambda 超过 JVM 方法大小上限。 */
-@Composable
-private fun MailRoute(
-    viewModel: AppViewModel,
-    onBack: () -> Unit,
-    onOpenAccessControl: () -> Unit,
-) {
-    val state by viewModel.mail.state.collectAsState()
-    io.qwenpaw.node.ui.mail.MailScreen(
-        state = state,
-        onBack = onBack,
-        onEnsureLoaded = viewModel.mail::ensureLoaded,
-        onRefresh = viewModel.mail::load,
-        onPushMode = viewModel.mail::setPushMode,
-        onAccessControl = viewModel.mail::setAccessControl,
-        onOpenAccessControl = onOpenAccessControl,
-        onDismissNotice = viewModel.mail::dismissNotice,
-        onSaveConfig = viewModel.mail::saveConfig,
-    )
-}
-
 /** 运行配置页。单独成函数，避免导航 lambda 超过 JVM 方法大小上限。 */
 @Composable
 private fun RunningConfigRoute(
@@ -3623,6 +3605,7 @@ private fun AgentsRoute(
     onOpenCreate: () -> Unit,
     onOpenConfig: (String) -> Unit,
     onOpenProfile: (String) -> Unit,
+    onOpenAgentEdit: (String) -> Unit,
     onOpenChat: (String) -> Unit,
     onNewChat: () -> Unit,
     onOpenPortability: (String) -> Unit,
@@ -3649,7 +3632,6 @@ private fun AgentsRoute(
         onEnsureLoaded = {},
         onOpenCreate = onOpenCreate,
         onCopy = viewModel.agents::copy,
-        onRename = viewModel.agents::rename,
         onSetEnabled = viewModel.agents::setEnabled,
         onSetPinned = viewModel.agents::setPinned,
         onMove = viewModel.agents::move,
@@ -3657,6 +3639,7 @@ private fun AgentsRoute(
         onUseAsCurrent = viewModel.agents::useAsCurrent,
         onOpenConfig = onOpenConfig,
         onOpenProfile = onOpenProfile,
+        onOpenAgentEdit = onOpenAgentEdit,
         chats = chatState.chats,
         onOpenChat = onOpenChat,
         onNewChat = onNewChat,
@@ -3708,8 +3691,98 @@ private fun AgentProfileRoute(
             presentationStore = presentationStore,
             defaultAgentAvatarFile = defaultAgentAvatarFile,
             chats = chats,
-            onRename = viewModel.agents::rename,
             onBack = onBack,
+        )
+    }
+}
+
+/** 编辑智能体数据。独立路由 + 内部自取状态，避免导航 lambda 继续膨胀。 */
+@Composable
+private fun AgentEditRoute(
+    viewModel: AppViewModel,
+    agentId: String,
+    onBack: () -> Unit,
+    onOpenMailAcl: () -> Unit,
+    onOpenMarket: () -> Unit,
+) {
+    val state by viewModel.agentCreate.state.collectAsState()
+    val harness by viewModel.runtime.harness.collectAsState()
+    LaunchedEffect(agentId) { viewModel.agentCreate.loadForEdit(agentId) }
+
+    fun leave() {
+        viewModel.agentCreate.reset()
+        onBack()
+    }
+
+    if (state.editLoading || (state.editingAgentId == null && state.editError == null)) {
+        androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
+            io.qwenpaw.node.ui.design.QwenTopBar(
+                title = stringResource(R.string.agent_edit_scope_agent),
+                onBack = { leave() },
+            )
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.CircularProgressIndicator()
+            }
+        }
+    } else if (state.editError != null) {
+        androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
+            io.qwenpaw.node.ui.design.QwenTopBar(
+                title = stringResource(R.string.agent_edit_scope_agent),
+                onBack = { leave() },
+            )
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(text = state.editError.orEmpty())
+                TextButton(onClick = { viewModel.agentCreate.loadForEdit(agentId) }) {
+                    Text(text = stringResource(R.string.action_retry))
+                }
+            }
+        }
+    } else {
+        io.qwenpaw.node.ui.agents.AgentCreateScreen(
+            state = state,
+            portabilityReady = false,
+            onBack = { leave() },
+            onDraftChange = viewModel.agentCreate::updateDraft,
+            onTouch = viewModel.agentCreate::touch,
+            onEnsureOptions = { viewModel.agentCreate.loadOptions(force = true) },
+            onSave = { done ->
+                viewModel.agents.updateAgent(
+                    agentId = agentId,
+                    draft = state.draft,
+                    touched = io.qwenpaw.node.ui.agents.AgentEditTouched(
+                        backend = state.backendTouched,
+                        mail = state.mailTouched,
+                        skills = state.skillsTouched,
+                    ),
+                ) { message ->
+                    viewModel.agentCreate.setError(message)
+                    done(if (message == null) agentId else null)
+                }
+            },
+            onOpenPortability = {},
+            harness = harness,
+            onLoadHarness = viewModel.runtime::loadHarness,
+            onProbeHarness = viewModel.runtime::probe,
+            onLoginHarness = viewModel.runtime::login,
+            onDismissHarnessLogin = viewModel.runtime::dismissLogin,
+            onOpenInstall = { url ->
+                if (url.isBlank()) {
+                    onOpenMarket()
+                } else {
+                    viewModel.market.openInstallUrlDialog(url)
+                    onOpenMarket()
+                }
+            },
+            onOpenMailAcl = onOpenMailAcl,
         )
     }
 }

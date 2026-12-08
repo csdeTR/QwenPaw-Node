@@ -106,6 +106,8 @@ token 与实例凭据存放在 `EncryptedSharedPreferences` 中，密钥由 Andr
 
 **第二，`session_id` 与 chat id 可能不是同一个值。**客户端在新建会话时传入形如 `mobile-xxxxxxxx` 的 `session_id`，它才是发起 SSE 对话时真正要使用的标识；而 `GET/DELETE` 等管理类端点用的是 chat id。把两者混用会得到 404，或把消息发进一个不存在的会话。
 
+**第三，发消息必须沿用所选会话自己的 `user_id`。** 服务端 `POST /api/console/chat` 用 `session_id + user_id + channel` 调 `get_or_create_chat`；console 建立的会话记录的是 console 侧身份（实测有 `default` / `tester` / `mobile-user`），不是登录账号。客户端若统一用实例用户名发送，服务端找不到会话就会新建一个 chat，表现为“消息发进了新对话”。正确做法是从 `ChatSpecDto` 取 `session_id`、`user_id` 与 `channel`，仅在字段缺失时回退；`session_id` 为空时回退到 chat id。同一 `session_id` 可能对应多个 console 会话，这也是必须带上原 `user_id` 才能命中正确会话的原因。
+
 ---
 
 ## 3、SSE 流
@@ -636,26 +638,26 @@ QwenPaw 没有推送通道，客户端只实现**本地**通知。
 
 ## 16、MiSans 字体：下载包与系统来源
 
-字体本体 15.8MB，且只有部分用户需要，因此不随 APK 打包。
+字体本体约 20MB，且只有部分用户需要，因此不随 APK 打包。
 
 ### 行为
 
 - 默认使用系统字体。设置页「强制使用 MiSans 字体」开关默认关闭，开启后选择来源：
-  - **字体包**：点击下载约 16MB 后落到 `files/fonts/`。两个字重分别对应 `MiSans-Static.ttf`（`usWeightClass = 400`）与 `MiSans.ttf`（`usWeightClass = 500`）。
+  - **字体包**：点击下载约 20MB 的单文件可变字体 `MiSansVF.ttf`（2026-12-08 实测 20,093,424 字节）后落到 `files/fonts/`。界面的常规与中等字重由可变轴生成：同一文件按 400 / 500 两档 `FontVariation.Settings` 接入，不再下载两个静态文件。
   - **系统自带**：直接读取设备已有字体文件，优先 `/system/fonts/MiSansVF.ttf` 及其 `/product/fonts/` 实际路径。HyperOS 没有名为 `MiSans` 的 font family，因此按文件加载，不按 family 名探测。
 - 系统来源不依赖下载，也不因探测失败禁用；文件不存在或无法解析时保持系统默认字体并给出提示。
-- 下载策略：两个字重先都下载到 `.tmp`，**全部成功后再原子改名**。任一失败则清空临时文件并回到未安装状态。
+- 下载策略：先写入 `.tmp`，校验响应声明的长度与落盘长度一致、且文件不小于 8MB 后**原子改名**；失败则清空临时文件并回到未安装状态。升级后首次下载成功时会删除旧版的 `misans_regular.ttf` 与 `misans_medium.ttf`。
 - MiSans 设置区始终使用系统默认字体，避免系统缺字时开关与说明也变成方框。
 
 ### 字体如何接入 Compose
 
-Theme 侧不再引用 `R.font.*`，而是把运行时的 `File` 包成 Compose 字体：`Font(file, weight)`，对应 `AndroidFontKt.Font-Ej4NQ78` 重载。系统来源同样走 `Font(file, weight)`；设置区通过 `SystemFontScope` 使用未套 MiSans 的基础排版。
+Theme 侧不再引用 `R.font.*`，而是把运行时的 `File` 包成 Compose 字体：同一个可变字体文件注册为常规与中等两个 `Font`，分别用 `FontVariation.Settings(FontVariation.weight(400/500))` 选取字重，对应 `AndroidFontKt.Font-Ej4NQ78` 重载。系统来源同样走 `Font(file, weight)`；设置区通过 `SystemFontScope` 使用未套 MiSans 的基础排版。
 
 ### 来源与许可
 
-下载字体来自 GitHub 镜像仓库 `adivenxnataly/MiSans`，版权归小米科技有限责任公司所有。
+字体从项目的分发地址 `https://dist.csdetr.dpdns.org/MiSansVF.ttf` 下载，版权归小米科技有限责任公司所有。
 
-MiSans 许可协议允许免费商用，但**明确禁止再分发字体本体**。因此本仓库不提交字体文件，应用也不随包分发，只在用户主动点击时从其 GitHub 原址下载；系统来源直接读取设备已有文件，不复制、不分发。仓库的 `.gitignore` 已排除 `res/font/*.ttf`，避免误提交。
+MiSans 许可协议允许免费商用，但**明确禁止再分发字体本体**。因此本仓库不提交字体文件，应用也不随包分发，只在用户主动点击时运行时下载；系统来源直接读取设备已有文件，不复制、不分发。仓库的 `.gitignore` 已排除 `res/font/*.ttf`，避免误提交。
 
 ---
 

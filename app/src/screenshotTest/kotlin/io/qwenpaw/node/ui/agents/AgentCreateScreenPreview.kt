@@ -137,3 +137,79 @@ fun AgentCreateSkillsPreview() {
         )
     }
 }
+
+private val editPreviewState = AgentCreateUiState(
+    editingAgentId = "test",
+    draft = AgentCreateDraft(
+        name = "test",
+        description = "测试智能体",
+        workspaceDir = "/home/csdetr/.qwenpaw/workspaces/test",
+    ),
+    skills = previewState.skills,
+    skillsLoaded = true,
+    backends = previewState.backends,
+    mailTouched = true,
+)
+
+@PreviewTest
+@Preview(name = "Agent edit 360", widthDp = 360, heightDp = 900, showBackground = true)
+@Composable
+fun AgentEditScreenPreview() {
+    QwenPawTheme(mode = ThemeMode.LIGHT) {
+        AgentCreateScreen(
+            state = editPreviewState,
+            portabilityReady = false,
+            onBack = {},
+            onDraftChange = { it },
+            onTouch = {},
+            onEnsureOptions = {},
+            onSave = {},
+            onOpenPortability = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Agent edit mail 360", widthDp = 360, heightDp = 900, showBackground = true)
+@Composable
+fun AgentEditMailPreview() {
+    QwenPawTheme(mode = ThemeMode.LIGHT) {
+        AgentCreateScreen(
+            state = editPreviewState.copy(
+                draft = editPreviewState.draft.copy(
+                    mailMode = AgentMailMode.PERSONAL,
+                    mailAccount = "test",
+                    mailDomain = "163.com",
+                ),
+            ),
+            portabilityReady = false,
+            onBack = {},
+            onDraftChange = { it },
+            onTouch = {},
+            onEnsureOptions = {},
+            onSave = {},
+            onOpenPortability = {},
+            initialSubPage = AgentCreateSubPage.MAIL,
+            onOpenMailAcl = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Agent edit skills guard 360", widthDp = 360, heightDp = 900, showBackground = true)
+@Composable
+fun AgentEditSkillsGuardPreview() {
+    QwenPawTheme(mode = ThemeMode.LIGHT) {
+        AgentCreateScreen(
+            state = editPreviewState,
+            portabilityReady = false,
+            onBack = {},
+            onDraftChange = { it },
+            onTouch = {},
+            onEnsureOptions = {},
+            onSave = {},
+            onOpenPortability = {},
+            initialSubPage = AgentCreateSubPage.SKILLS,
+        )
+    }
+}

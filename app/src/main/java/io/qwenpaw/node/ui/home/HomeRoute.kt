@@ -2,12 +2,14 @@ package io.qwenpaw.node.ui.home
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import io.qwenpaw.node.R
+import io.qwenpaw.node.avatar.AgentBackgroundFrame
 import io.qwenpaw.node.data.local.InstanceConfig
 import io.qwenpaw.node.ui.AppState
 import io.qwenpaw.node.ui.AppViewModel
@@ -75,10 +77,12 @@ fun HomeRoute(
     val agentAvatarFile = remember(currentAgentId, avatarVersion, defaultAgentAvatarFile) {
         presentationStore.avatar(currentAgentId.orEmpty()) ?: defaultAgentAvatarFile
     }
-    val agentBackgroundFile = remember(currentAgentId, darkTheme) {
-        presentationStore.background(currentAgentId.orEmpty(), darkTheme)
+    val presentationVersion by presentationStore.version.collectAsState()
+    val agentBackground = remember(currentAgentId, darkTheme, presentationVersion) {
+        presentationStore.backgroundSelection(currentAgentId.orEmpty(), darkTheme)
     }
-    val presentation = remember(currentAgentId) {
+    val agentBackgroundFile = agentBackground?.file
+    val presentation = remember(currentAgentId, presentationVersion) {
         presentationStore.get(currentAgentId.orEmpty())
     }
     val pluginVersion = (appState.bridgeStatus as? io.qwenpaw.node.data.plugin.BridgeStatus.Ready)
@@ -146,6 +150,10 @@ fun HomeRoute(
     val recentChats = orderedChats.take(3).map(::homeChat)
     val localChat = lastChatId?.let { id -> orderedChats.firstOrNull { it.id == id } }
     val continueChoices = orderedChats.map(::homeChat)
+    val agentDescription = agentsState.descriptions[currentAgentId]
+        ?: currentAgent?.description?.let { text ->
+            if (" | " in text) text.substringBefore(" | ") else ""
+        }.orEmpty()
     HomeScreen(
         state = HomeUiState(
             preferences = preferences,
@@ -167,13 +175,14 @@ fun HomeRoute(
                 ) {
                     stringResource(R.string.home_default_agent_role)
                 } else {
-                    plainSummary(currentAgent.description, 40)
+                    plainSummary(agentDescription, 40)
                 },
                 model = homeAgentModelLabel(chatState.currentModelLabel, currentAgent?.activeModel?.model),
                 approvalLabel = approvalLabel,
                 thinkingLabel = "",
                 avatarFile = agentAvatarFile,
                 backgroundFile = agentBackgroundFile,
+                backgroundFrame = agentBackground?.frame ?: AgentBackgroundFrame.DEFAULT,
                 brightness = presentation.brightness,
                 blurDp = presentation.blurDp,
             ),
@@ -342,7 +351,6 @@ private fun quickEntryIcon(id: ConsoleEntryId): androidx.compose.ui.graphics.vec
         ConsoleEntryId.LOCAL_MODELS -> QwenIcons.server
         ConsoleEntryId.SKILL_POOL -> QwenIcons.library
         ConsoleEntryId.SECURITY -> QwenIcons.shieldCheck
-        ConsoleEntryId.MAIL -> QwenIcons.mailCheck
         ConsoleEntryId.ENVIRONMENTS -> QwenIcons.fileCode
         ConsoleEntryId.OFFLOAD -> QwenIcons.archive
         ConsoleEntryId.TOKEN_USAGE -> QwenIcons.barChart

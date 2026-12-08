@@ -1,6 +1,7 @@
 package io.qwenpaw.node.ui.home
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import io.qwenpaw.node.avatar.AgentBackgroundFrame
 import io.qwenpaw.node.ui.ServerLinkState
 import io.qwenpaw.node.ui.console.ConsoleAgentOption
 import java.io.File
@@ -23,6 +24,7 @@ data class HomeAgentUi(
     val thinkingLabel: String,
     val avatarFile: File?,
     val backgroundFile: File?,
+    val backgroundFrame: AgentBackgroundFrame = AgentBackgroundFrame.DEFAULT,
     val brightness: Float,
     val blurDp: Float,
 )

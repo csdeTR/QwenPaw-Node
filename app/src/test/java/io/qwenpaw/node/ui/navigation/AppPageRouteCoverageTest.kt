@@ -15,6 +15,7 @@ class AppPageRouteCoverageTest {
 
     private val parameterised = setOf(
         AppPage.AGENT_PROFILE,
+        AppPage.AGENT_EDIT,
         AppPage.SKILL_CONFIG,
         AppPage.CHANNEL_CONFIG,
         AppPage.CHANNEL_ACL_PENDING,
@@ -34,6 +35,7 @@ class AppPageRouteCoverageTest {
     @Test
     fun parameterisedPagesUseDedicatedBuilders() {
         assertTrue(AppRoutes.agentProfile("x").startsWith("agents/profile/"))
+        assertTrue(AppRoutes.agentEdit("x").startsWith("agents/edit/"))
         assertTrue(AppRoutes.skillConfig("x").startsWith("console/skills/config/"))
         assertTrue(AppRoutes.channelConfig("x").startsWith("console/channels/"))
         assertTrue(

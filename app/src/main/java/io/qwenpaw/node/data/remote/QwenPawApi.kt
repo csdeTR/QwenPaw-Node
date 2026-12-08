@@ -2888,11 +2888,12 @@ class QwenPawApi(
         userId: String,
         parts: List<JsonObject>,
         reconnect: Boolean = false,
+        channel: String = "console",
     ): String {
         val payload = buildJsonObject {
             put("session_id", sessionId)
             put("user_id", userId)
-            put("channel", "console")
+            put("channel", channel)
             if (reconnect) put("reconnect", true)
             put(
                 "input",

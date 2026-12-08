@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import io.qwenpaw.node.avatar.AgentBackgroundFrame
 
 class AgentPresentationTest {
 
@@ -29,8 +30,9 @@ class AgentPresentationTest {
     fun `codec round trip and bad json fallback`() {
         val all = mapOf(
             "default" to AgentPresentation(
-                avatarFile = "default_avatar.jpg",
+                avatarFile = "default_avatar.png",
                 lightBackgroundFile = "default_light.jpg",
+                lightBackgroundFrame = AgentBackgroundFrame(0.2f, 0.8f, 2.5f),
                 brightness = 1.2f,
                 enterChatId = "c1",
             ),
@@ -39,9 +41,29 @@ class AgentPresentationTest {
         val decoded = AgentPresentationCodec.decode(AgentPresentationCodec.encode(all))
         assertEquals(all.keys, decoded.keys)
         assertEquals("c1", decoded.getValue("default").enterChatId)
+        assertEquals(0.2f, decoded.getValue("default").lightBackgroundFrame!!.focusX, 1e-6f)
+        assertEquals(2.5f, decoded.getValue("default").lightBackgroundFrame!!.zoom, 1e-6f)
         assertTrue(decoded.getValue("qa").enterNewChat)
 
         assertTrue(AgentPresentationCodec.decode("{broken").isEmpty())
         assertTrue(AgentPresentationCodec.decode(null).isEmpty())
+    }
+
+    @Test
+    fun `old json without frame fields decodes with null frames`() {
+        val raw = """{"items":{"default":{"avatarFile":"a.png","lightBackgroundFile":"l.jpg"}}}"""
+        val decoded = AgentPresentationCodec.decode(raw).getValue("default")
+        assertNull(decoded.lightBackgroundFrame)
+        assertNull(decoded.darkBackgroundFrame)
+    }
+
+    @Test
+    fun `normalize clamps background frame`() {
+        val value = AgentPresentation(
+            lightBackgroundFrame = AgentBackgroundFrame(-1f, 2f, 9f),
+        ).normalized()
+        assertEquals(0f, value.lightBackgroundFrame!!.focusX, 1e-6f)
+        assertEquals(1f, value.lightBackgroundFrame!!.focusY, 1e-6f)
+        assertEquals(AgentBackgroundFrame.MAX_ZOOM, value.lightBackgroundFrame!!.zoom, 1e-6f)
     }
 }

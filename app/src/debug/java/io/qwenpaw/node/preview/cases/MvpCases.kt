@@ -57,10 +57,6 @@ val agentsCase = PreviewCase(
             done(false)
             log.event("复制智能体")
         },
-        onRename = { _, _, _, done ->
-            done(false)
-            log.event("重命名智能体")
-        },
         onSetEnabled = { id, enabled -> log.event("启停 $id=$enabled") },
         onSetPinned = { id, pinned -> log.event("置顶 $id=$pinned") },
         onMove = { id, delta -> log.event("移动 $id $delta") },
