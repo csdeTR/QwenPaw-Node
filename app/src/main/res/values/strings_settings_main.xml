@@ -9,7 +9,6 @@
         <string name="settings_title_local">本机设置</string>
     <string name="settings_subtitle_local">只影响这台设备与本机连接</string>
     <string name="settings_action_download">下载</string>
-    <string name="settings_action_verify">验证</string>
     <string name="settings_action_preview">预览</string>
     <string name="settings_action_reset">重置</string>
     <string name="settings_action_share">分享</string>
@@ -96,8 +95,11 @@
     <string name="settings_chat_scale_subtitle">只影响对话正文；当前 %1$s</string>
     <string name="settings_page_margin_title">页面边距</string>
     <string name="settings_page_margin_subtitle">只影响页面内容；当前 %1$d dp，0 为水平铺满</string>
+    <string name="settings_card_radius_title">卡片圆角</string>
+    <string name="settings_card_radius_subtitle">只影响页面级卡片；当前 %1$d dp，0 为直角</string>
     <string name="settings_page_margin_unaffected_title">不受影响的页面</string>
-    <string name="settings_page_margin_unaffected_hint">以下页面使用沉浸式或固定边距，不随页面边距变化。</string>
+    <string name="settings_page_margin_unaffected_entry">查看不套用页面边距的页面清单</string>
+    <string name="settings_page_margin_unaffected_hint">以下页面使用沉浸式或固定边距，不随页面边距变化；其中的页面级卡片仍使用卡片圆角。</string>
     <string name="settings_page_margin_group_immersive">沉浸式与满宽</string>
     <string name="settings_page_margin_group_fixed">固定边距</string>
     <string name="settings_page_margin_overlays_hint">全屏弹层、图片查看器与对话框由自身控制内边距，不在此设置范围内。</string>
@@ -162,14 +164,12 @@
     <string name="settings_server_avatar_loaded">已读取网页端的头像</string>
 
     <!-- 消息显示页 -->
-    <string name="settings_message_width_title">消息宽度</string>
-    <string name="settings_message_width_subtitle">设置对话内容使用标准宽度或扩展到可用宽度。</string>
-    <string name="settings_message_width_standard">标准</string>
-    <string name="settings_message_width_wide">加宽</string>
     <string name="settings_show_reasoning_title">思考过程展示</string>
     <string name="settings_show_reasoning_subtitle">在对话中展示模型思考过程，不影响模型实际推理。</string>
-    <string name="settings_show_tools_title">工具展示</string>
-    <string name="settings_show_tools_subtitle">在对话中展示工具调用。</string>
+    <string name="settings_tool_display_title">工具展示</string>
+    <string name="settings_tool_display_subtitle">选择工具卡片的展示方式。</string>
+    <string name="settings_tool_display_card">卡片视图</string>
+    <string name="settings_tool_display_raw">原始参数</string>
     <string name="settings_notify_title">通知</string>
     <string name="settings_notify_subtitle">仅在应用不在前台时提醒；系统通知关闭时不会提醒。</string>
     <string name="settings_notify_approval_title">审批提醒</string>
@@ -262,13 +262,12 @@
     <string name="settings_instance_address_marker_session">（本次指定）</string>
     <string name="settings_instance_address_marker_saved">（已指定）</string>
         <string name="settings_instance_agent_chip">智能体 %1$s</string>
-    <string name="settings_instance_address_collapse">收起地址</string>
+    <string name="settings_instance_diagnostics_chip">连接诊断</string>
+    <string name="settings_instance_tunnel_chip">SSH 隧道</string>
     <string name="settings_instance_address_choose">选择地址</string>
     <string name="settings_instance_credentials_saved">本机已保存登录凭据</string>
-    <string name="settings_session_address_label">本次使用：%1$s</string>
-    <string name="settings_session_address_auto">自动选择</string>
     <string name="settings_instance_address_auto_ordered">自动选择（按列表顺序）</string>
-    <string name="settings_session_address_hint">「本次使用」只影响这次打开；长期偏好请在编辑实例里设置。</string>
+    <string name="settings_session_address_hint">「本次使用」只影响这次打开；长期偏好由「使用时机」决定。</string>
     <string name="settings_address_selected_desc">已选择</string>
 
     <!-- 受信任的连接 -->
@@ -390,4 +389,6 @@
     <string name="voice_capability_missing">未安装</string>
     <string name="voice_native_hint">原生音频模式由客户端直接处理音频，不依赖服务端 ffmpeg。</string>
     <string name="voice_local_missing">本地 Whisper 未就绪，缺少必要依赖。请安装 ffmpeg 与 openai-whisper，或改用其他转写方式。</string>
+    <string name="settings_nav_ssh_keys">SSH 私钥库</string>
+    <string name="settings_nav_ssh_keys_sub">直连与隧道共用的私钥</string>
 </resources>

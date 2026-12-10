@@ -28,11 +28,15 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +59,9 @@ import io.qwenpaw.node.ui.common.rememberSecretVisibility
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenFieldHeader
 import kotlinx.coroutines.launch
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import io.qwenpaw.node.ui.theme.QwenIcons
 
 /**
@@ -69,8 +76,18 @@ import io.qwenpaw.node.ui.theme.QwenIcons
  * 摆在首次启动的路径上只会让人怀疑自己是不是漏填了什么。需要多地址的人
  * 可以在设置里用填表方式再补。
  */
+private val wizardAddressesSaver =
+    listSaver<MutableState<List<AddressEntry>>, String>(
+        save = { state -> state.value.map { Json.encodeToString(it) } },
+        restore = { saved ->
+            mutableStateOf(saved.map { Json.decodeFromString<AddressEntry>(it) })
+        },
+    )
+
 @Composable
 fun InstanceWizard(
+    /** 由宿主提供的占用空间；放在 Column 里时传 `Modifier.weight(1f)`。 */
+    modifier: Modifier = Modifier,
     connecting: Boolean,
     error: String?,
     onFinish: (InstanceDraft) -> Unit,
@@ -135,12 +152,54 @@ fun InstanceWizard(
     ) -> List<AgentDto> = { _, _, _ -> emptyList() },
     /** 首启时第 1 步的返回：回到扫码/交互式选择页。设置页内为 null。 */
     onExit: (() -> Unit)? = null,
+    /** 为 SSH 隧道条目临时启动隧道，返回「地址 id → 本地 URL」。 */
+    onEnsureTunnels: suspend (
+        instanceId: String,
+        entries: List<io.qwenpaw.node.data.local.AddressEntry>,
+    ) -> Map<String, String> = { _, _ -> emptyMap() },
+    /** 离开向导时停掉为验证临时拉起的隧道；完成连接时不调用。 */
+    onStopTunnels: () -> Unit = {},
+    /** 地址子页或私钥库覆盖时通知宿主隐藏顶栏。 */
+    onSubPageOpenChange: (Boolean) -> Unit = {},
 ) {
-    var step by remember { mutableStateOf(1) }
+    var step by rememberSaveable { mutableStateOf(1) }
+    val addressSection = rememberAddressEntrySectionState()
+
+    // 进入向导时就确定实例 id：临时隧道、正式连接、凭据与主机指纹都按它存取，
+    // 否则正式连接会生成新 id，刚信任的指纹在另一个域下读不到。
+    val draftInstanceId: String = rememberSaveable {
+        java.util.UUID.randomUUID().toString()
+    }
 
     // 第 1 步
-    var addresses by remember { mutableStateOf(listOf(io.qwenpaw.node.data.local.AddressEntry(url = ""))) }
-    var instanceName by remember { mutableStateOf("") }
+    // 地址统一为条目列表：从空白开始，由「添加地址 / 添加 SSH 隧道」进入子页。
+    var addresses by rememberSaveable(saver = wizardAddressesSaver) {
+        mutableStateOf(emptyList())
+    }
+    var tunnelUrls by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(addresses, onEnsureTunnels) {
+        val wanted = addresses.filter {
+            it.type == io.qwenpaw.node.data.local.AddressType.SSH &&
+                !it.tunnel?.host.isNullOrBlank() && !it.tunnel?.user.isNullOrBlank() &&
+                (it.tunnel?.keyId != null || !it.tunnel?.password.isNullOrBlank())
+        }
+        if (wanted.isEmpty()) {
+            tunnelUrls = emptyMap()
+        } else {
+            kotlinx.coroutines.delay(600)
+            tunnelUrls = onEnsureTunnels(draftInstanceId, wanted)
+        }
+    }
+    // 完成连接后隧道由实例连接流程接管；中途退出则要停掉验证用的临时隧道。
+    var finished by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose { if (!finished) onStopTunnels() }
+    }
+    // 连接失败后向导会留在原地；此时再退出仍要停掉临时隧道。
+    LaunchedEffect(error) {
+        if (error != null) finished = false
+    }
+    var instanceName by rememberSaveable { mutableStateOf("") }
     var verifying by remember { mutableStateOf(false) }
     var verified by remember { mutableStateOf(false) }
     var verifyMessage by remember { mutableStateOf<String?>(null) }
@@ -180,14 +239,38 @@ fun InstanceWizard(
 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val keyStore = remember(context) { io.qwenpaw.node.data.terminal.SshKeyStore(context) }
 
-    fun hosts(): List<String> = addresses.map { it.url.trim() }.filter { it.isNotBlank() }
+    fun hosts(): List<String> = addresses.mapNotNull { entry ->
+        when (entry.type) {
+            io.qwenpaw.node.data.local.AddressType.DIRECT -> entry.url.trim().takeIf { it.isNotBlank() }
+            io.qwenpaw.node.data.local.AddressType.SSH ->
+                tunnelUrls[entry.ensureId().id]?.takeIf { it.isNotBlank() }
+        }
+    }
     fun primaryHost(): String = hosts().firstOrNull().orEmpty()
+
+    /** 地址一改动，上一轮验证、登录判定与风险结论全部作废。 */
+    fun applyAddresses(next: List<io.qwenpaw.node.data.local.AddressEntry>) {
+        addresses = next
+        verified = false
+        verifyMessage = null
+        verifyFailed = false
+        needsLogin = null
+        securityNotice = null
+        versionWarning = null
+    }
 
     fun draft(): InstanceDraft = InstanceDraft(
         addresses = addresses.map {
             it.copy(url = it.url.trim(), alias = it.alias?.trim()?.takeIf(String::isNotBlank))
-        }.filter { it.url.isNotBlank() },
+        }.filter {
+            when (it.type) {
+                io.qwenpaw.node.data.local.AddressType.DIRECT -> it.url.isNotBlank()
+                io.qwenpaw.node.data.local.AddressType.SSH ->
+                    !it.tunnel?.host.isNullOrBlank() && !it.tunnel?.user.isNullOrBlank()
+            }
+        },
         instanceName = instanceName.trim(),
         username = username.trim(),
         password = password,
@@ -196,6 +279,7 @@ fun InstanceWizard(
         basicPassword = basicPassword,
         mode = loginMode,
         token = accessToken,
+        instanceId = draftInstanceId,
     )
 
     /** 反代凭据；两个都非空才生效。 */
@@ -203,14 +287,42 @@ fun InstanceWizard(
         io.qwenpaw.node.data.remote.BasicAuth(basicUser.trim(), basicPassword)
             .takeIf { basicUser.isNotBlank() && basicPassword.isNotBlank() }
 
+    /** 地址子页的就地验证：只测当前草稿这一条。 */
+    suspend fun verifyEntry(entry: io.qwenpaw.node.data.local.AddressEntry): AddressVerifyOutcome =
+        verifyAddressEntry(
+            context = context,
+            entry = entry,
+            instanceId = draftInstanceId,
+            basicAuth = proxyAuth(),
+            onEnsureTunnels = onEnsureTunnels,
+            verify = { hosts, basic, attempt -> onVerifyHosts(hosts, basic, attempt) },
+        )
+
     fun verify() {
-        val targets = hosts()
-        if (targets.isEmpty() || verifying) return
+        if (verifying) return
         verifying = true
         verifyMessage = null
         verifyFailed = false
         versionWarning = null
         scope.launch {
+            val wanted = addresses.filter {
+                it.type == io.qwenpaw.node.data.local.AddressType.SSH &&
+                    entryVerifiable(it)
+            }
+            var targets = hosts()
+            if (targets.isEmpty() && wanted.isNotEmpty()) {
+                val started = runCatching { onEnsureTunnels(draftInstanceId, wanted) }.getOrNull()
+                if (!started.isNullOrEmpty()) {
+                    tunnelUrls = started
+                    targets = hosts()
+                }
+            }
+            if (targets.isEmpty()) {
+                verifying = false
+                verifyFailed = true
+                verifyMessage = context.getString(R.string.address_ssh_tunnel_failed)
+                return@launch
+            }
             runCatching { onVerifyHosts(targets, proxyAuth()) {} }
                 .onSuccess { result ->
                     verified = !result.proxyAuthRequired
@@ -267,8 +379,14 @@ fun InstanceWizard(
                     verified = false
                     verifyFailed = true
                     versionWarning = null
-                    verifyMessage = io.qwenpaw.node.data.remote.ErrorText.ofWithHint(
+                    val tunnelByUrl = addresses.mapNotNull { entry ->
+                        val tunnel = entry.tunnel ?: return@mapNotNull null
+                        tunnelUrls[entry.ensureId().id]?.let { url -> url to tunnel }
+                    }.toMap()
+                    verifyMessage = io.qwenpaw.node.data.terminal.TunnelFailureText.ofVerifyFailure(
                         e,
+                        tunnelByUrl,
+                        primaryHost(),
                         io.qwenpaw.node.data.InstanceRepository.usesHttps(primaryHost()),
                     )
                 }
@@ -315,13 +433,10 @@ fun InstanceWizard(
             basicUser = pair.basicUser
             basicPassword = pair.basicPassword
         }
-        if (addresses.all { it.url.isBlank() } && pair.addresses.isNotEmpty()) {
-            addresses = pair.addresses.mapIndexed { index, address ->
-                io.qwenpaw.node.data.local.AddressEntry(
-                    url = address,
-                    alias = pair.aliases.getOrNull(index)?.takeIf { it.isNotBlank() },
-                )
-            }
+        if (addresses.all { it.url.isBlank() } &&
+            (pair.entries.isNotEmpty() || pair.addresses.isNotEmpty())
+        ) {
+            addresses = pairAddressEntries(pair)
             verified = false
             needsLogin = null
         }
@@ -360,13 +475,13 @@ fun InstanceWizard(
         if (step == 3 && agents.isEmpty() && !loadingAgents) loadAgents()
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .padding(horizontal = horizontalPadding, vertical = 16.dp),
-    ) {
-        StepIndicator(step = step, total = 3)
+    ) {        StepIndicator(step = step, total = 3)
         Spacer(Modifier.height(18.dp))
         QwenCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -395,18 +510,8 @@ fun InstanceWizard(
                 when (step) {
             1 -> StepServer(
                 addresses = addresses,
-                onAddresses = {
-                    addresses = it
-                    // 地址一改动，之前的验证结论就作废，否则用户改了地址但按钮仍是亮的。
-                    verified = false
-                    verifyMessage = null
-                    verifyFailed = false
-                    // 「是否要登录」也是上一个地址的结论。
-                    needsLogin = null
-                    // 风险结论同样作废：它描述的是上一个地址。
-                    securityNotice = null
-                    versionWarning = null
-                },
+                addressSection = addressSection,
+                onAddresses = ::applyAddresses,
                 instanceName = instanceName,
                 onInstanceName = { instanceName = it },
                 basicUser = basicUser,
@@ -578,7 +683,10 @@ fun InstanceWizard(
                             if (failure == null) step = 3 else loginIssue = failure
                         }
                     }
-                    else -> onFinish(draft())
+                    else -> {
+                        finished = true
+                        onFinish(draft())
+                    }
                 }
             },
         )
@@ -607,6 +715,16 @@ fun InstanceWizard(
             )
         }
         Spacer(Modifier.height(16.dp))
+    }
+    AddressEntryOverlays(
+        entries = addresses,
+        onChange = ::applyAddresses,
+        state = addressSection,
+        currentKind = io.qwenpaw.node.data.NetworkMonitor.Snapshot.KIND_OTHER,
+        currentSsid = null,
+        onSubPageOpenChange = onSubPageOpenChange,
+        onVerifyEntry = ::verifyEntry,
+    )
     }
 
     securityNotice?.let { notice ->
@@ -652,6 +770,64 @@ fun InstanceWizard(
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = { loginIssue = null }) {
                     Text(stringResource(R.string.wizard_got_it))
+                }
+            },
+        )
+    }
+
+    val keyTunnels = addresses.indices.filter { index ->
+        val entry = addresses.getOrNull(index) ?: return@filter false
+        entry.type == io.qwenpaw.node.data.local.AddressType.SSH &&
+            entry.tunnel?.auth == io.qwenpaw.node.data.terminal.SshAuthType.KEY &&
+            entry.tunnel?.keyId == null
+    }
+    if (scannedPair != null && keyTunnels.isNotEmpty()) {
+        val keys = keyStore.list()
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { onConsumeScannedPair() },
+            title = { Text(stringResource(R.string.wizard_tunnel_keys_title)) },
+            text = {
+                Column {
+                    Text(
+                        stringResource(R.string.wizard_tunnel_keys_intro),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    keyTunnels.forEach { index ->
+                        val entry = addresses[index]
+                        val copy = entry.tunnel ?: return@forEach
+                        Spacer(Modifier.height(8.dp))
+                        val currentId = copy.keyId
+                        val currentLabel = currentId?.let { keyStore.meta(it)?.label }
+                        Text(
+                            text = copy.host + "  " +
+                                (currentLabel ?: stringResource(R.string.wizard_tunnel_keys_pick)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (keys.isEmpty()) return@clickable
+                                    val next = keys.getOrNull(
+                                        (keys.indexOfFirst { it.id == currentId } + 1).mod(keys.size),
+                                    ) ?: keys.first()
+                                    addresses = addresses.toMutableList().also { list ->
+                                        list[index] = entry.copy(tunnel = copy.copy(keyId = next.id))
+                                    }
+                                }
+                                .padding(vertical = 6.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    enabled = keyTunnels.all { addresses[it].tunnel?.keyId != null },
+                    onClick = { onConsumeScannedPair() },
+                ) { Text(stringResource(R.string.wizard_tunnel_keys_ready)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { onConsumeScannedPair() }) {
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
         )
@@ -808,6 +984,7 @@ internal fun wizardSecondStepCanAdvance(
 @Composable
 private fun StepServer(
     addresses: List<io.qwenpaw.node.data.local.AddressEntry>,
+    addressSection: AddressEntrySectionState,
     onAddresses: (List<io.qwenpaw.node.data.local.AddressEntry>) -> Unit,
     instanceName: String,
     onInstanceName: (String) -> Unit,
@@ -854,17 +1031,11 @@ private fun StepServer(
         hint = stringResource(R.string.wizard_required),
     )
     Spacer(Modifier.height(6.dp))
-    AddressListEditor(
+    AddressEntryListSection(
         entries = addresses,
-        onChange = { next, _ -> onAddresses(next) },
+        onChange = onAddresses,
+        state = addressSection,
     )
-    Spacer(Modifier.height(4.dp))
-    Text(
-        text = stringResource(R.string.wizard_address_https_hint),
-        style = MaterialTheme.typography.labelSmall,
-        color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
-    )
-
     Spacer(Modifier.height(10.dp))
     // 反向代理验证收在折叠项里：多数人没有反代，把它铺开会让第 1 步多出两个
     // 用不到的输入框。只有验证时真的被拦住，才自动展开并给说明。
@@ -935,7 +1106,7 @@ private fun StepServer(
     }
 
     Spacer(Modifier.height(16.dp))
-    val canVerify = addresses.any { it.url.isNotBlank() } && !verifying
+    val canVerify = addressesVerifiable(addresses) && !verifying
     OutlinedButton(
         onClick = onVerify,
         enabled = canVerify,
@@ -1372,5 +1543,4 @@ private fun WizardButton(
         }
     }
 }
-
 private const val BRIDGE_REPO_URL = "https://github.com/csdeTR/QwenPaw-Node-Bridge"

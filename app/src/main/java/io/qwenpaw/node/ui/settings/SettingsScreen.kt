@@ -1,5 +1,6 @@
 package io.qwenpaw.node.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -43,6 +44,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.data.InstanceRepository
 import io.qwenpaw.node.data.NetworkMonitor
 import io.qwenpaw.node.data.local.AddressEntry
 import io.qwenpaw.node.data.local.InstanceConfig
@@ -131,6 +135,14 @@ internal fun SettingsScreen(
     onOpenHomeSettings: () -> Unit = {},
     onOpenTabBarSettings: () -> Unit = {},
     onOpenBrowserDiagnostics: () -> Unit = {},
+    onOpenSshKeys: () -> Unit = {},
+    /** 为 SSH 隧道条目临时启动隧道，返回「地址 id → 本地 URL」。 */
+    onEnsureTunnels: suspend (
+        instanceId: String,
+        entries: List<io.qwenpaw.node.data.local.AddressEntry>,
+    ) -> Map<String, String> = { _, _ -> emptyMap() },
+    /** 离开表单时停掉验证用的隧道；保存成功时由实例连接流程接管。 */
+    onStopTunnels: () -> Unit = {},
     onSwitch: (String) -> Unit,
     onRemove: (String) -> Unit,
     /** 编辑实例并验证凭据；返回 null 表示已保存，否则是给界面显示的原因。 */
@@ -197,15 +209,21 @@ internal fun SettingsScreen(
     onChooseSessionAddress: (instanceId: String, url: String?) -> Unit = { _, _ -> },
     /** 查询本次运行已指定的地址。用于在地址清单里标出当前值。 */
     sessionAddressOf: (instanceId: String) -> String? = { null },
-    /** 只验证单条地址，结果由调用方以 Toast 呈现。 */
-    onVerifySingleAddress: (instanceId: String, url: String) -> Unit = { _, _ -> },
     /** 当前网络类型与 WiFi 名称，用于地址编辑区提示。 */
     currentNetKind: String = NetworkMonitor.Snapshot.KIND_OTHER,
     currentSsid: String? = null,
+    /** 连接诊断读取地址探测结果与隧道状态。 */
+    repository: InstanceRepository? = null,
+    network: NetworkMonitor.Snapshot = NetworkMonitor.Snapshot(currentNetKind, currentSsid),
+    online: Boolean = true,
     onThemeMode: (ThemeMode) -> Unit,
     onUiScale: (Float) -> Unit,
     onChatScale: (Float) -> Unit,
     onPagePadding: (Int) -> Unit,
+    cardRadius: Int = io.qwenpaw.node.ui.theme.CardRadius.DEFAULT_DP,
+    onCardRadius: (Int) -> Unit = {},
+    /** 重新运行首次外观引导。 */
+    onRunAppearanceOnboarding: () -> Unit = {},
     onUseMiSans: (Boolean) -> Unit,
     onCompactList: (Boolean) -> Unit,
     onKeepScreenOn: (Boolean) -> Unit,
@@ -274,13 +292,11 @@ internal fun SettingsScreen(
     onExportLogs: () -> Unit = {},
     showMessageStats: Boolean = false,
     onShowMessageStats: (Boolean) -> Unit = {},
-    messageWidth: io.qwenpaw.node.ui.chat.MessageWidth =
-        io.qwenpaw.node.ui.chat.MessageWidth.STANDARD,
-    onMessageWidth: (io.qwenpaw.node.ui.chat.MessageWidth) -> Unit = {},
     showReasoning: Boolean = true,
     onShowReasoning: (Boolean) -> Unit = {},
-    showTools: Boolean = true,
-    onShowTools: (Boolean) -> Unit = {},
+    toolDisplay: io.qwenpaw.node.ui.chat.ToolDisplay =
+        io.qwenpaw.node.ui.chat.ToolDisplay.CARD,
+    onToolDisplay: (io.qwenpaw.node.ui.chat.ToolDisplay) -> Unit = {},
     notifyApproval: Boolean = true,
     onNotifyApproval: (Boolean) -> Unit = {},
     notifyReplyDone: Boolean = true,
@@ -339,6 +355,8 @@ internal fun SettingsScreen(
     initialAdding: Boolean = false,
     initialAddMode: AddMode? = null,
     initialEditing: InstanceConfig? = null,
+    /** 预览直接打开编辑页里的诊断覆盖层。 */
+    initialDiagnosticsOpen: Boolean = false,
 ) {
     var adding by remember { mutableStateOf(initialAdding || initialAddMode != null) }
     // 待确认退出登录的实例。
@@ -348,6 +366,13 @@ internal fun SettingsScreen(
     // 添加实例的两种方式：null 表示在方式选择页，否则是具体形态。
     var addMode by remember { mutableStateOf(initialAddMode) }
     var editing by remember { mutableStateOf(initialEditing) }
+    // 编辑表单的退出确认与地址子页状态由宿主掌握，表单只负责判断脏与提交。
+    var editExitRequest by remember { mutableStateOf(0) }
+    var editSubPageOpen by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(editing?.id) {
+        editExitRequest = 0
+        editSubPageOpen = false
+    }
     var languagePicker by remember { mutableStateOf(false) }
     var askInstallBridge by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -419,9 +444,12 @@ internal fun SettingsScreen(
     // 顶栏与系统返回共用同一份层级判断：表单 → 方式选择 → 服务器列表；
     // 编辑与受信任连接都退回服务器列表，其它子页退回各自父级。
     val goBack: () -> Unit = {
-        when (val target = settingsBackTarget(nav.page, profileIsEntryRoot)) {
+        if (nav.page == SettingsPage.EDIT && editing != null) {
+            editExitRequest += 1
+        } else when (val target = settingsBackTarget(nav.page, profileIsEntryRoot)) {
             null -> onBack()
             SettingsPage.ADD_MODE -> addMode = null
+            SettingsPage.EDIT -> editExitRequest += 1
             else -> {
                 adding = false
                 addMode = null
@@ -568,6 +596,7 @@ internal fun SettingsScreen(
     // 添加实例先选方式：填表适合熟手，引导适合不清楚各项含义的人。
     SettingsPage.ADD_MODE, SettingsPage.ADD_FORM, SettingsPage.ADD_WIZARD -> {
         var addProxyAuthOpen by remember(current.addMode) { mutableStateOf(false) }
+        var addSubPageOpen by remember(current.addMode) { mutableStateOf(false) }
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             // 反代二级页自己处理系统栏与键盘；打开时不能再让父层留一遍。
@@ -585,7 +614,7 @@ internal fun SettingsScreen(
                     // 否则表单下半部分始终被挡住。
                     .then(if (addProxyAuthOpen) Modifier else Modifier.imePadding()),
             ) {
-                if (!addProxyAuthOpen) {
+                if (!addProxyAuthOpen && !addSubPageOpen) {
                     QwenTopBar(
                         title = stringResource(R.string.settings_title_local),
                         statusBarsPadding = false,
@@ -634,9 +663,13 @@ internal fun SettingsScreen(
                         onOpenScanner = onOpenScanner,
                         proxyAuthOpen = addProxyAuthOpen,
                         onProxyAuthOpenChange = { addProxyAuthOpen = it },
+                        onEnsureTunnels = onEnsureTunnels,
+                        onStopTunnels = onStopTunnels,
+                        onSubPageOpenChange = { addSubPageOpen = it },
                     )
 
                     AddMode.WIZARD -> InstanceWizard(
+                        modifier = Modifier.weight(1f),
                         connecting = addConnecting,
                         error = addError,
                         onFinish = { draft ->
@@ -660,6 +693,9 @@ internal fun SettingsScreen(
                         onConsumeScannedPair = onConsumeScannedPair,
                         onOpenScanner = onOpenScanner,
                         onLoadAgentsWithToken = onLoadAgentsWithToken,
+                        onEnsureTunnels = onEnsureTunnels,
+                        onStopTunnels = onStopTunnels,
+                        onSubPageOpenChange = { addSubPageOpen = it },
                     )
                 }
             }
@@ -673,6 +709,19 @@ internal fun SettingsScreen(
         var editSaving by remember(instance.id) { mutableStateOf(false) }
         var editError by remember(instance.id) { mutableStateOf<String?>(null) }
         var showSshProfile by remember(instance.id) { mutableStateOf(false) }
+        var showDiagnostics by remember(instance.id) { mutableStateOf(initialDiagnosticsOpen) }
+        // 诊断是覆盖层，不离开编辑页；关闭时等滑出结束再恢复编辑页顶栏。
+        LaunchedEffect(showDiagnostics) {
+            if (showDiagnostics) {
+                editSubPageOpen = true
+            } else if (editSubPageOpen) {
+                kotlinx.coroutines.delay(AppTransitions.PAGE_DURATION_MS.toLong())
+                editSubPageOpen = false
+            }
+        }
+        DisposableEffect(instance.id) {
+            onDispose { editSubPageOpen = false }
+        }
         var editProxyAuthOpen by remember(instance.id) { mutableStateOf(false) }
         val sshProfileStore = remember(context, instance.id) {
             io.qwenpaw.node.data.terminal.SshProfileStore(context)
@@ -694,7 +743,7 @@ internal fun SettingsScreen(
                         .fillMaxSize()
                         .padding(padding),
                 ) {
-                    if (!editProxyAuthOpen) {
+                    if (!editProxyAuthOpen && !editSubPageOpen) {
                         QwenTopBar(
                             title = stringResource(R.string.settings_title_local),
                             statusBarsPadding = false,
@@ -756,14 +805,47 @@ internal fun SettingsScreen(
                         onOpenSshProfile = { showSshProfile = true },
                         proxyAuthOpen = editProxyAuthOpen,
                         onProxyAuthOpenChange = { editProxyAuthOpen = it },
+                        tunnelInstanceId = instance.id,
+                        onEnsureTunnels = onEnsureTunnels,
+                        onStopTunnels = onStopTunnels,
+                        exitRequest = editExitRequest,                        onExit = {
+                            editing = null
+                            editSubPageOpen = false
+                        },
+                        onSubPageOpenChange = { editSubPageOpen = it },
+                        onOpenDiagnostics = { showDiagnostics = true },
+                        savedAddresses = instance.addresses,
+                        sessionPick = sessionAddressOf(instance.id),
+                        preferredBaseUrl = instance.preferredBaseUrl,
+                        onChooseSessionAddress = { url ->
+                            onChooseSessionAddress(instance.id, url)
+                        },
+                        onChoosePreferredAddress = { url ->
+                            onChooseAddress(instance.id, url)
+                        },
                     )
                 }
             }
             if (showSshProfile) {
                 SshProfileScreen(
                     store = sshProfileStore,
+                    keyStore = io.qwenpaw.node.data.terminal.SshKeyStore(context),
                     instanceId = instance.id,
                     onBack = { showSshProfile = false },
+                )
+            }
+            AnimatedVisibility(
+                visible = showDiagnostics,
+                enter = AppTransitions.pushEnter(),
+                exit = AppTransitions.popExit(),
+            ) {
+                io.qwenpaw.node.ui.diagnostics.ConnectionDiagnosticsScreen(
+                    instance = instance,
+                    repository = repository,
+                    network = network,
+                    online = online,
+                    onBack = { showDiagnostics = false },
+                    backEnabled = showDiagnostics,
                 )
             }
         }
@@ -915,6 +997,13 @@ internal fun SettingsScreen(
                         )
                         Divider()
                         NavRow(
+                            icon = QwenIcons.shieldCheck,
+                            title = stringResource(R.string.settings_nav_ssh_keys),
+                            subtitle = stringResource(R.string.settings_nav_ssh_keys_sub),
+                            onClick = onOpenSshKeys,
+                        )
+                        Divider()
+                        NavRow(
                             icon = QwenIcons.globe,
                             title = stringResource(R.string.settings_nav_browser_diagnostics),
                             subtitle = stringResource(R.string.settings_nav_browser_diagnostics_sub),
@@ -951,10 +1040,7 @@ internal fun SettingsScreen(
                             onRemove = { pendingRemove = instance },
                             onEdit = { editing = instance },
                             onPickAgent = { onPickAgent(instance) },
-                            onChooseAddress = { url -> onChooseAddress(instance.id, url) },
-                            onChooseSessionAddress = { url -> onChooseSessionAddress(instance.id, url) },
                             sessionPick = sessionAddressOf(instance.id),
-                            onVerifySingle = { url -> onVerifySingleAddress(instance.id, url) },
                             onLogout = { logoutFor = instance },
                         )
                         if (index != instances.lastIndex) Divider()
@@ -1048,6 +1134,7 @@ internal fun SettingsScreen(
                 }
 
                 SettingsPage.APPEARANCE -> {
+                var showPageExceptions by remember { mutableStateOf(false) }
                 QwenCard {
                     // 主题不另起一行标题：三张预览卡下方各自写着「跟随系统」「浅色」「深色」，
                     // 选中的那张有描边，再加一行说明只是把同一件事说第二遍。
@@ -1086,6 +1173,13 @@ internal fun SettingsScreen(
                         onValueChange = onPagePadding,
                     )
                     Divider()
+                    CornerRadiusSlider(
+                        valueDp = cardRadius,
+                        onValueChange = onCardRadius,
+                    )
+                    Divider()
+                    PagePaddingExceptionButton { showPageExceptions = true }
+                    Divider()
                     // MiSans 与字号同属「字怎么显示」，放在外观组而不是通知组。
                     MiSansSection(
                         useMiSans = useMiSans,
@@ -1106,9 +1200,37 @@ internal fun SettingsScreen(
                         checked = lockPortrait,
                         onCheckedChange = onLockPortrait,
                     )
+                    Divider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onRunAppearanceOnboarding)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_appearance_onboarding_rerun),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.settings_appearance_onboarding_rerun_subtitle,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = QwenIcons.chevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
-                Spacer(Modifier.height(12.dp))
-                PagePaddingExceptionList()
+                if (showPageExceptions) {
+                    PagePaddingExceptionSheet { showPageExceptions = false }
+                }
                 }
 
                 SettingsPage.LANGUAGE -> {
@@ -1210,28 +1332,6 @@ internal fun SettingsScreen(
                 SettingsPage.MESSAGES -> {
                 QwenCard {
                     SettingLabel(
-                        stringResource(R.string.settings_message_width_title),
-                        stringResource(R.string.settings_message_width_subtitle),
-                    )
-                    ChipRow {
-                        Chip(
-                            text = stringResource(R.string.settings_message_width_standard),
-                            selected = messageWidth ==
-                                io.qwenpaw.node.ui.chat.MessageWidth.STANDARD,
-                            onClick = {
-                                onMessageWidth(io.qwenpaw.node.ui.chat.MessageWidth.STANDARD)
-                            },
-                        )
-                        Chip(
-                            text = stringResource(R.string.settings_message_width_wide),
-                            selected = messageWidth == io.qwenpaw.node.ui.chat.MessageWidth.WIDE,
-                            onClick = {
-                                onMessageWidth(io.qwenpaw.node.ui.chat.MessageWidth.WIDE)
-                            },
-                        )
-                    }
-                    Divider()
-                    SettingLabel(
                         stringResource(R.string.settings_assistant_collapse_title),
                         stringResource(R.string.settings_assistant_collapse_subtitle),
                     )
@@ -1259,12 +1359,27 @@ internal fun SettingsScreen(
                         onCheckedChange = onShowReasoning,
                     )
                     Divider()
-                    SwitchRow(
-                        title = stringResource(R.string.settings_show_tools_title),
-                        subtitle = stringResource(R.string.settings_show_tools_subtitle),
-                        checked = showTools,
-                        onCheckedChange = onShowTools,
+                    SettingLabel(
+                        stringResource(R.string.settings_tool_display_title),
+                        stringResource(R.string.settings_tool_display_subtitle),
                     )
+                    ChipRow {
+                        Chip(
+                            text = stringResource(R.string.settings_tool_display_card),
+                            selected = toolDisplay ==
+                                io.qwenpaw.node.ui.chat.ToolDisplay.CARD,
+                            onClick = {
+                                onToolDisplay(io.qwenpaw.node.ui.chat.ToolDisplay.CARD)
+                            },
+                        )
+                        Chip(
+                            text = stringResource(R.string.settings_tool_display_raw),
+                            selected = toolDisplay == io.qwenpaw.node.ui.chat.ToolDisplay.RAW,
+                            onClick = {
+                                onToolDisplay(io.qwenpaw.node.ui.chat.ToolDisplay.RAW)
+                            },
+                        )
+                    }
                     Divider()
                     SwitchRow(
                         title = stringResource(R.string.settings_show_stats_title),
@@ -1982,14 +2097,8 @@ private fun InstanceRow(
     onRemove: () -> Unit,
     onEdit: () -> Unit,
     onPickAgent: () -> Unit,
-    /** 保存长期偏好（写配置）。 */
-    onChooseAddress: (String?) -> Unit,
-    /** 只在本次运行生效的地址选择（不写配置）。 */
-    onChooseSessionAddress: (String?) -> Unit,
     /** 本次运行已指定的地址；null 表示自动。 */
     sessionPick: String?,
-    /** 只验证单条地址，结果通过 Toast 呈现。 */
-    onVerifySingle: (String) -> Unit,
     /** 退出登录：吊销服务端 token 并清本地凭据。 */
     onLogout: () -> Unit = {},
 ) {
@@ -1999,7 +2108,6 @@ private fun InstanceRow(
     val shown = sessionPick?.takeIf { url -> instance.addresses.any { it.url == url } }
         ?: chosen
         ?: instance.addresses.firstOrNull()?.url.orEmpty()
-    var pickingAddress by remember(instance.id) { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -2012,14 +2120,27 @@ private fun InstanceRow(
             Column(modifier = Modifier.weight(1f)) {
                 // 带「地址：」前缀是必须的：不带前缀时这一行紧接在实例名下方，
                 // 字号又小一号，读起来就是「实例名的别名」，而不是「这台服务器连在哪」。
-                val addressAlias = instance.addresses.firstOrNull { it.url == shown }?.alias
+                // SSH 条目的 url 本来就是空的（远端在 tunnel 里），用 displayAddress 显示
+                // 用户填写的主机与端口，否则这一行只剩一个「地址：」。
+                val sessionEntry = sessionPick
+                    ?.takeIf { url -> instance.addresses.any { it.url == url } }
+                    ?.let { url -> instance.addresses.firstOrNull { it.url == url } }
+                val chosenEntry = chosen?.let { url ->
+                    instance.addresses.firstOrNull { it.url == url }
+                }
+                val shownEntry = sessionEntry ?: chosenEntry ?: instance.addresses.firstOrNull()
+                val addressAlias = shownEntry?.alias
+                val addressText = when (shownEntry?.type) {
+                    io.qwenpaw.node.data.local.AddressType.SSH -> shownEntry.displayAddress
+                    else -> compactUrl(shown)
+                }
                 val addressLine = if (addressAlias.isNullOrBlank()) {
-                    stringResource(R.string.settings_instance_address, compactUrl(shown))
+                    stringResource(R.string.settings_instance_address, addressText)
                 } else {
                     stringResource(
                         R.string.settings_instance_address_with_alias,
                         addressAlias,
-                        compactUrl(shown),
+                        addressText,
                     )
                 }
                 val backupSuffix = if (instance.backupCount > 0) {
@@ -2118,30 +2239,6 @@ private fun InstanceRow(
                             color = MaterialTheme.colorScheme.secondary,
                         )
                     }
-                    // 有多个地址时才需要手动选择。只有一个地址时点开也没得选。
-                    if (instance.addresses.size > 1) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .border(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outlineVariant,
-                                    RoundedCornerShape(999.dp),
-                                )
-                                .clickable { pickingAddress = !pickingAddress }
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                text = if (pickingAddress) {
-                                    stringResource(R.string.settings_instance_address_collapse)
-                                } else {
-                                    stringResource(R.string.settings_instance_address_choose)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary,
-                            )
-                        }
-                    }
                 }
                 instance.serverVersion?.let {
                     Spacer(Modifier.height(3.dp))
@@ -2184,131 +2281,6 @@ private fun InstanceRow(
                     text = stringResource(R.string.settings_logout_title),
                     onClick = onLogout,
                     danger = true,
-                )
-            }
-        }
-        // 展开后的地址清单。
-        //
-        // 这里有两层语义，必须分开呈现，否则用户会以为「点一下就永久改了」：
-        // - 「本次使用」只写内存，重启后回到自动；
-        // - 长期偏好由编辑实例表单里的「使用时机」决定。
-        if (pickingAddress) {
-            Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
-                val sessionCurrent = sessionPick
-                val sessionLabel = if (sessionCurrent.isNullOrBlank()) {
-                    stringResource(R.string.settings_session_address_auto)
-                } else {
-                    instance.addresses.firstOrNull { it.url == sessionCurrent }?.label
-                        ?: sessionCurrent
-                }
-                Text(
-                    text = stringResource(R.string.settings_session_address_label, sessionLabel),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-                Spacer(Modifier.height(6.dp))
-                AddressChoice(
-                    label = stringResource(R.string.settings_instance_address_auto_ordered),
-                    selected = sessionPick.isNullOrBlank() && chosen == null,
-                    onClick = {
-                        // 「自动」要同时清掉临时选择与长期偏好，否则用户点了自动却仍被旧偏好挡住。
-                        onChooseSessionAddress(null)
-                        onChooseAddress(null)
-                        pickingAddress = false
-                    },
-                )
-                instance.addresses.forEach { entry ->
-                    Spacer(Modifier.height(6.dp))
-                    AddressChoice(
-                        // 没有别名时 label 就是 url 本身，再拼一次会显示成重复的两串地址。
-                        label = if (entry.label == entry.url) {
-                            compactUrl(entry.url)
-                        } else {
-                            "${entry.label}  ${compactUrl(entry.url)}"
-                        },
-                        selected = entry.url == sessionPick,
-                        onClick = {
-                            onChooseSessionAddress(entry.url)
-                            pickingAddress = false
-                        },
-                        onVerify = { onVerifySingle(entry.url) },
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.settings_session_address_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
-                )
-            }
-        }
-    }
-}
-
-/** 地址选择行。选中项填浅底色并带对勾。 */
-@Composable
-private fun AddressChoice(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    /** 非空时在行尾显示「验证」按钮：只测这一条地址。 */
-    onVerify: (() -> Unit)? = null,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(
-                if (selected) MaterialTheme.colorScheme.secondaryContainer
-                else MaterialTheme.colorScheme.surface,
-            )
-            .border(
-                1.dp,
-                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
-                else MaterialTheme.colorScheme.outlineVariant,
-                RoundedCornerShape(8.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (selected) {
-            Spacer(Modifier.width(6.dp))
-            Icon(
-                imageVector = QwenIcons.check,
-                contentDescription = stringResource(R.string.settings_address_selected_desc),
-                modifier = Modifier.size(14.dp),
-                tint = MaterialTheme.colorScheme.secondary,
-            )
-        }
-        // 「验证」只测这一条地址，不改变选择。单独给一个入口是因为
-        // 「点整行 = 切换」与「点按钮 = 验证」是两件不同的事，混在一起会误触。
-        if (onVerify != null) {
-            Spacer(Modifier.width(6.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant,
-                        RoundedCornerShape(999.dp),
-                    )
-                    .clickable(onClick = onVerify)
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_action_verify),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary,
                 )
             }
         }
@@ -2719,7 +2691,7 @@ private fun TrustedHostsPage(
 }
 
 @Composable
-private fun SettingLabel(title: String, subtitle: String) {
+internal fun SettingLabel(title: String, subtitle: String) {
     Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 8.dp)) {
         QwenFieldHeader(label = title)
         Text(
@@ -2774,7 +2746,7 @@ internal fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
  * 选中的那张加一圈主色描边，一眼就能看出选的是哪个。
  */
 @Composable
-private fun ThemeSelector(current: ThemeMode, onPick: (ThemeMode) -> Unit) {
+internal fun ThemeSelector(current: ThemeMode, onPick: (ThemeMode) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2865,7 +2837,7 @@ private fun ThemeSelector(current: ThemeMode, onPick: (ThemeMode) -> Unit) {
 
 /** 连续字号滑块。整数百分比显示，拖动实时生效。 */
 @Composable
-private fun ScaleSlider(
+internal fun ScaleSlider(
     title: String,
     subtitle: String,
     value: Float,
@@ -2918,7 +2890,47 @@ private fun ScaleSlider(
 }
 
 @Composable
-private fun PageMarginSlider(
+internal fun CornerRadiusSlider(
+    valueDp: Int,
+    onValueChange: (Int) -> Unit,
+) {
+    Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_card_radius_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = stringResource(R.string.settings_card_radius_subtitle, valueDp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = stringResource(R.string.settings_action_reset),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onValueChange(io.qwenpaw.node.ui.theme.CardRadius.DEFAULT_DP) }
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+        Slider(
+            value = valueDp.toFloat(),
+            onValueChange = { onValueChange(it.roundToInt()) },
+            valueRange = io.qwenpaw.node.ui.theme.CardRadius.MIN_DP.toFloat()..
+                io.qwenpaw.node.ui.theme.CardRadius.MAX_DP.toFloat(),
+            steps = io.qwenpaw.node.ui.theme.CardRadius.MAX_DP -
+                io.qwenpaw.node.ui.theme.CardRadius.MIN_DP - 1,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+internal fun PageMarginSlider(
     valueDp: Int,
     onValueChange: (Int) -> Unit,
 ) {
@@ -3021,7 +3033,7 @@ private fun CreditLine(name: String, url: String, detail: String) {
 }
 
 /** 把缩放系数显示成百分比，1.0 显示为 100%。 */
-private fun percent(value: Float): String = "${(value * 100).toInt()}%"
+internal fun percent(value: Float): String = "${(value * 100).toInt()}%"
 
 @Composable
 internal fun SwitchRow(
@@ -3343,7 +3355,7 @@ private fun NicknameRow(value: String, onCommit: (String) -> Unit) {
 
 /** MiSans 设置区：整段固定用系统字体，缺字时仍能读清并关闭。 */
 @Composable
-private fun MiSansSection(
+internal fun MiSansSection(
     useMiSans: Boolean,
     source: MiSansSource,
     fontState: FontState,

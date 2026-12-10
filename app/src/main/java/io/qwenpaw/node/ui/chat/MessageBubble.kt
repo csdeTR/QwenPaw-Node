@@ -51,6 +51,7 @@ import io.qwenpaw.node.ui.theme.CodeTextStyle
 import io.qwenpaw.node.ui.theme.MessageMaxWidth
 import io.qwenpaw.node.ui.theme.QwenIcons
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * 一个回合折叠起来的「N 步」：中间正文、思考与工具调用并成一组。
@@ -62,8 +63,16 @@ import kotlinx.coroutines.delay
 fun StepsGroup(
     steps: List<ChatMessage>,
     modifier: Modifier = Modifier,
+    /** 标题里的步数；结果档按整轮消息数计，过程档只计思考与工具。 */
+    titleCount: Int = countSteps(steps),
+    /** 全部展开档默认摊开，点标题仍可收起。 */
+    defaultExpanded: Boolean = false,
+    /** 工具卡片的展示方式：卡片视图只看输出，原始参数连输入一起给。 */
+    toolDisplay: ToolDisplay = ToolDisplay.CARD,
     /** 是否按 Markdown / LaTeX 渲染组内的中间正文。 */
     renderMarkdown: Boolean = true,
+    /** 组内 TEXT 的完整消息渲染；为空时退回无头像的紧凑正文行。 */
+    renderText: (@Composable (ChatMessage) -> Unit)? = null,
     /** 服务端登记的工具调用，key 为 `tool_call_id`。缺项表示不可控制。 */
     toolCalls: Map<String, io.qwenpaw.node.data.model.ToolCallInfoDto> = emptyMap(),
     /** 实时输出，key 为 `tool_call_id`。 */
@@ -81,13 +90,57 @@ fun StepsGroup(
 ) {
     if (steps.isEmpty()) return
     // 用首条 id 记住手动展开状态：步骤追加进来时不会丢失用户的展开/收起选择。
-    var override by remember(steps.first().id) { mutableStateOf<Boolean?>(null) }
+    var override by remember(steps.first().id, defaultExpanded, toolDisplay) {
+        mutableStateOf<Boolean?>(null)
+    }
     val running = steps.any { step ->
         step.streaming || (step.tool != null && !step.tool.done)
     }
-    val expanded = override ?: running
-    val stepCount = countSteps(steps)
+    val expanded = override ?: (running || defaultExpanded)
+    StepColumn(
+        steps = steps,
+        stepCount = titleCount,
+        running = running,
+        expanded = expanded,
+        onToggle = { override = !expanded },
+        modifier = modifier,
+        toolDisplay = toolDisplay,
+        renderMarkdown = renderMarkdown,
+        renderText = renderText,
+        toolCalls = toolCalls,
+        toolLive = toolLive,
+        onCancelTool = onCancelTool,
+        onOffloadTool = onOffloadTool,
+        onExtendOffload = onExtendOffload,
+        onExtendKill = onExtendKill,
+        onToolOpen = onToolOpen,
+        onToolClose = onToolClose,
+        onToolDeadline = onToolDeadline,
+    )
+}
 
+/** 步骤组的主体；抽出来让预览与聊天列表共用同一套标题与行。 */
+@Composable
+private fun StepColumn(
+    steps: List<ChatMessage>,
+    stepCount: Int,
+    running: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier,
+    toolDisplay: ToolDisplay,
+    renderMarkdown: Boolean,
+    renderText: (@Composable (ChatMessage) -> Unit)?,
+    toolCalls: Map<String, io.qwenpaw.node.data.model.ToolCallInfoDto>,
+    toolLive: Map<String, String>,
+    onCancelTool: (String) -> Unit,
+    onOffloadTool: (String) -> Unit,
+    onExtendOffload: (String) -> Unit,
+    onExtendKill: (String) -> Unit,
+    onToolOpen: (String) -> Unit,
+    onToolClose: () -> Unit,
+    onToolDeadline: () -> Unit,
+) {
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -97,14 +150,16 @@ fun StepsGroup(
             stepCount = stepCount,
             running = running,
             expanded = expanded,
-            onToggle = { override = !expanded },
+            onToggle = onToggle,
         )
         if (expanded) {
             steps.forEach { step ->
                 StepRow(
                     step = step,
                     defaultOpen = false,
+                    toolDisplay = toolDisplay,
                     renderMarkdown = renderMarkdown,
+                    renderText = renderText,
                     toolCalls = toolCalls,
                     toolLive = toolLive,
                     onCancelTool = onCancelTool,
@@ -120,6 +175,15 @@ fun StepsGroup(
     }
 }
 
+/** 工具卡片的展示方式，对齐 Console 通用页的两档。 */
+enum class ToolDisplay {
+    /** 卡片视图：只看输出。 */
+    CARD,
+
+    /** 原始参数：输入与输出都给，默认展开。 */
+    RAW,
+}
+
 /**
  * 过程里的单条内容。
  *
@@ -130,8 +194,11 @@ fun StepsGroup(
 internal fun StepRow(
     step: ChatMessage,
     defaultOpen: Boolean = false,
+    toolDisplay: ToolDisplay = ToolDisplay.CARD,
     /** 是否按 Markdown / LaTeX 渲染中间正文。跟随智能体消息的渲染开关。 */
     renderMarkdown: Boolean = true,
+    /** 组内 TEXT 的完整消息渲染；为空时退回紧凑正文行。 */
+    renderText: (@Composable (ChatMessage) -> Unit)? = null,
     toolCalls: Map<String, io.qwenpaw.node.data.model.ToolCallInfoDto> = emptyMap(),
     toolLive: Map<String, String> = emptyMap(),
     onCancelTool: (String) -> Unit = {},
@@ -147,6 +214,7 @@ internal fun StepRow(
         ChatMessage.Kind.TOOL -> ProcessToolRow(
             step = step,
             defaultOpen = defaultOpen,
+            toolDisplay = toolDisplay,
             toolCalls = toolCalls,
             toolLive = toolLive,
             onCancelTool = onCancelTool,
@@ -157,8 +225,13 @@ internal fun StepRow(
             onToolClose = onToolClose,
             onToolDeadline = onToolDeadline,
         )
-        // 中间正文折进组里也要能展开看到，否则用户会以为回答被吞了。
-        ChatMessage.Kind.TEXT -> FoldedTextRow(step, renderMarkdown)
+        // 中间正文折进组里也要能展开看到；有完整气泡时按 Single 的样式渲染，
+        // 头像、操作行与聊天页保持一致。
+        ChatMessage.Kind.TEXT -> if (renderText != null) {
+            renderText(step)
+        } else {
+            FoldedTextRow(step, renderMarkdown)
+        }
         else -> Unit
     }
 }
@@ -306,6 +379,7 @@ private fun ProcessReasoningRow(step: ChatMessage, defaultOpen: Boolean = false)
 private fun ProcessToolRow(
     step: ChatMessage,
     defaultOpen: Boolean = false,
+    toolDisplay: ToolDisplay = ToolDisplay.CARD,
     toolCalls: Map<String, io.qwenpaw.node.data.model.ToolCallInfoDto> = emptyMap(),
     toolLive: Map<String, String> = emptyMap(),
     onCancelTool: (String) -> Unit = {},
@@ -319,7 +393,9 @@ private fun ProcessToolRow(
     val tool = step.tool ?: return
     val fallbackToolLabel = stringResource(R.string.msg_tool_fallback)
     val toolLabel = tool.name.ifBlank { fallbackToolLabel }
-    var open by remember(step.id) { mutableStateOf(defaultOpen) }
+    var open by remember(step.id, toolDisplay) {
+        mutableStateOf(defaultOpen || toolDisplay == ToolDisplay.RAW)
+    }
     // 用户手动收/展开过就按他的选择来，不再自动动。
     var userToggled by remember(step.id) { mutableStateOf(false) }
     val argHint = tool.arguments.replace('\n', ' ').trim()
@@ -331,7 +407,12 @@ private fun ProcessToolRow(
     // 倒计时从「取回那一刻」起算，快照本身不会随请求自动刷新。
     val fetchedAt = remember(info) { SystemClock.elapsedRealtime() }
     val live = toolLive[tool.callId]
-    val output = live ?: tool.output
+    val rawOutput = live ?: tool.output
+    val output = if (toolDisplay == ToolDisplay.CARD && live == null) {
+        toolOutputForCards(rawOutput)
+    } else {
+        rawOutput
+    }
 
     // 运行超过 7.5 秒仍未结束就主动展开，与官方网页的行为一致。
     // 只动还没被用户手动切换过的卡片：用户刚收起来又被自动弹开会很烦。
@@ -425,8 +506,8 @@ private fun ProcessToolRow(
                 )
             }
             Spacer(Modifier.weight(1f))
-            // 折叠时右侧露出一小段参数，扫一眼就知道在操作什么。
-            if (!open && argHint.isNotBlank()) {
+            // 原始参数档在折叠时露出一小段参数，扫一眼就知道在操作什么。
+            if (!open && toolDisplay == ToolDisplay.RAW && argHint.isNotBlank()) {
                 Text(
                     text = argHint,
                     style = MaterialTheme.typography.labelSmall,
@@ -449,7 +530,7 @@ private fun ProcessToolRow(
             )
         }
         if (open) {
-            if (tool.arguments.isNotBlank()) {
+            if (toolDisplay == ToolDisplay.RAW && tool.arguments.isNotBlank()) {
                 Spacer(Modifier.height(5.dp))
                 Text(stringResource(R.string.msg_tool_params), style = MaterialTheme.typography.labelSmall)
                 SelectionContainer { Text(tool.arguments, style = CodeTextStyle) }
@@ -586,7 +667,9 @@ fun MessageBubble(
         // 这里兜住单独出现的情况（如「全部展开」档），默认把内容摊开。
         ChatMessage.Kind.REASONING,
         ChatMessage.Kind.TOOL,
-        -> Box(modifier) { StepRow(message, defaultOpen = true, renderMarkdown = renderMarkdown) }
+        -> Box(modifier) {
+            StepRow(message, defaultOpen = true, toolDisplay = appearance.toolDisplay, renderMarkdown = renderMarkdown)
+        }
 
         ChatMessage.Kind.IMAGE -> ImageBubble(
             message = message,
@@ -649,8 +732,8 @@ data class MessageAppearance(
     val actionStyle: ActionStyle = ActionStyle.TEXT,
     /** 当前智能体的独立头像；为空时 ChatAvatar 会回落到资料页默认头像。 */
     val agentAvatarFile: java.io.File? = null,
-    /** 气泡最大宽度；加宽模式下无限宽，交给父布局铺满。 */
-    val maxWidth: androidx.compose.ui.unit.Dp = MessageMaxWidth,
+    /** 工具卡片的展示方式。 */
+    val toolDisplay: ToolDisplay = ToolDisplay.CARD,
 )
 
 /** 图片气泡：用户图靠右、助手图靠左，点击可全屏查看。 */
@@ -675,7 +758,7 @@ private fun ImageBubble(
     ) {
         Box(
             modifier = Modifier
-                .widthIn(max = appearance.maxWidth)
+                .widthIn(max = MessageMaxWidth)
                 .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                 .padding(3.dp),
@@ -782,7 +865,7 @@ private fun TextBubble(
     ) {
         Box(
             modifier = Modifier
-                .widthIn(max = appearance.maxWidth)
+                .widthIn(max = MessageMaxWidth)
                 .clip(
                     RoundedCornerShape(
                         topStart = 14.dp,
@@ -1172,3 +1255,20 @@ private fun MessageStatsLine(stats: io.qwenpaw.node.data.stream.TurnStats) {
 
 /** 大输出截断阈值，避免超长工具输出拖慢渲染。 */
 private const val MAX_TOOL_OUTPUT_CHARS = 4000
+
+/**
+ * 卡片视图的输出：工具结果若是 `[{ "type": "text", "text": ... }]`，
+ * 只取其中的正文，和 Console 的卡片视图一致；解析不了就原样显示。
+ */
+internal fun toolOutputForCards(raw: String?): String? {
+    if (raw.isNullOrBlank()) return raw
+    val array = runCatching {
+        kotlinx.serialization.json.Json.parseToJsonElement(raw)
+    }.getOrNull() as? kotlinx.serialization.json.JsonArray ?: return raw
+    val texts = array.mapNotNull { element ->
+        (element as? kotlinx.serialization.json.JsonObject)
+            ?.get("text")
+            ?.let { runCatching { it.jsonPrimitive.content }.getOrNull() }
+    }
+    return if (texts.isEmpty()) raw else texts.joinToString("\n\n")
+}

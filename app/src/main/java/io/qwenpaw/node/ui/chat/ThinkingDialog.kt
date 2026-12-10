@@ -6,13 +6,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -116,8 +119,25 @@ internal fun ThinkingDialog(
                     .padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
+                val following = thinkingFollowsDefault(value)
                 TextButton(onClick = { onSet("inherit", null) }) {
-                    Text(stringResource(R.string.thinking_reset))
+                    if (following) {
+                        Icon(
+                            imageVector = QwenIcons.check,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        text = stringResource(R.string.thinking_follow_default_action),
+                        color = if (following) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.secondary
+                        },
+                    )
                 }
             }
         }
@@ -144,6 +164,9 @@ private fun EffortSlider(
     }
     var dragging by remember { mutableStateOf(false) }
     val level = scale.stops.getOrElse(index) { "" }
+    // 跟随时滑杆置灰，表示当前位置只是「当前默认」的参考，不是已选档位；
+    // 一旦拖动就退出跟随并按落点设置固定档位。
+    val following = followDefault && !dragging
     Text(
         text = when {
             dragging -> thinkingLevelLabel(level)
@@ -176,8 +199,25 @@ private fun EffortSlider(
             // 请求就会按调整前的强度发出去。
             onSet(scale.stops.getOrElse(index) { "" }, null)
         },
+        colors = if (following) {
+            SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                activeTrackColor = MaterialTheme.colorScheme.outlineVariant,
+                inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+            )
+        } else {
+            SliderDefaults.colors()
+        },
         modifier = Modifier.padding(horizontal = 12.dp),
     )
+    if (following) {
+        Text(
+            text = stringResource(R.string.thinking_follow_default_drag_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 18.dp),
+        )
+    }
     Text(
         text = stringResource(R.string.thinking_effort_hint),
         style = MaterialTheme.typography.bodySmall,
@@ -199,6 +239,8 @@ private fun BudgetSlider(
     val current = tokens.roundToLong()
     val off = scale.supportsOff && tokens < scale.offThreshold
     val followDefault = thinkingFollowsDefault(value)
+    var dragging by remember { mutableStateOf(false) }
+    val following = followDefault && !dragging
     Text(
         text = if (off) {
             stringResource(R.string.thinking_off)
@@ -226,9 +268,13 @@ private fun BudgetSlider(
     }
     Slider(
         value = tokens,
-        onValueChange = { tokens = it },
+        onValueChange = {
+            dragging = true
+            tokens = it
+        },
         valueRange = scale.sliderMin.toFloat()..scale.budgetMax.toFloat(),
         onValueChangeFinished = {
+            dragging = false
             val v = tokens.roundToLong()
             if (scale.supportsOff && tokens < scale.offThreshold) {
                 onSet("off", null)
@@ -236,8 +282,25 @@ private fun BudgetSlider(
                 onSet("budget", v.coerceIn(scale.budgetMin, scale.budgetMax))
             }
         },
+        colors = if (following) {
+            SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                activeTrackColor = MaterialTheme.colorScheme.outlineVariant,
+                inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+            )
+        } else {
+            SliderDefaults.colors()
+        },
         modifier = Modifier.padding(horizontal = 12.dp),
     )
+    if (following) {
+        Text(
+            text = stringResource(R.string.thinking_follow_default_drag_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 18.dp),
+        )
+    }
     Text(
         text = stringResource(R.string.thinking_budget_hint),
         style = MaterialTheme.typography.bodySmall,

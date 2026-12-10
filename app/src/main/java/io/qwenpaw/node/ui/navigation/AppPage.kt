@@ -9,6 +9,8 @@ enum class AppPage {
     CHAT,
     LIST,
     SETTINGS,
+    DIAGNOSTICS,
+    SSH_KEYS,
     HOME_SETTINGS,
     TABBAR_SETTINGS,
     CONSOLE,

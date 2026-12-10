@@ -114,11 +114,11 @@ sherpa 的实现与 `fullImplementation` 的 AAR 都只在 `app/src/full`；
 原始 `ChatMessage` 不直接进入列表。它先经过 `ui/chat/ChatTimeline.kt` 折叠成 `ChatItem`：
 
 - 按用户消息切分**回合**，每个智能体回合再按 `AssistantCollapse` 的三档设置折叠；
-- 连续的「中间正文 / 思考 / 工具调用」合并为一个 `ChatItem.Steps`；
+- 最终回复始终留在组外；「全部展开」把思考、工具与中间回复收进一个默认摊开的组，「折叠结果」把它们收进默认收起的组，「折叠过程」按连续的思考与工具分组；
+- 组标题的步数等于组内条目数，中间回复也计入；标题文案是「处理完成 · N 步」；
 - 折叠逻辑是纯函数，不依赖 Compose，因此可由 `ChatTimelineTest` 在 JVM 上覆盖。
 
-`countSteps()` 只统计思考与工具调用。中间正文虽然也折进同一组，但不计入步骤数，
-这与 QwenPaw 官方 Console 的口径一致：标题里的数字表示「做了几件事」，而不是「几条消息」。
+组内的中间正文用与普通回复相同的 `MessageBubble` 渲染（头像、操作行一致），思考与工具仍用紧凑行。`countSteps()` 只统计思考与工具，作为 `ChatItem.Steps` 的缺省标题；时间线显式传入按组内条目计算的 `titleCount`。
 
 `ChatScreen` 随后按**条目**开窗渲染（`buildTimeline`），首屏只铺最近一页，向上滚动时补页。
 
@@ -241,8 +241,20 @@ sherpa 的实现与 `fullImplementation` 的 AAR 都只在 `app/src/full`；
 
 ### 6.1 地址模型
 
-`InstanceConfig.addresses: List<AddressEntry>`，每条含 `url`、可选的 `alias`（显示名）
-与可选的 `preferOn: NetworkHint`（`kind` 为 `vpn` 或 `wifi`，wifi 可再限定 `ssid`）。
+`InstanceConfig.addresses: List<AddressEntry>`，每条含 `id`、`type`（`DIRECT` / `SSH`）、
+`url`（仅直连）、可选的 `alias`（显示名）、可选的 `preferOn: NetworkHint`（`kind` 为
+`vpn` 或 `wifi`，wifi 可再限定 `ssid`），以及仅 SSH 使用的 `tunnel: SshTunnelSpec`
+（主机、端口、用户、认证、私钥 id、远端 QwenPaw 地址与本机监听参数）。
+id 由 URL 或 SSH 端点的 SHA-1 前 16 位确定性生成；旧 JSON 无 id，加载时 `ensureId()` 补齐一次。
+
+隧道凭据不放进 `AddressEntry` 的持久化字段：密码存 `TunnelCredentialStore`
+（键 `cred|实例|地址`），私钥存全局 `SshKeyStore`，主机指纹按
+`tunnel|实例|地址|host|port` 隔离。直连终端的 `SshProfileStore` 与隧道互不复用。
+
+新增流程在进入表单或向导时就生成实例 id（`InstanceDraft.instanceId`），临时隧道、
+正式连接、凭据与指纹共用同一个域；否则验证阶段确认的指纹在正式连接时读不到，
+会反复弹出确认。隧道启动遇到未记录的主机密钥时挂起当前连接等待确认（上限 5 分钟），
+确认后在同一次调用里重连；取消、关闭对话框或超时按失败处理。
 
 两个旧字段只作为迁移源：`baseUrl`（最早的单地址）与 `baseUrls`（上一版的字符串列表）。
 两者都标了 `@EncodeDefault(NEVER)`——存储用 `encodeDefaults = true`，
@@ -260,19 +272,28 @@ sherpa 的实现与 `fullImplementation` 的 AAR 都只在 `app/src/full`；
 5. 用户设定的原始顺序
 
 **`sessionPick` 与 `preferredBaseUrl` 是两层，不能合并。** 前者只影响本次打开
-（用户在设置页点「本次使用」），进程结束即失效；后者写进配置、长期有效
-（在「编辑实例」里改）。把两者塞进一个字段会导致「只想临时换一下」变成永久改动，
-或反过来让长期偏好重启后丢失。
+（用户在编辑实例页的「选择地址」里点某条地址），进程结束即失效；后者写进配置、长期有效
+（在「编辑实例」的地址条目里改）。把两者塞进一个字段会导致「只想临时换一下」变成永久改动，
+或反过来让长期偏好重启后丢失。「选择地址」对话框只列直连地址：SSH 条目的本地端口每次
+启动都可能变化，不能作为稳定的选择键。
 
 五级里前四级都只把地址**提到最前**，不去重也不排他。排他会让一次手动选择
 在地址故障时使实例彻底不可用——这与「失败就回退」的诉求直接冲突。
+
+地址级隧道的条目在解析时向 `AddressTunnelGateway.ensureStarted()` 取本地 URL：
+DIRECT 直接用 `url`，SSH 先启动隧道，未就绪或失败就跳过并继续下一条。同步的
+`resolveOrder()` 只读已运行的隧道，因此不会把未监听的本地端口写进请求链；
+`connect` / `connectWithToken` / `probeReachable` 与已保存实例的智能体请求走
+`AddressChain`：轮到某条 SSH 条目时才启动它，避免把列表里所有隧道依次拉起、
+互相踢掉后只剩末尾一条可用。网关用互斥保证同一时刻只保活一条会话，切换条目时
+先停旧再起新。
 
 优先级判定的实现抽成纯函数 `resolveOrderPure()`，因为它有五个输入、
 五种组合，只有单测能覆盖到边界（例如 `sessionPick` 指向已从列表删掉的地址时应当忽略）。
 
 **`sessionPick` 必须同步进 `AppState`。** 仓库里它是普通 `mutableMap`，
-不是可观察对象；界面直接读仓库的话，用户点完「本次使用」Compose 不会重组，
-界面停在「自动选择」。`AppViewModel.chooseSessionAddress()` 因此同时写仓库与
+不是可观察对象；界面直接读仓库的话，用户在选择地址对话框里点完某条，
+Compose 不会重组，界面停在「自动选择」。`AppViewModel.chooseSessionAddress()` 因此同时写仓库与
 `_state.sessionPicks`，界面读后者。
 
 ### 6.3 `runtimeHit` 必须按网络分桶

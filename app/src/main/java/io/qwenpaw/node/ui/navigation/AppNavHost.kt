@@ -37,6 +37,8 @@ private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.CHAT_SOURCE, AppPage.MESSAGE_SOURCE),
     PageDestination(AppRoutes.CHAT_FILES, AppPage.CHAT_FILES),
     PageDestination(AppRoutes.SETTINGS, AppPage.SETTINGS, listOf("open")),
+    PageDestination(AppRoutes.DIAGNOSTICS, AppPage.DIAGNOSTICS, listOf("instance")),
+    PageDestination(AppRoutes.SSH_KEYS, AppPage.SSH_KEYS),
     PageDestination(AppRoutes.SETTINGS_TABBAR, AppPage.TABBAR_SETTINGS),
     PageDestination(AppRoutes.HOME_SETTINGS, AppPage.HOME_SETTINGS),
     PageDestination(AppRoutes.RUN_LOG, AppPage.RUN_LOG),
@@ -150,6 +152,8 @@ object AppPageRoutes {
         AppPage.MESSAGE_SOURCE -> AppRoutes.CHAT_SOURCE
         AppPage.CHAT_FILES -> AppRoutes.CHAT_FILES
         AppPage.SETTINGS -> AppRoutes.settings()
+        AppPage.DIAGNOSTICS -> null
+        AppPage.SSH_KEYS -> AppRoutes.sshKeys()
         AppPage.TABBAR_SETTINGS -> AppRoutes.SETTINGS_TABBAR
         AppPage.HOME_SETTINGS -> AppRoutes.HOME_SETTINGS
         AppPage.RUN_LOG -> AppRoutes.RUN_LOG

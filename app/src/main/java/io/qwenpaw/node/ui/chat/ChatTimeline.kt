@@ -10,9 +10,6 @@ import io.qwenpaw.node.data.stream.Role
  * 三档与 QwenPaw 官方 Console 的「Assistant message collapse」一一对应，
  * 默认值是官方默认的 [RESULT_COLLAPSED]。
  */
-/** 对话内容宽度，与 Console 通用页的「消息宽度」一致。 */
-enum class MessageWidth { STANDARD, WIDE }
-
 enum class AssistantCollapse {
     /** 全部展开，不做任何折叠。 */
     EXPANDED,
@@ -42,7 +39,13 @@ sealed interface ChatItem {
         override val key: String get() = message.id
     }
 
-    data class Steps(val steps: List<ChatMessage>) : ChatItem {
+    data class Steps(
+        val steps: List<ChatMessage>,
+        /** 标题里的步数。折叠结果档按整轮消息数计，过程档只计思考与工具。 */
+        val titleCount: Int = countSteps(steps),
+        /** 全部展开档默认摊开；其它档默认收起。 */
+        val defaultExpanded: Boolean = false,
+    ) : ChatItem {
         // 用首条的 id 做 key：后续步骤追加进来时 key 不变，列表项不会被重建。
         override val key: String get() = "steps:" + (steps.firstOrNull()?.id ?: "empty")
     }
@@ -95,7 +98,6 @@ fun buildItems(
     messages: List<ChatMessage>,
     mode: AssistantCollapse,
     showReasoning: Boolean = true,
-    showTools: Boolean = true,
 ): List<ChatItem> {
     val out = mutableListOf<ChatItem>()
     var i = 0
@@ -108,7 +110,7 @@ fun buildItems(
         // 收集连续的非用户消息，直到下一个用户消息为止，作为一个智能体回合。
         var end = i
         while (end < messages.size && messages[end].role != Role.USER) end++
-        out += buildTurn(messages.subList(i, end), mode, showReasoning, showTools)
+        out += buildTurn(messages.subList(i, end), mode, showReasoning)
         i = end
     }
     return out
@@ -119,16 +121,31 @@ private fun buildTurn(
     turn: List<ChatMessage>,
     mode: AssistantCollapse,
     showReasoning: Boolean,
-    showTools: Boolean,
 ): List<ChatItem> {
-    // 思考与工具按用户开关过滤；出错的消息始终保留，否则问题会无声消失。
+    // 思考按用户开关过滤；出错的消息始终保留，否则问题会无声消失。
     val visible = turn.filter { msg ->
-        msg.error != null ||
-            (msg.kind != ChatMessage.Kind.REASONING || showReasoning) &&
-            (msg.kind != ChatMessage.Kind.TOOL || showTools)
+        msg.error != null || msg.kind != ChatMessage.Kind.REASONING || showReasoning
     }
+    val hasError = visible.any { it.error != null }
     val body = if (mode == AssistantCollapse.EXPANDED) {
-        visible.map { ChatItem.Single(it) }
+        // 全部展开：处理过程收进一个默认摊开的组，最终回复始终留在组外。
+        // 组标题按组内条目数计；纯正文回合与含错误回合保持逐条显示。
+        if (!hasError && visible.any { it.isStep() }) {
+            val lastResult = visible.indexOfLast { it.isResult() && it.error == null }
+            val steps = visible.filterIndexed { index, _ -> index != lastResult }
+            val out = mutableListOf<ChatItem>()
+            if (steps.isNotEmpty()) {
+                out += ChatItem.Steps(
+                    steps,
+                    titleCount = steps.size,
+                    defaultExpanded = true,
+                )
+            }
+            visible.getOrNull(lastResult)?.let { out += ChatItem.Single(it) }
+            out.ifEmpty { visible.map { ChatItem.Single(it) } }
+        } else {
+            visible.map { ChatItem.Single(it) }
+        }
     } else {
         buildFolded(visible, mode)
     }
@@ -155,10 +172,17 @@ private fun deliveredFilesOf(turn: List<ChatMessage>): Pair<String, List<Deliver
 
 /** 折叠过程：保留该回合最后一条正文（折叠结果模式），其余并进一组。 */
 private fun buildFolded(turn: List<ChatMessage>, mode: AssistantCollapse): List<ChatItem> {
+    // 出错时退回过程折叠：错误消息与失败原因必须露出来，不能被并进一个组里。
+    val effective = if (mode == AssistantCollapse.RESULT_COLLAPSED &&
+        turn.any { it.error != null }
+    ) {
+        AssistantCollapse.PROCESS_COLLAPSED
+    } else {
+        mode
+    }
 
-    // 出错的消息必须露出来，否则用户看不到失败原因与「重试」入口。
     // 折叠结果模式下，只有该回合最后一条正文留在外面。
-    val lastResult = if (mode == AssistantCollapse.RESULT_COLLAPSED) {
+    val lastResult = if (effective == AssistantCollapse.RESULT_COLLAPSED) {
         turn.indexOfLast { it.isResult() && it.error == null }
     } else {
         -1
@@ -168,14 +192,15 @@ private fun buildFolded(turn: List<ChatMessage>, mode: AssistantCollapse): List<
     val buffer = mutableListOf<ChatMessage>()
     fun flush() {
         if (buffer.isNotEmpty()) {
-            out += ChatItem.Steps(buffer.toList())
+            // 组标题按组内条目数计，包含中间回复，不含组外最终回复。
+            out += ChatItem.Steps(buffer.toList(), titleCount = buffer.size)
             buffer.clear()
         }
     }
 
     turn.forEachIndexed { index, message ->
         val standalone = message.error != null ||
-            (mode == AssistantCollapse.PROCESS_COLLAPSED && message.isResult()) ||
+            (effective == AssistantCollapse.PROCESS_COLLAPSED && message.isResult()) ||
             index == lastResult
         if (standalone) {
             flush()

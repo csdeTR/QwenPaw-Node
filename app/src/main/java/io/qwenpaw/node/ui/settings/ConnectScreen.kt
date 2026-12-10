@@ -36,6 +36,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -191,13 +192,68 @@ fun InstanceForm(
     onConsumeScannedPair: () -> Unit = {},
     /** 打开扫码页；为 null 时不显示扫描按钮。 */
     onOpenScanner: (() -> Unit)? = null,
+    /** 编辑已有实例时打开连接诊断；新增表单为 null。 */
+    onOpenDiagnostics: (() -> Unit)? = null,
+    /** 编辑已有实例的已保存地址；「选择地址」对话框只呈现这批可连接的地址。 */
+    savedAddresses: List<AddressEntry> = emptyList(),
+    /** 本次运行已指定的地址；null 表示自动。 */
+    sessionPick: String? = null,
+    /** 长期指定的地址；对话框据此显示「已指定」。 */
+    preferredBaseUrl: String? = null,
+    /** 只在本次运行生效的地址选择（不写配置）。 */
+    onChooseSessionAddress: (String?) -> Unit = {},
+    /** 长期偏好（写配置）；「自动选择」会同时清掉它。 */
+    onChoosePreferredAddress: (String?) -> Unit = {},
     /** 反代验证二级页是否打开。由宿主提升，便于同时隐藏上层顶栏。 */
     proxyAuthOpen: Boolean = false,
     onProxyAuthOpenChange: (Boolean) -> Unit = {},
+    /** 为 SSH 隧道条目临时启动隧道，返回「地址 id → 本地 URL」。 */
+    onEnsureTunnels: suspend (
+        instanceId: String,
+        entries: List<AddressEntry>,
+    ) -> Map<String, String> = { _, _ -> emptyMap() },
+    /** 编辑已有实例时传真实实例 id；新增时留空，由表单生成并贯穿临时隧道与提交。 */
+    tunnelInstanceId: String = "",
+    /** 离开表单时停掉验证用的隧道；提交成功时由实例连接流程接管。 */
+    onStopTunnels: () -> Unit = {},
+    /** 宿主顶栏返回时递增；表单据此决定直接退出还是先确认保存。 */
+    exitRequest: Int = 0,
+    onExit: () -> Unit = {},
+    /** 地址子页或私钥库覆盖时通知宿主隐藏顶栏。 */
+    onSubPageOpenChange: (Boolean) -> Unit = {},
 ) {
-    // 至少保留一行输入框，否则用户没有地方填地址。
+    // 地址统一为条目列表：新增表单也从空白开始，由「添加地址 / 添加 SSH 隧道」进入子页。
     var addresses by rememberSaveable(stateSaver = AddressEntriesSaver) {
-        mutableStateOf(initialAddresses.ifEmpty { listOf(AddressEntry(url = "")) })
+        mutableStateOf(initialAddresses)
+    }
+    // 新增实例在进入表单时就确定 id：临时隧道、提交与指纹/凭据域必须一致。
+    val formInstanceId: String = rememberSaveable(tunnelInstanceId) {
+        tunnelInstanceId.ifBlank { java.util.UUID.randomUUID().toString() }
+    }
+    // SSH 条目同步拿不到 URL：验证与「能否继续」都等临时隧道拉起后再判断。
+    var tunnelUrls by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var submitted by remember { mutableStateOf(false) }
+    LaunchedEffect(addresses, onEnsureTunnels) {
+        val wanted = addresses.filter {
+            it.type == io.qwenpaw.node.data.local.AddressType.SSH &&
+                !it.tunnel?.host.isNullOrBlank() && !it.tunnel?.user.isNullOrBlank() &&
+                (it.tunnel?.keyId != null || !it.tunnel?.password.isNullOrBlank())
+        }
+        if (wanted.isEmpty()) {
+            tunnelUrls = emptyMap()
+        } else {
+            kotlinx.coroutines.delay(600)
+            tunnelUrls = onEnsureTunnels(formInstanceId, wanted)
+        }
+    }
+    DisposableEffect(Unit) {
+        // 编辑已有实例时，表单可能只是复用该实例正在运行的隧道；退出时停掉会把
+        // 当前连接一起断掉。只有新增表单的临时隧道由表单负责收尾。
+        onDispose { if (!submitted && tunnelInstanceId.isBlank()) onStopTunnels() }
+    }
+    // 提交失败后表单会留着让用户改；此时再退出仍要停掉临时隧道。
+    LaunchedEffect(connecting, error) {
+        if (!connecting && error != null) submitted = false
     }
     // 实例显示名。与地址别名是两件事：前者区分「家里那台」，后者只改某条地址的显示。
     var instanceName by rememberSaveable { mutableStateOf(initialName) }
@@ -209,7 +265,6 @@ fun InstanceForm(
     // 令牌是否由本次扫码填入；编辑页据此提示「留空保留原值」的时机。
     var tokenFromScan by rememberSaveable { mutableStateOf(false) }
     var agentId by rememberSaveable { mutableStateOf(initialAgentId) }
-    var fixedPunctuation by rememberSaveable { mutableStateOf(false) }
     /** 扫到的是仅令牌二维码：需要用户补充服务器地址。 */
     var tokenOnlyScan by rememberSaveable { mutableStateOf(false) }
     // 反向代理的 HTTP Basic 凭据，收在「高级选项」里。
@@ -221,6 +276,66 @@ fun InstanceForm(
     fun proxyAuth(): io.qwenpaw.node.data.remote.BasicAuth? =
         io.qwenpaw.node.data.remote.BasicAuth(basicUser.trim(), basicPassword)
             .takeIf { basicUser.isNotBlank() && basicPassword.isNotBlank() }
+
+    fun draftForSubmit(): InstanceDraft = InstanceDraft(
+        addresses = addresses.map {
+            it.copy(
+                url = it.url.trim(),
+                alias = it.alias?.trim()?.takeIf(String::isNotBlank),
+            )
+        }.filter {
+            when (it.type) {
+                io.qwenpaw.node.data.local.AddressType.DIRECT -> it.url.isNotBlank()
+                io.qwenpaw.node.data.local.AddressType.SSH ->
+                    !it.tunnel?.host.isNullOrBlank() && !it.tunnel?.user.isNullOrBlank()
+            }
+        },
+        instanceName = instanceName,
+        username = username,
+        password = password,
+        agentId = agentId.ifBlank { "default" },
+        basicUser = basicUser.trim(),
+        basicPassword = basicPassword,
+        mode = mode,
+        token = token.trim(),
+        instanceId = formInstanceId,
+    )
+
+    val initialDraft = remember(
+        formInstanceId,
+        initialAddresses,
+        initialName,
+        initialUsername,
+        initialAgentId,
+        initialBasicUser,
+        initialBasicPassword,
+        initialMode,
+    ) {
+        InstanceDraft(
+            addresses = initialAddresses,
+            instanceName = initialName,
+            username = initialUsername,
+            agentId = initialAgentId,
+            basicUser = initialBasicUser,
+            basicPassword = initialBasicPassword,
+            mode = initialMode,
+            instanceId = formInstanceId,
+        )
+    }
+    var askExit by remember { mutableStateOf(false) }
+    var addressPicker by remember { mutableStateOf(false) }
+    val addressSection = rememberAddressEntrySectionState()
+
+    fun submit() {
+        submitted = true
+        onConnect(draftForSubmit())
+    }
+
+    LaunchedEffect(exitRequest) {
+        if (exitRequest > 0) {
+            if (formDirty(draftForSubmit(), initialDraft)) askExit = true else onExit()
+        }
+    }
 
     var agents by remember { mutableStateOf<List<AgentDto>>(emptyList()) }
     var loadingAgents by remember { mutableStateOf(false) }
@@ -250,8 +365,15 @@ fun InstanceForm(
     // 身份不一致时先让用户确认，确认前不算「已验证」。
     var identityWarning by remember { mutableStateOf(false) }
 
-    /** 有效地址：去掉空行。回退逻辑只关心这几个 URL。 */
-    val effectiveUrls = addresses.map { it.url.trim() }.filter { it.isNotBlank() }
+    /** 有效地址：直连取 URL，隧道取本次临时拉起的本地 URL。 */
+    val effectiveUrls = addresses.mapNotNull { entry ->
+        when (entry.type) {
+            io.qwenpaw.node.data.local.AddressType.DIRECT ->
+                entry.url.trim().takeIf { it.isNotBlank() }
+            io.qwenpaw.node.data.local.AddressType.SSH ->
+                tunnelUrls[entry.ensureId().id]?.takeIf { it.isNotBlank() }
+        }
+    }
     val hostBlank = effectiveUrls.isEmpty()
     val picked = agents.firstOrNull { it.id == agentId }
     // 编辑页密码不回显：留空代表保留原密码，此时没有可用的明文去读列表。
@@ -289,7 +411,7 @@ fun InstanceForm(
 
     /** 只验证地址可达，不拉智能体列表。多个地址时按顺序回退。 */
     fun verifyHosts(urls: List<String> = effectiveUrls) {
-        if (urls.isEmpty() || verifying) return
+        if (verifying) return
         verifying = true
         verifyMessage = null
         verifyFailed = false
@@ -297,8 +419,37 @@ fun InstanceForm(
         verifyingAt = null
         versionWarning = null
         scope.launch {
+            var targets = urls
+            if (targets.isEmpty()) {
+                val wanted = addresses.filter {
+                    it.type == io.qwenpaw.node.data.local.AddressType.SSH &&
+                        entryVerifyReady(it)
+                }
+                if (wanted.isNotEmpty()) {
+                    val started = runCatching {
+                        onEnsureTunnels(formInstanceId, wanted)
+                    }.getOrNull()
+                    if (!started.isNullOrEmpty()) {
+                        tunnelUrls = started
+                        targets = addresses.mapNotNull { entry ->
+                            when (entry.type) {
+                                io.qwenpaw.node.data.local.AddressType.DIRECT ->
+                                    entry.url.trim().takeIf { it.isNotBlank() }
+                                io.qwenpaw.node.data.local.AddressType.SSH ->
+                                    started[entry.ensureId().id]?.takeIf { it.isNotBlank() }
+                            }
+                        }
+                    }
+                }
+            }
+            if (targets.isEmpty()) {
+                verifying = false
+                verifyFailed = true
+                verifyMessage = context.getString(R.string.address_ssh_tunnel_failed)
+                return@launch
+            }
             runCatching {
-                onVerifyHosts(urls, proxyAuth(), { attempt -> verifyingAt = attempt }, activeToken())
+                onVerifyHosts(targets, proxyAuth(), { attempt -> verifyingAt = attempt }, activeToken())
             }
                 .onSuccess { result ->
                     identityWarning =
@@ -313,38 +464,8 @@ fun InstanceForm(
                         verifyingAt = null
                         return@launch
                     }
-                    // 比较前要统一规范化：effectiveUrls 是用户原文（可能缺协议），
-                    // result.baseUrl 已补齐协议，直接比字符串会把「未回退」误报成「已回退」。
-                    val primaryNormalized = runCatching {
-                        io.qwenpaw.node.data.InstanceRepository.normalizeBaseUrl(
-                            urls.first(),
-                        )
-                    }.getOrNull()
-                    verifyMessage = buildString {
-                        append(
-                            if (version.isNotBlank()) {
-                                context.getString(
-                                    R.string.connect_verify_ok_version,
-                                    version,
-                                    bridgeLabel(result.bridge),
-                                )
-                            } else {
-                                context.getString(
-                                    R.string.connect_verify_ok_bridge,
-                                    bridgeLabel(result.bridge),
-                                )
-                            },
-                        )
-                        // 命中的不是第一个地址时明确说出来，让用户知道回退生效了。
-                        if (primaryNormalized != null && result.baseUrl != primaryNormalized) {
-                            append(
-                                context.getString(
-                                    R.string.connect_verify_fallback,
-                                    result.baseUrl,
-                                ),
-                            )
-                        }
-                    }
+                    // 命中的不是第一个地址时明确说出来，让用户知道回退生效了。
+                    verifyMessage = verifyOkText(context, result, targets.firstOrNull())
                     // 地址通了不代表可以放心用：公网地址不设防等于是把整台机器交出去。
                     // 受信任的主机除外：用户已经确认过这台服务器属于自己。
                     securityNotice = io.qwenpaw.node.data.assessSecurity(
@@ -359,13 +480,19 @@ fun InstanceForm(
                     hostVerified = false
                     verifyFailed = true
                     versionWarning = null
-                    verifyMessage = io.qwenpaw.node.data.remote.ErrorText.ofWithHint(
+                    val tunnelByUrl = addresses.mapNotNull { entry ->
+                        val tunnel = entry.tunnel ?: return@mapNotNull null
+                        tunnelUrls[entry.ensureId().id]?.let { url -> url to tunnel }
+                    }.toMap()
+                    verifyMessage = io.qwenpaw.node.data.terminal.TunnelFailureText.ofVerifyFailure(
                         e,
+                        tunnelByUrl,
+                        targets.firstOrNull(),
                         io.qwenpaw.node.data.InstanceRepository.usesHttps(
-                            urls.firstOrNull().orEmpty(),
+                            targets.firstOrNull().orEmpty(),
                         ),
                     )
-                    portFixTargets = urls.filter {
+                    portFixTargets = targets.filter {
                         io.qwenpaw.node.data.AddressPortFix.needsPortFix(it)
                     }
                 }
@@ -373,6 +500,19 @@ fun InstanceForm(
             verifyingAt = null
         }
     }
+
+    /** 地址子页的就地验证：只测当前草稿这一条。 */
+    suspend fun verifyEntry(entry: AddressEntry): AddressVerifyOutcome =
+        verifyAddressEntry(
+            context = context,
+            entry = entry,
+            instanceId = formInstanceId,
+            basicAuth = proxyAuth(),
+            onEnsureTunnels = onEnsureTunnels,
+            verify = { hosts, basic, attempt ->
+                onVerifyHosts(hosts, basic, attempt, activeToken())
+            },
+        )
 
     /**
      * 把需要补端口的地址改成 8088，并立即用新地址重试。
@@ -452,7 +592,7 @@ fun InstanceForm(
         mode = io.qwenpaw.node.data.CredentialMode.TOKEN
         token = pair.token
         tokenFromScan = true
-        tokenOnlyScan = pair.addresses.isEmpty()
+        tokenOnlyScan = pair.addresses.isEmpty() && pair.entries.isEmpty()
         if (instanceName.isBlank()) pair.name?.let { instanceName = it }
         // 反代凭据是实例级的一对；表单里已经填过就不覆盖。
         if (basicUser.isBlank() && basicPassword.isBlank() &&
@@ -462,11 +602,7 @@ fun InstanceForm(
             basicPassword = pair.basicPassword
         }
         if (initialAddresses.none { it.url.isNotBlank() }) {
-            onAddressesChange(
-                pair.addresses.mapIndexed { index, url ->
-                    AddressEntry(url = url, alias = pair.aliases.getOrNull(index))
-                },
-            )
+            onAddressesChange(pairAddressEntries(pair))
         }
         onConsumeScannedPair()
     }
@@ -529,30 +665,19 @@ fun InstanceForm(
                 hint = stringResource(R.string.connect_required),
             )
             Spacer(Modifier.height(6.dp))
-            AddressListEditor(
-                entries = addresses,
-                onChange = { next, folded ->
-                    if (folded) fixedPunctuation = true
-                    onAddressesChange(next)
-                },
-                isError = error != null,
-                currentKind = currentNetKind,
-                currentSsid = currentSsid,
-            )
-            if (fixedPunctuation) {
-                Spacer(Modifier.height(6.dp))
+            if (addresses.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.connect_fixed_punctuation),
+                    text = stringResource(R.string.address_list_empty),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                Spacer(Modifier.height(6.dp))
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.connect_address_https_hint),
-                style = MaterialTheme.typography.labelSmall,
-                color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
-                modifier = Modifier.fillMaxWidth(),
+            AddressEntryListSection(
+                entries = addresses,
+                onChange = { next -> onAddressesChange(next) },
+                state = addressSection,
             )
             if (tokenOnlyScan) {
                 Spacer(Modifier.height(4.dp))
@@ -568,84 +693,81 @@ fun InstanceForm(
             // 步骤 1 的勾以验证成功为准，而非「地址非空」。
             // 列表顺序回退的说明只在 AddressListEditor 里写一次，这里不重复。
             Spacer(Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val canVerify = !hostBlank && !verifying
-                Text(
-                    text = when {
-                        verifying -> stringResource(R.string.connect_verifying)
-                        hostVerified -> stringResource(R.string.connect_verified)
-                        else -> stringResource(R.string.connect_verify)
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = when {
-                        hostVerified -> MaterialTheme.colorScheme.secondary
-                        canVerify -> MaterialTheme.colorScheme.primary
-                        else -> io.qwenpaw.node.ui.theme.LocalCaptionColor.current
-                    },
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(
-                            1.dp,
-                            if (hostVerified) MaterialTheme.colorScheme.secondary
-                            else MaterialTheme.colorScheme.outlineVariant,
-                            RoundedCornerShape(8.dp),
-                        )
-                        .clickable(enabled = canVerify) { verifyHosts() }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                )
-                if (verifying) {
-                    Spacer(Modifier.width(8.dp))
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(13.dp),
-                        strokeWidth = 2.dp,
+            Column(modifier = Modifier.fillMaxWidth()) {
+                val canVerify = addresses.any(::entryVerifyReady) && !verifying
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FormActionChip(
+                        text = when {
+                            verifying -> stringResource(R.string.connect_verifying)
+                            hostVerified -> stringResource(R.string.connect_verified)
+                            else -> stringResource(R.string.connect_verify)
+                        },
+                        enabled = canVerify,
+                        color = when {
+                            hostVerified -> MaterialTheme.colorScheme.secondary
+                            canVerify -> MaterialTheme.colorScheme.primary
+                            else -> io.qwenpaw.node.ui.theme.LocalCaptionColor.current
+                        },
+                        borderColor = if (hostVerified) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
+                        onClick = { verifyHosts() },
                     )
+                    onOpenDiagnostics?.let { open ->
+                        FormActionChip(
+                            text = stringResource(R.string.settings_instance_diagnostics_chip),
+                            enabled = true,
+                            color = MaterialTheme.colorScheme.primary,
+                            onClick = open,
+                        )
+                    }
+                    if (savedAddresses.count { it.url.isNotBlank() } > 0) {
+                        FormActionChip(
+                            text = stringResource(R.string.settings_instance_address_choose),
+                            enabled = true,
+                            color = MaterialTheme.colorScheme.primary,
+                            onClick = { addressPicker = true },
+                        )
+                    }
+                    if (verifying) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(13.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
                 }
                 val progress = verifyingAt
-                when {
+                val statusText = when {
                     // 多个地址逐个尝试时，把「第几个、哪条」写出来，
                     // 否则用户只看到转圈，分不清是卡住还是在回退。
-                    progress != null && progress.total > 1 -> {
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = stringResource(
-                                R.string.connect_verify_attempting,
-                                progress.index,
-                                progress.total,
-                                progress.url,
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    progress != null -> {
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = stringResource(R.string.connect_verify_url, progress.url),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    verifyMessage != null -> {
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = verifyMessage.orEmpty(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (verifyFailed) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                io.qwenpaw.node.ui.theme.LocalCaptionColor.current
-                            },
-                        )
-                    }
+                    progress != null && progress.total > 1 -> stringResource(
+                        R.string.connect_verify_attempting,
+                        progress.index,
+                        progress.total,
+                        progress.url,
+                    )
+                    progress != null -> stringResource(R.string.connect_verify_url, progress.url)
+                    else -> verifyMessage
+                }
+                if (statusText != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (verifyFailed) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            io.qwenpaw.node.ui.theme.LocalCaptionColor.current
+                        },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 
@@ -934,29 +1056,24 @@ fun InstanceForm(
                 Spacer(Modifier.height(8.dp))
             }
 
+            val submitEnabled = !connecting && normalizedAddresses(addresses).isNotEmpty()
+            if (!submitEnabled && !connecting) {
+                Text(
+                    text = stringResource(R.string.address_list_empty),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
+                )
+                Spacer(Modifier.height(6.dp))
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(11.dp))
                     .background(
-                        if (connecting) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                        if (!submitEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
                         else MaterialTheme.colorScheme.primary,
                     )
-                    .clickable(enabled = !connecting) {
-                        onConnect(
-                            InstanceDraft(
-                                addresses = addresses.filter { it.url.isNotBlank() },
-                                instanceName = instanceName,
-                                username = username,
-                                password = password,
-                                agentId = agentId.ifBlank { "default" },
-                                basicUser = basicUser.trim(),
-                                basicPassword = basicPassword,
-                                mode = mode,
-                                token = token.trim(),
-                            ),
-                        )
-                    }
+                    .clickable(enabled = submitEnabled) { submit() }
                     .padding(vertical = 14.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
@@ -1091,6 +1208,49 @@ fun InstanceForm(
                 },
             )
         }
+
+        AddressEntryOverlays(
+            entries = addresses,
+            onChange = { next -> onAddressesChange(next) },
+            state = addressSection,
+            currentKind = currentNetKind,
+            currentSsid = currentSsid,
+            onSubPageOpenChange = onSubPageOpenChange,
+            onVerifyEntry = ::verifyEntry,
+        )
+
+        if (addressPicker) {
+            AddressPickerDialog(
+                addresses = savedAddresses,
+                sessionPick = sessionPick,
+                preferredBaseUrl = preferredBaseUrl,
+                onChooseSession = onChooseSessionAddress,
+                onChoosePreferred = onChoosePreferredAddress,
+                onDismiss = { addressPicker = false },
+            )
+        }
+
+        if (askExit) {
+            val canSaveNow = normalizedAddresses(addresses).isNotEmpty()
+            val choices = if (canSaveNow) {
+                listOf(
+                    stringResource(R.string.action_save),
+                    stringResource(R.string.action_discard),
+                )
+            } else {
+                listOf(stringResource(R.string.action_discard))
+            }
+            io.qwenpaw.node.ui.common.ChoiceDialog(
+                title = stringResource(R.string.edit_unsaved_title),
+                message = stringResource(R.string.edit_unsaved_message),
+                choices = choices,
+                onPick = { choice ->
+                    askExit = false
+                    if (canSaveNow && choice == 0) submit() else onExit()
+                },
+                onDismiss = { askExit = false },
+            )
+        }
     }
 }
 
@@ -1148,6 +1308,13 @@ fun ConnectScreen(
     ) -> List<AgentDto> = { _, _, _ -> emptyList() },
     /** 扫码页是否打开；用于取消后回到入口选择。 */
     scanning: Boolean = false,
+    /** 为 SSH 隧道条目临时启动隧道，返回「地址 id → 本地 URL」。 */
+    onEnsureTunnels: suspend (
+        instanceId: String,
+        entries: List<io.qwenpaw.node.data.local.AddressEntry>,
+    ) -> Map<String, String> = { _, _ -> emptyMap() },
+    /** 离开向导时停掉验证用的隧道；连接成功时由实例连接流程接管。 */
+    onStopTunnels: () -> Unit = {},
 ) {
     var entryStage by rememberSaveable {
         mutableStateOf(io.qwenpaw.node.ui.settings.ConnectEntryStage.CHOOSER)
@@ -1175,7 +1342,6 @@ fun ConnectScreen(
             .windowInsetsPadding(
                 WindowInsets.navigationBars.union(WindowInsets.ime),
             )
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
     ) {
         Image(
@@ -1208,6 +1374,11 @@ fun ConnectScreen(
             io.qwenpaw.node.ui.settings.ConnectEntryStage.CHOOSER,
             io.qwenpaw.node.ui.settings.ConnectEntryStage.SCANNING,
             -> {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                 // 首启先选路径：扫码需要服务端装配套插件，交互式不依赖任何插件。
                 QwenSectionHeader(stringResource(R.string.connect_section_choose))
                 val choosing = entryStage ==
@@ -1248,9 +1419,11 @@ fun ConnectScreen(
                         null
                     },
                 )
+                }
             }
 
             else -> InstanceWizard(
+                modifier = Modifier.weight(1f),
                 connecting = connecting,
                 error = error,
                 onFinish = onConnect,
@@ -1259,8 +1432,8 @@ fun ConnectScreen(
                 onCheckToken = onCheckToken,
                 onLoadAgents = onLoadAgents,
                 onVerifyHosts = onVerifyHosts,
-                scrollable = false,
-                horizontalPadding = 8.dp,
+                scrollable = true,
+                horizontalPadding = 0.dp,
                 isTrustedHost = isTrustedHost,
                 scannedPair = scannedPair,
                 onConsumeScannedPair = onConsumeScannedPair,
@@ -1269,6 +1442,8 @@ fun ConnectScreen(
                 onExit = {
                     entryStage = io.qwenpaw.node.ui.settings.ConnectEntryStage.CHOOSER
                 },
+                onEnsureTunnels = onEnsureTunnels,
+                onStopTunnels = onStopTunnels,
             )
         }
 
@@ -1334,6 +1509,33 @@ fun ConnectScreen(
 }
 
 /**
+ * 表单与地址子页共用的描边文字胶囊。
+ *
+ * 「验证连接」「连接诊断」「选择地址」三者同一观感；只靠文案与颜色区分状态，
+ * 不再各自实现一套 padding 与圆角。
+ */
+@Composable
+internal fun FormActionChip(
+    text: String,
+    enabled: Boolean,
+    color: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    borderColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.outlineVariant,
+) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = color,
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    )
+}
+
+/**
  * 验证结论里的配套插件一句。
  *
  * 401 记为 [io.qwenpaw.node.data.plugin.BridgeStatus.Unknown]，写「未能确认」：
@@ -1344,6 +1546,37 @@ internal fun bridgeLabel(status: io.qwenpaw.node.data.plugin.BridgeStatus): Stri
         Texts.get(R.string.connect_bridge_ready, status.info.pluginVersion)
     io.qwenpaw.node.data.plugin.BridgeStatus.Absent -> Texts.get(R.string.connect_bridge_absent)
     io.qwenpaw.node.data.plugin.BridgeStatus.Unknown -> Texts.get(R.string.connect_bridge_unknown)
+}
+
+/**
+ * 验证成功的一句话结论：服务端版本 + 配套插件。
+ *
+ * [attemptedUrl] 非空且与服务端实际命中不同时补「已回退到」。表单验证用多地址，
+ * 地址子页的单条验证传当前条目的地址即可。
+ */
+internal fun verifyOkText(
+    context: android.content.Context,
+    result: io.qwenpaw.node.data.VerifyResult,
+    attemptedUrl: String? = null,
+): String {
+    val version = result.version
+    val message = if (version.isNotBlank()) {
+        context.getString(
+            R.string.connect_verify_ok_version,
+            version,
+            bridgeLabel(result.bridge),
+        )
+    } else {
+        context.getString(R.string.connect_verify_ok_bridge, bridgeLabel(result.bridge))
+    }
+    val normalized = attemptedUrl?.let { url ->
+        runCatching { io.qwenpaw.node.data.InstanceRepository.normalizeBaseUrl(url) }.getOrNull()
+    }
+    return if (normalized != null && result.baseUrl != normalized) {
+        message + context.getString(R.string.connect_verify_fallback, result.baseUrl)
+    } else {
+        message
+    }
 }
 
 /** 首启连接方式卡：40dp 图标底、两行副标题，窄屏与大字不溢出。 */

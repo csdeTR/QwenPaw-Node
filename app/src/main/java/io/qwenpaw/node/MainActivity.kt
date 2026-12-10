@@ -117,6 +117,33 @@ class MainActivity : ComponentActivity() {
                 factory = AppViewModel.factory(this, app),
             )
             val appState by viewModel.state.collectAsState()
+            val gatewayTunnelState by app.tunnelGateway.state.collectAsState()
+            (gatewayTunnelState as? io.qwenpaw.node.data.terminal.SshTunnelState.NeedHostKey)?.let { pending ->
+                AlertDialog(
+                    onDismissRequest = { app.tunnelGateway.stop() },
+                    title = { Text(stringResource(R.string.tunnel_hostkey_title)) },
+                    text = {
+                        Text(
+                            stringResource(
+                                R.string.tunnel_hostkey_body,
+                                pending.host,
+                                pending.port,
+                                pending.fingerprint,
+                            ),
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { app.tunnelGateway.confirmHostKey() }) {
+                            Text(stringResource(R.string.tunnel_hostkey_confirm))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { app.tunnelGateway.stop() }) {
+                            Text(stringResource(R.string.action_cancel))
+                        }
+                    },
+                )
+            }
             // 用户在外观设置里切换「锁定竖屏」后立即生效。
             LaunchedEffect(appState.lockPortrait) {
                 applyLockPortrait(appState.lockPortrait)
@@ -145,6 +172,7 @@ class MainActivity : ComponentActivity() {
                 uiScale = appState.uiScale,
                 chatScale = appState.chatScale,
                 pagePadding = appState.pagePadding.dp,
+                cardRadius = appState.cardRadius.dp,
                 misans = activeMiSans,
             ) {
                 if (appState.appLanguage == null) {
@@ -465,11 +493,7 @@ private fun QwenPawNav(
         useServerAvatar = appState.useServerAvatar,
         actionStyle = appState.actionStyle,
         agentAvatarFile = connection?.agentId?.let { agentPresentationStore.avatar(it) },
-        maxWidth = if (appState.messageWidth == io.qwenpaw.node.ui.chat.MessageWidth.WIDE) {
-            androidx.compose.ui.unit.Dp.Infinity
-        } else {
-            io.qwenpaw.node.ui.theme.MessageMaxWidth
-        },
+        toolDisplay = appState.toolDisplay,
     )
 
     // 导出统一走系统分享：用户自己决定交给哪个应用处理，
@@ -905,6 +929,81 @@ private fun QwenPawNav(
                 viewModel.loadAgentsWithToken(hosts, token, basic)
             },
             scanning = scanningPair,
+            onEnsureTunnels = { instanceId, entries ->
+                val urls = mutableMapOf<String, String>()
+                // 同时只保活一条隧道：按列表顺序试，第一条起来就停手；
+                // 依次启动所有隧道会互相踢掉，最后只剩末尾一条可用。
+                for (entry in entries) {
+                    val ready = entry.ensureId()
+                    val url = app.tunnelGateway.ensureStarted(instanceId, ready)
+                    if (url != null) {
+                        urls[ready.id] = url
+                        break
+                    }
+                }
+                urls
+            },
+            onStopTunnels = { app.tunnelGateway.stop() },
+        )
+        return
+    }
+
+    // 全新安装首次连接成功后先走一次外观引导；完成后或跳过后才进入主界面。
+    if (!appState.appearanceOnboarded) {
+        if (appState.appearancePromptPending) {
+            AlertDialog(
+                onDismissRequest = { viewModel.setAppearanceOnboarded(true) },
+                title = { Text(stringResource(R.string.appearance_onboarding_prompt_title)) },
+                text = { Text(stringResource(R.string.appearance_onboarding_prompt_text)) },
+                confirmButton = {
+                    TextButton(onClick = { viewModel.setAppearancePromptPending(false) }) {
+                        Text(stringResource(R.string.appearance_onboarding_prompt_now))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { viewModel.setAppearanceOnboarded(true) }) {
+                        Text(stringResource(R.string.appearance_onboarding_prompt_later))
+                    }
+                },
+            )
+            return
+        }
+        io.qwenpaw.node.ui.settings.AppearanceOnboardingScreen(
+            themeMode = appState.themeMode,
+            uiScale = appState.uiScale,
+            chatScale = appState.chatScale,
+            pagePadding = appState.pagePadding,
+            cardRadius = appState.cardRadius,
+            useMiSans = appState.useMiSans,
+            miSansSource = appState.miSansSource,
+            fontState = fontState,
+            lockPortrait = appState.lockPortrait,
+            assistantCollapse = appState.assistantCollapse,
+            showReasoning = appState.showReasoning,
+            toolDisplay = appState.toolDisplay,
+            showMessageStats = appState.showMessageStats,
+            actionStyle = appState.actionStyle,
+            onThemeMode = { mode ->
+                val changed = appState.themeMode != mode
+                viewModel.setThemeMode(mode)
+                if (changed) (context as? android.app.Activity)?.recreate()
+            },
+            onUiScale = viewModel::setUiScale,
+            onChatScale = viewModel::setChatScale,
+            onPagePadding = viewModel::setPagePadding,
+            onCardRadius = viewModel::setCardRadius,
+            onUseMiSans = viewModel::setUseMiSans,
+            onMiSansSource = viewModel::setMiSansSource,
+            onDownloadFont = { viewModel.downloadFont() },
+            onRemoveFont = { viewModel.removeFont() },
+            onLockPortrait = viewModel::setLockPortrait,
+            onAssistantCollapse = viewModel::setAssistantCollapse,
+            onShowReasoning = viewModel::setShowReasoning,
+            onToolDisplay = viewModel::setToolDisplay,
+            onShowMessageStats = viewModel::setShowMessageStats,
+            onActionStyle = viewModel::setActionStyle,
+            onFinish = { viewModel.setAppearanceOnboarded(true) },
+            onSkip = { viewModel.setAppearanceOnboarded(true) },
         )
         return
     }
@@ -1016,6 +1115,7 @@ private fun QwenPawNav(
             chatVm = chatVm,
             onOpenSettings = { navigator.open(AppRoutes.settings(SettingsOpen.SERVER)) },
             onOpenProfile = { navigator.open(AppRoutes.settings(SettingsOpen.PROFILE)) },
+            onOpenDiagnostics = { navigator.open(AppRoutes.diagnostics(activeId ?: "")) },
             onOpenChat = { chatId ->
                 chatVm.openChat(chatId)
                 navigator.open(AppRoutes.CHAT)
@@ -1074,8 +1174,7 @@ private fun QwenPawNav(
                     voiceHoldMode = appState.voiceTrigger == io.qwenpaw.node.ui.VoiceTrigger.HOLD,
                     assistantCollapse = appState.assistantCollapse,
                     showReasoning = appState.showReasoning,
-                    showTools = appState.showTools,
-                    onDraftChange = chatVm::updateDraft,
+                    onDraftValueChange = chatVm::updateDraftValue,
                     onSend = { chatVm.send() },
                     commands = chatVmState.slashCommands,
                     onStop = chatVm::stop,
@@ -1175,6 +1274,20 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onOpenHomeSettings = { navigator.open(AppRoutes.HOME_SETTINGS) },
                     onOpenTabBarSettings = { navigator.open(AppRoutes.SETTINGS_TABBAR) },
                     onOpenBrowserDiagnostics = { navigator.open(AppRoutes.CONSOLE_BROWSER) },
+                    onOpenSshKeys = { navigator.open(AppRoutes.sshKeys()) },
+                onEnsureTunnels = { instanceId, entries ->
+                    val urls = mutableMapOf<String, String>()
+                    for (entry in entries) {
+                        val ready = entry.ensureId()
+                        val url = app.tunnelGateway.ensureStarted(instanceId, ready)
+                        if (url != null) {
+                            urls[ready.id] = url
+                            break
+                        }
+                    }
+                    urls
+                },
+                    onStopTunnels = { app.tunnelGateway.stop() },
                     onSwitch = { id -> viewModel.switchTo(id) },
                     onRemove = viewModel::remove,
                     onEditWithCredentials = viewModel::editInstanceWithCredentials,
@@ -1215,28 +1328,11 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     // 后者返回的是当前值快照，Compose 观察不到它变化，用户点完「本次使用」
                     // 界面会停在「自动选择」。
                     sessionAddressOf = { id -> appState.sessionPicks[id] },
-                    onVerifySingleAddress = { _, url ->
-                        // 单条验证结果用 Toast 呈现：地址清单是设置页里的一个展开块，
-                        // 没有位置放一行常驻结果，用 Toast 最不容易错过。
-                        scope.launch {
-                            val result = runCatching { viewModel.verifyHosts(listOf(url)) }.getOrNull()
-                            toast(
-                                context,
-                                if (result == null) {
-                                    context.getString(R.string.main_connect_failed_address)
-                                } else {
-                                    val version = result.version.takeIf { it.isNotBlank() }
-                                    if (version == null) {
-                                        context.getString(R.string.main_connect_ok)
-                                    } else {
-                                        context.getString(R.string.main_connect_ok_with_version, version)
-                                    }
-                                },
-                            )
-                        }
-                    },
                     currentNetKind = netSnapshot.kind,
                     currentSsid = netSnapshot.ssid,
+                    repository = app.instanceRepository,
+                    network = netSnapshot,
+                    online = app.networkMonitor.online.collectAsState().value,
                     onAdd = { draft, onResult ->
                         viewModel.connect(draft, onResult)
                     },
@@ -1250,6 +1346,8 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onUiScale = viewModel::setUiScale,
                     onChatScale = viewModel::setChatScale,
                     onPagePadding = viewModel::setPagePadding,
+                    onCardRadius = viewModel::setCardRadius,
+                    onRunAppearanceOnboarding = { viewModel.setAppearanceOnboarded(false) },
                     onUseMiSans = viewModel::setUseMiSans,
                     onCompactList = viewModel::setCompactList,
                     onKeepScreenOn = viewModel::setKeepScreenOn,
@@ -1333,12 +1431,10 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     },
                     showMessageStats = appState.showMessageStats,
                     onShowMessageStats = viewModel::setShowMessageStats,
-                    messageWidth = appState.messageWidth,
-                    onMessageWidth = viewModel::setMessageWidth,
                     showReasoning = appState.showReasoning,
                     onShowReasoning = viewModel::setShowReasoning,
-                    showTools = appState.showTools,
-                    onShowTools = viewModel::setShowTools,
+                    toolDisplay = appState.toolDisplay,
+                    onToolDisplay = viewModel::setToolDisplay,
                     notifyApproval = appState.notifyApproval,
                     onNotifyApproval = viewModel::setNotifyApproval,
                     notifyReplyDone = appState.notifyReplyDone,
@@ -1657,7 +1753,6 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         renderUserMarkdown = appState.renderUserMarkdown,
                         renderAssistantMarkdown = appState.renderAssistantMarkdown,
                         showReasoning = appState.showReasoning,
-                        showTools = appState.showTools,
                         onBack = {
                             viewModel.checkpoint.closeSnapshot()
                             navigator.popTo(AppRoutes.CONSOLE_CHECKPOINT)
@@ -2363,7 +2458,25 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 },
                 onBack = { navigator.back() },
             )
+            AppPage.SSH_KEYS -> {
+                io.qwenpaw.node.ui.settings.SshKeysScreen(
+                    store = io.qwenpaw.node.data.terminal.SshKeyStore(app),
+                    onBack = { navigator.back() },
+                )
+            }
             AppPage.SETTINGS -> settingsContent()
+            AppPage.DIAGNOSTICS -> {
+                val id = routeArgs?.getString("instance")?.takeIf { it.isNotBlank() }
+                val instance = instances.firstOrNull { it.id == id }
+                    ?: app.instanceRepository.active()
+                io.qwenpaw.node.ui.diagnostics.ConnectionDiagnosticsScreen(
+                    instance = instance,
+                    repository = app.instanceRepository,
+                    network = netSnapshot,
+                    online = app.networkMonitor.online.collectAsState().value,
+                    onBack = { navigator.back() },
+                )
+            }
             // 智能体创建独立页在 S4 接入；在此之前路由存在但立即返回，避免不可达的空页。
             AppPage.AGENT_CREATE -> {
                 // 从编辑页返回后再进新建，必须清掉编辑态的预填与只读标记。
@@ -2730,7 +2843,6 @@ private fun CheckpointChatPane(
     renderUserMarkdown: Boolean,
     renderAssistantMarkdown: Boolean,
     showReasoning: Boolean,
-    showTools: Boolean,
     onBack: () -> Unit,
     snapshotName: (String) -> Unit,
     submitSnapshot: () -> Unit,
@@ -2758,7 +2870,6 @@ private fun CheckpointChatPane(
         renderUserMarkdown = renderUserMarkdown,
         renderAssistantMarkdown = renderAssistantMarkdown,
         showReasoning = showReasoning,
-        showTools = showTools,
         onBack = onBack,
         onSnapshot = { snapshotDialogOpen = true },
         onRefresh = { chatVm.openChat(resolvedId) },

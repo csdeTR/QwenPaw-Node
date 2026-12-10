@@ -54,4 +54,9 @@
     <string name="sshprofile_switch_vpn">VPN下优先</string>
     <string name="sshprofile_error_host_user">主机与用户名不能为空</string>
     <string name="sshprofile_error_port">端口需在 1–65535</string>
+    <string name="sshprofile_key_store_pick">从私钥库选择</string>
+    <string name="sshprofile_key_store_title">私钥库</string>
+    <string name="sshprofile_key_store_empty">私钥库为空。</string>
+    <string name="sshprofile_key_store_import_legacy">导入本实例旧私钥</string>
+    <string name="sshprofile_key_store_imported">已导入到私钥库。</string>
 </resources>

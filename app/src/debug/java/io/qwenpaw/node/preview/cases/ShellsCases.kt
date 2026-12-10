@@ -182,6 +182,7 @@ val sshProfileCase = PreviewCase(
     val store = remember(context) { SshProfileStore(context) }
     SshProfileScreen(
         store = store,
+        keyStore = remember(context) { io.qwenpaw.node.data.terminal.SshKeyStore(context) },
         instanceId = "preview-ssh",
         onBack = { log.event("返回") },
     )

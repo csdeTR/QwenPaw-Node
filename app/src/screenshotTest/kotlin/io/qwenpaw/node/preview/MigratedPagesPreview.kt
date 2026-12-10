@@ -118,7 +118,9 @@ fun HomePreview() {
                 preferences = HomePreferences(fixedGreeting = "你好"),
                 server = HomeServerUi(
                     name = "qp-test",
-                    address = "10.10.0.211:8088",
+                    address = "127.0.0.1:18091",
+                    addressAlias = "EasyTier",
+                    addressType = io.qwenpaw.node.data.local.AddressType.SSH,
                     version = "2.3.0.post1",
                     pluginVersion = "1.0.0",
                     connected = true,

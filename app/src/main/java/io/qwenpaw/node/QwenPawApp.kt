@@ -57,6 +57,9 @@ class QwenPawApp : Application() {
      */
     lateinit var terminal: io.qwenpaw.node.ui.terminal.TerminalViewModel
         private set
+    /** 地址级 SSH 隧道；一条服务器地址条目对应一条隧道。 */
+    lateinit var tunnelGateway: io.qwenpaw.node.data.terminal.AddressTunnelGateway
+        private set
 
     private val terminalScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -92,6 +95,8 @@ class QwenPawApp : Application() {
             java.io.File(filesDir, "server-avatar"),
         )
         instanceRepository = InstanceRepository(InstanceStore(this), api, networkMonitor)
+        tunnelGateway = io.qwenpaw.node.data.terminal.AddressTunnelGateway(this, terminalScope)
+        instanceRepository.tunnelGateway = tunnelGateway
         if (!instanceRepository.secureCredentialStorage) {
             android.widget.Toast.makeText(
                 this,
@@ -110,6 +115,7 @@ class QwenPawApp : Application() {
             store = io.qwenpaw.node.data.terminal.TerminalStore(this),
             hostKeys = io.qwenpaw.node.data.terminal.SshHostKeys(this),
             profileStore = io.qwenpaw.node.data.terminal.SshProfileStore(this),
+            keyStore = io.qwenpaw.node.data.terminal.SshKeyStore(this),
             vpnActive = {
                 networkMonitor.current.value.kind ==
                     io.qwenpaw.node.data.NetworkMonitor.Snapshot.KIND_VPN

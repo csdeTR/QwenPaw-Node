@@ -156,6 +156,18 @@ object PagePadding {
 /** 当前页面水平边距，由 [QwenPawTheme] 提供。 */
 val LocalPagePadding = compositionLocalOf { PagePadding.DEFAULT_DP.dp }
 
+/** 页面级卡片的圆角。0dp 为直角，28dp 为最圆。 */
+object CardRadius {
+    const val MIN_DP = 0
+    const val MAX_DP = 28
+    const val DEFAULT_DP = 16
+
+    fun clamp(dp: Int): Int = dp.coerceIn(MIN_DP, MAX_DP)
+}
+
+/** 当前页面级卡片圆角，由 [QwenPawTheme] 提供。 */
+val LocalCardRadius = compositionLocalOf { CardRadius.DEFAULT_DP.dp }
+
 /**
  * 注释级小字的颜色。
  *
@@ -189,6 +201,8 @@ fun QwenPawTheme(
     chatScale: Float = FontScaling.DEFAULT,
     /** 页面内容水平边距；0dp 为水平铺满。 */
     pagePadding: Dp = PagePadding.DEFAULT_DP.dp,
+    /** 页面级卡片圆角；0dp 为直角。 */
+    cardRadius: Dp = CardRadius.DEFAULT_DP.dp,
     /**
      * MiSans 字体族。字体是运行时按需下载的，没下载时传 null，
      * 交给系统默认字体——所以这里不再引用打包期资源。
@@ -224,6 +238,7 @@ fun QwenPawTheme(
         LocalQwenDarkTheme provides dark,
         LocalChatFontScale provides FontScaling.chat(chatScale),
         LocalPagePadding provides pagePadding.coerceIn(PagePadding.MIN_DP.dp, PagePadding.MAX_DP.dp),
+        LocalCardRadius provides cardRadius.coerceIn(CardRadius.MIN_DP.dp, CardRadius.MAX_DP.dp),
         // 注释色跟着明暗走：深色主题下用 60% 白，否则用 54% 黑。
         LocalCaptionColor provides if (dark) Color(0x99FFFFFF) else Color(0x8A141413),
         LocalTextSelectionColors provides sel,

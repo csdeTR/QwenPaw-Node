@@ -62,6 +62,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.CommandCopy
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -76,7 +78,7 @@ import io.qwenpaw.node.ui.theme.QwenIcons
  */
 @Composable
 fun ChatInputBar(
-    draft: String,
+    draftValue: TextFieldValue,
     attachments: List<String>,
     running: Boolean,
     modelName: String?,
@@ -92,7 +94,7 @@ fun ChatInputBar(
     voiceAvailable: Boolean,
     /** 本地识别是否可用。与 [voiceAvailable] 任一为 true 即不弱化。 */
     voiceLocalReady: Boolean = false,
-    onDraftChange: (String) -> Unit,
+    onDraftValueChange: (TextFieldValue) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
     onAttach: () -> Unit,
@@ -141,7 +143,11 @@ fun ChatInputBar(
     commands: List<io.qwenpaw.node.data.model.SlashCommandDto> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
+    val draft = draftValue.text
     var focused by remember { mutableStateOf(false) }
+    // 菜单态上提到输入条：「+」菜单打开期间键盘会收起，若此时按键盘状态折叠，
+    // 承载菜单的整棵展开分支会被移出组合，表现为菜单闪退。
+    var menuOpen by remember { mutableStateOf(false) }
     // 展开后保持两行，直到用户离开页面：切换布局时输入框节点会被重建，
     // 若用焦点直接决定展开态，节点重建的瞬间会把输入条缩回去。
     var expanded by remember { mutableStateOf(false) }
@@ -165,7 +171,8 @@ fun ChatInputBar(
         } else if (imeWasVisible) {
             imeWasVisible = false
             // 键盘收起就回到精简一行；草稿仍在，重新点输入框即可继续。
-            expanded = false
+            // 菜单打开时暂缓折叠，等菜单关闭后再按实际键盘状态处理。
+            if (!menuOpen) expanded = false
         }
     }
     // 正在输入命令时给出候选。要求输入框有焦点：失去焦点后列表还挂着会盖住页面。
@@ -187,7 +194,12 @@ fun ChatInputBar(
             if (candidates.isNotEmpty()) {
                 SlashCommandCandidates(
                     commands = candidates,
-                    onPick = { onDraftChange(commandInsertion(it)) },
+                    onPick = {
+                        val inserted = commandInsertion(it)
+                        onDraftValueChange(
+                            TextFieldValue(inserted, TextRange(inserted.length)),
+                        )
+                    },
                 )
                 Spacer(Modifier.size(6.dp))
             }
@@ -236,8 +248,8 @@ fun ChatInputBar(
                                 )
                             }
                             BasicTextField(
-                                value = draft,
-                                onValueChange = onDraftChange,
+                                value = draftValue,
+                                onValueChange = onDraftValueChange,
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 ),
@@ -263,6 +275,8 @@ fun ChatInputBar(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AttachmentMenuButton(
+                                expanded = menuOpen,
+                                onExpandedChange = { menuOpen = it },
                                 approvalLabel = approvalLabel,
                                 workspaceLabel = workspaceLabel,
                                 onAttach = onAttach,
@@ -354,6 +368,8 @@ fun ChatInputBar(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AttachmentMenuButton(
+                                expanded = menuOpen,
+                                onExpandedChange = { menuOpen = it },
                                 approvalLabel = approvalLabel,
                                 workspaceLabel = workspaceLabel,
                                 onAttach = onAttach,
@@ -377,8 +393,8 @@ fun ChatInputBar(
                                     )
                                 }
                                 BasicTextField(
-                                    value = draft,
-                                    onValueChange = onDraftChange,
+                                    value = draftValue,
+                                    onValueChange = onDraftValueChange,
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                                         color = MaterialTheme.colorScheme.onSurface,
                                     ),
@@ -443,6 +459,8 @@ fun ChatInputBar(
 /** 「+」按钮与它挂着的菜单：附件、魔法命令、审批档位、全屏输入、智能体工作区。 */
 @Composable
 private fun AttachmentMenuButton(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
     approvalLabel: String?,
     workspaceLabel: String?,
     onAttach: () -> Unit,
@@ -451,11 +469,10 @@ private fun AttachmentMenuButton(
     onFullscreenInput: () -> Unit,
     onWorkspaceClick: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
     Box {
         ComposerButton(
             description = stringResource(R.string.chatinput_more),
-            onClick = { expanded = true },
+            onClick = { onExpandedChange(true) },
         ) {
             Icon(
                 imageVector = QwenIcons.plus,
@@ -466,7 +483,7 @@ private fun AttachmentMenuButton(
         }
         DropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false },
+            onDismissRequest = { onExpandedChange(false) },
             modifier = Modifier.width(176.dp),
         ) {
             DropdownMenuItem(
@@ -485,7 +502,7 @@ private fun AttachmentMenuButton(
                 },
                 modifier = Modifier.height(44.dp),
                 onClick = {
-                    expanded = false
+                    onExpandedChange(false)
                     onAttach()
                 },
             )
@@ -505,7 +522,7 @@ private fun AttachmentMenuButton(
                 },
                 modifier = Modifier.height(44.dp),
                 onClick = {
-                    expanded = false
+                    onExpandedChange(false)
                     onCommandsClick()
                 },
             )
@@ -538,7 +555,7 @@ private fun AttachmentMenuButton(
                     },
                     modifier = Modifier.height(44.dp),
                     onClick = {
-                        expanded = false
+                        onExpandedChange(false)
                         onApprovalClick()
                     },
                 )
@@ -559,7 +576,7 @@ private fun AttachmentMenuButton(
                 },
                 modifier = Modifier.height(44.dp),
                 onClick = {
-                    expanded = false
+                    onExpandedChange(false)
                     onFullscreenInput()
                 },
             )
@@ -591,7 +608,7 @@ private fun AttachmentMenuButton(
                 },
                 modifier = Modifier.height(44.dp),
                 onClick = {
-                    expanded = false
+                    onExpandedChange(false)
                     onWorkspaceClick()
                 },
             )

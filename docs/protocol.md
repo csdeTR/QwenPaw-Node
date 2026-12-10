@@ -2234,7 +2234,7 @@ Bridge 不应重写安装逻辑。
 
 ---
 
-## 37、设备配对与访问令牌登录（插件 v0.4.3，配对码扩展 v1.0.0）
+## 37、设备配对与访问令牌登录（插件 v0.4.3，配对码扩展 Bridge 1.0.0 / 隧道 Bridge 1.0.1、客户端 1.0.3）
 
 客户端除了账号密码，还可以直接用一枚访问令牌登录。令牌由**已登录的网页控制台**签发：
 插件在设置页提供「设备配对」，签一枚专用令牌并画成二维码，手机扫码或粘贴后即可建立实例。
@@ -2245,6 +2245,13 @@ Bridge 不应重写安装逻辑。
 前缀 `/api/plugins/qwenpaw-node-bridge`，基础能力名 `pairing`；1.0.0 追加 `pairing_v2`，
 客户端以它判断是否提供完整配对码（名称、多地址、别名与反代凭据）。`pairing_v2` 只进
 `capabilities`，`protocol_version` 仍为 1。
+
+Bridge 1.0.1（客户端 1.0.3）追加 `pairing_v3`（同样只进 `capabilities`，`v` 仍为 1）：地址列表可混排直连与
+SSH 隧道。直连条目照旧输出 `addr`，并用 `ai` 记下其在整体列表中的位置；隧道条目只输出
+`tun`、不输出 `addr`，旧客户端只能看到直连地址，属于优雅降级。隧道总条数上限 3，
+地址与隧道合计上限 8。私钥不进二维码，由手机端自行选择；密码认证的登录密码另用
+`tpass` 随码下发，与 `tun` 同序、一条隧道一个键，旧客户端忽略该键即可继续解析。
+**隧道密码等同于凭据**，二维码截图即泄露，控制台与文档均需明确提示。
 
 | 方法 | 路径 | 请求 | 响应 |
 | --- | --- | --- | --- |
@@ -2284,8 +2291,11 @@ qwenpaw-node://pair?v=1&name=<pct>&addr=<pct>&addr=<pct>&alias=<pct>&alias=<pct>
 
 - `v` 必填；大于 1 时客户端提示「二维码由更新版本的客户端生成」。
 - `addr` 一条以上（最多 8 条），顺序即回退优先级；`token` 必填；其余键可选。未知参数忽略。
-- 键序固定：`v` → `name` → 全部 `addr` → 全部 `alias` → `buser`/`bpass` → `token`。
+- 键序固定：`v` → `name` → 全部 `addr` → 全部 `alias` → 全部 `ai` → 全部 `tun` → 全部 `tpass` → `buser`/`bpass` → `token`。
 - `name` 是实例显示名，最多 64 字符；`alias` 与 `addr` 同数量、同序按位置配对，没有别名也输出空值 `alias=`，最多 64 字符。
+- `ai=<index>` 只对直连条目输出，给出该条在整体地址列表中的位置；没有隧道时 `ai` 与 `tun` 都不输出。
+- `tun=<idx>|<host>|<port>|<user>|<key|password>|<needsPass 0|1>|<label>` 一条隧道一段，`idx` 为整体位置，最多 3 条；隧道条目不输出 `addr`，密码不在这一段里。
+- `tpass=<pct>` 与 `tun` 同序，有隧道时每条都输出一个；密钥认证输出空值占位，密码认证最多 128 字符。按出现顺序与 `tun` 配对，不能只给非空密码的隧道输出，否则下标会错位。
 - `buser`/`bpass` 是实例级反向代理 Basic 凭据，必须成对，各最多 128 字符；只来一半时客户端当作未配置。
 - 插件拼装后总长超过 1800 字符时在登记令牌之前返回 400：二维码容量约 2331 字符（error=M），超出后无法可靠编码。
 - 百分号编码按 RFC3986 只保留 unreserved（`A-Z a-z 0-9 - . _ ~`）；`+` **不**当作空格。
@@ -2293,11 +2303,17 @@ qwenpaw-node://pair?v=1&name=<pct>&addr=<pct>&addr=<pct>&alias=<pct>&alias=<pct>
 - 仅令牌模式：`qwenpaw-node://pair?v=1&token=<pct>`，没有 `addr`；客户端返回空地址列表并预填令牌，
   由用户补填服务器地址（编辑实例时复用当前地址）。
 - 兼容：新键只追加，`v` 仍为 1；旧客户端忽略未知键，旧码（无新键）新客户端照常解析。
-  仅令牌码只依赖 0.4.3 起的 `pairing`；完整配对码要求 1.0.0 的 `pairing_v2`。
+  仅令牌码只依赖 0.4.3 起的 `pairing`；完整配对码要求 1.0.0 的 `pairing_v2`；含隧道条目时要求 1.0.1 的 `pairing_v3`。
 - 样例（与插件 `test_pairing.py`、客户端 `PairPayloadTest` 共用）：
 
 ```
 qwenpaw-node://pair?v=1&name=%E5%AE%B6%E5%BA%AD%E6%9C%8D%E5%8A%A1%E5%99%A8&addr=http%3A%2F%2F10.10.0.211%3A8088&addr=https%3A%2F%2Fa.example.com%3A8443&alias=%E5%B1%80%E5%9F%9F%E7%BD%91&alias=&buser=proxy&bpass=s3cret&token=eyJzdWIiOiJkZW1vIn0.c2ln
+```
+
+含一条直连与一条隧道的样例（`tun` 整段先百分号编码）：
+
+```
+qwenpaw-node://pair?v=1&addr=http%3A%2F%2F10.10.0.211%3A8088&alias=%E6%9C%AC%E5%9C%B0&ai=0&tun=1%7Cssh.example.com%7C22%7Calice%7Ckey%7C1%7Cdeploy&tpass=&token=tk
 ```
 
 插件侧拼装见 `_pair_payload`，客户端见 `PairQr`；二维码 PNG 由插件用 `segno` 生成（`qrcode_img`，

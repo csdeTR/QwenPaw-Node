@@ -59,6 +59,8 @@ class ChatTimelineTest {
         assertEquals("a2", (items[2] as ChatItem.Single).message.id)
         // 计数只算思考与工具，不含中间正文。
         assertEquals(4, countSteps(steps.steps))
+        // 标题按组内条目数计，不含组外那条最终正文。
+        assertEquals(5, steps.titleCount)
     }
 
     @Test
@@ -80,7 +82,7 @@ class ChatTimelineTest {
     }
 
     @Test
-    fun `全部展开时不产生分组`() {
+    fun `全部展开只把过程收进默认摊开的组`() {
         val messages = listOf(
             reasoning("r1"),
             tool("t1", "c1", "shell"),
@@ -88,8 +90,22 @@ class ChatTimelineTest {
         )
         val items = buildItems(messages, AssistantCollapse.EXPANDED)
 
-        assertEquals(3, items.size)
-        assertTrue(items.all { it is ChatItem.Single })
+        assertEquals(2, items.size)
+        val steps = items[0] as ChatItem.Steps
+        assertEquals(listOf("r1", "t1"), steps.steps.map { it.id })
+        assertEquals(2, steps.titleCount)
+        assertTrue(steps.defaultExpanded)
+        assertEquals("a1", (items[1] as ChatItem.Single).message.id)
+    }
+
+    @Test
+    fun `纯正文回合在全部展开下不套步骤组`() {
+        val items = buildItems(
+            listOf(textMessage("a1", Role.ASSISTANT, "一句答复")),
+            AssistantCollapse.EXPANDED,
+        )
+        assertEquals(1, items.size)
+        assertTrue(items[0] is ChatItem.Single)
     }
 
     @Test
@@ -139,6 +155,23 @@ class ChatTimelineTest {
         // 否则用户看不到失败原因，也点不到「重试」。
         assertEquals(3, items.size)
         assertEquals("e1", (items[2] as ChatItem.Single).message.id)
+    }
+
+    @Test
+    fun `全部展开时含错误的回合不建组`() {
+        val failure = ChatMessage(
+            id = "e1",
+            role = Role.ASSISTANT,
+            kind = ChatMessage.Kind.TEXT,
+            error = "连接失败",
+        )
+        val items = buildItems(
+            listOf(textMessage("u1", Role.USER, "跑一下"), reasoning("r1"), failure),
+            AssistantCollapse.EXPANDED,
+        )
+
+        assertEquals(listOf("u1", "r1", "e1"), items.map { it.key })
+        assertTrue(items[1] is ChatItem.Single)
     }
 
     @Test
@@ -315,7 +348,7 @@ class ChatTimelineTest {
     @Test
     fun `no user message falls back to the tail page`() {
         val items = buildItems(
-            (0 until 12).map { reasoning("r$it") },
+            (0 until 12).map { textMessage("a$it", Role.ASSISTANT, "第 $it 条") },
             AssistantCollapse.EXPANDED,
         )
         assertEquals(4, timelineStartFor(items, pageSize = 8))
@@ -335,74 +368,111 @@ class ChatTimelineTest {
         assertEquals(tail, timelineStartFor(items, pageSize = 8))
     }
 
+    /** 用户给出的完整回合：b 思考、c 正文、d 工具、e 思考、f 最终正文。 */
+    private fun sampleTurn() = listOf(
+        textMessage("u1", Role.USER, "查一下"),
+        reasoning("b"),
+        textMessage("c", Role.ASSISTANT, "我查一下"),
+        tool("d", "c1", "web_search"),
+        reasoning("e"),
+        textMessage("f", Role.ASSISTANT, "结论"),
+    )
+
+    @Test
+    fun `折叠过程按正文切开步骤组`() {
+        val items = buildItems(sampleTurn(), AssistantCollapse.PROCESS_COLLAPSED)
+
+        assertEquals(listOf("u1", "steps:b", "c", "steps:d", "f"), items.map { it.key })
+        assertEquals(1, (items[1] as ChatItem.Steps).titleCount)
+        assertEquals(2, (items[3] as ChatItem.Steps).titleCount)
+    }
+
+    @Test
+    fun `折叠结果只留最终正文且标题按组内计数`() {
+        val items = buildItems(sampleTurn(), AssistantCollapse.RESULT_COLLAPSED)
+
+        assertEquals(3, items.size)
+        val steps = items[1] as ChatItem.Steps
+        assertEquals(listOf("b", "c", "d", "e"), steps.steps.map { it.id })
+        assertEquals(4, steps.titleCount)
+        assertEquals("f", (items[2] as ChatItem.Single).message.id)
+    }
+
+    @Test
+    fun `全部展开的组不含最终正文`() {
+        val items = buildItems(sampleTurn(), AssistantCollapse.EXPANDED)
+
+        assertEquals(3, items.size)
+        val steps = items[1] as ChatItem.Steps
+        assertEquals(listOf("b", "c", "d", "e"), steps.steps.map { it.id })
+        assertEquals(4, steps.titleCount)
+        assertTrue(steps.defaultExpanded)
+        assertEquals("f", (items[2] as ChatItem.Single).message.id)
+    }
+
+    @Test
+    fun `关闭思考后组标题按可见条目计`() {
+        val items = buildItems(
+            sampleTurn(),
+            AssistantCollapse.EXPANDED,
+            showReasoning = false,
+        )
+
+        assertEquals(listOf("u1", "steps:c", "f"), items.map { it.key })
+        assertEquals(2, (items[1] as ChatItem.Steps).titleCount)
+    }
+
     @Test
     fun `hiding reasoning removes it but keeps tools`() {
-        val messages = listOf(
-            textMessage("u1", Role.USER, "看一下"),
-            reasoning("r1"),
-            tool("t1", "c1", "shell"),
-            textMessage("a1", Role.ASSISTANT, "好了"),
-        )
         val items = buildItems(
-            messages,
-            AssistantCollapse.EXPANDED,
+            listOf(
+                textMessage("u1", Role.USER, "看一下"),
+                reasoning("r1"),
+                tool("t1", "c1", "shell"),
+                textMessage("a1", Role.ASSISTANT, "好了"),
+            ),
+            AssistantCollapse.PROCESS_COLLAPSED,
             showReasoning = false,
-            showTools = true,
         )
-        assertEquals(
-            listOf("u1", "t1", "a1"),
-            items.map { (it as ChatItem.Single).message.id },
-        )
+        assertEquals(listOf("u1", "steps:t1", "a1"), items.map { it.key })
     }
 
     @Test
-    fun `hiding tools removes them but keeps reasoning`() {
-        val messages = listOf(
-            textMessage("u1", Role.USER, "看一下"),
-            reasoning("r1"),
-            tool("t1", "c1", "shell"),
-            textMessage("a1", Role.ASSISTANT, "好了"),
-        )
+    fun `工具调用始终展示`() {
         val items = buildItems(
-            messages,
-            AssistantCollapse.EXPANDED,
-            showReasoning = true,
-            showTools = false,
+            listOf(
+                textMessage("u1", Role.USER, "看一下"),
+                reasoning("r1"),
+                tool("t1", "c1", "shell"),
+                textMessage("a1", Role.ASSISTANT, "好了"),
+            ),
+            AssistantCollapse.PROCESS_COLLAPSED,
         )
-        assertEquals(
-            listOf("u1", "r1", "a1"),
-            items.map { (it as ChatItem.Single).message.id },
-        )
+        val ids = items.flatMap {
+            when (it) {
+                is ChatItem.Single -> listOf(it.message.id)
+                is ChatItem.Steps -> it.steps.map { step -> step.id }
+                is ChatItem.Files -> emptyList()
+            }
+        }
+        assertEquals(listOf("u1", "r1", "t1", "a1"), ids)
     }
 
     @Test
-    fun `hiding both falls back to the final text`() {
-        val messages = listOf(
-            textMessage("u1", Role.USER, "看一下"),
-            reasoning("r1"),
-            tool("t1", "c1", "shell"),
-            textMessage("a1", Role.ASSISTANT, "好了"),
-        )
-        val items = buildItems(
-            messages,
-            AssistantCollapse.RESULT_COLLAPSED,
-            showReasoning = false,
-            showTools = false,
-        )
-        assertEquals(
-            listOf("u1", "a1"),
-            items.map {
-                when (it) {
-                    is ChatItem.Single -> it.message.id
-                    else -> "unexpected"
-                }
-            },
-        )
+    fun `卡片视图只取工具结果里的文本条目`() {
+        val raw = """[{"type":"text","text":"第一段\n第二行"},{"type":"text","text":"第二段"}]"""
+        assertEquals("第一段\n第二行\n\n第二段", toolOutputForCards(raw))
     }
 
     @Test
-    fun `failed tool stays visible even when tools are hidden`() {
-        // 失败信息不能因为「不展示工具」而无声消失。
+    fun `非结构化工具输出原样显示`() {
+        assertEquals("hello", toolOutputForCards("hello"))
+        assertEquals(null, toolOutputForCards(null))
+    }
+
+    @Test
+    fun `failed tool stays visible`() {
+        // 失败信息不能被折进组里而无声消失。
         val failed = ChatMessage(
             id = "t-fail",
             role = Role.ASSISTANT,
@@ -414,7 +484,6 @@ class ChatTimelineTest {
             listOf(textMessage("u1", Role.USER, "跑一下"), failed),
             AssistantCollapse.EXPANDED,
             showReasoning = false,
-            showTools = false,
         )
         assertTrue(items.any { it is ChatItem.Single && it.message.id == "t-fail" })
     }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,8 +68,10 @@ import io.qwenpaw.node.ui.design.QwenDivider
 import io.qwenpaw.node.ui.design.QwenEmptyState
 import io.qwenpaw.node.ui.design.QwenListRow
 import io.qwenpaw.node.ui.design.QwenSectionHeader
+import io.qwenpaw.node.ui.design.QwenTag
 import io.qwenpaw.node.ui.design.QwenTextAction
 import io.qwenpaw.node.ui.design.QwenTokens
+import io.qwenpaw.node.ui.theme.LocalCardRadius
 import io.qwenpaw.node.ui.theme.LocalPagePadding
 import io.qwenpaw.node.ui.theme.QwenIcons
 import java.io.File
@@ -143,6 +146,8 @@ fun HomeScreen(
                                     showAgent = HomeCard.AGENT !in preferences.hiddenCards,
                                     hasAgents = state.agents.size > 1,
                                     onSwitchServer = actions.onSwitchServer,
+                                    onRefreshLink = actions.onRefreshLink,
+                                    onOpenDiagnostics = actions.onOpenDiagnostics,
                                     onContinue = {
                                         val fallback = state.continueGlobal?.id
                                         if (fallback == null) {
@@ -560,11 +565,13 @@ private fun HomeCurrentCard(
     showAgent: Boolean,
     hasAgents: Boolean,
     onSwitchServer: () -> Unit,
+    onRefreshLink: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
     onContinue: () -> Unit,
     onNewChat: () -> Unit,
     onSwitchAgent: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(QwenTokens.cardRadius)
+    val shape = RoundedCornerShape(LocalCardRadius.current)
     val surface = MaterialTheme.colorScheme.surface
 
     Box(
@@ -647,15 +654,54 @@ private fun HomeCurrentCard(
                                 active = server.link == ServerLinkState.ONLINE,
                                 error = server.connected && server.link == ServerLinkState.OFFLINE,
                             )
+                            if (server.connected && server.link == ServerLinkState.OFFLINE) {
+                                Spacer(Modifier.width(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .combinedClickable(
+                                            onClick = onRefreshLink,
+                                            onLongClick = onOpenDiagnostics,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = QwenIcons.refresh,
+                                        contentDescription = stringResource(
+                                            R.string.home_refresh_link_description,
+                                        ),
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                    )
+                                }
+                            }
                         }
-                        if (server.address.isNotBlank() && server.address != server.name) {
-                            Text(
-                                text = server.address,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        val addressLabel = server.addressAlias?.takeIf { it.isNotBlank() }
+                            ?: server.address
+                        if (addressLabel.isNotBlank() && addressLabel != server.name) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = addressLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                server.addressType?.let { type ->
+                                    Spacer(Modifier.width(6.dp))
+                                    QwenTag(
+                                        text = stringResource(
+                                            if (type == io.qwenpaw.node.data.local.AddressType.DIRECT) {
+                                                R.string.address_type_direct
+                                            } else {
+                                                R.string.address_type_ssh
+                                            },
+                                        ),
+                                    )
+                                }
+                            }
                         }
                     }
                     QwenTextAction(

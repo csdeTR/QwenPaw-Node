@@ -36,6 +36,8 @@ data class SshAddress(
 data class SshProfile(
     val addresses: List<SshAddress> = emptyList(),
     val auth: SshAuthType = SshAuthType.KEY,
+    /** 全局私钥库中的私钥 id；为空时仍读本实例旧存的私钥。 */
+    val keyId: String? = null,
     /** 直连目标的默认 shell；Windows 直连可在配置页选 PowerShell/命令提示符。 */
     val shell: TerminalShell = TerminalShell.DEFAULT,
     /** 目标是否就是当前 QwenPaw 实例所在主机；是则连接后进入项目目录。 */
@@ -48,10 +50,13 @@ class SshSecret(
     private val privateKey: String? = null,
     private val passphrase: String? = null,
     private val password: String? = null,
+    private val keyId: String? = null,
 ) {
     fun privateKey(): String? = privateKey
     fun passphrase(): String? = passphrase
     fun password(): String? = password
+
+    fun keyId(): String? = keyId
 
     val hasKey: Boolean get() = !privateKey.isNullOrBlank()
     val hasPassword: Boolean get() = !password.isNullOrBlank()

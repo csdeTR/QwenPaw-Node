@@ -20,7 +20,6 @@
     <string name="connect_required">必填</string>
     <string name="connect_name_placeholder">例如「Notebook」，留空则使用地址</string>
     <string name="connect_fixed_punctuation">检测到中文标点，已自动更正</string>
-    <string name="connect_address_https_hint">未写 http:// 或 https:// 时，内网地址按 http 尝试，公网域名按 https 尝试。若服务端只能通过 http 访问，请写明 http://。</string>
     <string name="connect_advanced">高级选项</string>
     <string name="connect_username">用户名</string>
     <string name="connect_password">密码</string>
@@ -149,7 +148,6 @@
     <string name="wizard_name_placeholder">例如「Notebook」</string>
     <string name="wizard_name_hint">将在实例列表显示，可随时修改，留空则显示地址</string>
     <string name="wizard_address_placeholder">例如 chat.example.com 或 192.168.1.10:8088</string>
-    <string name="wizard_address_https_hint">未写 http:// 或 https:// 时，内网地址按 http 尝试，公网域名按 https 尝试。若服务端只能通过 http 访问，请写明 http://。</string>
     <string name="wizard_alias">此地址的别名</string>
     <string name="wizard_alias_placeholder">例如「局域网」「EasyTier」</string>
     <string name="wizard_alias_hint">只改这条地址在实例卡片上的显示名，留空则显示地址本身</string>
@@ -198,6 +196,7 @@
     <string name="address_default">默认地址</string>
     <string name="address_backup">备用地址 %1$d</string>
     <string name="address_alias_placeholder">别名，例如「本地」「EasyTier」</string>
+    <string name="address_alias">地址别名</string>
     <string name="address_usage">使用时机</string>
     <string name="address_prefer_none">不自动切换</string>
     <string name="address_prefer_vpn">VPN 时优先</string>
@@ -206,7 +205,7 @@
     <string name="address_hit_now">当前网络正使用这条地址</string>
     <string name="address_only_on_network">仅在网络「%1$s」下优先</string>
     <string name="address_add">添加地址</string>
-    <string name="address_fallback_hint">连接失败时，QwenPaw Node依次尝试各条地址，便于外出时通过可用链路（如EasyTier）访问</string>
+    <string name="address_fallback_hint">连接失败时，QwenPaw Node 依次尝试各条地址，便于外出时通过可用链路（如 EasyTier）访问</string>
 
     <!-- 设置页配置表单 ViewModel -->
     <string name="cfgvm_saved">已保存</string>
@@ -217,4 +216,45 @@
     <string name="cfgvm_sandbox_on">沙箱已开启</string>
     <string name="cfgvm_sandbox_off">沙箱已关闭</string>
     <string name="cfgvm_skill_scanner_updated">技能扫描模式已更新</string>
+    <string name="address_type_direct">直连</string>
+    <string name="address_type_ssh">SSH 隧道</string>
+    <string name="address_ssh_host">SSH 主机</string>
+    <string name="address_ssh_port">端口</string>
+    <string name="address_ssh_user">用户名</string>
+    <string name="address_ssh_auth">认证方式</string>
+    <string name="address_ssh_auth_key">密钥</string>
+    <string name="address_ssh_auth_password">密码</string>
+    <string name="address_ssh_key_selected">私钥：%1$s</string>
+    <string name="address_private_key_pick">选择私钥</string>
+    <string name="address_private_key_replace">更换私钥</string>
+    <string name="address_ssh_key_title">选择私钥</string>
+    <string name="address_ssh_key_empty">私钥库为空，请先到「SSH 私钥库」添加</string>
+    <string name="address_ssh_password_hint">密码在连接前填写</string>
+    <string name="address_ssh_remote_host">远端主机</string>
+    <string name="address_ssh_remote_port">远端端口</string>
+    <string name="address_add_ssh">添加 SSH 隧道</string>
+    <string name="tunnel_hostkey_title">确认主机指纹</string>
+    <string name="tunnel_hostkey_body">主机 %1$s:%2$d 的指纹为 %3$s。确认后才会建立隧道。</string>
+    <string name="tunnel_hostkey_confirm">信任并继续</string>
+    <string name="wizard_tunnel_keys_title">选择私钥</string>
+    <string name="wizard_tunnel_keys_intro">这些隧道使用密钥登录。手机端只选择本机私钥，私钥不会从二维码携带。</string>
+    <string name="wizard_tunnel_keys_pick">点击选择私钥</string>
+    <string name="wizard_tunnel_keys_ready">全部就绪</string>
+    <string name="address_edit_title">地址信息</string>
+    <string name="address_section_info">地址</string>
+    <string name="address_section_ssh">SSH 连接</string>
+    <string name="address_section_forward">转发</string>
+    <string name="address_https_hint">未写 http:// 或 https:// 时，内网地址按 http 尝试，公网域名按 https 尝试。若服务端只能通过 http 访问，请写明 http://。</string>
+    <string name="address_delete_title">删除这条地址？</string>
+    <string name="address_delete_message">将从列表移除「%1$s」。保存前仍可撤回，保存后无法恢复。</string>
+    <string name="address_list_empty">还没有服务器地址，请至少添加一条后再保存。</string>
+    <string name="address_drag_hint">拖动排序</string>
+    <string name="address_not_filled">尚未填写</string>
+    <string name="address_item_title">地址 %1$d</string>
+    <string name="address_ssh_summary">%1$s@%2$s:%3$d → %4$s:%5$d</string>
+    <string name="address_ssh_tunnel_failed">无法建立 SSH 隧道，请检查主机、凭据与私钥。</string>
+    <string name="address_ssh_tunnel_qwenpaw_failed">SSH 隧道已建立，但远端 %1$s 无法访问：请确认 QwenPaw 已在服务器上启动并监听该端口。</string>
+    <string name="edit_unsaved_title">尚未保存</string>
+    <string name="edit_unsaved_message">这个实例有未保存的修改，返回前要保存吗？</string>
+    <string name="action_discard">不保存</string>
 </resources>

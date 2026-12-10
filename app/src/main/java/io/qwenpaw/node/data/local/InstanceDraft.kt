@@ -16,6 +16,14 @@ import io.qwenpaw.node.ui.i18n.Texts
  */
 data class InstanceDraft(
     val addresses: List<AddressEntry>,
+    /**
+     * 新增流程在进入表单/向导时就确定的实例 id。
+     *
+     * 隧道凭据与主机指纹都以实例 id 为域；若等到连接成功才生成 id，表单里临时
+     * 启动的隧道会写在另一个域下，正式连接读不到刚确认过的指纹。编辑已有实例时
+     * 由调用方传入原 id；为空表示由仓库生成。
+     */
+    val instanceId: String = "",
     /** 实例显示名。留空时由调用方回落到第一个地址。 */
     val instanceName: String = "",
     val username: String = "",

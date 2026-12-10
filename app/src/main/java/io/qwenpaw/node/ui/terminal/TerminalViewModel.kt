@@ -20,8 +20,10 @@ import io.qwenpaw.node.data.terminal.SshAuthType
 import io.qwenpaw.node.data.terminal.SshEndpoint
 import io.qwenpaw.node.data.terminal.SshEndpointOrder
 import io.qwenpaw.node.data.terminal.SshHostKeys
+import io.qwenpaw.node.data.terminal.SshKeyStore
 import io.qwenpaw.node.data.terminal.SshProfile
 import io.qwenpaw.node.data.terminal.SshProfileStore
+import io.qwenpaw.node.data.terminal.SshSecret
 import io.qwenpaw.node.data.terminal.SshTransport
 import io.qwenpaw.node.data.terminal.TerminalCreation
 import io.qwenpaw.node.data.terminal.TerminalPlatform
@@ -110,6 +112,7 @@ class TerminalViewModel(
     private val store: TerminalStore,
     private val hostKeys: SshHostKeys,
     private val profileStore: SshProfileStore,
+    private val keyStore: SshKeyStore,
     private val vpnActive: () -> Boolean = { false },
     private val scope: CoroutineScope,
     /** 会话数量变化；用于前台服务与常驻通知。 */
@@ -724,6 +727,19 @@ class TerminalViewModel(
         )
     }
 
+    /** 优先使用全局私钥库；未指定 id 时回落到本实例旧凭据。 */
+    private fun secretFor(profile: SshProfile, inst: String): SshSecret {
+        val stored = profileStore.secret(inst)
+        if (profile.auth != SshAuthType.KEY) return stored
+        val keyId = profile.keyId ?: return stored
+        val key = keyStore.secret(keyId) ?: return stored
+        return SshSecret(
+            privateKey = key.privateKey(),
+            passphrase = key.passphrase() ?: stored.passphrase(),
+            keyId = keyId,
+        )
+    }
+
     private suspend fun addDirectTab(
         conn: Connection,
         inst: String,
@@ -732,7 +748,7 @@ class TerminalViewModel(
     ) {
         val profile = profileStore.load(inst)
             ?: error(Texts.get(R.string.terminal_reason_direct_not_configured))
-        val secret = profileStore.secret(inst)
+        val secret = secretFor(profile, inst)
         val auth = when (profile.auth) {
             SshAuthType.KEY -> secret.privateKey()
                 ?.takeIf { it.isNotBlank() }

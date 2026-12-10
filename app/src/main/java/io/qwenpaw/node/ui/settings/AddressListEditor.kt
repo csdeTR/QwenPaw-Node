@@ -7,199 +7,399 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Divider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.NetworkMonitor
 import io.qwenpaw.node.data.local.AddressEntry
+import io.qwenpaw.node.data.local.AddressType
 import io.qwenpaw.node.data.local.NetworkHint
+import io.qwenpaw.node.data.local.SshTunnelSpec
+import io.qwenpaw.node.data.terminal.SshAuthType
+import io.qwenpaw.node.data.terminal.SshKeyStore
+import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenDivider
+import io.qwenpaw.node.ui.design.QwenFieldHeader
+import io.qwenpaw.node.ui.design.QwenOutlineButton
+import io.qwenpaw.node.ui.design.QwenSectionHeader
+import io.qwenpaw.node.ui.design.QwenTag
 import io.qwenpaw.node.ui.theme.LocalCaptionColor
 
 /**
- * 连接地址编辑器。
+ * 单条地址的全部字段。地址信息子页专用；类型只在 [AddressEntry.type] 处只读展示，
+ * 切换到另一种类型需要新增一条地址。
  *
- * 同一台服务端常有多个入口：家里走局域网，外出走 EasyTier 之类的隧道。
- * 每条地址可以带一个别名，让「10.8.0.2:8088」在卡片上显示成「EasyTier」，
- * 也可以绑定一个网络条件，使客户端在当前网络命中时优先选它。
- *
- * 列表顺序仍然有意义：第一行是默认地址。绑定网络条件只是把某条**提到最前**，
- * 不做排他——条件命中但该地址坏了，依然会继续尝试后面的地址。
+ * 三段而不是五段：类型与连接信息同属「这条地址连到哪里」，登录、密钥与转发
+ * 同属「SSH 会话」，各自放在一张卡里，避免一串只有单个字段的孤卡。
  */
 @Composable
-fun AddressListEditor(
-    entries: List<AddressEntry>,
-    /** 第二个参数为 true 表示这次输入里做过全角标点折叠，供上层提示。 */
-    onChange: (List<AddressEntry>, Boolean) -> Unit,
-    /** 任一地址输入框出错时的标红依据。 */
-    isError: Boolean = false,
-    /** 当前网络类型，用于给用户看「现在会优先用哪条」。 */
-    currentKind: String = NetworkMonitor.Snapshot.KIND_OTHER,
-    /** 当前 WiFi 名称，用于按具体网络绑定。 */
-    currentSsid: String? = null,
-    maxCount: Int = MAX_ADDRESS_COUNT,
+internal fun AddressFields(
+    entry: AddressEntry,
+    index: Int,
+    currentKind: String,
+    currentSsid: String?,
+    keyStore: SshKeyStore,
+    onChange: (AddressEntry, Boolean) -> Unit,
+    /** 编辑子页传入后显示「SSH 私钥库」入口。 */
+    onOpenKeyLibrary: (() -> Unit)? = null,
 ) {
-    fun replace(index: Int, next: AddressEntry, folded: Boolean = false) {
-        onChange(entries.toMutableList().also { it[index] = next }, folded)
-    }
+    val tunnel = entry.tunnel ?: SshTunnelSpec()
+    var keyPicker by remember(entry.id) { mutableStateOf(false) }
+    val hitNow = entry.preferOn?.matches(currentKind, currentSsid) == true
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        entries.forEachIndexed { index, entry ->
-            val hitNow = entry.preferOn?.matches(currentKind, currentSsid) == true
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(
-                        if (hitNow) 1.5.dp else 1.dp,
-                        if (hitNow) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.outlineVariant,
-                        RoundedCornerShape(10.dp),
-                    )
-                    .padding(10.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = entry.url,
-                        onValueChange = { raw ->
-                            val folded = foldFullWidth(raw)
-                            replace(index, entry.copy(url = folded), folded != raw)
-                        },
-                        placeholder = { Text(if (index == 0) "192.168.1.10:8088" else "10.8.0.2:8088") },
-                        label = {
-                            Text(
-                                if (index == 0) {
-                                    stringResource(R.string.address_default)
-                                } else {
-                                    stringResource(R.string.address_backup, index)
-                                },
-                            )
-                        },
-                        singleLine = true,
-                        isError = isError && index == 0 && entry.url.isBlank(),
-                        shape = RoundedCornerShape(10.dp),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        modifier = Modifier.weight(1f),
-                    )
-                    // 第一条地址不能删：删空之后就没有地方填地址了。
-                    if (index > 0) {
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.action_delete),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .clickable {
-                                    onChange(entries.filterIndexed { i, _ -> i != index }, false)
-                                }
-                                .padding(horizontal = 6.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
+    QwenSectionHeader(stringResource(R.string.address_section_info))
+    QwenCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AddressTypeLabel(entry.type)
+            OutlinedTextField(
+                value = entry.alias.orEmpty(),
+                onValueChange = {
+                    onChange(entry.copy(alias = it.ifBlank { null }), false)
+                },
+                label = { Text(stringResource(R.string.address_alias)) },
+                placeholder = { Text(stringResource(R.string.address_alias_placeholder)) },
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (entry.type == AddressType.DIRECT) {
                 OutlinedTextField(
-                    value = entry.alias.orEmpty(),
-                    onValueChange = { replace(index, entry.copy(alias = it.ifBlank { null })) },
-                    placeholder = { Text(stringResource(R.string.address_alias_placeholder)) },
+                    value = entry.url,
+                    onValueChange = { raw ->
+                        val folded = foldFullWidth(raw)
+                        onChange(entry.copy(url = folded), folded != raw)
+                    },
+                    placeholder = {
+                        Text(if (index == 0) "192.168.1.10:8088" else "10.8.0.2:8088")
+                    },
+                    label = {
+                        Text(
+                            if (index == 0) {
+                                stringResource(R.string.address_default)
+                            } else {
+                                stringResource(R.string.address_backup, index)
+                            },
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = stringResource(R.string.address_https_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            } else {
+                OutlinedTextField(
+                    value = tunnel.host,
+                    onValueChange = {
+                        onChange(entry.copy(tunnel = tunnel.copy(host = it.trim())), false)
+                    },
+                    placeholder = { Text("ssh.example.com") },
+                    label = { Text(stringResource(R.string.address_ssh_host)) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.address_usage),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = LocalCaptionColor.current,
-                )
-                Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SelectPill(
-                        text = stringResource(R.string.address_prefer_none),
-                        selected = entry.preferOn == null,
-                        onClick = { replace(index, entry.copy(preferOn = null)) },
-                    )
-                    SelectPill(
-                        text = stringResource(R.string.address_prefer_vpn),
-                        selected = entry.preferOn?.kind == NetworkMonitor.Snapshot.KIND_VPN,
-                        onClick = {
-                            replace(
-                                index,
-                                entry.copy(preferOn = NetworkHint(NetworkMonitor.Snapshot.KIND_VPN)),
-                            )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = tunnel.port.toString(),
+                        onValueChange = { raw ->
+                            val port = raw.filter { it.isDigit() }.toIntOrNull()
+                                ?.coerceIn(1, 65535) ?: tunnel.port
+                            onChange(entry.copy(tunnel = tunnel.copy(port = port)), false)
                         },
+                        label = { Text(stringResource(R.string.address_ssh_port)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.width(110.dp),
                     )
-                    SelectPill(
-                        text = if (currentSsid.isNullOrBlank()) {
-                            stringResource(R.string.address_prefer_wifi)
-                        } else {
-                            stringResource(R.string.address_prefer_current_wifi)
+                    OutlinedTextField(
+                        value = tunnel.user,
+                        onValueChange = {
+                            onChange(entry.copy(tunnel = tunnel.copy(user = it.trim())), false)
                         },
-                        selected = entry.preferOn?.kind == NetworkMonitor.Snapshot.KIND_WIFI,
-                        onClick = {
-                            replace(
-                                index,
-                                entry.copy(
-                                    preferOn = NetworkHint(
-                                        kind = NetworkMonitor.Snapshot.KIND_WIFI,
-                                        ssid = currentSsid?.takeIf { it.isNotBlank() },
-                                    ),
-                                ),
-                            )
-                        },
-                    )
-                }
-                if (hitNow) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.address_hit_now),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
-                }
-                entry.preferOn?.ssid?.takeIf { it.isNotBlank() }?.let { ssid ->
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(R.string.address_only_on_network, ssid),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = LocalCaptionColor.current,
+                        label = { Text(stringResource(R.string.address_ssh_user)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
         }
+    }
 
-        if (entries.size < maxCount) {
-            Text(
-                text = stringResource(R.string.address_add),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.secondary,
+    if (entry.type == AddressType.SSH) {
+        QwenSectionHeader(stringResource(R.string.address_section_ssh))
+        QwenCard {
+            Column(
                 modifier = Modifier
-                    .clickable { onChange(entries + AddressEntry(url = ""), false) }
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-            )
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                QwenFieldHeader(label = stringResource(R.string.address_ssh_auth))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SelectPill(
+                        text = stringResource(R.string.address_ssh_auth_key),
+                        selected = tunnel.auth == SshAuthType.KEY,
+                        onClick = {
+                            onChange(
+                                entry.copy(tunnel = tunnel.copy(auth = SshAuthType.KEY)),
+                                false,
+                            )
+                        },
+                    )
+                    SelectPill(
+                        text = stringResource(R.string.address_ssh_auth_password),
+                        selected = tunnel.auth == SshAuthType.PASSWORD,
+                        onClick = {
+                            onChange(
+                                entry.copy(tunnel = tunnel.copy(auth = SshAuthType.PASSWORD)),
+                                false,
+                            )
+                        },
+                    )
+                }
+                if (tunnel.auth == SshAuthType.KEY) {
+                    val picked = tunnel.keyId?.let { keyStore.meta(it) }
+                    picked?.let {
+                        Text(
+                            text = stringResource(R.string.address_ssh_key_selected, it.label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QwenOutlineButton(
+                            text = stringResource(
+                                if (picked == null) {
+                                    R.string.address_private_key_pick
+                                } else {
+                                    R.string.address_private_key_replace
+                                },
+                            ),
+                            modifier = Modifier.weight(1f),
+                            onClick = { keyPicker = true },
+                        )
+                        onOpenKeyLibrary?.let { open ->
+                            QwenOutlineButton(
+                                text = stringResource(R.string.sshkeys_title),
+                                modifier = Modifier.weight(1f),
+                                onClick = open,
+                            )
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = tunnel.password.orEmpty(),
+                        onValueChange = {
+                            onChange(
+                                entry.copy(
+                                    tunnel = tunnel.copy(password = it.ifBlank { null }),
+                                ),
+                                false,
+                            )
+                        },
+                        placeholder = { Text(stringResource(R.string.address_ssh_password_hint)) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                QwenDivider()
+                QwenFieldHeader(label = stringResource(R.string.address_section_forward))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = tunnel.remoteHost,
+                        onValueChange = {
+                            onChange(
+                                entry.copy(tunnel = tunnel.copy(remoteHost = it.trim())),
+                                false,
+                            )
+                        },
+                        label = { Text(stringResource(R.string.address_ssh_remote_host)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = tunnel.remotePort.toString(),
+                        onValueChange = { raw ->
+                            val port = raw.filter { it.isDigit() }.toIntOrNull()
+                                ?.coerceIn(1, 65535) ?: tunnel.remotePort
+                            onChange(
+                                entry.copy(tunnel = tunnel.copy(remotePort = port)),
+                                false,
+                            )
+                        },
+                        label = { Text(stringResource(R.string.address_ssh_remote_port)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.width(110.dp),
+                    )
+                }
+            }
         }
-        Text(
-            text = stringResource(R.string.address_fallback_hint),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp),
+    }
+
+    QwenSectionHeader(stringResource(R.string.address_usage))
+    QwenCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SelectPill(
+                    text = stringResource(R.string.address_prefer_none),
+                    selected = entry.preferOn == null,
+                    onClick = { onChange(entry.copy(preferOn = null), false) },
+                )
+                SelectPill(
+                    text = stringResource(R.string.address_prefer_vpn),
+                    selected = entry.preferOn?.kind == NetworkMonitor.Snapshot.KIND_VPN,
+                    onClick = {
+                        onChange(
+                            entry.copy(preferOn = NetworkHint(NetworkMonitor.Snapshot.KIND_VPN)),
+                            false,
+                        )
+                    },
+                )
+                SelectPill(
+                    text = if (currentSsid.isNullOrBlank()) {
+                        stringResource(R.string.address_prefer_wifi)
+                    } else {
+                        stringResource(R.string.address_prefer_current_wifi)
+                    },
+                    selected = entry.preferOn?.kind == NetworkMonitor.Snapshot.KIND_WIFI,
+                    onClick = {
+                        onChange(
+                            entry.copy(
+                                preferOn = NetworkHint(
+                                    kind = NetworkMonitor.Snapshot.KIND_WIFI,
+                                    ssid = currentSsid?.takeIf { it.isNotBlank() },
+                                ),
+                            ),
+                            false,
+                        )
+                    },
+                )
+            }
+            if (hitNow) {
+                Text(
+                    text = stringResource(R.string.address_hit_now),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+            entry.preferOn?.ssid?.takeIf { it.isNotBlank() }?.let { ssid ->
+                Text(
+                    text = stringResource(R.string.address_only_on_network, ssid),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = LocalCaptionColor.current,
+                )
+            }
+        }
+    }
+
+    if (keyPicker) {
+        SshKeyPickerDialog(
+            keyStore = keyStore,
+            onDismiss = { keyPicker = false },
+            onPick = { keyId ->
+                onChange(entry.copy(tunnel = tunnel.copy(keyId = keyId)), false)
+                keyPicker = false
+            },
         )
     }
+}
+
+/** 地址类型标签。类型不可在此切换；需要另一种类型时新增一条地址。 */
+@Composable
+internal fun AddressTypeLabel(type: AddressType) {
+    QwenTag(
+        text = if (type == AddressType.DIRECT) {
+            stringResource(R.string.address_type_direct)
+        } else {
+            stringResource(R.string.address_type_ssh)
+        },
+    )
+}
+
+@Composable
+internal fun SshKeyPickerDialog(
+    keyStore: SshKeyStore,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    val keys = remember(keyStore) { keyStore.list() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.address_ssh_key_title)) },
+        text = {
+            if (keys.isEmpty()) {
+                Text(stringResource(R.string.address_ssh_key_empty))
+            } else {
+                Column {
+                    keys.forEach { key ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onPick(key.id) }
+                                .padding(vertical = 8.dp),
+                        ) {
+                            Text(key.label, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "${key.algorithm}  ${key.fingerprint}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Divider()
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 /** 单选小胶囊。同一屏上的多组选项共用这一种外观。 */
@@ -232,6 +432,9 @@ internal fun SelectPill(text: String, selected: Boolean, onClick: () -> Unit) {
 
 /** 最多几个地址。再多只是让回退更慢，实际场景里用不到。 */
 const val MAX_ADDRESS_COUNT = 5
+
+/** 最多几条 SSH 隧道；与配对载荷的上限一致。 */
+const val MAX_TUNNEL_COUNT = 3
 
 /** 把中文标点折成半角，真机上输入法常把点和冒号打成全角。 */
 internal fun foldFullWidth(raw: String): String = raw

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sshkeys_title">SSH 私钥库</string>
+    <string name="sshkeys_intro">直连与隧道共用这一份私钥。私钥本体只在本机加密存储，不写入日志。</string>
+    <string name="sshkeys_storage_unavailable">本机安全存储不可用，私钥库暂时无法读写。</string>
+    <string name="sshkeys_paste">粘贴私钥</string>
+    <string name="sshkeys_import_file">从文件导入</string>
+    <string name="sshkeys_list_title">已保存的私钥</string>
+    <string name="sshkeys_empty">还没有保存任何私钥。</string>
+    <string name="sshkeys_label">名称</string>
+    <string name="sshkeys_label_hint">留空时使用算法名</string>
+    <string name="sshkeys_key_body">私钥内容</string>
+    <string name="sshkeys_passphrase">口令</string>
+    <string name="sshkeys_passphrase_hint">私钥已加密时填写</string>
+    <string name="sshkeys_needs_passphrase">连接时需要口令</string>
+    <string name="sshkeys_delete">删除</string>
+    <string name="sshkeys_delete_title">删除私钥</string>
+    <string name="sshkeys_delete_body">删除「%1$s」后，直连与隧道都不能再使用它连接。</string>
+    <string name="sshkeys_error_save">保存私钥失败。</string>
+    <string name="sshkeys_error_read">读取文件失败。</string>
+    <string name="sshkeys_saved">私钥已保存。</string>
+</resources>

@@ -28,6 +28,8 @@ object AppRoutes {
 
     // 本机设置。
     const val SETTINGS = "settings?open={open}"
+    const val DIAGNOSTICS = "settings/diagnostics?instance={instance}"
+    const val SSH_KEYS = "settings/ssh-keys"
     const val SETTINGS_TABBAR = "settings/tabbar"
     const val HOME_SETTINGS = "home/settings"
     const val RUN_LOG = "settings/log"
@@ -117,6 +119,11 @@ object AppRoutes {
     /** 具体值版本；模式里的 `{open}` 换成 none 表示直接落在设置一级。 */
     fun settings(open: SettingsOpen? = null): String =
         "settings?open=${open?.wire ?: "none"}"
+
+    fun diagnostics(instanceId: String): String =
+        "settings/diagnostics?instance=${encodeArg(instanceId)}"
+
+    fun sshKeys(): String = "settings/ssh-keys"
 
     fun agentProfile(agentId: String): String =
         "agents/profile/${encodeArg(agentId)}"

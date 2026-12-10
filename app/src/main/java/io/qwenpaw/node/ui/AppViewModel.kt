@@ -81,12 +81,18 @@ data class AppState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** 应用界面语言标签（`zh-CN` 或语言包 tag）；null 表示用户尚未选择（仅全新安装）。 */
     val appLanguage: String? = null,
+    /** 首次外观引导是否已完成。全新安装首次连接成功后进入；老用户默认已完成。 */
+    val appearanceOnboarded: Boolean = true,
+    /** 首次添加实例成功后是否还需询问「现在配置 / 稍后」。 */
+    val appearancePromptPending: Boolean = false,
     /** 整体界面缩放。 */
     val uiScale: Float = io.qwenpaw.node.ui.theme.FontScaling.DEFAULT,
     /** 聊天正文的额外缩放。 */
     val chatScale: Float = io.qwenpaw.node.ui.theme.FontScaling.DEFAULT,
     /** 页面内容水平边距；0 表示水平铺满。 */
     val pagePadding: Int = io.qwenpaw.node.ui.theme.PagePadding.DEFAULT_DP,
+    /** 页面级卡片圆角；0 表示直角。 */
+    val cardRadius: Int = io.qwenpaw.node.ui.theme.CardRadius.DEFAULT_DP,
     /**
      * 是否启用 MiSans。字体不再随 APK 打包，需先下载；
      * 这里只记录用户意愿，实际可用的字体族由 AppViewModel 的 miSansFamily 决定。
@@ -135,13 +141,11 @@ data class AppState(
      * 默认关闭：这是诊断性信息，多数用户不需要一直看到。
      */
     val showMessageStats: Boolean = false,
-    /** 对话内容的标准宽度或加宽。 */
-    val messageWidth: io.qwenpaw.node.ui.chat.MessageWidth =
-        io.qwenpaw.node.ui.chat.MessageWidth.STANDARD,
+    /** 工具卡片按卡片视图还是原始参数展示。 */
+    val toolDisplay: io.qwenpaw.node.ui.chat.ToolDisplay =
+        io.qwenpaw.node.ui.chat.ToolDisplay.CARD,
     /** 是否在对话中展示模型思考过程。 */
     val showReasoning: Boolean = true,
-    /** 是否在对话中展示工具调用。 */
-    val showTools: Boolean = true,
     /** 需要授权时提醒。 */
     val notifyApproval: Boolean = true,
     /** 回复完成时提醒。 */
@@ -395,11 +399,25 @@ class AppViewModel(
                     }
                 }
             },
+            // 首次外观引导只在全新安装出现：键从未写过时按「当前是否已有实例」定性，
+            // 与语言迁移同一判据。有实例的老用户直接写 true，避免升级后多走一步。
+            appearanceOnboarded = run {
+                if (prefs.contains(KEY_APPEARANCE_ONBOARDED)) {
+                    prefs.getBoolean(KEY_APPEARANCE_ONBOARDED, true)
+                } else {
+                    val done = repository.instances.value.isNotEmpty()
+                    prefs.edit().putBoolean(KEY_APPEARANCE_ONBOARDED, done).apply()
+                    done
+                }
+            },
             themeMode = ThemeMode.valueOf(prefs.getString(KEY_THEME, ThemeMode.SYSTEM.name)!!),
             uiScale = prefs.getFloat(KEY_UI_SCALE, io.qwenpaw.node.ui.theme.FontScaling.DEFAULT),
             chatScale = prefs.getFloat(KEY_CHAT_SCALE, io.qwenpaw.node.ui.theme.FontScaling.DEFAULT),
             pagePadding = io.qwenpaw.node.ui.theme.PagePadding.clamp(
                 prefs.getInt(KEY_PAGE_PADDING, io.qwenpaw.node.ui.theme.PagePadding.DEFAULT_DP),
+            ),
+            cardRadius = io.qwenpaw.node.ui.theme.CardRadius.clamp(
+                prefs.getInt(KEY_CARD_RADIUS, io.qwenpaw.node.ui.theme.CardRadius.DEFAULT_DP),
             ),
             // 默认关闭：老用户升级后也不会突然多占 15MB，需要自己开启。
             useMiSans = prefs.getBoolean(KEY_MISANS, false),
@@ -438,16 +456,15 @@ class AppViewModel(
             logEnabled = prefs.getBoolean(KEY_LOG_ENABLED, false),
             logKinds = readLogKinds(),
             showMessageStats = prefs.getBoolean(KEY_SHOW_STATS, false),
-            messageWidth = runCatching {
-                io.qwenpaw.node.ui.chat.MessageWidth.valueOf(
+            toolDisplay = runCatching {
+                io.qwenpaw.node.ui.chat.ToolDisplay.valueOf(
                     prefs.getString(
-                        KEY_MESSAGE_WIDTH,
-                        io.qwenpaw.node.ui.chat.MessageWidth.STANDARD.name,
+                        KEY_TOOL_DISPLAY,
+                        io.qwenpaw.node.ui.chat.ToolDisplay.CARD.name,
                     )!!,
                 )
-            }.getOrDefault(io.qwenpaw.node.ui.chat.MessageWidth.STANDARD),
+            }.getOrDefault(io.qwenpaw.node.ui.chat.ToolDisplay.CARD),
             showReasoning = prefs.getBoolean(KEY_SHOW_REASONING, true),
-            showTools = prefs.getBoolean(KEY_SHOW_TOOLS, true),
             notifyApproval = prefs.getBoolean(KEY_NOTIFY_APPROVAL, true),
             notifyReplyDone = prefs.getBoolean(KEY_NOTIFY_REPLY_DONE, true),
             notifyInbox = prefs.getBoolean(KEY_NOTIFY_INBOX, false),
@@ -669,14 +686,28 @@ class AppViewModel(
         // 冷启动时如果已有实例，直接绑定并拉取会话。
         // 主页面是聊天页，这里顺带把上次用的会话恢复出来。
         repository.active()?.let { instance ->
-            val boundUrl = repository.resolvedBaseUrl(instance)
-            bind(instance)
-            chatViewModel.refreshChats(restoreChatId = _lastChatId.value)
-            // 运行期缓存是空的，此时绑的地址只是「排序后第一个」，不一定可达。
-            // 后台探一次：若备用地址才是通的，换过去再重载，用户不必手动刷新。
-            probeAndRebind(boundUrl)
-            // 安全提示每次进程启动检查一次：公网地址不设防，等于把整台机器交出去。
-            checkSecurityNoticeOnce(instance, boundUrl)
+            val hasDirect = instance.addresses.any {
+                it.type == io.qwenpaw.node.data.local.AddressType.DIRECT && it.url.isNotBlank()
+            }
+            if (hasDirect) {
+                val boundUrl = repository.resolvedBaseUrl(instance)
+                bind(instance)
+                chatViewModel.refreshChats(restoreChatId = _lastChatId.value)
+                // 运行期缓存是空的，此时绑的地址只是「排序后第一个」，不一定可达。
+                // 后台探一次：若备用地址才是通的，换过去再重载，用户不必手动刷新。
+                probeAndRebind(boundUrl)
+                // 安全提示每次进程启动检查一次：公网地址不设防，等于把整台机器交出去。
+                checkSecurityNoticeOnce(instance, boundUrl)
+            } else {
+                // 只有 SSH 隧道时同步拿不到地址，必须先把隧道拉起再绑定；
+                // 否则 Connection 会带着空 URL 发一轮请求，界面先闪一次失败。
+                scope.launch {
+                    val hit = withContext(Dispatchers.IO) { probeActive() }
+                    bind(instance)
+                    chatViewModel.refreshChats(restoreChatId = _lastChatId.value)
+                    if (hit != null) checkSecurityNoticeOnce(instance, hit)
+                }
+            }
             // 插件探测由 bind() 末尾统一触发：插件路由不在鉴权公开路径里，
             // 没有 token 的时候探只会拿到 401。这里再调一次会让每次冷启动多发一遍请求。
         }
@@ -785,8 +816,12 @@ class AppViewModel(
      */
     fun refreshAll() {
         val instance = repository.active() ?: return
-        bind(instance)
-        chatViewModel.refreshCurrent()
+        scope.launch {
+            // 地址链里可能有未启动的 SSH 隧道：先探测并拉起，再按实际命中的地址绑定。
+            withContext(Dispatchers.IO) { probeActive() }
+            bind(instance)
+            chatViewModel.refreshCurrent()
+        }
     }
 
     fun connect(
@@ -805,6 +840,7 @@ class AppViewModel(
             onResult = onResult,
             mode = draft.mode,
             token = draft.token,
+            existingId = draft.instanceId.takeIf { it.isNotBlank() },
         )
     }
 
@@ -829,6 +865,8 @@ class AppViewModel(
         /** 连接方式。TOKEN 时 [password] 位置放的是令牌，[token] 与之等价。 */
         mode: io.qwenpaw.node.data.CredentialMode = io.qwenpaw.node.data.CredentialMode.PASSWORD,
         token: String = "",
+        /** 新增流程在表单里已确定的实例 id；null 表示由仓库生成。 */
+        existingId: String? = null,
     ) {
         if (_state.value.connecting) return
         _state.update { it.copy(connecting = true, connectError = null) }
@@ -841,6 +879,8 @@ class AppViewModel(
             instanceName = instanceName,
         ).resolvedName()
         val useToken = mode == io.qwenpaw.node.data.CredentialMode.TOKEN
+        // connect 成功后会立刻写入实例列表，首次判断必须在这之前取值。
+        val firstInstance = repository.instances.value.isEmpty()
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -850,6 +890,7 @@ class AppViewModel(
                             addresses = addresses,
                             token = token.trim(),
                             agentId = agentId.ifBlank { "default" },
+                            existingId = existingId,
                             basicAuth = basicAuth,
                         ).instance
                     } else {
@@ -859,6 +900,7 @@ class AppViewModel(
                             username = username.takeIf { it.isNotBlank() },
                             password = password.takeIf { it.isNotBlank() },
                             agentId = agentId.ifBlank { "default" },
+                            existingId = existingId,
                             basicAuth = basicAuth,
                         )
                     }
@@ -872,6 +914,7 @@ class AppViewModel(
                         connected = true,
                         connectError = null,
                         serverLink = ServerLinkState.UNKNOWN,
+                        appearancePromptPending = firstInstance && !it.appearanceOnboarded,
                     )
                 }
                 chatViewModel.refreshChats()
@@ -962,7 +1005,6 @@ class AppViewModel(
 
     fun useSaved(instance: InstanceConfig) {
         if (blockInstanceSwitch(instance)) return
-        bind(instance)
         _state.update {
             it.copy(
                 connected = true,
@@ -970,8 +1012,25 @@ class AppViewModel(
                 serverLink = ServerLinkState.UNKNOWN,
             )
         }
-        chatViewModel.refreshChats()
-        refreshServerLink()
+        val hasDirect = instance.addresses.any {
+            it.type == io.qwenpaw.node.data.local.AddressType.DIRECT && it.url.isNotBlank()
+        }
+        if (hasDirect) {
+            val boundUrl = repository.resolvedBaseUrl(instance)
+            bind(instance)
+            chatViewModel.refreshChats()
+            probeAndRebind(boundUrl)
+            refreshServerLink()
+        } else {
+            // 只含 SSH 条目的实例：先拉起隧道拿到本地 URL，再绑定连接。
+            // 同步 bind 会拿到空地址，随后每条消息都失败。
+            scope.launch {
+                withContext(Dispatchers.IO) { probeActive() }
+                bind(instance)
+                chatViewModel.refreshChats()
+                refreshServerLink()
+            }
+        }
     }
 
     fun switchTo(id: String) {
@@ -1391,6 +1450,21 @@ class AppViewModel(
         val clamped = io.qwenpaw.node.ui.theme.PagePadding.clamp(dp)
         prefs.edit().putInt(KEY_PAGE_PADDING, clamped).apply()
         _state.update { it.copy(pagePadding = clamped) }
+    }
+
+    fun setCardRadius(dp: Int) {
+        val clamped = io.qwenpaw.node.ui.theme.CardRadius.clamp(dp)
+        prefs.edit().putInt(KEY_CARD_RADIUS, clamped).apply()
+        _state.update { it.copy(cardRadius = clamped) }
+    }
+
+    fun setAppearanceOnboarded(done: Boolean) {
+        prefs.edit().putBoolean(KEY_APPEARANCE_ONBOARDED, done).apply()
+        _state.update { it.copy(appearanceOnboarded = done, appearancePromptPending = false) }
+    }
+
+    fun setAppearancePromptPending(pending: Boolean) {
+        _state.update { it.copy(appearancePromptPending = pending) }
     }
 
     fun setUseMiSans(enabled: Boolean) {
@@ -2007,19 +2081,14 @@ class AppViewModel(
         _state.update { it.copy(showMessageStats = enabled) }
     }
 
-    fun setMessageWidth(width: io.qwenpaw.node.ui.chat.MessageWidth) {
-        prefs.edit().putString(KEY_MESSAGE_WIDTH, width.name).apply()
-        _state.update { it.copy(messageWidth = width) }
+    fun setToolDisplay(display: io.qwenpaw.node.ui.chat.ToolDisplay) {
+        prefs.edit().putString(KEY_TOOL_DISPLAY, display.name).apply()
+        _state.update { it.copy(toolDisplay = display) }
     }
 
     fun setShowReasoning(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_REASONING, enabled).apply()
         _state.update { it.copy(showReasoning = enabled) }
-    }
-
-    fun setShowTools(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_SHOW_TOOLS, enabled).apply()
-        _state.update { it.copy(showTools = enabled) }
     }
 
     fun setNotifyApproval(enabled: Boolean) {
@@ -2208,6 +2277,10 @@ class AppViewModel(
     fun activeBaseUrl(): String? =
         repository.active()?.let { repository.resolvedBaseUrl(it) }
 
+    /** 当前实际使用的地址条目；首页据此显示别名与类型标签。 */
+    fun activeAddressEntry(): io.qwenpaw.node.data.local.AddressEntry? =
+        repository.activeEntry()
+
     /** 频道列表与扫码授权。 */
     private var channelHolder: io.qwenpaw.node.ui.channels.ChannelViewModel? = null
 
@@ -2372,6 +2445,9 @@ class AppViewModel(
                 requireNotNull(appContext) { "terminal requires appContext" },
             ),
             profileStore = io.qwenpaw.node.data.terminal.SshProfileStore(
+                requireNotNull(appContext) { "terminal requires appContext" },
+            ),
+            keyStore = io.qwenpaw.node.data.terminal.SshKeyStore(
                 requireNotNull(appContext) { "terminal requires appContext" },
             ),
             vpnActive = {
@@ -2625,9 +2701,11 @@ class AppViewModel(
 
     companion object {
         private const val KEY_THEME = "theme_mode"
+        private const val KEY_APPEARANCE_ONBOARDED = "appearance_onboarded"
         private const val KEY_UI_SCALE = "ui_scale"
         private const val KEY_CHAT_SCALE = "chat_scale"
         private const val KEY_PAGE_PADDING = "page_padding_dp"
+        private const val KEY_CARD_RADIUS = "card_radius_dp"
         private const val KEY_MISANS = "use_misans"
         private const val KEY_MISANS_SOURCE = "mi_sans_source"
         private const val KEY_COMPACT = "compact_list"
@@ -2666,9 +2744,8 @@ class AppViewModel(
         private const val KEY_LOG_KINDS = "log_kinds"
         /** 是否在回复末尾显示本轮用量。 */
         private const val KEY_SHOW_STATS = "show_message_stats"
-        private const val KEY_MESSAGE_WIDTH = "message_width"
+        private const val KEY_TOOL_DISPLAY = "tool_display"
         private const val KEY_SHOW_REASONING = "show_reasoning"
-        private const val KEY_SHOW_TOOLS = "show_tools"
         private const val KEY_NOTIFY_APPROVAL = "notify_approval"
         private const val KEY_NOTIFY_REPLY_DONE = "notify_reply_done"
         private const val KEY_NOTIFY_INBOX = "notify_inbox"

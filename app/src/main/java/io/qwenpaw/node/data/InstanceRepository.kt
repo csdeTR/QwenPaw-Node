@@ -2,6 +2,7 @@ package io.qwenpaw.node.data
 
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.local.AddressEntry
+import io.qwenpaw.node.data.local.AddressType
 import io.qwenpaw.node.data.local.InstanceConfig
 import io.qwenpaw.node.data.local.InstanceIdentity
 import io.qwenpaw.node.data.local.InstanceStore
@@ -84,6 +85,23 @@ data class VerifyResult(
 )
 
 /**
+ * 单条地址的诊断结果。
+ *
+ * TCP 与 QwenPaw 分开记录：端口能连上但版本读不到，说明是服务层而不是网络层的问题。
+ */
+data class AddressProbeResult(
+    val url: String,
+    val tcp: TcpProbe,
+    val version: String? = null,
+    val needsLogin: Boolean = false,
+    /** 实例带令牌时才有结论；未带令牌为 null。 */
+    val tokenValid: Boolean? = null,
+    val proxyAuthRequired: Boolean = false,
+    val error: String? = null,
+    val elapsedMs: Long = 0,
+)
+
+/**
  * 托管平台上的 QwenPaw 实例。这类实例不能经本客户端连接。
  *
  * 两种都是平台的演示环境：连接走平台自己的鉴权与转发，客户端按「自建实例」的方式
@@ -126,6 +144,17 @@ class InstanceRepository(
     private val api: QwenPawApi,
     private val network: NetworkMonitor? = null,
 ) {
+    /** 地址级隧道网关；由应用层注入。 */
+    var tunnelGateway: io.qwenpaw.node.data.terminal.AddressTunnelGateway? = null
+
+    private val tunnelPort = object : AddressTunnelPort {
+        override fun runningUrl(instanceId: String, entry: AddressEntry): String? =
+            tunnelGateway?.runningUrl(instanceId, entry.id)
+
+        override suspend fun ensureStarted(instanceId: String, entry: AddressEntry): String? =
+            tunnelGateway?.ensureStarted(instanceId, entry)
+    }
+
     /** Keystore 不可用时为 false；此时凭据不会落盘，界面应提示重新输入。 */
     val secureCredentialStorage: Boolean get() = store.secureStorage
 
@@ -176,19 +205,36 @@ class InstanceRepository(
      * 前四种都只是**提到最前**，不去重也不排他：指定地址坏了仍然能回退，
      * 否则一次手动选择会让实例在地址故障时彻底不可用。
      */
-    fun resolveOrder(instance: InstanceConfig): List<String> =
-        resolveOrderPure(
-            addresses = instance.addresses.map { it.url },
+    fun resolveOrder(instance: InstanceConfig): List<String> {
+        val entries = instance.addresses.map { it.ensureId() }
+        fun urlOf(entry: AddressEntry): String? = when (entry.type) {
+            io.qwenpaw.node.data.local.AddressType.DIRECT -> entry.url
+            io.qwenpaw.node.data.local.AddressType.SSH ->
+                tunnelGateway?.runningUrl(instance.id, entry.id)
+        }
+        val urls = entries.mapNotNull(::urlOf)
+        val base = resolveOrderPure(
+            addresses = urls,
             // 手动指定必须排第一：用户点了「本次使用」，却仍走别的地址，等于没生效。
             sessionPick = sessionPick[instance.id],
             preferUrl = network?.let { monitor ->
                 val kind = monitor.current.value.kind
                 val ssid = monitor.current.value.ssid
-                instance.addresses.firstOrNull { it.preferOn?.matches(kind, ssid) == true }?.url
+                entries.firstOrNull { it.preferOn?.matches(kind, ssid) == true }?.let(::urlOf)
             },
             preferredBaseUrl = instance.preferredBaseUrl,
             runtimeHit = runtimeHit[bucketKey(instance.id)],
         )
+        return base
+    }
+
+    private fun persistTunnelCredentials(instanceId: String, entries: List<AddressEntry>) {
+        entries.forEach { entry ->
+            if (entry.type == io.qwenpaw.node.data.local.AddressType.SSH) {
+                tunnelGateway?.persistCredentials(instanceId, entry.ensureId())
+            }
+        }
+    }
 
     /** 本次运行手动指定的地址；未指定时为 null。 */
     fun sessionAddress(instanceId: String): String? = sessionPick[instanceId]
@@ -257,6 +303,25 @@ class InstanceRepository(
         resolveOrder(instance).firstOrNull() ?: instance.primaryBaseUrl
 
     /**
+     * 当前实际使用的地址条目。
+     *
+     * 首页据此显示别名与「直连 / SSH 隧道」标签。用 [resolvedBaseUrl] 反查，
+     * 而不是取列表第一条：回退或临时指定后，生效的可能不是用户排在最前的那条。
+     * SSH 条目只有正在运行时才有本地 URL，停止后自然回落到实际生效的直连地址。
+     */
+    fun activeEntry(instance: InstanceConfig? = active()): AddressEntry? {
+        instance ?: return null
+        val target = resolvedBaseUrl(instance)
+        return instance.addresses.map { it.ensureId() }.firstOrNull { entry ->
+            when (entry.type) {
+                AddressType.DIRECT -> entry.url == target
+                AddressType.SSH ->
+                    tunnelGateway?.runningUrl(instance.id, entry.id) == target
+            }
+        }
+    }
+
+    /**
      * 按解析顺序探测，返回第一个可达的地址；全部不可达时返回 null。
      *
      * 为什么需要它：`resolvedBaseUrl` 只是「按优先级排序后的第一个」，
@@ -266,10 +331,8 @@ class InstanceRepository(
      * 用 [QwenPawApi.probeClient] 的短超时，全部失败最坏也就每个地址 8 秒。
      */
     suspend fun probeReachable(instance: InstanceConfig): String? {
-        val order = resolveOrder(instance)
-        if (order.isEmpty()) return null
         val hit = runCatching {
-            AddressFallback.firstReachable(order) { url ->
+            AddressChain.firstReachable(instance.id, orderedEntries(instance), tunnelPort) { url ->
                 api.versionWith(url, QwenPawApi.probeClient(), instance.basicAuth)
             }
         }.getOrNull() ?: return null
@@ -313,6 +376,58 @@ class InstanceRepository(
         }
         if (instanceId != null) runtimeHit[bucketKey(instanceId)] = url
         return Connection(url, token, agentId, basicAuth) to result
+    }
+
+    /**
+     * 按地址条目回退：直连直接试，SSH 条目先启动隧道再试；失败继续下一条。
+     *
+     * 与 [withFallback] 的区别是候选是「条目」而不是现成 URL——隧道必须在轮到它时
+     * 才启动，否则多条隧道会被依次启动又互相踢掉，只剩最后一条可用。
+     */
+    suspend fun <T> withFallbackEntries(
+        instanceId: String,
+        entries: List<AddressEntry>,
+        token: String?,
+        agentId: String,
+        basicAuth: BasicAuth? = null,
+        onAttempt: (index: Int, total: Int, url: String) -> Unit = { _, _, _ -> },
+        block: suspend (Connection) -> T,
+    ): Pair<Connection, T> {
+        val (url, result) = AddressChain.firstReachable(
+            instanceId = instanceId,
+            entries = entries,
+            tunnel = tunnelPort,
+            onAttempt = onAttempt,
+        ) { url ->
+            block(Connection(url, token, agentId, basicAuth))
+        }
+        runtimeHit[bucketKey(instanceId)] = url
+        return Connection(url, token, agentId, basicAuth) to result
+    }
+
+    /** 已保存实例的条目顺序：偏好与运行期命中提到最前，其余保持用户原顺序。 */
+    fun orderedEntries(instance: InstanceConfig): List<AddressEntry> {
+        val entries = instance.addresses.map { it.ensureId() }
+        fun urlOf(entry: AddressEntry): String? = when (entry.type) {
+            io.qwenpaw.node.data.local.AddressType.DIRECT -> entry.url
+            io.qwenpaw.node.data.local.AddressType.SSH ->
+                tunnelGateway?.runningUrl(instance.id, entry.id)
+        }
+        val preferMatched = network?.let { monitor ->
+            val kind = monitor.current.value.kind
+            val ssid = monitor.current.value.ssid
+            entries.firstOrNull { it.preferOn?.matches(kind, ssid) == true }?.let(::urlOf)
+        }
+        val keys = listOfNotNull(
+            sessionPick[instance.id],
+            preferMatched,
+            instance.preferredBaseUrl,
+            runtimeHit[bucketKey(instance.id)],
+        ).distinct()
+        val front = keys.mapNotNull { key ->
+            entries.firstOrNull { urlOf(it) == key }
+        }
+        return (front + entries.filter { it !in front }).distinct()
     }
 
     /**
@@ -399,6 +514,69 @@ class InstanceRepository(
             identity = currentIdentity,
             identityVerdict = compareIdentity(saved?.identity, currentIdentity),
         )
+    }
+
+    /**
+     * 诊断页的单条地址探测：先判 TCP 端口，再判 QwenPaw 版本与登录状态。
+     *
+     * 与 [verify] 的区别是不换地址、不抛异常，每个地址各自给出结论，界面才能逐行展示。
+     */
+    suspend fun probeAddress(instance: InstanceConfig, url: String): AddressProbeResult {
+        val normalized = runCatching { normalizeBaseUrl(url) }.getOrNull() ?: url
+        val tcp = NetworkProbe.tcp(normalized)
+        if (!tcp.reachable) {
+            return AddressProbeResult(url = normalized, tcp = tcp, error = tcp.error)
+        }
+        val startedAt = System.currentTimeMillis()
+        return try {
+            val version = withContext(Dispatchers.IO) {
+                api.versionWith(normalized, QwenPawApi.probeClient(), instance.basicAuth).version
+            }
+            val status = runCatching {
+                withContext(Dispatchers.IO) {
+                    api.authStatus(normalized, instance.basicAuth, QwenPawApi.probeClient())
+                }
+            }.getOrNull()
+            val tokenValid = instance.token?.takeIf { it.isNotBlank() }?.let { token ->
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        api.verifyTokenDetail(
+                            Connection(normalized, token, instance.agentId, instance.basicAuth),
+                        )
+                    }
+                }.fold(onSuccess = { it.valid }, onFailure = { false })
+            }
+            AddressProbeResult(
+                url = normalized,
+                tcp = tcp,
+                version = version,
+                needsLogin = status?.let { loginRequired(it) } ?: false,
+                tokenValid = tokenValid,
+                elapsedMs = System.currentTimeMillis() - startedAt,
+            )
+        } catch (e: ApiException) {
+            val proxy = e.code == 401 &&
+                ErrorText.classify401(e.detail ?: e.message, e.wwwAuthenticate) ==
+                ErrorText.AuthFailure.PROXY_BASIC
+            AddressProbeResult(
+                url = normalized,
+                tcp = tcp,
+                proxyAuthRequired = proxy,
+                error = if (proxy) {
+                    Texts.get(R.string.diag_proxy_auth_required)
+                } else {
+                    ErrorText.of(e)
+                },
+                elapsedMs = System.currentTimeMillis() - startedAt,
+            )
+        } catch (e: Exception) {
+            AddressProbeResult(
+                url = normalized,
+                tcp = tcp,
+                error = ErrorText.of(e),
+                elapsedMs = System.currentTimeMillis() - startedAt,
+            )
+        }
     }
 
     /** 读身份指纹：agent 的 id/workspace 是强信号，头像只作弱信号保存。 */
@@ -535,11 +713,11 @@ class InstanceRepository(
         var token: String? = null
         var resolvedUser: String? = null
         var authRequired = false
-        withFallback(
-            baseUrls = resolveOrder(instance),
+        withFallbackEntries(
+            instanceId = instance.id,
+            entries = orderedEntries(instance),
             token = null,
             agentId = instance.agentId,
-            instanceId = instance.id,
             basicAuth = basicAuth,
         ) { probe ->
             val status = api.authStatus(probe.baseUrl, probe.basicAuth)
@@ -576,11 +754,11 @@ class InstanceRepository(
      * 拿不到凭据就只能靠调用方处理（这里会抛出 401）。
      */
     suspend fun agentsFor(instance: InstanceConfig): List<AgentDto> {
-        val (_, agents) = withFallback(
-            resolveOrder(instance),
-            instance.token,
-            instance.agentId,
+        val (_, agents) = withFallbackEntries(
             instanceId = instance.id,
+            entries = orderedEntries(instance),
+            token = instance.token,
+            agentId = instance.agentId,
             basicAuth = instance.basicAuth,
         ) { conn ->
             api.agents(conn)
@@ -607,12 +785,20 @@ class InstanceRepository(
         basicAuth: BasicAuth? = null,
     ): InstanceConfig {
         val entries = normalizeEntries(addresses)
-        val normalized = entries.map { it.url }
+        // 先确定实例 id 再启动隧道：隧道的凭据与主机指纹域都带实例 id，
+        // 若先用 "new" 起隧道、落盘时再换随机 id，之后的解析会认不出这条会话。
+        val instanceId = existingId ?: java.util.UUID.randomUUID().toString()
         var resolvedToken: String? = null
         var resolvedUser: String? = null
         var version: String? = null
 
-        val (hit, agents) = withFallback(normalized, null, agentId, basicAuth = basicAuth) { probe ->
+        val (hit, agents) = withFallbackEntries(
+            instanceId = instanceId,
+            entries = entries,
+            token = null,
+            agentId = agentId,
+            basicAuth = basicAuth,
+        ) { probe ->
             val status = api.authStatus(probe.baseUrl, probe.basicAuth)
             if (loginRequired(status)) {
                 if (username.isNullOrBlank() || password.isNullOrBlank()) {
@@ -651,7 +837,7 @@ class InstanceRepository(
             )
         }.getOrNull()
         return persistConnection(
-            existingId = existingId,
+            existingId = instanceId,
             name = name,
             entries = entries,
             agentId = resolvedAgent,
@@ -685,12 +871,18 @@ class InstanceRepository(
         basicAuth: BasicAuth? = null,
     ): TokenConnectResult {
         val entries = normalizeEntries(addresses)
-        val normalized = entries.map { it.url }
+        val instanceId = existingId ?: java.util.UUID.randomUUID().toString()
         var version: String? = null
         var username: String? = null
         var authDisabled = false
 
-        val (hit, agents) = withFallback(normalized, null, agentId, basicAuth = basicAuth) { probe ->
+        val (hit, agents) = withFallbackEntries(
+            instanceId = instanceId,
+            entries = entries,
+            token = token,
+            agentId = agentId,
+            basicAuth = basicAuth,
+        ) { probe ->
             val status = api.authStatus(probe.baseUrl, probe.basicAuth)
             if (!loginRequired(status)) authDisabled = true
             val conn = Connection(probe.baseUrl, token, agentId, probe.basicAuth)
@@ -712,7 +904,7 @@ class InstanceRepository(
             )
         }.getOrNull()
         val config = persistConnection(
-            existingId = existingId,
+            existingId = instanceId,
             name = name,
             entries = entries,
             agentId = resolvedAgent,
@@ -754,6 +946,7 @@ class InstanceRepository(
             identity = identity,
             credentialMode = credentialMode,
         )
+        persistTunnelCredentials(config.id, entries)
         val list = _instances.value.toMutableList()
         val index = list.indexOfFirst { it.id == config.id }
         // 更新已有实例时保留用户已经设好的别名与网络偏好：连接流程不认识这些字段，
@@ -762,11 +955,13 @@ class InstanceRepository(
             val old = list[index]
             config.copy(
                 addresses = config.addresses.map { fresh ->
-                    val previous = old.addresses.firstOrNull { it.url == fresh.url }
+                    val previous = old.addresses.firstOrNull { it.id == fresh.id }
+                        ?: old.addresses.firstOrNull { it.url == fresh.url }
                     // 本次表单里填的别名/偏好优先，没填才回落到旧值。
                     fresh.copy(
                         alias = fresh.alias?.takeIf { it.isNotBlank() } ?: previous?.alias,
                         preferOn = fresh.preferOn ?: previous?.preferOn,
+                        tunnel = fresh.tunnel ?: previous?.tunnel,
                     )
                 },
                 preferredBaseUrl = old.preferredBaseUrl?.takeIf { it in config.addresses.map { a -> a.url } },
@@ -1056,12 +1251,20 @@ class InstanceRepository(
             entries: List<AddressEntry>,
             normalize: (String) -> String,
         ): List<AddressEntry> {
-            val cleaned = entries.filter { it.url.isNotBlank() }
+            val cleaned = entries.map { it.ensureId() }.filter {
+                when (it.type) {
+                    io.qwenpaw.node.data.local.AddressType.DIRECT -> it.url.isNotBlank()
+                    io.qwenpaw.node.data.local.AddressType.SSH ->
+                        !it.tunnel?.host.isNullOrBlank() && !it.tunnel?.user.isNullOrBlank()
+                }
+            }
             if (cleaned.isEmpty()) throw IllegalArgumentException(Texts.get(R.string.drest_need_server_address))
             val seen = mutableSetOf<String>()
             return cleaned.mapNotNull { entry ->
-                val url = normalize(entry.url.trim())
-                if (!seen.add(url)) {
+                val isDirect = entry.type == io.qwenpaw.node.data.local.AddressType.DIRECT
+                val url = if (isDirect) normalize(entry.url.trim()) else entry.url
+                val dedupeKey = if (isDirect) url else entry.id
+                if (!seen.add(dedupeKey)) {
                     null
                 } else {
                     entry.copy(

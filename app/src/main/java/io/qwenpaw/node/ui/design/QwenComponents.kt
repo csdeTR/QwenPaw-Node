@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.common.bottomBarInsets
 import io.qwenpaw.node.ui.theme.LocalCaptionColor
+import io.qwenpaw.node.ui.theme.LocalCardRadius
 import io.qwenpaw.node.ui.theme.LocalPagePadding
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
@@ -159,7 +160,7 @@ fun QwenCard(
     val clickable = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     Card(
         modifier = modifier.fillMaxWidth().then(clickable),
-        shape = RoundedCornerShape(QwenTokens.cardRadius),
+        shape = RoundedCornerShape(LocalCardRadius.current),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -910,5 +911,59 @@ fun QwenStickyActionBar(
         ) {
             Text(primaryLabel)
         }
+    }
+}
+
+/**
+ * 表单里的次级动作按钮。
+ *
+ * 与首页「新对话」、设置底栏的次要按钮同一套观感：11dp 圆角描边，
+ * 不影响主按钮的强调层级。用于地址添加入口、密钥选择与私钥库。
+ */
+@Composable
+fun QwenOutlineButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 40.dp),
+        enabled = enabled,
+        shape = RoundedCornerShape(11.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+            contentColor = MaterialTheme.colorScheme.secondary,
+        ),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            horizontal = 12.dp,
+            vertical = 8.dp,
+        ),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** 灰底圆角标签：地址类型、实例归属等短标记，不用状态胶囊的 999dp 圆角。 */
+@Composable
+fun QwenTag(text: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }

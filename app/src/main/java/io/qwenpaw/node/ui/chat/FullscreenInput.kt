@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.TextFieldValue
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.theme.QwenIcons
 
@@ -52,12 +53,13 @@ import io.qwenpaw.node.ui.theme.QwenIcons
  */
 @Composable
 fun FullscreenInput(
-    draft: String,
+    draftValue: TextFieldValue,
     attachments: List<String>,
-    onDraftChange: (String) -> Unit,
+    onDraftValueChange: (TextFieldValue) -> Unit,
     onSend: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val draft = draftValue.text
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     // 等第一帧落地再要焦点：在首次组合里 requestFocus 会被窗口的初始焦点覆盖，
@@ -121,8 +123,8 @@ fun FullscreenInput(
                     )
                 }
                 BasicTextField(
-                    value = draft,
-                    onValueChange = onDraftChange,
+                    value = draftValue,
+                    onValueChange = onDraftValueChange,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onSurface,
                     ),

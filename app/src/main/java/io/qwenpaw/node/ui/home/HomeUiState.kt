@@ -2,6 +2,7 @@ package io.qwenpaw.node.ui.home
 
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.qwenpaw.node.avatar.AgentBackgroundFrame
+import io.qwenpaw.node.data.local.AddressType
 import io.qwenpaw.node.ui.ServerLinkState
 import io.qwenpaw.node.ui.console.ConsoleAgentOption
 import java.io.File
@@ -9,6 +10,10 @@ import java.io.File
 data class HomeServerUi(
     val name: String,
     val address: String,
+    /** 当前生效地址的别名；为空时地址行显示 [address]。 */
+    val addressAlias: String? = null,
+    /** 当前生效地址的类型；为空时不显示类型标签。 */
+    val addressType: AddressType? = null,
     val version: String?,
     val pluginVersion: String?,
     val connected: Boolean,
@@ -80,6 +85,10 @@ data class HomeUiState(
 data class HomeActions(
     val onProfile: () -> Unit = {},
     val onSwitchServer: () -> Unit = {},
+    /** 单击刷新连接状态；与首页停留期间的定时探测同一入口。 */
+    val onRefreshLink: () -> Unit = {},
+    /** 长按连接失败状态打开按实例的连接诊断。 */
+    val onOpenDiagnostics: () -> Unit = {},
     val onOpenPending: (HomePendingKind) -> Unit = {},
     val onOpenChat: (String) -> Unit = {},
     val onOpenChats: () -> Unit = {},

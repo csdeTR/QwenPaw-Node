@@ -53,6 +53,15 @@
                 android:value="Keep terminal sessions connected while the app runs in the background." />
         </service>
 
+        <service
+            android:name=".notify.SshTunnelService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keep the SSH local forwarding tunnel alive while the app runs in the background." />
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

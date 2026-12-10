@@ -53,6 +53,7 @@ fun HomeRoute(
     onNewChat: () -> Unit,
     onOpenAgentConfig: () -> Unit,
     onOpenHomeSettings: () -> Unit,
+    onOpenDiagnostics: () -> Unit = {},
     onQuickEntry: (String) -> Unit,
 ) {
     LaunchedEffect(activeInstance?.id, activeInstance?.agentId) {
@@ -137,6 +138,7 @@ fun HomeRoute(
         .removePrefix("https://")
         .removePrefix("http://")
         .trimEnd('/')
+    val activeAddress = viewModel.activeAddressEntry()
     val orderedChats = chatState.chats
         .filterNot { it.archived }
         .sortedByDescending { chatTimeKey(it) }
@@ -161,6 +163,8 @@ fun HomeRoute(
                 name = activeInstance?.name?.ifBlank { chatState.boundServerName }
                     ?: chatState.boundServerName,
                 address = serverAddress,
+                addressAlias = activeAddress?.alias?.takeIf { it.isNotBlank() },
+                addressType = activeAddress?.type,
                 version = activeInstance?.serverVersion,
                 pluginVersion = pluginVersion,
                 connected = appState.connected,
@@ -224,6 +228,8 @@ fun HomeRoute(
         actions = HomeActions(
             onProfile = onOpenProfile,
             onSwitchServer = onOpenSettings,
+            onRefreshLink = viewModel::refreshServerLink,
+            onOpenDiagnostics = onOpenDiagnostics,
             onOpenPending = {
                 viewModel.inbox.refresh()
                 onQuickEntry(QuickEntryIds.INBOX)

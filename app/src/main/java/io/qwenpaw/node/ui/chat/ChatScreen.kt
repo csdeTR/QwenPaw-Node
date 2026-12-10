@@ -50,6 +50,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,7 +80,7 @@ fun ChatScreen(
     imageLoader: ChatImageLoader? = null,
     connection: io.qwenpaw.node.data.remote.Connection? = null,
     onBack: () -> Unit,
-    onDraftChange: (String) -> Unit,
+    onDraftValueChange: (TextFieldValue) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
     onAttach: () -> Unit,
@@ -121,8 +123,6 @@ fun ChatScreen(
     renderAssistantMarkdown: Boolean = true,
     /** 是否展示模型思考过程。 */
     showReasoning: Boolean = true,
-    /** 是否展示工具调用。 */
-    showTools: Boolean = true,
     /** 浏览服务端目录，供「智能体工作区」弹窗使用。失败返回 null。 */
     onBrowseDirs: suspend (String) -> io.qwenpaw.node.data.model.BrowseDirsDto? = { null },
     /** 「选择文本」里选「显示」时，把这条消息的原始 Markdown 交给上层打开原文页。 */
@@ -161,8 +161,8 @@ fun ChatScreen(
     // 若按原始消息数分页，一页可能只剩一两个条目、连屏幕都填不满。
     // [rawStart] 只减不增（补页时往前挪），并与「总条目数 - 一页」在组合期取小，
     // 这样历史刚载入的第一帧就已经是裁剪后的列表，不会先铺开全部再靠副作用收窄。
-    val allItems = remember(state.messages, assistantCollapse, showReasoning, showTools) {
-        buildItems(state.messages, assistantCollapse, showReasoning, showTools)
+    val allItems = remember(state.messages, assistantCollapse, showReasoning) {
+        buildItems(state.messages, assistantCollapse, showReasoning)
     }
     // 初值必须让**最后一条用户消息**落在窗口内：流式期间重新进入会话时会立刻贴底，
     // 一个回合的「思考 + 工具 + 多段正文」很容易把用户自己发的那条挤到窗口外，
@@ -403,13 +403,23 @@ fun ChatScreen(
     val thinkingScale = remember(state.thinking) { ThinkingScale.of(state.thinking?.control) }
     val thinkingRatio = thinkingScale?.fillRatio(state.thinking?.value)
     val thinkingLabel = thinkingScale?.label(state.thinking?.value)
+    // 草稿选区可能在发送、斜杠命令或载入时外扩，先夹到当前文本长度，
+    // 再把同一个 TextFieldValue 交给输入条与全屏输入，折叠/展开后光标仍停在原位。
+    val draftValue = TextFieldValue(
+        text = state.draft,
+        selection = state.draftSelection.let { sel ->
+            val start = sel.start.coerceIn(0, state.draft.length)
+            val end = sel.end.coerceIn(0, state.draft.length)
+            TextRange(minOf(start, end), maxOf(start, end))
+        },
+    )
 
     // 全屏输入整页接管聊天页：比包成 Dialog 可靠，键盘让位跟随宿主 Activity。
     if (showFullscreenInput) {
         FullscreenInput(
-            draft = state.draft,
+            draftValue = draftValue,
             attachments = state.attachments,
-            onDraftChange = onDraftChange,
+            onDraftValueChange = onDraftValueChange,
             onSend = {
                 showFullscreenInput = false
                 onSend()
@@ -485,7 +495,7 @@ fun ChatScreen(
                     )
                 }
                 ChatInputBar(
-                    draft = state.draft,
+                    draftValue = draftValue,
                     attachments = state.attachments,
                     running = state.running,
                     // 胶囊显示当前实际生效的模型，取自 thinking 视图；
@@ -494,7 +504,7 @@ fun ChatScreen(
                     voiceVisible = voiceVisible,
                     voiceAvailable = voiceAvailable,
                     voiceLocalReady = voiceLocalReady,
-                    onDraftChange = onDraftChange,
+                    onDraftValueChange = onDraftValueChange,
                     onSend = onSend,
                     onStop = onStop,
                     onAttach = onAttach,
@@ -549,7 +559,7 @@ fun ChatScreen(
                     // 预设消息会真的建立一个对话，触屏误触的成本不低，
                     // 因此由空态组件内部先弹一次确认，这里只负责「确认之后」的发送。
                     onSendPreset = { text ->
-                        onDraftChange(text)
+                        onDraftValueChange(TextFieldValue(text, TextRange(text.length)))
                         onSend()
                     },
                 )
@@ -801,7 +811,8 @@ fun ChatScreen(
                 showCommands = false
                 // 与输入框补全一致：整条草稿换成「/name 」，接着输入参数即可发送。
                 // 草稿里原有的文字会被替换——命令必须位于整条消息开头，拼在后面不会被执行。
-                onDraftChange(commandInsertion(command))
+                val inserted = commandInsertion(command)
+                onDraftValueChange(TextFieldValue(inserted, TextRange(inserted.length)))
             },
             onDismiss = { showCommands = false },
         )
@@ -970,49 +981,98 @@ fun ChatMessageList(
             }
         }
         items(timeline, key = { it.key }) { item ->
-            when (item) {
-                is ChatItem.Single -> MessageBubble(
-                    message = item.message,
-                    imageLoader = imageLoader,
-                    connection = connection,
-                    onImageClick = onImageClick,
-                    onRetry = onRetry,
-                    appearance = appearance,
-                    renderMarkdown = if (item.message.role ==
-                        io.qwenpaw.node.data.stream.Role.USER
-                    ) {
-                        renderUserMarkdown
-                    } else {
-                        renderAssistantMarkdown
-                    },
-                    onOpenSource = onOpenSource,
-                )
-
-                is ChatItem.Steps -> StepsGroup(
-                    steps = item.steps,
-                    renderMarkdown = renderAssistantMarkdown,
-                    toolCalls = state.toolCalls,
-                    toolLive = state.toolLive,
-                    onCancelTool = onCancelTool,
-                    onOffloadTool = onOffloadTool,
-                    onExtendOffload = onExtendOffload,
-                    onExtendKill = onExtendKill,
-                    onToolOpen = onToolOpen,
-                    onToolClose = onToolClose,
-                    onToolDeadline = onToolDeadline,
-                )
-
-                is ChatItem.Files -> DeliveredFilesCard(
-                    files = item.files,
-                    imageLoader = imageLoader,
-                    connection = connection,
-                    onImageClick = onImageClick,
-                )
-            }
+            ChatTimelineItem(
+                item = item,
+                appearance = appearance,
+                renderUserMarkdown = renderUserMarkdown,
+                renderAssistantMarkdown = renderAssistantMarkdown,
+                imageLoader = imageLoader,
+                connection = connection,
+                onImageClick = onImageClick,
+                onRetry = onRetry,
+                onOpenSource = onOpenSource,
+                toolCalls = state.toolCalls,
+                toolLive = state.toolLive,
+                onCancelTool = onCancelTool,
+                onOffloadTool = onOffloadTool,
+                onExtendOffload = onExtendOffload,
+                onExtendKill = onExtendKill,
+                onToolOpen = onToolOpen,
+                onToolClose = onToolClose,
+                onToolDeadline = onToolDeadline,
+            )
         }
         if (awaitingReply) {
             item(key = "awaiting-reply") { AwaitingReplyRow() }
         }
+    }
+}
+
+/** 单个时间线单元：聊天列表与外观引导示例共用同一套渲染。 */
+@Composable
+internal fun ChatTimelineItem(
+    item: ChatItem,
+    appearance: MessageAppearance,
+    renderUserMarkdown: Boolean = true,
+    renderAssistantMarkdown: Boolean = true,
+    imageLoader: ChatImageLoader? = null,
+    connection: io.qwenpaw.node.data.remote.Connection? = null,
+    onImageClick: (String) -> Unit = {},
+    onRetry: ((ChatMessage) -> Unit)? = null,
+    onOpenSource: (String) -> Unit = {},
+    toolCalls: Map<String, io.qwenpaw.node.data.model.ToolCallInfoDto> = emptyMap(),
+    toolLive: Map<String, String> = emptyMap(),
+    onCancelTool: (String) -> Unit = {},
+    onOffloadTool: (String) -> Unit = {},
+    onExtendOffload: (String) -> Unit = {},
+    onExtendKill: (String) -> Unit = {},
+    onToolOpen: (String) -> Unit = {},
+    onToolClose: () -> Unit = {},
+    onToolDeadline: () -> Unit = {},
+) {
+    val bubble: @Composable (io.qwenpaw.node.data.stream.ChatMessage) -> Unit = { message ->
+        MessageBubble(
+            message = message,
+            imageLoader = imageLoader,
+            connection = connection,
+            onImageClick = onImageClick,
+            onRetry = onRetry,
+            appearance = appearance,
+            renderMarkdown = if (message.role == io.qwenpaw.node.data.stream.Role.USER) {
+                renderUserMarkdown
+            } else {
+                renderAssistantMarkdown
+            },
+            onOpenSource = onOpenSource,
+        )
+    }
+    when (item) {
+        is ChatItem.Single -> bubble(item.message)
+
+        is ChatItem.Steps -> StepsGroup(
+            steps = item.steps,
+            titleCount = item.titleCount,
+            defaultExpanded = item.defaultExpanded,
+            toolDisplay = appearance.toolDisplay,
+            renderMarkdown = renderAssistantMarkdown,
+            renderText = bubble,
+            toolCalls = toolCalls,
+            toolLive = toolLive,
+            onCancelTool = onCancelTool,
+            onOffloadTool = onOffloadTool,
+            onExtendOffload = onExtendOffload,
+            onExtendKill = onExtendKill,
+            onToolOpen = onToolOpen,
+            onToolClose = onToolClose,
+            onToolDeadline = onToolDeadline,
+        )
+
+        is ChatItem.Files -> DeliveredFilesCard(
+            files = item.files,
+            imageLoader = imageLoader,
+            connection = connection,
+            onImageClick = onImageClick,
+        )
     }
 }
 

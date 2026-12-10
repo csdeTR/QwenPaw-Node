@@ -46,10 +46,10 @@ internal data class ThinkingScale(
     /** 左侧这一段属于「关闭」，与官方 Web 端同一判据：取关闭带与 `budget_min` 的中点。 */
     val offThreshold: Double get() = (budgetMin + offFloor) / 2.0
 
-    /** effort 滑块当前停在第几格；未知档位落到最右一格。 */
+    /** effort 滑块当前停在第几格；未知档位落到最左一格，不再冒充最高档。 */
     fun indexOf(level: String?): Int {
         val i = stops.indexOf(level)
-        return if (i >= 0) i else stops.lastIndex.coerceAtLeast(0)
+        return if (i >= 0) i else 0
     }
 
     /** 当前档位的展示名。budget 档由 token 数换算成强度描述。 */

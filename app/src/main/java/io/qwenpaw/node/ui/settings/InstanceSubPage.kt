@@ -48,9 +48,13 @@ internal fun InstanceSubPage(
     subtitle: String,
     onBack: () -> Unit,
     applyWindowInsets: Boolean = true,
+    /** 退出动画期间为 false：页面仍在组合中，但不再抢返回事件。 */
+    backEnabled: Boolean = true,
+    /** 固定在滚动区域下方的操作条；为空时不占位。 */
+    bottomBar: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    BackHandler(onBack = onBack)
+    BackHandler(enabled = backEnabled, onBack = onBack)
     Surface(
         // 背景必须铺满整屏，包括状态栏与手势条；insets 只作用于内容，
         // 否则父页的文字会从状态栏或底部露出来。
@@ -86,6 +90,14 @@ internal fun InstanceSubPage(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     content = content,
+                )
+            }
+            bottomBar?.let { bar ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+                    content = bar,
                 )
             }
         }

@@ -130,3 +130,68 @@ private fun previewMessages(): List<ChatMessage> = listOf(
         text = Texts.get(R.string.appearance_sample_long_paragraph),
     ),
 )
+
+/**
+ * 外观引导第二步的示例对话。
+ *
+ * 与真实聊天页共用 [MessageBubble] 与 `buildItems`，因此折叠、思考、工具与用量
+ * 的显示口径不会和聊天页走偏。不设时间戳：截图与预览不依赖运行时时区。
+ */
+internal fun appearancePreviewMessages(
+    question: String,
+    reasoning1: String,
+    reply1: String,
+    reasoning2: String,
+    replyFinal: String,
+    toolInput: String,
+    toolOutput: String,
+): List<ChatMessage> = listOf(
+    ChatMessage(
+        id = "appearance-user",
+        role = Role.USER,
+        kind = ChatMessage.Kind.TEXT,
+        text = question,
+    ),
+    ChatMessage(
+        id = "appearance-reasoning-1",
+        role = Role.ASSISTANT,
+        kind = ChatMessage.Kind.REASONING,
+        text = reasoning1,
+    ),
+    ChatMessage(
+        id = "appearance-reply-1",
+        role = Role.ASSISTANT,
+        kind = ChatMessage.Kind.TEXT,
+        text = reply1,
+    ),
+    ChatMessage(
+        id = "appearance-tool",
+        role = Role.ASSISTANT,
+        kind = ChatMessage.Kind.TOOL,
+        tool = io.qwenpaw.node.data.stream.ToolCard(
+            callId = "appearance-web-search",
+            name = "web_search",
+            arguments = toolInput,
+            output = toolOutput,
+            done = true,
+        ),
+    ),
+    ChatMessage(
+        id = "appearance-reasoning-2",
+        role = Role.ASSISTANT,
+        kind = ChatMessage.Kind.REASONING,
+        text = reasoning2,
+    ),
+    ChatMessage(
+        id = "appearance-reply-final",
+        role = Role.ASSISTANT,
+        kind = ChatMessage.Kind.TEXT,
+        text = replyFinal,
+        turnEnd = true,
+        stats = io.qwenpaw.node.data.stream.TurnStats(
+            promptTokens = 2845,
+            completionTokens = 316,
+            model = "qwen3-max",
+        ),
+    ),
+)

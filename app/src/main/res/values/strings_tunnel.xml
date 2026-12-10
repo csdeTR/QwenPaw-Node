@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tunnel_title">SSH 隧道</string>
+    <string name="tunnel_screen_desc">手机监听本机端口，经 SSH 转发到远端 QwenPaw 的 127.0.0.1:8088，等价 ssh -L。凭据复用该实例的 SSH 直连配置。</string>
+
+    <string name="tunnel_enable_title">启用 SSH 隧道</string>
+    <string name="tunnel_enable_subtitle">启用后前台服务保活，并在通知栏提供断开入口</string>
+    <string name="tunnel_ssh_address_title">SSH 直连地址</string>
+    <string name="tunnel_ssh_address_empty">尚未配置 SSH 直连地址与凭据</string>
+    <string name="tunnel_remote_title">远端目标</string>
+    <string name="tunnel_remote_host_label">远端主机</string>
+    <string name="tunnel_remote_port_label">远端端口</string>
+    <string name="tunnel_local_bind_title">本机监听地址</string>
+    <string name="tunnel_local_bind_loopback">仅本机（127.0.0.1）</string>
+    <string name="tunnel_local_bind_wildcard">局域网（0.0.0.0）</string>
+    <string name="tunnel_port_range_title">本机端口区间</string>
+    <string name="tunnel_port_min_label">起始端口</string>
+    <string name="tunnel_port_max_label">结束端口</string>
+    <string name="tunnel_port_range_hint">区间内随机挑选可用端口；一次最多 500 个</string>
+    <string name="tunnel_saved">SSH 隧道配置已保存</string>
+    <string name="tunnel_invalid_port_range">端口区间无效：需在 1024–65535 之间，起始不大于结束，且跨度不超过 500</string>
+    <string name="tunnel_wildcard_warning">监听 0.0.0.0 会让局域网内其他设备访问这条隧道，包括 QwenPaw 的登录页与 API。</string>
+    <string name="tunnel_wildcard_confirm">仍要暴露到局域网</string>
+
+    <string name="tunnel_status_disabled">未启用</string>
+    <string name="tunnel_status_starting">正在连接</string>
+    <string name="tunnel_status_running">已连接：127.0.0.1:%1$d → %2$s:%3$d</string>
+    <string name="tunnel_status_failed">连接失败：%1$s</string>
+    <string name="tunnel_status_need_hostkey">需要确认主机指纹</string>
+    <string name="tunnel_status_need_credential">需要先配置 SSH 凭据</string>
+    <string name="tunnel_status_need_confirm">需要确认局域网暴露风险</string>
+    <string name="tunnel_hostkey_message">主机 %1$s:%2$d 的指纹为 %3$s。确认后才建立隧道。</string>
+
+    <string name="tunnel_action_start">保存并连接</string>
+    <string name="tunnel_action_stop">断开隧道</string>
+    <string name="tunnel_action_retry">重新连接</string>
+    <string name="tunnel_action_trust">信任该主机</string>
+    <string name="tunnel_action_diagnostics">打开连接诊断</string>
+
+    <string name="tunnel_error_probe_hostkey">无法读取主机指纹，请检查 SSH 地址与凭据</string>
+    <string name="tunnel_error_no_free_port">端口区间内没有可用端口，请放宽区间</string>
+    <string name="tunnel_error_forward_failed">SSH 已连接，但本机端口转发失败</string>
+    <string name="tunnel_error_auth">SSH 认证失败</string>
+    <string name="tunnel_error_timeout">连接 SSH 超时</string>
+    <string name="tunnel_error_hostkey_wait">等待确认主机指纹超时，请重试</string>
+    <string name="tunnel_error_hostkey_changed">主机指纹已变化，请在隧道页清除后重新确认</string>
+
+    <string name="channel_tunnel_name">SSH 隧道</string>
+    <string name="channel_tunnel_desc">保持 SSH 本地转发常驻</string>
+    <string name="tunnel_notification_title">SSH 隧道</string>
+    <string name="tunnel_notification_starting">正在连接 SSH 隧道…</string>
+    <string name="tunnel_notification_running">127.0.0.1:%1$d → %2$s:%3$d</string>
+    <string name="tunnel_notification_failed">SSH 隧道已断开，正在重连</string>
+    <string name="tunnel_stop_action">断开</string>
+
+    <string name="settings_instance_tunnel_title">SSH 隧道</string>
+    <string name="settings_instance_tunnel_off">关闭</string>
+    <string name="settings_instance_tunnel_on">已开启，本机随机端口 → %1$s:%2$d</string>
+</resources>

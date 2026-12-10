@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appearance_onboarding_title">外观与显示</string>
+    <string name="appearance_onboarding_step1_title">主题与文字</string>
+    <string name="appearance_onboarding_step1_subtitle">依次选择明暗、界面字号与字体，调整会立即生效。</string>
+    <string name="appearance_onboarding_step2_title">聊天显示</string>
+    <string name="appearance_onboarding_step2_subtitle">选择聊天字号、消息折叠与工具展示，示例对话会立即变化。</string>
+    <string name="appearance_onboarding_step3_title">页面布局</string>
+    <string name="appearance_onboarding_step3_subtitle">调整页面边距与卡片圆角，0 表示水平铺满或直角。</string>
+    <string name="appearance_onboarding_section_theme">主题</string>
+    <string name="appearance_onboarding_section_text">文字大小</string>
+    <string name="appearance_onboarding_section_layout">页面与卡片</string>
+    <string name="appearance_onboarding_section_font">字体</string>
+    <string name="appearance_onboarding_section_display">显示与方向</string>
+    <string name="appearance_onboarding_preview_card_title">示例卡片</string>
+    <string name="appearance_onboarding_preview_card_subtitle">字号、页面边距与卡片圆角都在这里呈现</string>
+    <string name="appearance_preview_question">使用网络搜索工具，查找“向深水中的晨星”的相关信息，并用简短的文本概括内容</string>
+    <string name="appearance_preview_reasoning_1">用户希望我使用网络搜索查找关于“向深水中的晨星”的信息，并对其进行简要总结。让我搜索一下。</string>
+    <string name="appearance_preview_reply_1">我通过 web_search 工具查找一下。</string>
+    <string name="appearance_preview_reasoning_2">搜索结果很明确。让我总结一下。</string>
+    <string name="appearance_preview_reply_final">「向深水中的晨星」是游戏《原神》4.1 版本的名称，于 2023 年 9 月 27 日上线。\n\n- 新区域：开放枫丹北部区域，包括「枫丹动能工程科学研究院区」和水下要塞「梅洛彼得堡」（黎翡区）。\n- 新角色：限定五星水元素角色「那维莱特」登场，并与胡桃一同开启角色祈愿；后续还有莱欧斯利等角色。武器祈愿「神铸赋形」上线。\n- 新剧情：魔神任务第四章第三幕即名为「向深水中的晨星」，衔接第四章第四幕「谕示胎动的终焉之刻」；那维莱特传说任务「潮涌之章」同步开放。</string>
+    <string name="appearance_preview_tool_input">{\n  \"search_term\": \"向深水中的晨星\"\n}</string>
+    <string name="appearance_preview_tool_output">[\n  {\n    \"type\": \"text\",\n    \"text\": \"[1] 原神4.1版本「向深水中的晨星」开启\\n    URL: https://abcd.cn/1.html\\n    &gt; Source: abcd.cn | Published: 2026-10-20T12:43:51Z\\n    那维莱特、胡桃概率UP，枫丹新区域与四个限时活动上线。\\n\\n[2] 向深水中的晨星任务流程攻略\\n    URL: https://abcd.efg.net/2.html\\n    &gt; Source: abcd.efg.net | Published: 2026-10-14T20:42:25Z\\n    乘电梯下至地下三层触发剧情，五层踩黄地板、打红地板。\",\n    \"id\": \"ea070ff328ac41e8804c59fa6d82ab72\",\n    \"created_at\": \"2026-12-10T01:33:00.505285\",\n    \"finished_at\": null\n  }\n]</string>
+    <string name="appearance_onboarding_next">继续</string>
+    <string name="appearance_onboarding_back">上一步</string>
+    <string name="appearance_onboarding_start">开始使用</string>
+    <string name="appearance_onboarding_skip">稍后设置</string>
+    <string name="appearance_onboarding_prompt_title">现在配置外观？</string>
+    <string name="appearance_onboarding_prompt_text">用三步定下界面、聊天与页面布局，也可以稍后在本机设置里调整。</string>
+    <string name="appearance_onboarding_prompt_now">现在配置</string>
+    <string name="appearance_onboarding_prompt_later">稍后</string>
+    <string name="settings_appearance_onboarding_rerun">重新运行外观引导</string>
+    <string name="settings_appearance_onboarding_rerun_subtitle">再次查看外观与显示选项</string>
+</resources>

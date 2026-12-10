@@ -1,6 +1,8 @@
 package io.qwenpaw.node.data
 
 import io.qwenpaw.node.data.local.AddressEntry
+import io.qwenpaw.node.data.local.AddressType
+import io.qwenpaw.node.data.local.SshTunnelSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -232,5 +234,37 @@ class AddressOrderTest {
                 sessionPick = "a:8088",
             ).isEmpty(),
         )
+    }
+
+    /** 首条是隧道时，回落显示必须跳过它，取第一条直连地址。 */
+    @Test
+    fun `primary base url skips ssh entries`() {
+        val config = io.qwenpaw.node.data.local.InstanceConfig(
+            id = "1",
+            name = "n",
+            agentId = "d",
+            addresses = listOf(
+                AddressEntry(
+                    type = AddressType.SSH,
+                    tunnel = SshTunnelSpec(host = "ssh.example.com", user = "alice"),
+                ),
+                AddressEntry(url = "http://direct:8088"),
+            ),
+        )
+        assertEquals("http://direct:8088", config.primaryBaseUrl)
+    }
+
+    /** 隧道按确定性 id 去重；重复条目保留先写的别名。 */
+    @Test
+    fun `duplicate ssh entries keep the first alias`() {
+        val spec = SshTunnelSpec(host = "ssh.example.com", user = "alice")
+        val result = normalize(
+            listOf(
+                AddressEntry(type = AddressType.SSH, tunnel = spec, alias = "公网"),
+                AddressEntry(type = AddressType.SSH, tunnel = spec, alias = "覆盖"),
+            ),
+        )
+        assertEquals(1, result.size)
+        assertEquals("公网", result.single().alias)
     }
 }

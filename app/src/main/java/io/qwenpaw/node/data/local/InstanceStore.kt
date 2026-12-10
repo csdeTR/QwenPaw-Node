@@ -7,6 +7,8 @@ import androidx.security.crypto.MasterKey
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+import java.security.MessageDigest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -16,9 +18,34 @@ import kotlinx.serialization.json.Json
  * 同一台服务端常有多个入口：家里走局域网，外出走 EasyTier 之类的隧道。
  * 别名是为了让用户在设置页一眼看出「这条是哪个网络」，而不是靠记 IP。
  */
+/** 地址类型：直连或 SSH 隧道。 */
+@Serializable
+enum class AddressType { DIRECT, SSH }
+
+/** 一条 SSH 隧道的元数据；凭据不在这里。 */
+@Serializable
+data class SshTunnelSpec(
+    val host: String = "",
+    val port: Int = 22,
+    val user: String = "",
+    val auth: io.qwenpaw.node.data.terminal.SshAuthType =
+        io.qwenpaw.node.data.terminal.SshAuthType.KEY,
+    val keyId: String? = null,
+    val remoteHost: String = "127.0.0.1",
+    val remotePort: Int = 8088,
+    val localBind: String = "127.0.0.1",
+    val localPortMin: Int = 18080,
+    val localPortMax: Int = 18099,
+    val wildcardAcknowledged: Boolean = false,
+    /** 密码凭据只在内存里随草稿传递，落盘走 TunnelCredentialStore。 */
+    @Transient val password: String? = null,
+)
+
 @Serializable
 data class AddressEntry(
-    val url: String,
+    val url: String = "",
+    val id: String = "",
+    val type: AddressType = AddressType.DIRECT,
     /** 用户自定义别名，例如「本地」「EasyTier」。为空时界面显示地址本身。 */
     val alias: String? = null,
     /**
@@ -27,10 +54,42 @@ data class AddressEntry(
      * null 表示不参与自动切换，只按列表顺序参与回退。
      */
     val preferOn: NetworkHint? = null,
+    /** 仅 SSH 隧道使用；DIRECT 条目为空。 */
+    val tunnel: SshTunnelSpec? = null,
 ) {
     /** 界面展示名：优先别名，否则退回地址。 */
-    val label: String get() = alias?.takeIf { it.isNotBlank() } ?: url
+    val label: String get() = alias?.takeIf { it.isNotBlank() } ?: displayAddress
+
+    /** 直连显示 URL，隧道显示 host:port。 */
+    val displayAddress: String get() = when (type) {
+        AddressType.DIRECT -> url
+        AddressType.SSH -> tunnel?.let { "${it.host}:${it.port}" }.orEmpty()
+    }
+
+    /** 旧 JSON 没有 id；加载时补齐一次，之后 id 保持不变。 */
+    fun ensureId(): AddressEntry = if (id.isNotBlank()) {
+        this
+    } else {
+        copy(id = if (type == AddressType.SSH) tunnelAddressId(tunnel ?: SshTunnelSpec()) else directAddressId(url))
+    }
 }
+
+/** 直连地址 id：规范化 URL 的 SHA-1 前 16 位，确定性且幂等。 */
+fun directAddressId(url: String): String {
+    val normalized = url.trim().trimEnd('/').lowercase()
+    return "a-" + sha1Hex(normalized).take(16)
+}
+
+/** 隧道地址 id：SSH 端点与远端端口的 SHA-1 前 16 位。 */
+fun tunnelAddressId(spec: SshTunnelSpec): String {
+    val key = listOf(spec.host.trim().lowercase(), spec.port, spec.user.trim(), spec.remoteHost.trim(), spec.remotePort)
+        .joinToString("|")
+    return "t-" + sha1Hex(key).take(16)
+}
+
+private fun sha1Hex(text: String): String =
+    MessageDigest.getInstance("SHA-1").digest(text.toByteArray())
+        .joinToString("") { "%02x".format(it) }
 
 /**
  * 地址的网络偏好。
@@ -144,7 +203,7 @@ data class InstanceConfig(
 
     /** 默认地址。列表为空时返回空串，调用方据空串判断配置是否可用。 */
     val primaryBaseUrl: String
-        get() = addresses.firstOrNull()?.url.orEmpty()
+        get() = addresses.firstOrNull { it.type == AddressType.DIRECT }?.url.orEmpty()
 
     /** 备用地址个数，用于设置页显示「+N 个备用」。 */
     val backupCount: Int

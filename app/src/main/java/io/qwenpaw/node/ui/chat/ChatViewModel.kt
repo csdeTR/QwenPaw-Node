@@ -1,5 +1,7 @@
 package io.qwenpaw.node.ui.chat
 
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.local.AppDatabase
 import io.qwenpaw.node.data.local.CachedMessageEntity
@@ -69,6 +71,8 @@ data class ChatUiState(
     val running: Boolean = false,
     val error: String? = null,
     val draft: String = "",
+    /** 输入框光标与选区。折叠、展开或切到全屏输入时据此恢复原位。 */
+    val draftSelection: TextRange = TextRange.Zero,
     /** 本次会话中刚创建、还没有任何内容的对话 id；退出时据此提示删除。 */
     val pendingEmptyChatId: String? = null,
     val attachments: List<String> = emptyList(),
@@ -706,6 +710,7 @@ class ChatViewModel(
                     currentChatGroupId = null,
                     messages = emptyList(),
                     draft = "",
+                    draftSelection = TextRange.Zero,
                     attachments = emptyList(),
                     pendingApprovals = emptyList(),
                     running = false,
@@ -2284,7 +2289,17 @@ class ChatViewModel(
     }
 
     fun updateDraft(text: String) {
-        _state.update { it.copy(draft = text) }
+        _state.update { it.copy(draft = text, draftSelection = TextRange(text.length)) }
+        persistDraft(text)
+    }
+
+    /** 输入框逐键回调：文本与选区一起写回，折叠或展开后能恢复原位。 */
+    fun updateDraftValue(value: TextFieldValue) {
+        _state.update { it.copy(draft = value.text, draftSelection = value.selection) }
+        persistDraft(value.text)
+    }
+
+    private fun persistDraft(text: String) {
         val chatId = _state.value.currentChatId ?: return
         saveDebounce?.cancel()
         saveDebounce = scope.launch {
@@ -2309,12 +2324,13 @@ class ChatViewModel(
 
     private fun loadDraft(chatId: String) {
         if (chatId.isBlank()) {
-            _state.update { it.copy(draft = "") }
+            _state.update { it.copy(draft = "", draftSelection = TextRange.Zero) }
             return
         }
         scope.launch {
             val draft = withContext(Dispatchers.IO) { db.chatDao().draft(instanceId, chatId) }
-            _state.update { it.copy(draft = draft?.text.orEmpty()) }
+            val text = draft?.text.orEmpty()
+            _state.update { it.copy(draft = text, draftSelection = TextRange(text.length)) }
         }
     }
 
@@ -2433,6 +2449,7 @@ class ChatViewModel(
             it.copy(
                 messages = mergedMessages(),
                 draft = "",
+                draftSelection = TextRange.Zero,
                 // 一旦有内容发出，「空对话」就不再成立。
                 pendingEmptyChatId = null,
                 attachments = emptyList(),
@@ -2468,6 +2485,7 @@ class ChatViewModel(
                 // 历史 + 本轮新增。不能只写 accumulator 快照，那会把历史整屏冲掉。
                 messages = mergedMessages(),
                 draft = "",
+                draftSelection = TextRange.Zero,
                 attachments = emptyList(),
                 running = true,
                 error = null,

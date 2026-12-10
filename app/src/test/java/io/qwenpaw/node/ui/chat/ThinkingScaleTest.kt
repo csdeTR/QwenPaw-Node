@@ -45,6 +45,13 @@ class ThinkingScaleTest {
     }
 
     @Test
+    fun `unknown level falls back to the lowest stop`() {
+        val scale = ThinkingScale.of(effort("low", "high", "max"))!!
+        assertEquals(0, scale.indexOf("missing"))
+        assertEquals(0, scale.indexOf(null))
+    }
+
+    @Test
     fun `supports off puts one extra stop on the left`() {
         val scale = ThinkingScale.of(effort("low", "high", off = true))!!
         assertEquals(listOf("off", "low", "high"), scale.stops)

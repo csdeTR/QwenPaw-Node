@@ -1,6 +1,12 @@
 package io.qwenpaw.node.preview
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,12 +18,18 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import io.qwenpaw.node.data.VerifyResult
 import io.qwenpaw.node.data.local.AddressEntry
+import io.qwenpaw.node.data.local.AddressType
 import io.qwenpaw.node.data.local.InstanceConfig
+import io.qwenpaw.node.data.local.SshTunnelSpec
 import io.qwenpaw.node.data.terminal.SshProfileStore
 import io.qwenpaw.node.ui.common.LocalSuppressWebEntryDialog
 import io.qwenpaw.node.ui.design.QwenFieldHeader
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.settings.AddressEditPage
+import io.qwenpaw.node.ui.settings.AddressEntryListSection
+import io.qwenpaw.node.ui.settings.AddressVerifyOutcome
 import io.qwenpaw.node.ui.settings.AddMode
+import io.qwenpaw.node.ui.settings.rememberAddressEntrySectionState
 import io.qwenpaw.node.ui.settings.InstanceSubPage
 import io.qwenpaw.node.ui.settings.ProxyAuthScreen
 import io.qwenpaw.node.ui.settings.SettingsPage
@@ -32,14 +44,20 @@ private fun SettingsShell(
     initialAdding: Boolean = false,
     initialAddMode: AddMode? = null,
     initialEditing: InstanceConfig? = null,
+    initialDiagnosticsOpen: Boolean = false,
     pagePadding: Int = 16,
+    cardRadius: Int = 16,
 ) {
     val resources = LocalContext.current.resources
     Texts.installResolver { id, args ->
         if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
     }
     CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
-        QwenPawTheme(mode = ThemeMode.LIGHT, pagePadding = pagePadding.dp) {
+        QwenPawTheme(
+            mode = ThemeMode.LIGHT,
+            pagePadding = pagePadding.dp,
+            cardRadius = cardRadius.dp,
+        ) {
             SettingsScreen(
                 instances = emptyList(),
                 activeId = null,
@@ -62,6 +80,8 @@ private fun SettingsShell(
                 onUiScale = {},
                 onChatScale = {},
                 onPagePadding = {},
+                cardRadius = cardRadius,
+                onCardRadius = {},
                 onUseMiSans = {},
                 onCompactList = {},
                 onKeepScreenOn = {},
@@ -69,6 +89,7 @@ private fun SettingsShell(
                 initialAdding = initialAdding,
                 initialAddMode = initialAddMode,
                 initialEditing = initialEditing,
+                initialDiagnosticsOpen = initialDiagnosticsOpen,
             )
         }
     }
@@ -137,6 +158,20 @@ fun SettingsPagePaddingZeroPreview() {
 @Composable
 fun SettingsPagePaddingWidePreview() {
     SettingsShell(SettingsPage.APPEARANCE, pagePadding = 32)
+}
+
+@PreviewTest
+@Preview(name = "Settings corner 0 360", widthDp = 360, heightDp = 1400, showBackground = true)
+@Composable
+fun SettingsCardRadiusZeroPreview() {
+    SettingsShell(SettingsPage.APPEARANCE, cardRadius = 0)
+}
+
+@PreviewTest
+@Preview(name = "Settings corner 28 360", widthDp = 360, heightDp = 1400, showBackground = true)
+@Composable
+fun SettingsCardRadiusFullPreview() {
+    SettingsShell(SettingsPage.APPEARANCE, cardRadius = 28)
 }
 
 @PreviewTest
@@ -220,7 +255,18 @@ private val previewEditInstance = InstanceConfig(
     id = "preview-instance",
     name = "本地测试",
     agentId = "default",
-    addresses = listOf(AddressEntry(url = "https://10.10.0.211:8088", alias = "本地")),
+    addresses = listOf(
+        AddressEntry(url = "https://10.10.0.211:8088", alias = "本地"),
+        AddressEntry(
+            type = AddressType.SSH,
+            alias = "公网隧道",
+            tunnel = SshTunnelSpec(
+                host = "ssh.example.com",
+                user = "qwen",
+                auth = io.qwenpaw.node.data.terminal.SshAuthType.PASSWORD,
+            ),
+        ),
+    ),
 )
 
 @PreviewTest
@@ -245,10 +291,20 @@ fun SettingsAddWizardPreview() {
 }
 
 @PreviewTest
-@Preview(name = "Settings edit 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Preview(name = "Settings edit 360", widthDp = 360, heightDp = 1400, showBackground = true)
 @Composable
 fun SettingsEditPreview() {
     SettingsShell(initialEditing = previewEditInstance)
+}
+
+@PreviewTest
+@Preview(name = "Diagnostics overlay 360", widthDp = 360, heightDp = 900, showBackground = true)
+@Composable
+fun DiagnosticsOverlayPreview() {
+    SettingsShell(
+        initialEditing = previewEditInstance,
+        initialDiagnosticsOpen = true,
+    )
 }
 
 @PreviewTest
@@ -272,6 +328,23 @@ fun ProxyAuthPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Ssh keys 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SshKeysPreview() {
+    val context = LocalContext.current
+    val resources = context.resources
+    Texts.installResolver { id, args ->
+        if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
+    }
+    val store = remember { io.qwenpaw.node.data.terminal.SshKeyStore(context) }
+    CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
+        QwenPawTheme(mode = ThemeMode.LIGHT) {
+            io.qwenpaw.node.ui.settings.SshKeysScreen(store = store, onBack = {})
+        }
+    }
+}
+
+@PreviewTest
 @Preview(name = "Ssh profile 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
 fun SshProfilePreview() {
@@ -281,9 +354,103 @@ fun SshProfilePreview() {
         if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
     }
     val store = remember { SshProfileStore(context) }
+    val keyStore = remember { io.qwenpaw.node.data.terminal.SshKeyStore(context) }
     CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
         QwenPawTheme(mode = ThemeMode.LIGHT) {
-            SshProfileScreen(store = store, instanceId = "preview-ssh", onBack = {})
+            SshProfileScreen(
+                store = store,
+                instanceId = "preview-ssh",
+                keyStore = keyStore,
+                onBack = {},
+            )
+        }
+    }
+}
+
+@PreviewTest
+@Preview(name = "Address details direct 360", widthDp = 360, heightDp = 1200, showBackground = true)
+@Composable
+fun AddressDetailsDirectPreview() {
+    val resources = LocalContext.current.resources
+    Texts.installResolver { id, args ->
+        if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
+    }
+    QwenPawTheme(mode = ThemeMode.LIGHT) {
+        AddressEditPage(
+            initial = AddressEntry(url = "https://10.10.0.211:8088", alias = "局域网"),
+            index = 0,
+            currentKind = "WiFi",
+            currentSsid = null,
+            onDiscard = {},
+            onSave = {},
+            onOpenKeyLibrary = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Address details ssh 360", widthDp = 360, heightDp = 1500, showBackground = true)
+@Composable
+fun AddressDetailsSshPreview() {
+    val resources = LocalContext.current.resources
+    Texts.installResolver { id, args ->
+        if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
+    }
+    QwenPawTheme(mode = ThemeMode.LIGHT) {
+        AddressEditPage(
+            initial = AddressEntry(
+                type = AddressType.SSH,
+                alias = "公网隧道",
+                tunnel = SshTunnelSpec(
+                    host = "ssh.example.com",
+                    user = "qwen",
+                    auth = io.qwenpaw.node.data.terminal.SshAuthType.KEY,
+                ),
+            ),
+            index = 1,
+            currentKind = "WiFi",
+            currentSsid = null,
+            onDiscard = {},
+            onSave = {},
+            onOpenKeyLibrary = {},
+            onVerifyEntry = {
+                AddressVerifyOutcome(
+                    ok = true,
+                    message = "连接正常，服务端 2.3.0.post1，配套插件 1.0.0",
+                )
+            },
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Address list 360", widthDp = 360, heightDp = 440, showBackground = true)
+@Composable
+fun AddressListPreview() {
+    val resources = LocalContext.current.resources
+    Texts.installResolver { id, args ->
+        if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
+    }
+    QwenPawTheme(mode = ThemeMode.LIGHT) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AddressEntryListSection(
+                entries = listOf(
+                    AddressEntry(url = "https://10.10.0.211:8088", alias = "局域网"),
+                    AddressEntry(
+                        type = AddressType.SSH,
+                        alias = "公网隧道",
+                        tunnel = SshTunnelSpec(host = "ssh.example.com", user = "qwen"),
+                    ),
+                ),
+                onChange = {},
+                state = rememberAddressEntrySectionState(),
+            )
         }
     }
 }

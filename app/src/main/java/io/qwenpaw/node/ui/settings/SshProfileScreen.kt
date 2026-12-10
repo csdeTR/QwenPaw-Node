@@ -43,6 +43,7 @@ import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.data.terminal.SshAddress
 import io.qwenpaw.node.data.terminal.SshAuthType
 import io.qwenpaw.node.data.terminal.SshConnectionTester
+import io.qwenpaw.node.data.terminal.SshKeyStore
 import io.qwenpaw.node.data.terminal.SshProfile
 import io.qwenpaw.node.data.terminal.SshProfileStore
 import io.qwenpaw.node.data.terminal.SshSecret
@@ -60,6 +61,7 @@ import android.widget.Toast
 @Composable
 fun SshProfileScreen(
     store: SshProfileStore,
+    keyStore: SshKeyStore,
     instanceId: String,
     onBack: () -> Unit,
 ) {
@@ -68,8 +70,13 @@ fun SshProfileScreen(
     var passphraseInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
     var showKey by remember { mutableStateOf(false) }
-    var hasKey by remember(instanceId, profile.auth) {
-        mutableStateOf(store.hasCredentials(instanceId, SshAuthType.KEY))
+    var showKeyPicker by remember { mutableStateOf(false) }
+    var hasKey by remember(instanceId, profile.auth, profile.keyId) {
+        val keyId = profile.keyId
+        mutableStateOf(
+            store.hasCredentials(instanceId, SshAuthType.KEY) ||
+                (keyId != null && keyStore.secret(keyId) != null),
+        )
     }
     var hasPassword by remember(instanceId, profile.auth) {
         mutableStateOf(store.hasCredentials(instanceId, SshAuthType.PASSWORD))
@@ -95,14 +102,20 @@ fun SshProfileScreen(
         val stored = store.secret(instanceId)
         return when (profile.auth) {
             SshAuthType.KEY -> {
-                val key = keyInput.takeIf { it.isNotBlank() } ?: stored.privateKey()
+                val keyId = profile.keyId
+                val library = keyId?.let { keyStore.secret(it) }
+                val key = keyInput.takeIf { it.isNotBlank() }
+                    ?: library?.privateKey()
+                    ?: stored.privateKey()
                 if (key.isNullOrBlank()) {
                     null
                 } else {
                     SshSecret(
                         privateKey = key,
                         passphrase = passphraseInput.takeIf { it.isNotBlank() }
+                            ?: library?.passphrase()
                             ?: stored.passphrase(),
+                        keyId = keyId,
                     )
                 }
             }
@@ -128,6 +141,16 @@ fun SshProfileScreen(
             profile = profile.copy(addresses = profile.addresses.mapIndexed { index, item ->
                 if (index == 0) item.copy(default = true) else item
             })
+        }
+        if (profile.auth == SshAuthType.KEY && keyInput.isNotBlank()) {
+            val imported = keyStore.save(
+                label = profile.addresses.firstOrNull()?.let {
+                    it.alias.ifBlank { "${it.user}@${it.host}" }
+                } ?: "SSH",
+                privateKey = keyInput,
+                passphrase = passphraseInput.takeIf { it.isNotBlank() },
+            )
+            if (imported != null) profile = profile.copy(keyId = imported.id)
         }
         val secret = draftSecret()
         if (secret == null) {
@@ -273,6 +296,36 @@ fun SshProfileScreen(
                 accent = true,
                 onClick = { showKey = !showKey },
             )
+            InlineAction(
+                text = profile.keyId?.let {
+                    keyStore.meta(it)?.label ?: stringResource(R.string.sshprofile_key_store_pick)
+                } ?: stringResource(R.string.sshprofile_key_store_pick),
+                accent = true,
+                onClick = { showKeyPicker = true },
+            )
+            if (store.hasCredentials(instanceId, SshAuthType.KEY)) {
+                InlineAction(
+                    text = stringResource(R.string.sshprofile_key_store_import_legacy),
+                    accent = true,
+                    onClick = {
+                        val legacy = store.secret(instanceId).privateKey()?.takeIf { it.isNotBlank() }
+                        val saved = legacy?.let {
+                            keyStore.save(
+                                label = profile.addresses.firstOrNull()?.let { address ->
+                                    address.alias.ifBlank { "${address.user}@${address.host}" }
+                                } ?: "SSH",
+                                privateKey = it,
+                                passphrase = store.secret(instanceId).passphrase(),
+                            )
+                        }
+                        if (saved != null) {
+                            profile = profile.copy(keyId = saved.id)
+                            message = context.getString(R.string.sshprofile_key_store_imported)
+                            messageError = false
+                        }
+                    },
+                )
+            }
             QwenFieldHeader(
                 label = stringResource(R.string.sshprofile_passphrase_label),
                 hint = stringResource(R.string.connect_optional),
@@ -321,6 +374,47 @@ fun SshProfileScreen(
                 },
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (showKeyPicker) {
+            AlertDialog(
+                onDismissRequest = { showKeyPicker = false },
+                title = { Text(stringResource(R.string.sshprofile_key_store_title)) },
+                text = {
+                    val keys = keyStore.list()
+                    if (keys.isEmpty()) {
+                        Text(stringResource(R.string.sshprofile_key_store_empty))
+                    } else {
+                        Column {
+                            keys.forEach { key ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            profile = profile.copy(keyId = key.id)
+                                            keyInput = ""
+                                            passphraseInput = ""
+                                            showKeyPicker = false
+                                        }
+                                        .padding(vertical = 8.dp),
+                                ) {
+                                    Text(key.label, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "${key.algorithm}  ${key.fingerprint}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Divider()
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showKeyPicker = false }) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
+                },
             )
         }
         Text(
@@ -485,7 +579,7 @@ fun SshProfileScreen(
 
 /** 行内文字动作。不用 Material 按钮，避免和输入框的描边堆在一起。 */
 @Composable
-private fun InlineAction(
+internal fun InlineAction(
     text: String,
     accent: Boolean = false,
     centered: Boolean = false,
