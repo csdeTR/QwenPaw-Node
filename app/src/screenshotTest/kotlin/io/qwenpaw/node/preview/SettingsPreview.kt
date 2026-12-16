@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -22,7 +21,6 @@ import io.qwenpaw.node.data.local.AddressType
 import io.qwenpaw.node.data.local.InstanceConfig
 import io.qwenpaw.node.data.local.SshTunnelSpec
 import io.qwenpaw.node.data.terminal.SshProfileStore
-import io.qwenpaw.node.ui.common.LocalSuppressWebEntryDialog
 import io.qwenpaw.node.ui.design.QwenFieldHeader
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.settings.AddressEditPage
@@ -52,46 +50,44 @@ private fun SettingsShell(
     Texts.installResolver { id, args ->
         if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
     }
-    CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
-        QwenPawTheme(
-            mode = ThemeMode.LIGHT,
-            pagePadding = pagePadding.dp,
-            cardRadius = cardRadius.dp,
-        ) {
-            SettingsScreen(
-                instances = emptyList(),
-                activeId = null,
-                themeMode = ThemeMode.LIGHT,
-                uiScale = 1f,
-                chatScale = 1f,
-                useMiSans = false,
-                compactList = false,
-                keepScreenOn = false,
-                appVersion = "1.0.2",
-                onBack = {},
-                onSwitch = {},
-                onRemove = {},
-                onPickAgent = {},
-                onAdd = { _, _ -> },
-                onVerifyHosts = { _, _, _, _, _ ->
-                    VerifyResult(baseUrl = "", version = "2.3.0", needsLogin = false)
-                },
-                onThemeMode = {},
-                onUiScale = {},
-                onChatScale = {},
-                onPagePadding = {},
-                cardRadius = cardRadius,
-                onCardRadius = {},
-                onUseMiSans = {},
-                onCompactList = {},
-                onKeepScreenOn = {},
-                initialPage = page,
-                initialAdding = initialAdding,
-                initialAddMode = initialAddMode,
-                initialEditing = initialEditing,
-                initialDiagnosticsOpen = initialDiagnosticsOpen,
-            )
-        }
+    QwenPawTheme(
+        mode = ThemeMode.LIGHT,
+        pagePadding = pagePadding.dp,
+        cardRadius = cardRadius.dp,
+    ) {
+        SettingsScreen(
+            instances = emptyList(),
+            activeId = null,
+            themeMode = ThemeMode.LIGHT,
+            uiScale = 1f,
+            chatScale = 1f,
+            useMiSans = false,
+            compactList = false,
+            keepScreenOn = false,
+            appVersion = "1.0.2",
+            onBack = {},
+            onSwitch = {},
+            onRemove = {},
+            onPickAgent = {},
+            onAdd = { _, _ -> },
+            onVerifyHosts = { _, _, _, _, _ ->
+                VerifyResult(baseUrl = "", version = "2.3.0", needsLogin = false)
+            },
+            onThemeMode = {},
+            onUiScale = {},
+            onChatScale = {},
+            onPagePadding = {},
+            cardRadius = cardRadius,
+            onCardRadius = {},
+            onUseMiSans = {},
+            onCompactList = {},
+            onKeepScreenOn = {},
+            initialPage = page,
+            initialAdding = initialAdding,
+            initialAddMode = initialAddMode,
+            initialEditing = initialEditing,
+            initialDiagnosticsOpen = initialDiagnosticsOpen,
+        )
     }
 }
 
@@ -103,24 +99,22 @@ fun InstanceSubPagePreview() {
     Texts.installResolver { id, args ->
         if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
     }
-    CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
-        QwenPawTheme(mode = ThemeMode.LIGHT) {
-            InstanceSubPage(subtitle = "反向代理认证", onBack = {}) {
-                QwenFieldHeader(label = "用户名")
-                OutlinedTextField(
-                    value = "",
-                    onValueChange = {},
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                QwenFieldHeader(label = "密码")
-                OutlinedTextField(
-                    value = "",
-                    onValueChange = {},
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+    QwenPawTheme(mode = ThemeMode.LIGHT) {
+        InstanceSubPage(subtitle = "反向代理认证", onBack = {}) {
+            QwenFieldHeader(label = "用户名")
+            OutlinedTextField(
+                value = "",
+                onValueChange = {},
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            QwenFieldHeader(label = "密码")
+            OutlinedTextField(
+                value = "",
+                onValueChange = {},
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -315,15 +309,13 @@ fun ProxyAuthPreview() {
     Texts.installResolver { id, args ->
         if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
     }
-    CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
-        QwenPawTheme(mode = ThemeMode.LIGHT) {
-            ProxyAuthScreen(
-                initialUser = "proxy-user",
-                onBack = {},
-                applyWindowInsets = false,
-                onSave = { _, _ -> },
-            )
-        }
+    QwenPawTheme(mode = ThemeMode.LIGHT) {
+        ProxyAuthScreen(
+            initialUser = "proxy-user",
+            onBack = {},
+            applyWindowInsets = false,
+            onSave = { _, _ -> },
+        )
     }
 }
 
@@ -337,10 +329,8 @@ fun SshKeysPreview() {
         if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
     }
     val store = remember { io.qwenpaw.node.data.terminal.SshKeyStore(context) }
-    CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
-        QwenPawTheme(mode = ThemeMode.LIGHT) {
-            io.qwenpaw.node.ui.settings.SshKeysScreen(store = store, onBack = {})
-        }
+    QwenPawTheme(mode = ThemeMode.LIGHT) {
+        io.qwenpaw.node.ui.settings.SshKeysScreen(store = store, onBack = {})
     }
 }
 
@@ -355,15 +345,13 @@ fun SshProfilePreview() {
     }
     val store = remember { SshProfileStore(context) }
     val keyStore = remember { io.qwenpaw.node.data.terminal.SshKeyStore(context) }
-    CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
-        QwenPawTheme(mode = ThemeMode.LIGHT) {
-            SshProfileScreen(
-                store = store,
-                instanceId = "preview-ssh",
-                keyStore = keyStore,
-                onBack = {},
-            )
-        }
+    QwenPawTheme(mode = ThemeMode.LIGHT) {
+        SshProfileScreen(
+            store = store,
+            instanceId = "preview-ssh",
+            keyStore = keyStore,
+            onBack = {},
+        )
     }
 }
 
@@ -389,7 +377,7 @@ fun AddressDetailsDirectPreview() {
 }
 
 @PreviewTest
-@Preview(name = "Address details ssh 360", widthDp = 360, heightDp = 1500, showBackground = true)
+@Preview(name = "Address details ssh 360", widthDp = 360, heightDp = 1720, showBackground = true)
 @Composable
 fun AddressDetailsSshPreview() {
     val resources = LocalContext.current.resources

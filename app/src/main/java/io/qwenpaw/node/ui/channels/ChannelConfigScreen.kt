@@ -46,8 +46,9 @@ import io.qwenpaw.node.data.channel.ChannelFieldType
 import io.qwenpaw.node.data.channel.channelAvailabilityRes
 import io.qwenpaw.node.data.channel.channelOptionLabelRes
 import io.qwenpaw.node.data.channel.isChannelFieldHidden
+import io.qwenpaw.node.ui.chat.OptionDialog
+import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.common.ConsoleHint
-import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
@@ -81,7 +82,6 @@ fun ChannelConfigScreen(
 ) {
     var selectingField by remember { mutableStateOf<ChannelField?>(null) }
 
-    WebEntryDialog(pageKey = "channel_config", onOpenConsole = onOpenConsole)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -274,33 +274,19 @@ fun ChannelConfigScreen(
     }
 
     selectingField?.let { field ->
-        AlertDialog(
-            onDismissRequest = { selectingField = null },
-            title = { Text(fieldLabel(field)) },
-            text = {
-                Column {
-                    field.options.forEach { option ->
-                        Text(
-                            text = channelOptionLabelRes(field.name, option)
-                                ?.let { stringResource(it) } ?: option,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    onSetText(field.name, option)
-                                    selectingField = null
-                                }
-                                .padding(horizontal = 6.dp, vertical = 10.dp),
-                        )
-                    }
-                }
+        OptionDialog(
+            title = fieldLabel(field),
+            items = field.options.map { option ->
+                OptionItem(
+                    key = option,
+                    label = fieldOptionLabel(field, option),
+                )
             },
-            confirmButton = {
-                TextButton(onClick = { selectingField = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
+            onPick = { option ->
+                onSetText(field.name, option)
+                selectingField = null
             },
+            onDismiss = { selectingField = null },
         )
     }
 
@@ -451,6 +437,11 @@ private fun fieldHelp(field: ChannelField): String? =
 private fun fieldPlaceholder(field: ChannelField): String? =
     field.placeholderRes?.let { stringResource(it) } ?: field.placeholder
 
+/** 选项显示名：已知选项翻成中文，未知协议值回退原文。 */
+@Composable
+private fun fieldOptionLabel(field: ChannelField, value: String): String =
+    channelOptionLabelRes(field.name, value)?.let { stringResource(it) } ?: value
+
 /** 说明行的统一样式，四个分支共用。 */
 @Composable
 private fun FieldHelpText(text: String) {
@@ -500,16 +491,26 @@ private fun FieldRow(
         }
 
         ChannelFieldType.SELECT -> Column {
-            OutlinedTextField(
-                value = state.values.text[field.name].orEmpty(),
-                onValueChange = {},
-                readOnly = true,
-                label = { Text(fieldLabel(field)) },
-                placeholder = fieldPlaceholder(field)?.let { { Text(it) } },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onPickSelect),
-            )
+            Box {
+                OutlinedTextField(
+                    value = fieldOptionLabel(
+                        field,
+                        state.values.text[field.name].orEmpty(),
+                    ),
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text(fieldLabel(field)) },
+                    placeholder = fieldPlaceholder(field)?.let { { Text(it) } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                // readOnly 文本框自身会消费点击，用透明层承接并打开选择器。
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable(onClick = onPickSelect),
+                )
+            }
             fieldHelp(field)?.let { FieldHelpText(it) }
         }
 

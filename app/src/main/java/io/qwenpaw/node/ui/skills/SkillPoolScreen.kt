@@ -54,11 +54,12 @@ import androidx.compose.ui.window.DialogProperties
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.PoolSkillDto
 import io.qwenpaw.node.data.remote.SafZipSource
+import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
-import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.design.QwenActionSheet
 import io.qwenpaw.node.ui.design.QwenBatchBar
 import io.qwenpaw.node.ui.design.QwenChip
+import io.qwenpaw.node.ui.design.QwenDialog
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSearchField
 import io.qwenpaw.node.ui.design.QwenSegment
@@ -177,7 +178,6 @@ fun SkillPoolScreen(
     val tagOptions = poolTagOptions(state.pool)
     val filtered = query.isNotBlank() || tagFilter != null
 
-    WebEntryDialog(pageKey = "skill_pool", onOpenConsole = onOpenConsole)
     if (urlDialog) {
         AlertDialog(
             onDismissRequest = { if (!state.urlImporting) urlDialog = false },
@@ -318,6 +318,7 @@ fun SkillPoolScreen(
         },
     ) { padding ->
         QwenPage(modifier = Modifier.padding(padding)) {
+            ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
             // 结果与错误提示是操作后的即时反馈，固定在列表上方；下载进度带取消按钮，同样固定。
             state.message?.let { NoticeBanner(it, false, onDismissMessage) }
             state.error?.let { NoticeBanner(it, true, onDismissMessage) }
@@ -752,46 +753,18 @@ private fun BroadcastDialog(
     val visibleTargets = targets.filter { SkillSelection.matches(targetQuery, it.second, it.first) }
     val agentTab = tab == PoolBroadcastTab.AGENT
     val canStart = selectedSkills.isNotEmpty() && selectedTargets.isNotEmpty() && !running
-    Dialog(
-        onDismissRequest = { if (!running) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    QwenDialog(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.pool_broadcast_title),
+        onDismissAllowed = !running,
+        onClose = if (running) null else onDismiss,
+        fullWidth = true,
+        scrollable = true,
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .heightIn(max = 620.dp),
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.pool_broadcast_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .clickable(enabled = !running, onClick = onDismiss),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = QwenIcons.close,
-                            contentDescription = stringResource(R.string.action_close),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
                 QwenSegmented(
                     segments = listOf(
                         QwenSegment(
@@ -977,7 +950,6 @@ private fun BroadcastDialog(
                     }
                 }
             }
-        }
     }
 }
 

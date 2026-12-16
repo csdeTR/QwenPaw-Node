@@ -38,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.common.ConsoleHint
-import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
@@ -65,7 +64,6 @@ fun SkillConfigScreen(
     onDismissNotice: () -> Unit,
     onOpenConsole: (() -> Unit)? = null,
 ) {
-    WebEntryDialog(pageKey = "skill_config", onOpenConsole = onOpenConsole)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -280,20 +278,14 @@ fun SkillConfigScreen(
     }
 
     if (state.confirmClear) {
-        AlertDialog(
-            onDismissRequest = onDismissClear,
-            title = { Text(stringResource(R.string.skill_config_clear_title)) },
-            text = { Text(stringResource(R.string.skill_config_clear_message)) },
-            confirmButton = {
-                TextButton(onClick = onConfirmClear) {
-                    Text(stringResource(R.string.skill_config_clear_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissClear) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+        io.qwenpaw.node.ui.common.DestructiveActionDialog(
+            title = stringResource(R.string.skill_config_clear_title),
+            message = stringResource(R.string.skill_config_clear_message),
+            impacts = listOf(stringResource(R.string.skill_config_clear_impact)),
+            confirmLabel = stringResource(R.string.skill_config_clear_confirm),
+            undoable = false,
+            onConfirm = onConfirmClear,
+            onDismiss = onDismissClear,
         )
     }
 }

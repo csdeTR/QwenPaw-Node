@@ -101,18 +101,6 @@ class HomePreferencesTest {
     }
 
     @Test
-    fun `custom preset texts survive codec and empty list stays empty`() {
-        val custom = listOf("第一条", "第二条")
-        val decoded = HomePreferencesCodec.decode(
-            HomePreferencesCodec.encode(HomePreferences(hitokotoPresets = custom)),
-        )
-        assertEquals(custom, decoded.effectivePresets())
-
-        val cleared = HomePreferences(hitokotoPresets = emptyList())
-        assertEquals(emptyList<String>(), cleared.effectivePresets())
-    }
-
-    @Test
     fun `random text session advances and caches within one session`() {
         val before = HomeTextSession.token
         HomeTextSession.beginSession()

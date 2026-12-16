@@ -21,10 +21,14 @@
     <string name="tunnel_invalid_port_range">端口区间无效：需在 1024–65535 之间，起始不大于结束，且跨度不超过 500</string>
     <string name="tunnel_wildcard_warning">监听 0.0.0.0 会让局域网内其他设备访问这条隧道，包括 QwenPaw 的登录页与 API。</string>
     <string name="tunnel_wildcard_confirm">仍要暴露到局域网</string>
+    <string name="tunnel_wildcard_confirm_title">确认开放本机监听</string>
+    <string name="tunnel_wildcard_confirm_body">监听 0.0.0.0 时，本机所有网络接口上的其他设备均可通过本机监听地址访问这条隧道的 QwenPaw，包括登录页和 API。\n\n在公共无线局域网下（如商场、奶茶店等）请谨慎使用。同时，部分运营商在部分地区的蜂窝网络可能允许 IPv6 自由入站，请自行确认当前网络环境。</string>
+    <string name="tunnel_wildcard_countdown">%1$d 秒后可继续</string>
+    <string name="tunnel_wildcard_confirm_action">继续</string>
 
     <string name="tunnel_status_disabled">未启用</string>
     <string name="tunnel_status_starting">正在连接</string>
-    <string name="tunnel_status_running">已连接：127.0.0.1:%1$d → %2$s:%3$d</string>
+    <string name="tunnel_status_running">已连接：%1$s</string>
     <string name="tunnel_status_failed">连接失败：%1$s</string>
     <string name="tunnel_status_need_hostkey">需要确认主机指纹</string>
     <string name="tunnel_status_need_credential">需要先配置 SSH 凭据</string>
@@ -49,9 +53,14 @@
     <string name="channel_tunnel_desc">保持 SSH 本地转发常驻</string>
     <string name="tunnel_notification_title">SSH 隧道</string>
     <string name="tunnel_notification_starting">正在连接 SSH 隧道…</string>
-    <string name="tunnel_notification_running">127.0.0.1:%1$d → %2$s:%3$d</string>
+    <string name="tunnel_notification_running">%1$s</string>
     <string name="tunnel_notification_failed">SSH 隧道已断开，正在重连</string>
     <string name="tunnel_stop_action">断开</string>
+    <string name="channel_tunnel_idle_name">隧道闲置提醒</string>
+    <string name="channel_tunnel_idle_desc">SSH 隧道在后台长时间无对话输出时提醒</string>
+    <string name="tunnel_idle_title">SSH 隧道仍在运行</string>
+    <string name="tunnel_idle_text">若不再使用QwenPaw Node，可通过本通知的按钮断开隧道，或将QwenPaw Node从概览屏幕清除，以免持续占用内存</string>
+    <string name="tunnel_idle_public">SSH 隧道仍在运行</string>
 
     <string name="settings_instance_tunnel_title">SSH 隧道</string>
     <string name="settings_instance_tunnel_off">关闭</string>

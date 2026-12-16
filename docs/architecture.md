@@ -57,7 +57,7 @@ MainActivity ──> AppViewModel ──> InstanceRepository ──> InstanceSto
 | `voice/`（`full` 源码集） | `LocalAsrProvider` → `SherpaAsr`（模型下载、安装与删除）、`SherpaEngine`（`OnlineRecognizer` 的包装） | 调整端上识别参数、换模型或改解压方式时 |
 | `voice/`（`nosherpa` 源码集） | `LocalAsrProvider` → `LocalAsr.Disabled`，不引用任何 sherpa 类 | 一般不修改；它的存在只是为了让 `main` 不用条件编译 |
 | `font/` | MiSans 运行时下载、系统字体文件加载与来源偏好 | 调整字体来源或下载策略时 |
-| `notify/` | 本地通知。项目没有推送通道，只在前台丢失时提醒 | 调整通知触发条件时 |
+| `notify/` | 本地通知与前台服务：`ChatOutputTracker` 状态机、`ChatOutputMonitor` 与 `ChatMonitorService`（已进入对话的输出监控、完成通知、停止监听）、SSH 隧道通知与 `TunnelIdleReminder`、`TunnelShortcut`；项目没有推送通道 | 调整通知触发条件或后台保活时 |
 
 **两个语音变体靠源码集隔离。** `app/src/main` 只依赖 `LocalAsr` 这层接口，
 sherpa 的实现与 `fullImplementation` 的 AAR 都只在 `app/src/full`；
@@ -227,7 +227,8 @@ sherpa 的实现与 `fullImplementation` 的 AAR 都只在 `app/src/full`；
 | 头像用 Coil，会话图片不用 | 头像可能是 GIF，逐帧解码需要 `AnimatedImageDrawable` 或 `Movie` 这类实现；自写要分别处理 API 28+ 与 26–27 两条路径，还得管动画的生命周期。Coil 的 `coil-gif` 已经把这套封装好，且它只服务 `filesDir` 下的本地文件，不碰 `ChatImageLoader` 的三种地址形态，两套体系没有重叠。代价是新增约 700KB 依赖与一次 R8 复验。静态头像也走同一条路径，没有第二条渲染分支。 |
 | 不引入 Markdown 库，自行实现 `MarkdownParser` | 只需要覆盖段落、标题、列表、引用、代码块与表格。重型库在流式刷新场景下反而更慢：流式输出期间正文每帧都可能变化，通用解析器的完整语法树重建开销明显高于按需的轻量解析。 |
 | SSE 自行解析，不用 OkHttp 的 `EventSources` | 服务端的帧格式与标准 SSE 事件并不完全一致，需要按 `object` 与 `type` 两个维度分流。`EventSources` 的事件模型容不下这种双维度结构，强行套用会把类型判断散落到各个回调里。 |
-| 聊天没有前台服务和推送 | QwenPaw 不提供推送通道。终端会话使用独立的前台服务保活；聊天只在进程存活时维持流，无法提供真正的后台提醒。 |
+| 对话输出监控只覆盖进入过的对话 | QwenPaw 不提供推送通道。进入过的对话运行期间由 `ChatMonitorService` 前台服务常驻通知，`ChatOutputMonitor` 轮询 `/api/chats/{id}/status`；未进入过的对话无法得知标题与用户意图，不监控。列表快照可能早于服务端把状态切到 `running`，不用于判定完成；轮询连续两次 idle 才确认完成，流结束回调负责及时收尾。 |
+| SSH 隧道闲置提醒仅在前台离开且无监控对话时计时 | 隧道与对话监控各自持有前台服务；只有应用在后台、隧道 `Running` 且没有监控中的运行对话连续 300 秒才发提醒，回到前台、隧道停止或开始监控都会取消计时并移除旧提醒，避免使用中打扰。 |
 | `HistoryMapper.uniqueIds` 为重复 id 追加序号 | 历史里同一个 `msg_id` 会出现多次，直接用作 `LazyColumn` 的 key 会抛出 `IllegalArgumentException: Key ... was already used` 并崩溃。 |
 | 日志只进内存环形缓冲，不写文件 | 用户要的是「本次运行的日志」。写文件会引入清理、配额、权限与并发写等无关复杂度，而导出功能已经能满足「把现场发给别人」。 |
 | 裁剪几何抽成纯函数 `CropGeometry` | 手势拖动与缩放最容易出「拖到底还能拖」「裁剪区偏出图片」这类问题，在 Composable 里没法断言；抽成纯函数后可被 JVM 单测覆盖边界。 |

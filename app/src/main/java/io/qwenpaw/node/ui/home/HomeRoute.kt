@@ -38,6 +38,7 @@ fun HomeRoute(
     inboxUnread: Int,
     lastChatId: String?,
     preferences: HomePreferences,
+    subtitles: List<String>,
     presentationStore: AgentPresentationStore,
     darkTheme: Boolean,
     avatarVersion: Long,
@@ -107,7 +108,7 @@ fun HomeRoute(
         )
     }
     val sessionToken = HomeTextSession.token
-    val presets = preferences.effectivePresets()
+    val presets = subtitles
     val presetHitokoto = HomeTextSession.pick(presets)
     val remoteUrl = preferences.hitokotoUrl
     var remoteHitokoto by remember(sessionToken, remoteUrl, preferences.hitokotoSource) {
@@ -187,8 +188,9 @@ fun HomeRoute(
                 avatarFile = agentAvatarFile,
                 backgroundFile = agentBackgroundFile,
                 backgroundFrame = agentBackground?.frame ?: AgentBackgroundFrame.DEFAULT,
-                brightness = presentation.brightness,
+                opacity = presentation.opacity,
                 blurDp = presentation.blurDp,
+                backgroundScrim = presentation.backgroundScrim,
             ),
             agents = homeAgents,
             pending = buildList {
@@ -224,6 +226,7 @@ fun HomeRoute(
             useServerAvatar = appState.useServerAvatar,
             userName = appState.userName,
             hitokoto = hitokoto,
+            subtitlePresets = presets,
         ),
         actions = HomeActions(
             onProfile = onOpenProfile,

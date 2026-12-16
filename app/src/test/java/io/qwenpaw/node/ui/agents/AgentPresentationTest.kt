@@ -10,8 +10,9 @@ class AgentPresentationTest {
 
     @Test
     fun `normalize clamps visual values`() {
-        val value = AgentPresentation(brightness = 3f, blurDp = -2f).normalized()
-        assertEquals(1.4f, value.brightness, 0.001f)
+        val value = AgentPresentation(opacity = 3f, blurDp = -2f).normalized()
+        assertEquals(1f, value.opacity, 0.001f)
+        assertEquals(0f, AgentPresentation(opacity = -1f).normalized().opacity, 0.001f)
         assertEquals(0f, value.blurDp, 0.001f)
     }
 
@@ -33,7 +34,8 @@ class AgentPresentationTest {
                 avatarFile = "default_avatar.png",
                 lightBackgroundFile = "default_light.jpg",
                 lightBackgroundFrame = AgentBackgroundFrame(0.2f, 0.8f, 2.5f),
-                brightness = 1.2f,
+                opacity = 0.4f,
+                backgroundScrim = true,
                 enterChatId = "c1",
             ),
             "qa" to AgentPresentation(enterNewChat = true),
@@ -41,6 +43,9 @@ class AgentPresentationTest {
         val decoded = AgentPresentationCodec.decode(AgentPresentationCodec.encode(all))
         assertEquals(all.keys, decoded.keys)
         assertEquals("c1", decoded.getValue("default").enterChatId)
+        assertEquals(0.4f, decoded.getValue("default").opacity, 1e-6f)
+        assertTrue(decoded.getValue("default").backgroundScrim)
+        assertTrue(!decoded.getValue("qa").backgroundScrim)
         assertEquals(0.2f, decoded.getValue("default").lightBackgroundFrame!!.focusX, 1e-6f)
         assertEquals(2.5f, decoded.getValue("default").lightBackgroundFrame!!.zoom, 1e-6f)
         assertTrue(decoded.getValue("qa").enterNewChat)
@@ -55,6 +60,7 @@ class AgentPresentationTest {
         val decoded = AgentPresentationCodec.decode(raw).getValue("default")
         assertNull(decoded.lightBackgroundFrame)
         assertNull(decoded.darkBackgroundFrame)
+        assertTrue(!decoded.backgroundScrim)
     }
 
     @Test

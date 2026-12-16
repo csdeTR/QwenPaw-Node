@@ -42,9 +42,9 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.data.model.PluginListItemDto
+import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.PlainTextEditor
-import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
 import kotlinx.serialization.json.JsonElement
@@ -91,12 +91,14 @@ fun PluginManageScreen(
         onOpenDependency(operationId)
     }
 
-    WebEntryDialog(pageKey = "plugin_manage", onOpenConsole = onOpenConsole)
-
     val config = state.config
     if (config != null) {
         Column(modifier = Modifier.fillMaxSize()) {
             ConfigWarning(state.pluginId)
+            ConsoleHint(
+                onOpenConsole = onOpenConsole,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            )
             state.actionError?.takeIf { it.isNotBlank() }?.let { message ->
                 Text(
                     text = message,
@@ -154,6 +156,7 @@ fun PluginManageScreen(
                     .padding(vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
                 when {
                     state.pluginId.isBlank() -> Hint(
                         text = stringResource(R.string.plugin_admin_empty_no_plugin),
@@ -254,35 +257,25 @@ fun PluginManageScreen(
     }
 
     state.interruptPrompt?.let { prompt ->
-        AlertDialog(
-            onDismissRequest = onDismissInterrupt,
-            title = { Text(stringResource(R.string.plugin_admin_interrupt_title)) },
-            text = {
-                Column {
+        DestructiveActionDialog(
+            title = stringResource(R.string.plugin_admin_interrupt_title),
+            message = stringResource(R.string.plugin_admin_interrupt_message),
+            impacts = listOf(stringResource(R.string.plugin_admin_interrupt_impact)),
+            confirmLabel = stringResource(R.string.plugin_admin_action_interrupt_retry),
+            undoable = false,
+            details = if (prompt.message.isNotBlank()) {
+                {
                     Text(
-                        text = stringResource(R.string.plugin_admin_interrupt_message),
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = prompt.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (prompt.message.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = prompt.message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
+            } else {
+                null
             },
-            confirmButton = {
-                TextButton(onClick = onConfirmInterrupt) {
-                    Text(stringResource(R.string.plugin_admin_action_interrupt_retry))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissInterrupt) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onConfirm = onConfirmInterrupt,
+            onDismiss = onDismissInterrupt,
         )
     }
 

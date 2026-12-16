@@ -50,6 +50,8 @@ import io.qwenpaw.node.data.channel.channelDisplayNameRes
 import io.qwenpaw.node.data.model.AclPendingDto
 import io.qwenpaw.node.data.model.AclUserInfoDto
 import io.qwenpaw.node.ui.acl.AclUiState
+import io.qwenpaw.node.ui.chat.OptionDialog
+import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.design.QwenDivider
 import io.qwenpaw.node.ui.design.QwenEmptyState
 import io.qwenpaw.node.ui.design.QwenPage
@@ -221,39 +223,38 @@ private fun ColumnScope.ChannelAclPendingBody(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box {
-            OutlinedButton(
-                onClick = { filterOpen = true },
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    horizontal = 10.dp,
-                    vertical = 4.dp,
+        OutlinedButton(
+            onClick = { filterOpen = true },
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                horizontal = 10.dp,
+                vertical = 4.dp,
+            ),
+        ) {
+            Text(
+                text = options.firstOrNull { it.first == filter }?.second
+                    ?: stringResource(R.string.channels_acl_filter_all),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (filterOpen) {
+            val allKey = "__all__"
+            OptionDialog(
+                title = stringResource(R.string.channels_acl_filter_by_channel),
+                leading = OptionItem(
+                    key = allKey,
+                    label = stringResource(R.string.channels_acl_filter_all),
+                    selected = filter == null,
                 ),
-            ) {
-                Text(
-                    text = options.firstOrNull { it.first == filter }?.second
-                        ?: stringResource(R.string.channels_acl_filter_all),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            DropdownMenu(expanded = filterOpen, onDismissRequest = { filterOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.channels_acl_filter_all)) },
-                    onClick = {
-                        filter = null
-                        filterOpen = false
-                    },
-                )
-                options.forEach { (key, name) ->
-                    DropdownMenuItem(
-                        text = { Text(name) },
-                        onClick = {
-                            filter = key
-                            filterOpen = false
-                        },
-                    )
-                }
-            }
+                items = options.map { (key, name) ->
+                    OptionItem(key = key, label = name, selected = filter == key)
+                },
+                onPick = { key ->
+                    filter = if (key == allKey) null else key
+                    filterOpen = false
+                },
+                onDismiss = { filterOpen = false },
+            )
         }
         Spacer(Modifier.weight(1f))
         BatchAction(
@@ -557,36 +558,34 @@ private fun ColumnScope.ChannelAclAccessBody(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box {
-            OutlinedButton(
-                onClick = { if (options.isNotEmpty()) channelMenu = true },
-                enabled = options.isNotEmpty(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    horizontal = 10.dp,
-                    vertical = 4.dp,
-                ),
-            ) {
-                Text(
-                    text = channelName.ifBlank {
-                        stringResource(R.string.channels_acl_filter_by_channel)
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (options.isNotEmpty()) {
-                DropdownMenu(expanded = channelMenu, onDismissRequest = { channelMenu = false }) {
-                    options.forEach { (key, name) ->
-                        DropdownMenuItem(
-                            text = { Text(name) },
-                            onClick = {
-                                channel = key
-                                channelMenu = false
-                            },
-                        )
-                    }
-                }
-            }
+        OutlinedButton(
+            onClick = { if (options.isNotEmpty()) channelMenu = true },
+            enabled = options.isNotEmpty(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                horizontal = 10.dp,
+                vertical = 4.dp,
+            ),
+        ) {
+            Text(
+                text = channelName.ifBlank {
+                    stringResource(R.string.channels_acl_filter_by_channel)
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (channelMenu && options.isNotEmpty()) {
+            OptionDialog(
+                title = stringResource(R.string.channels_acl_filter_by_channel),
+                items = options.map { (key, name) ->
+                    OptionItem(key = key, label = name, selected = channel == key)
+                },
+                onPick = { key ->
+                    channel = key
+                    channelMenu = false
+                },
+                onDismiss = { channelMenu = false },
+            )
         }
         Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = { adding = true }, enabled = channel.isNotBlank()) {
@@ -682,31 +681,21 @@ private fun ColumnScope.ChannelAclAccessBody(
         )
     }
     removing?.let { (userId, info) ->
-        AlertDialog(
-            onDismissRequest = { removing = null },
-            title = { Text(stringResource(R.string.acl_action_remove)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.channels_acl_remove_confirm,
-                        info.username.ifBlank { userId },
-                    ),
-                )
+        io.qwenpaw.node.ui.common.DestructiveActionDialog(
+            title = stringResource(R.string.acl_action_remove),
+            message = stringResource(
+                R.string.channels_acl_remove_confirm,
+                info.username.ifBlank { userId },
+            ),
+            impacts = listOf(stringResource(R.string.channels_acl_remove_impact)),
+            confirmLabel = stringResource(R.string.acl_action_remove),
+            undoable = false,
+            confirmEnabled = !state.busy,
+            onConfirm = {
+                actions.removeMember(channel, userId, blacklist)
+                removing = null
             },
-            confirmButton = {
-                TextButton(
-                    enabled = !state.busy,
-                    onClick = {
-                        actions.removeMember(channel, userId, blacklist)
-                        removing = null
-                    },
-                ) { Text(stringResource(R.string.acl_action_remove)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { removing = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { removing = null },
         )
     }
 }

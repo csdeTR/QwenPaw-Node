@@ -1,4 +1,5 @@
 import java.io.File
+import org.gradle.api.tasks.testing.Test
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
@@ -35,8 +36,8 @@ android {
         applicationId = "io.qwenpaw.node"
         minSdk = 26
         targetSdk = 35
-        versionCode = 32
-        versionName = "1.0.3"
+        versionCode = 33
+        versionName = "1.0.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // 「关于」页里展示的仓库地址，单独抽成 BuildConfig 字段，
@@ -232,4 +233,24 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// Robolectric 默认在单测运行时自行从 Maven Central 下载 Android SDK；CI 上偶发超时。
+// 改由 Gradle 解析并缓存同一个 artifact，测试只读本地目录。
+val robolectricSdk by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+dependencies {
+    robolectricSdk("org.robolectric:android-all-instrumented:15-robolectric-14663667-2-i7")
+}
+val robolectricSdkDir = layout.buildDirectory.dir("robolectric-android-all")
+val prepareRobolectricSdk by tasks.registering(Copy::class) {
+    from(robolectricSdk)
+    into(robolectricSdkDir)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(prepareRobolectricSdk)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
 }

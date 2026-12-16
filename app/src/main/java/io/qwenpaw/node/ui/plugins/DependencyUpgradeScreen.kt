@@ -31,9 +31,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
-import io.qwenpaw.node.ui.common.WebEntryDialog
 
 /**
  * 依赖升级：只读状态 + 应用/取消。
@@ -57,7 +57,6 @@ fun DependencyUpgradeScreen(
     DisposableEffect(Unit) {
         onDispose { onStopPolling() }
     }
-    WebEntryDialog(pageKey = "dependency_upgrade", onOpenConsole = onOpenConsole)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -79,6 +78,7 @@ fun DependencyUpgradeScreen(
                 .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
             if (state.operationId.isBlank()) {
                 Hint(stringResource(R.string.plugin_admin_dep_empty_operation))
                 return@QwenPage

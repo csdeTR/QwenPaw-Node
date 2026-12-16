@@ -1,14 +1,12 @@
 package io.qwenpaw.node.preview
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import io.qwenpaw.node.preview.fixtures.PreviewFixtures
 import io.qwenpaw.node.ui.checkpoint.CheckpointScreen
 import io.qwenpaw.node.ui.checkpoint.CheckpointUiState
-import io.qwenpaw.node.ui.common.LocalSuppressWebEntryDialog
 import io.qwenpaw.node.ui.git.GitScreen
 import io.qwenpaw.node.ui.git.GitUiState
 import io.qwenpaw.node.ui.i18n.Texts
@@ -29,9 +27,7 @@ private fun Shell(content: @Composable () -> Unit) {
     Texts.installResolver { id, args ->
         if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
     }
-    CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
-        QwenPawTheme(mode = ThemeMode.LIGHT) { content() }
-    }
+    QwenPawTheme(mode = ThemeMode.LIGHT) { content() }
 }
 
 @PreviewTest

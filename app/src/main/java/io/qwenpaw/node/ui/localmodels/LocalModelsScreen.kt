@@ -51,7 +51,6 @@ import io.qwenpaw.node.data.model.LocalModelProgressDto
 import io.qwenpaw.node.ui.common.ChoiceDialog
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
-import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenPage
@@ -98,7 +97,6 @@ fun LocalModelsScreen(
     var pickingModel by remember { mutableStateOf(false) }
     var confirmUpdate by remember { mutableStateOf(false) }
 
-    WebEntryDialog(pageKey = "local_models", onOpenConsole = onOpenConsole)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,

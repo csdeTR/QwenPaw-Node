@@ -112,21 +112,12 @@ fun HideVoiceButtonDialog(
     onHide: () -> Unit,
     onKeep: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onKeep,
-        title = { Text(stringResource(R.string.voicegate_hide_title)) },
-        text = {
-            Text(
-                text = stringResource(R.string.voicegate_hide_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onHide) { Text(stringResource(R.string.voicegate_hide_confirm)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onKeep) { Text(stringResource(R.string.voicegate_hide_keep)) }
-        },
+    io.qwenpaw.node.ui.common.ChoiceDialog(
+        title = stringResource(R.string.voicegate_hide_title),
+        message = stringResource(R.string.voicegate_hide_body),
+        choices = listOf(stringResource(R.string.voicegate_hide_confirm)),
+        onPick = { onHide() },
+        onDismiss = onKeep,
+        dismissLabel = stringResource(R.string.voicegate_hide_keep),
     )
 }

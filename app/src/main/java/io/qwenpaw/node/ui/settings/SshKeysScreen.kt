@@ -246,28 +246,18 @@ fun SshKeysScreen(
     }
 
     deleteTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text(stringResource(R.string.sshkeys_delete_title)) },
-            text = {
-                Text(stringResource(R.string.sshkeys_delete_body, target.label))
+        io.qwenpaw.node.ui.common.DestructiveActionDialog(
+            title = stringResource(R.string.sshkeys_delete_title),
+            message = stringResource(R.string.sshkeys_delete_body, target.label),
+            impacts = listOf(stringResource(R.string.sshkeys_delete_impact)),
+            confirmLabel = stringResource(R.string.sshkeys_delete),
+            undoable = false,
+            onConfirm = {
+                store.delete(target.id)
+                keys = store.list()
+                deleteTarget = null
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        store.delete(target.id)
-                        keys = store.list()
-                        deleteTarget = null
-                    },
-                ) {
-                    Text(stringResource(R.string.sshkeys_delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { deleteTarget = null },
         )
     }
 }

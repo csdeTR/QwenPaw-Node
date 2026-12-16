@@ -41,7 +41,6 @@ import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.TransientNoticeHost
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
-import io.qwenpaw.node.ui.common.WebEntryDialog
 import androidx.compose.ui.res.stringResource
 import java.time.Instant
 import java.time.ZoneId
@@ -87,7 +86,6 @@ fun AclScreen(
     onResumeProcessing: (agentId: String, pauseId: String) -> Unit = { _, _ -> },
     onMailFilter: (String?) -> Unit = {},
 ) {
-    WebEntryDialog(pageKey = "acl", onOpenConsole = onOpenConsole)
     var remarkFor by remember { mutableStateOf<AclPendingDto?>(null) }
     var remarkText by remember { mutableStateOf("") }
     var addDialog by remember { mutableStateOf(false) }
@@ -422,23 +420,17 @@ fun AclScreen(
     }
 
     removeTarget?.let { (group, userId, blacklist) ->
-        AlertDialog(
-            onDismissRequest = { removeTarget = null },
-            title = { Text(stringResource(R.string.acl_remove_title)) },
-            text = { Text(stringResource(R.string.acl_remove_message, userId)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        removeTarget = null
-                        onRemoveMember(group, userId, blacklist)
-                    },
-                ) { Text(stringResource(R.string.acl_action_remove)) }
+        io.qwenpaw.node.ui.common.DestructiveActionDialog(
+            title = stringResource(R.string.acl_remove_title),
+            message = stringResource(R.string.acl_remove_message, userId),
+            impacts = listOf(stringResource(R.string.acl_remove_impact)),
+            confirmLabel = stringResource(R.string.acl_action_remove),
+            undoable = false,
+            onConfirm = {
+                removeTarget = null
+                onRemoveMember(group, userId, blacklist)
             },
-            dismissButton = {
-                TextButton(onClick = { removeTarget = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { removeTarget = null },
         )
     }
 

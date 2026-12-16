@@ -2,6 +2,8 @@
 
 [简体中文](README.md) | **English**
 
+English translation. If anything differs, the Chinese [README.md](README.md) is authoritative.
+
 > I have no development experience; the entire repository is written and maintained by DeepSeek V4.1 Flash, and issues and pull requests can only be handled by the LLM. If you have ideas for improvements or fixes, please create an issue with a brief description instead of preparing a pull request, and I will forward them to the Qoder Agent.
 
 > ~~AgentScope also planned an official mobile client for QwenPaw. QwenPaw Node will reach end-of-life once the official client is available. Developers interested in contributing should look at the official QwenPaw repository first; contributions there will be seen and handled more effectively and will help more people.~~
@@ -45,18 +47,20 @@ See [section 1 of the user guide](docs/guide.md) for the full connection flow, m
 
 - **Home**: greeting, server and current agent; a random subtitle can be rerolled by tapping the gray text or the refresh icon.
 - **Conversations**: list, create, rename, delete, pin, archive, and batch operations; sort by time, source, or no grouping; filter by channel, create custom groups, and set an icon for each conversation.
+- **Chat notifications**: when a conversation you have entered is generating output, a persistent notification "xxx is generating" stays in the notification bar; on completion it shows "xxx completed". Tapping opens the conversation, and "Stop monitoring" dismisses the persistent notice and suppresses the completion alert for that run.
 - **Messages and rendering**: SSE streaming, Markdown, code block copying, LaTeX formulas and sub/superscripts; thinking, tool calls, and intermediate replies can be collapsed at three levels. Every message can be copied or viewed as raw Markdown.
 - **Input**: multi-select attachments, `/` slash commands, voice input, model switching, thinking effort, and full-screen input.
 - **Agent collaboration**: tool-call approvals, unread inbox summary, scheduled task run history, and full-text chat search (requires the companion plugin).
 - **Server management**: usage statistics, models and providers, skills, MCP, extension marketplace, environment variables, tool execution mode, workspace directories, and run logs.
 - **Workspace and development**: browse, preview, download, upload, and edit files; local terminal, Bridge relay (requires companion plugin v0.4.0), and direct SSH, reachable from the top of the chat list, with multiple tabs, tab renaming, shell selection, zoom, and a key bar; the session stays in the notification bar when backgrounded and can be stopped there; switching server instances asks for confirmation; Git changes, staging, commits, and history.
+- **SSH tunnel**: each server address can be direct or an SSH tunnel with its own SSH host, port, user, authentication, and remote QwenPaw address; selecting it starts local forwarding (`ssh -L` equivalent), falling back along the address list on failure, with only one tunnel kept alive. The local listen address is configurable (default `127.0.0.1`; choosing `0.0.0.0` requires a 5-second risk confirmation), and while the tunnel runs a browser can open `http://listen-address:local-port` for the QwenPaw console. After 300 seconds in the background with no monitored conversation, the app reminds you to disconnect via the notification button or by clearing QwenPaw Node from the recents screen; the long-press "Disconnect tunnel" shortcut is also available.
 - **Multiple instances**: save multiple servers; a single instance can also have multiple addresses and switch between them automatically based on the network.
 
 See the [user guide](docs/guide.md) for per-feature instructions, UI structure, and interaction details.
 
 ## Client feature preview
 
-Screenshots from 1.0.0, covering the most frequently used screens.
+Screenshots of commonly used screens.
 
 | Screen | Screen | Screen |
 | --- | --- | --- |
@@ -64,30 +68,12 @@ Screenshots from 1.0.0, covering the most frequently used screens.
 | <img src="docs/images/readme/agents.png" width="200" alt="Agents"><br><sub>Agents</sub> | <img src="docs/images/readme/console.png" width="200" alt="Console"><br><sub>Console</sub> | <img src="docs/images/readme/models.png" width="200" alt="Models and providers"><br><sub>Models and providers</sub> |
 | <img src="docs/images/readme/git.png" width="200" alt="Git"><br><sub>Git</sub> | <img src="docs/images/readme/terminal.png" width="200" alt="Terminal"><br><sub>Terminal</sub> | <img src="docs/images/readme/usage.png" width="200" alt="Usage"><br><sub>Usage</sub> |
 
-## Version roadmap
-
-The goal is for the phone app to replace the web console wherever possible, so QwenPaw is usable anywhere. Features that work well on a phone are implemented directly. Operations that are better suited to the web console keep an entry point in the app with an advisory before opening; dangerous actions still require confirmation. Version 0.7.4 has been released; see [Releases](https://github.com/csdeTR/QwenPaw-Node/releases) and [Changelog](CHANGELOG.md). The plan below covers later versions and may change.
-
-| Version | Theme | Highlights |
-|---|---|---|
-| 0.7.3 | Browser diagnostics and web guidance | Browser connection diagnostics (extension and local connection state, checks and repair); advisories before web-oriented operations; MCP server management, plugin configuration and uninstall, addresses allowed without authentication, local model file management |
-| 0.7.4 | Full management and Git writes | Model and provider add/edit/remove and authorization, channel configuration, skill pool management and automation, complete access-control lists, skill configuration; Git branch switching, discarding changes and reverting commits, each with impact preview and confirmation |
-| 0.7.5 | Security hardening | Cross-origin image credentials, storage fallback, QR validation, two-sided trusted addresses and tighter Bridge endpoints; companion plugin 0.5.1 adds i18n groundwork and release checksums |
-| 0.7.6 | Feature completion and feedback fixes | Remaining upstream capabilities: voice and workspace settings, account and avatars, memory writing and indexing, session/agent project directories, skill batch operations and AI optimization, runtime and LLM routing, read-only community; plus the decision-model approval level, a simplified decision-model form, pinned Web auth and a reorganized server page |
-| 1.0.0 | UI rewrite | Single new interface; navigation, home, chat, settings and console aligned with the demo and the official Console |
-| 1.0.1 | Language packs and English UI | English ships as a bundled language pack; other languages import from or download via language packs; runtime config gains five tabs; avatar refresh, edit-profile back stack, home cards and empty-chat fixes |
-
-The 1.0.0 UI rewrite keeps a single new interface. The planned Classic and OpenClaw Node styles were dropped because maintaining multiple UIs in parallel has no practical use case and only adds layout and copy maintenance.
-
-The companion Bridge plugin is versioned separately and provides search, event streaming, push, SSH, device pairing and browser diagnostics; version 0.4.3 adds token issuance and revocation, 0.7.3 adds browser diagnostic logs and repair, and 0.5.1 adds trusted connections, tighter sensitive endpoints and i18n groundwork; 0.5.2 adds a Bridge language setting (Simplified Chinese only for now).
-
-**Browser diagnostics limitation**: the Chrome extension requires QwenPaw and Chrome on the same machine, with the service listening on a loopback address. A remote or cloud server can show diagnostic status only; it cannot install or repair the extension.
-
 ## Limitations
 
-The following limitations apply to the current release; later versions will move some of them into the app — see "Version roadmap" above.
+The following limitations apply to the current release:
 
 - **Part of server management stays in the web console**: server logs, security-rule JSON editing, MCP access-principal rules and per-skill pool configuration. Skill-pool distribution, MCP connection parameters and OAuth, and marketplace installation are available on the phone. The "Run logs" in Settings records client-side events on the phone, not server logs.
+- **Browser diagnostics limitation**: the Chrome extension requires QwenPaw and Chrome on the same machine, with the service listening on a loopback address. A remote or cloud server can show diagnostic status only; it cannot install or repair the extension.
 - **Trusted connections must be configured on both sides**: the app and the Bridge must both contain the same address before the Bridge releases SSH credentials and other sensitive content. The Bridge only needs an address or hostname; legacy source CIDRs are still read but no longer used for matching. A trusted connection means you confirm the address is private; it is not cryptographic proof. Private 10/172/192 networks are unaffected.
 - **No automatic resend when offline**: drafts are kept while offline; after the network recovers, tap "Retry" manually.
 - **Approvals rely on polling**: once every 2.5 seconds; there is no push channel.
@@ -98,7 +84,7 @@ The following limitations apply to the current release; later versions will move
 
 ## Internationalization
 
-The client supports a UI language picker, and all UI text lives in resource files. The earlier statement that the app would not support internationalization no longer applies.
+The client supports a UI language picker, and all UI text lives in resource files.
 
 The APK includes Simplified Chinese and English: Chinese is compiled into resources, while English ships as a bundled language pack. Other languages come as language packs downloaded from the repository's `language-packs/` directory or imported from a file under Settings → Interface language; packs match by resource name and fall back to Chinese for missing keys. Format and validation rules are in [docs/language-packs.md](docs/language-packs.md).
 

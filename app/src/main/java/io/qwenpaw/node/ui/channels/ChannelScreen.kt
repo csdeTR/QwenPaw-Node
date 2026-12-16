@@ -43,7 +43,6 @@ import io.qwenpaw.node.data.channel.channelDisplayNameRes
 import io.qwenpaw.node.ui.acl.AclUiState
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.common.ConsoleHint
-import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.design.QwenTopBar
@@ -72,12 +71,10 @@ fun ChannelScreen(
     onRefreshAcl: () -> Unit = {},
     onOpenAclPending: (() -> Unit)? = null,
     onOpenAclAccess: (() -> Unit)? = null,
-    showWebNotice: Boolean = true,
 ) {
     val context = LocalContext.current
     var filter by rememberSaveable { mutableStateOf("all") }
 
-    if (showWebNotice) WebEntryDialog(pageKey = "channels", onOpenConsole = onOpenConsole)
     LaunchedEffect(Unit) {
         onEnsureLoaded()
         onRefreshAcl()
@@ -118,6 +115,7 @@ fun ChannelScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
+            ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
             QwenSegmented(
                 segments = listOf(
                     QwenSegment("all", stringResource(R.string.channels_filter_all)),

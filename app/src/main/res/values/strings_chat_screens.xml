@@ -37,6 +37,7 @@
     <string name="chatlist_group_rename_title">重命名分组</string>
     <string name="chatlist_group_delete_title">删除分组</string>
     <string name="chatlist_group_delete_message">删除「%1$s」后，组内对话会移回「未分组」，对话本身不会被删除。</string>
+    <string name="chatlist_group_delete_impact">分组名称与成员关系需要重新建立</string>
     <string name="chatlist_select_chats">选择对话</string>
     <string name="chatlist_select_all">全选</string>
     <string name="chatlist_deselect_all">取消全选</string>

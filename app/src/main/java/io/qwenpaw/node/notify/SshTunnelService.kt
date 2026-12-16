@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
@@ -13,6 +14,7 @@ import io.qwenpaw.node.MainActivity
 import io.qwenpaw.node.QwenPawApp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.terminal.SshTunnelState
+import io.qwenpaw.node.ui.i18n.Texts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,14 +64,26 @@ class SshTunnelService : Service() {
         scope.launch {
             (application as? QwenPawApp)?.tunnelGateway?.state?.collectLatest { state ->
                 startForeground(NOTIFICATION_ID, buildNotification(state))
+                TunnelShortcut.sync(
+                    this@SshTunnelService,
+                    active = state is SshTunnelState.Starting ||
+                        state is SshTunnelState.Running,
+                )
             }
         }
         return START_NOT_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        (application as? QwenPawApp)?.tunnelGateway?.stop()
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         scope.cancel()
         releaseWakeLock()
+        TunnelShortcut.sync(this, false)
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
@@ -98,9 +112,7 @@ class SshTunnelService : Service() {
                 is SshTunnelState.Running ->
                     getString(
                         R.string.tunnel_notification_running,
-                        state.localPort,
-                        state.remoteHost,
-                        state.remotePort,
+                        io.qwenpaw.node.data.terminal.formatTunnelEndpoint(state),
                     )
                 is SshTunnelState.Failed -> getString(R.string.tunnel_notification_failed)
                 else -> getString(R.string.tunnel_notification_starting)
@@ -143,7 +155,7 @@ class SshTunnelService : Service() {
         private const val REQUEST_OPEN = 31
         private const val REQUEST_STOP = 32
         private const val ACTION_START = "io.qwenpaw.node.action.SSH_TUNNEL"
-        private const val ACTION_STOP = "io.qwenpaw.node.action.STOP_SSH_TUNNEL"
+        internal const val ACTION_STOP = "io.qwenpaw.node.action.STOP_SSH_TUNNEL"
 
         fun intent(context: Context): Intent =
             Intent(context, SshTunnelService::class.java).setAction(ACTION_START)
@@ -165,5 +177,65 @@ object SshTunnelNotifier {
 
     fun stop(context: Context) {
         runCatching { context.stopService(Intent(context, SshTunnelService::class.java)) }
+    }
+
+    private const val IDLE_CHANNEL_ID = "qwenpaw_ssh_tunnel_idle"
+    private const val IDLE_NOTIFICATION_ID = 1005
+    private const val REQUEST_IDLE_OPEN = 33
+    private const val REQUEST_IDLE_STOP = 34
+
+    fun showIdleReminder(context: Context) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    IDLE_CHANNEL_ID,
+                    Texts.get(R.string.channel_tunnel_idle_name),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ).apply {
+                    description = Texts.get(R.string.channel_tunnel_idle_desc)
+                },
+            )
+        }
+        val open = PendingIntent.getActivity(
+            context,
+            REQUEST_IDLE_OPEN,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val stop = PendingIntent.getService(
+            context,
+            REQUEST_IDLE_STOP,
+            Intent(context, SshTunnelService::class.java).setAction(SshTunnelService.ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val publicVersion = NotificationCompat.Builder(context, IDLE_CHANNEL_ID)
+            .setContentTitle(Texts.get(R.string.tunnel_idle_public))
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build()
+        val notification = NotificationCompat.Builder(context, IDLE_CHANNEL_ID)
+            .setContentTitle(Texts.get(R.string.tunnel_idle_title))
+            .setContentText(Texts.get(R.string.tunnel_idle_text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(Texts.get(R.string.tunnel_idle_text)))
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentIntent(open)
+            .addAction(
+                R.mipmap.ic_launcher,
+                Texts.get(R.string.tunnel_action_stop),
+                stop,
+            )
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setPublicVersion(publicVersion)
+            .build()
+        runCatching { manager.notify(IDLE_NOTIFICATION_ID, notification) }
+    }
+
+    fun cancelIdleReminder(context: Context) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        runCatching { manager.cancel(IDLE_NOTIFICATION_ID) }
     }
 }

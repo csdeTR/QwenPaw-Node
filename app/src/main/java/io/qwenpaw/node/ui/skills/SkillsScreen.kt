@@ -58,7 +58,6 @@ import io.qwenpaw.node.ui.chat.MarkdownText
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.FullScreenTextEditor
-import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.common.bottomBarInsets
 import io.qwenpaw.node.ui.design.QwenChip
 import io.qwenpaw.node.ui.design.QwenPage
@@ -147,7 +146,6 @@ fun SkillsScreen(
         }
     }
 
-    WebEntryDialog(pageKey = "skills", onOpenConsole = onOpenConsole)
 
     // 详情被清空（例如删除后）要退回列表，否则会停在一个空白的详情页。
     // 用派生判定而不是在组合期写状态：组合期写 `page` 会额外触发一轮重组，
@@ -347,29 +345,19 @@ fun SkillsScreen(
     }
 
     if (importDialog) {
-        AlertDialog(
-            onDismissRequest = { importDialog = false },
-            title = { Text(stringResource(R.string.skills_import_title)) },
-            text = { Text(stringResource(R.string.skills_import_message)) },
-            confirmButton = {
-                Row {
-                    TextButton(onClick = {
-                        importDialog = false
-                        importToPool = false
-                        importLauncher.launch("application/zip")
-                    }) { Text(stringResource(R.string.skills_import_current)) }
-                    TextButton(onClick = {
-                        importDialog = false
-                        importToPool = true
-                        importLauncher.launch("application/zip")
-                    }) { Text(stringResource(R.string.skills_import_pool)) }
-                }
+        io.qwenpaw.node.ui.common.ChoiceDialog(
+            title = stringResource(R.string.skills_import_title),
+            message = stringResource(R.string.skills_import_message),
+            choices = listOf(
+                stringResource(R.string.skills_import_current),
+                stringResource(R.string.skills_import_pool),
+            ),
+            onPick = { index ->
+                importDialog = false
+                importToPool = index == 1
+                importLauncher.launch("application/zip")
             },
-            dismissButton = {
-                TextButton(onClick = { importDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { importDialog = false },
         )
     }
 

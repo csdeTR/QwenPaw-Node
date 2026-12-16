@@ -62,6 +62,8 @@ import coil.compose.AsyncImage
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.ui.backup.AgentExportUiState
+import io.qwenpaw.node.ui.chat.OptionDialog
+import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenPage
@@ -326,42 +328,27 @@ fun AgentsScreen(
     }
 
     backendTarget?.let { agent ->
-        AlertDialog(
-            onDismissRequest = { backendTarget = null },
-            title = { Text(stringResource(R.string.agents_backend_title)) },
-            text = {
-                Column {
-                    Text(
-                        text = stringResource(R.string.agents_backend_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    state.backends.forEach { backend ->
-                        TextButton(
-                            enabled = backend.isAvailable && !state.busy,
-                            onClick = {
-                                backendTarget = null
-                                onSaveBackend(agent.id, backend.id)
-                            },
-                        ) {
-                            val suffix = buildString {
-                                if (backend.id == agent.backend) append(" ✓")
-                                if (!backend.isAvailable) {
-                                    append(" (")
-                                    append(stringResource(R.string.agents_backend_unavailable))
-                                    append(")")
-                                }
-                            }
-                            Text(backend.label.ifBlank { backend.id } + suffix)
-                        }
-                    }
-                }
+        OptionDialog(
+            title = stringResource(R.string.agents_backend_title),
+            items = state.backends.map { backend ->
+                OptionItem(
+                    key = backend.id,
+                    label = backend.label.ifBlank { backend.id },
+                    sublabel = if (backend.isAvailable) {
+                        null
+                    } else {
+                        stringResource(R.string.agents_backend_unavailable)
+                    },
+                    selected = backend.id == agent.backend,
+                    enabled = backend.isAvailable && !state.busy,
+                )
             },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { backendTarget = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
+            onPick = { id ->
+                backendTarget = null
+                onSaveBackend(agent.id, id)
             },
+            onDismiss = { backendTarget = null },
+            note = stringResource(R.string.agents_backend_hint),
         )
     }
 
@@ -374,7 +361,6 @@ fun AgentsScreen(
                         label = stringResource(R.string.chatlist_new_chat),
                         icon = QwenIcons.plus,
                         onClick = {
-                            presentationStore?.update(agent.id) { it.chooseNewChat() }
                             chatPickerAgent = null
                             onNewChat()
                         },
@@ -386,9 +372,6 @@ fun AgentsScreen(
                             label = chat.name.ifBlank { chat.id },
                             icon = QwenIcons.messageSquare,
                             onClick = {
-                                presentationStore?.update(agent.id) {
-                                    it.chooseEnterChat(chat.id)
-                                }
                                 chatPickerAgent = null
                                 onOpenChat(chat.id)
                             },
@@ -492,20 +475,22 @@ private fun AgentCard(
             AgentBackgroundImage(
                 file = background.file,
                 frame = background.frame,
-                brightness = presentation.brightness,
+                opacity = presentation.opacity,
                 blurDp = presentation.blurDp,
                 modifier = Modifier.matchParentSize(),
             )
         }
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(surface.copy(alpha = 0.94f), surface.copy(alpha = 0.62f)),
+        if (presentation.backgroundScrim) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(surface.copy(alpha = 0.94f), surface.copy(alpha = 0.62f)),
+                        ),
                     ),
-                ),
-        )
+            )
+        }
         Column(modifier = Modifier.padding(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AgentAvatar(file = avatarFile, size = 46.dp)

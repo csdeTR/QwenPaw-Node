@@ -1,11 +1,9 @@
 package io.qwenpaw.node.preview
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
-import io.qwenpaw.node.ui.common.LocalSuppressWebEntryDialog
 import io.qwenpaw.node.ui.console.ConsoleAgentOption
 import io.qwenpaw.node.ui.console.ConsoleHomeScreen
 import io.qwenpaw.node.ui.console.ConsoleScopeId
@@ -38,6 +36,7 @@ import io.qwenpaw.node.ui.home.HomeScreen
 import io.qwenpaw.node.ui.home.HomeServerUi
 import io.qwenpaw.node.ui.home.HomeUiState
 import io.qwenpaw.node.ui.home.HomeSettingsScreen
+import io.qwenpaw.node.ui.home.HomeSubtitlesEditorScreen
 import io.qwenpaw.node.ui.shell.AppTab
 import io.qwenpaw.node.ui.shell.TabBarSettingsScreen
 import java.time.LocalDateTime
@@ -52,9 +51,7 @@ private fun PreviewShell(content: @Composable () -> Unit) {
         if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
     }
     QwenPawTheme(mode = ThemeMode.LIGHT) {
-        CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
-            content()
-        }
+        content()
     }
 }
 
@@ -135,7 +132,7 @@ fun HomePreview() {
                     thinkingLabel = "中",
                     avatarFile = null,
                     backgroundFile = null,
-                    brightness = 0f,
+                    opacity = 1f,
                     blurDp = 0f,
                 ),
                 recentChats = listOf(
@@ -179,7 +176,7 @@ fun HomeLongModelPreview() {
                     thinkingLabel = "中",
                     avatarFile = null,
                     backgroundFile = null,
-                    brightness = 0f,
+                    opacity = 1f,
                     blurDp = 0f,
                 ),
                 userName = "测试用户",
@@ -199,7 +196,27 @@ fun HomeSettingsPreview() {
             preferences = HomePreferences(),
             onPreferencesChange = {},
             onBack = {},
+            subtitles = listOf("第一条", "第二条", "这是一条足够长的自定义副标题，用来检查只读展示时的换行与行距。"),
             nowProvider = { LocalDateTime.of(2026, 12, 7, 10, 0) },
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Home subtitle editor 360", widthDp = 360, heightDp = 640, showBackground = true)
+@Composable
+fun HomeSubtitlesEditorPreview() {
+    PreviewShell {
+        HomeSubtitlesEditorScreen(
+            initialText = listOf(
+                "第一条",
+                "第二条",
+                "",
+                "这是一条足够长的自定义副标题句子，用来检查软换行后的续行不重复显示行号，并且行号与逻辑行首对齐。",
+                "第五条",
+            ).joinToString("\n"),
+            onSave = {},
+            onExit = {},
         )
     }
 }

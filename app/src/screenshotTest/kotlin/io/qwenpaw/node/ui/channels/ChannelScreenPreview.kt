@@ -58,7 +58,6 @@ fun ChannelScreenPreview() {
             onOpenConfig = { _, _ -> },
             onOpenDetail = { _, _ -> },
             onConsumeNotice = {},
-            showWebNotice = false,
             acl = previewAcl,
             onOpenAclPending = {},
             onOpenAclAccess = {},

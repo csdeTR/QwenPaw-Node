@@ -236,65 +236,63 @@ fun MarketScreen(
     }
 
     state.pluginInstall?.let { install ->
-        AlertDialog(
-            onDismissRequest = onDismissPluginInstall,
-            title = {
-                Text(
-                    when {
-                        install.conflictSource != null ->
-                            stringResource(R.string.market_install_conflict_title)
-                        install.stage == "done" -> stringResource(R.string.market_install_done_title)
-                        install.stage == "failed" -> stringResource(R.string.market_install_failed_title)
-                        else -> stringResource(R.string.market_install_running_title)
-                    },
-                )
-            },
-            text = {
-                Column {
-                    Text(install.label, style = MaterialTheme.typography.bodyMedium)
-                    if (install.conflictSource != null) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            stringResource(R.string.market_install_conflict_message),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+        if (install.conflictSource != null) {
+            io.qwenpaw.node.ui.common.DestructiveActionDialog(
+                title = stringResource(R.string.market_install_conflict_title),
+                message = install.label + "\n" +
+                    stringResource(R.string.market_install_conflict_message),
+                impacts = listOf(stringResource(R.string.market_install_conflict_impact)),
+                confirmLabel = stringResource(R.string.market_action_overwrite),
+                undoable = false,
+                onConfirm = onForcePluginInstall,
+                onDismiss = onDismissPluginInstall,
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = onDismissPluginInstall,
+                title = {
+                    Text(
+                        if (install.stage == "done") {
+                            stringResource(R.string.market_install_done_title)
+                        } else if (install.stage == "failed") {
+                            stringResource(R.string.market_install_failed_title)
+                        } else {
+                            stringResource(R.string.market_install_running_title)
+                        },
+                    )
+                },
+                text = {
+                    Column {
+                        Text(install.label, style = MaterialTheme.typography.bodyMedium)
+                        if (install.total != null && install.total > 0 && install.stage != "done") {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                stringResource(
+                                    R.string.market_install_uploaded,
+                                    install.read,
+                                    install.total,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        install.error?.let {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
-                    if (install.total != null && install.total > 0 && install.stage != "done") {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            stringResource(
-                                R.string.market_install_uploaded,
-                                install.read,
-                                install.total,
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    install.error?.let {
-                        Spacer(Modifier.height(8.dp))
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            },
-            confirmButton = {
-                when {
-                    install.conflictSource != null -> TextButton(onClick = onForcePluginInstall) {
-                        Text(stringResource(R.string.market_action_overwrite))
-                    }
-                    else -> TextButton(onClick = onDismissPluginInstall) {
+                },
+                confirmButton = {
+                    TextButton(onClick = onDismissPluginInstall) {
                         Text(stringResource(R.string.action_close))
                     }
-                }
-            },
-            dismissButton = {
-                if (install.conflictSource != null) {
-                    TextButton(onClick = onDismissPluginInstall) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
-                }
-            },
-        )
+                },
+            )
+        }
     }
 
     // 安装被依赖升级拦住：出口是依赖升级页，不能给「覆盖」。

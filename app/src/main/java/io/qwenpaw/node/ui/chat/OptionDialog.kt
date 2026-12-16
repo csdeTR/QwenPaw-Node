@@ -28,8 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenDialog
 import io.qwenpaw.node.ui.theme.QwenIcons
 
 /** 对话框里的一项。[key] 由调用方解释，选中态与点击回调都按它派发。 */
@@ -62,63 +62,36 @@ fun OptionDialog(
     emptyHint: String? = null,
     /** 固定置顶的特殊项，例如「跟随智能体默认」。 */
     leading: OptionItem? = null,
+    /** 列表下方的补充说明，例如地址选择的生效范围。 */
+    note: String? = null,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(vertical = 14.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 18.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = QwenIcons.close,
-                        contentDescription = stringResource(R.string.action_close),
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            if (items.isEmpty() && leading == null) {
-                Text(
-                    text = emptyHint ?: stringResource(R.string.option_empty),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-                )
-            } else {
-                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
-                    leading?.let { item ->
-                        item(key = "leading") {
-                            OptionRow(item = item, onClick = { onPick(item.key) })
-                        }
-                    }
-                    items(items, key = { it.key }) { item ->
+    QwenDialog(onDismissRequest = onDismiss, title = title) {
+        if (items.isEmpty() && leading == null) {
+            Text(
+                text = emptyHint ?: stringResource(R.string.option_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+            )
+        } else {
+            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                leading?.let { item ->
+                    item(key = "leading") {
                         OptionRow(item = item, onClick = { onPick(item.key) })
                     }
                 }
+                items(items, key = { it.key }) { item ->
+                    OptionRow(item = item, onClick = { onPick(item.key) })
+                }
             }
+        }
+        note?.let { text ->
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+            )
         }
     }
 }

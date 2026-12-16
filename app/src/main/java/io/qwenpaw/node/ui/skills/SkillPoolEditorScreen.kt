@@ -236,23 +236,17 @@ fun SkillPoolEditorScreen(
     }
 
     if (confirmDiscard) {
-        AlertDialog(
-            onDismissRequest = { confirmDiscard = false },
-            title = { Text(stringResource(R.string.skill_pool_discard_title)) },
-            text = { Text(stringResource(R.string.skill_pool_discard_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDiscard = false
-                        onBack()
-                    },
-                ) { Text(stringResource(R.string.skill_pool_discard_confirm)) }
+        io.qwenpaw.node.ui.common.DestructiveActionDialog(
+            title = stringResource(R.string.skill_pool_discard_title),
+            message = stringResource(R.string.skill_pool_discard_message),
+            impacts = listOf(stringResource(R.string.skill_pool_discard_impact)),
+            confirmLabel = stringResource(R.string.skill_pool_discard_confirm),
+            undoable = false,
+            onConfirm = {
+                confirmDiscard = false
+                onBack()
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDiscard = false }) {
-                    Text(stringResource(R.string.skill_pool_cancel))
-                }
-            },
+            onDismiss = { confirmDiscard = false },
         )
     }
 }

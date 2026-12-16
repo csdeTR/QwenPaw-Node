@@ -557,8 +557,6 @@ QwenPaw 没有推送通道，客户端只实现**本地**通知。
 - **不做 Mermaid 渲染。** 代码块降级为可复制的源码文本。
 - **不做 L3 深度管理面的全部能力。** 智能体配置、技能管理与本机运行日志已在手机端提供；服务端日志、安全规则 JSON 等仍留在 Web 控制台。
 
-服务端已提供而客户端尚未接入的能力另见 待办清单。
-
 ---
 
 ## 14、语音输入（本地识别或服务端转写）
@@ -693,7 +691,7 @@ MiSans 许可协议允许免费商用，但**明确禁止再分发字体本体**
 - 只有两条端点的**参数**有差异，且都是新增可选参数，不影响既有调用：`POST /api/console/chat/stop` 多出 `initiator`（默认空串），`GET /api/models/{provider_id}/pool` 多出 `model_type`（可空）。
 - 移除的 5 条里没有一条被客户端调用。
 
-新增的 33 条集中在四块：插件管理（`config` / `enabled` / `unload` /`repair-dependencies` / `dependency-upgrades`）、技能池下载任务、ChatGPT 提供商 OAuth、`/api/runtime/*`，另有 `/api/advisor-mode`、`/api/chats/resolve`、`/api/chats/{id}/decision-settings`。这些都属于尚未接入的新能力，不需要为旧版本做降级——功能本身在 2.2.2 上不存在，说明「当前服务端不支持」即可。
+新增的 33 条集中在四块：插件管理（`config` / `enabled` / `unload` /`repair-dependencies` / `dependency-upgrades`）、技能池下载任务、ChatGPT 提供商 OAuth、`/api/runtime/*`，另有 `/api/advisor-mode`、`/api/chats/resolve`、`/api/chats/{id}/decision-settings`。这些能力在 2.2.2 上不存在，不需要为旧版本做降级，说明「当前服务端不支持」即可。
 
 ### 被移除的 5 条
 
@@ -808,7 +806,7 @@ curl -s http://10.10.0.220:8088/api/version
 判断标准是「在最新版本上是否仍有等价路径」：
 
 1. 有等价端点（如整包下载 → 逐文件下载）：**改造，不放弃**。
-2. 只有旧版本有、且无等价路径：**放弃该功能**，在本文与待办清单 对应条目里写明「2.3.0 起服务端已移除」，并注明最后一次可用版本，避免下一轮重新设计。
+2. 只有旧版本有、且无等价路径：**放弃该功能**，在本文对应条目里写明「2.3.0 起服务端已移除」，并注明最后一次可用版本，避免下一轮重新设计。
 3. 只有新版本有、旧版本没有（如插件管理）：**接入，旧版本上按 404 说明不支持**，不做功能降级。「说明不支持」时给安装指引而不是「去启用」——插件被禁用后与未安装不可区分，见第 19 节。
 
 ---
@@ -883,8 +881,6 @@ GET /api/plugins/qwenpaw-node-bridge/info
 客户端按 capability 名开关功能，不按插件版本推断。端点挂在插件自己的 router 上（`api.register_http_router(prefix="/plugins/qwenpaw-node-bridge")`），返回 404 即视为不可用。`protocol_version` 用于将来契约变更时拒绝不兼容的旧插件，客户端只接受 `1`。
 
 `plugin_version` 由插件读 `api.manifest["version"]`，即 `plugin.json` 的 `version`，不另存常量。`server_version` 由插件读 `qwenpaw.__version__`（该模块只有一行版本常量），只用于排查两端配错版本，客户端不据此分支。两个版本号**都只用于展示与排查**。
-
-**这条形状仍是两端约定的草案，尚未实现。** 判定以 `/info` 为准、404 的形状、鉴权与路由冲突四条来自实测与源码；`/info` 的字段名与 capability 取值由本仓库与插件仓库共同商定，落地前不属于「已实测」的内容。插件实现后需补齐一次真实响应到本节，并把「草案」二字去掉。
 
 ### 回归方法
 
@@ -1743,7 +1739,7 @@ PUT /api/workspace/transcription-provider-type  {"transcription_provider_type":"
 
 **`SKILL.md` 必须有 frontmatter。** 缺 `name` 或 `description` 回 400：`{"detail":"SKILL.md must include non-empty frontmatter name and description"}`。判据在 `validate_skill_content`，与界面上的提交前提示同源（第 30.4 节）。
 
-**技能文件没有列举端点。** 只有 `GET /api/skills/{name}/files/{path}` 按路径单取，`SkillDetail` 也不带文件清单。因此客户端无法浏览 `references/` 与 `scripts/`——没有列举就只能让用户手输路径。0.5.0 只做 `SKILL.md` 正文的编辑。
+**技能文件没有列举端点。** 只有 `GET /api/skills/{name}/files/{path}` 按路径单取，`SkillDetail` 也不带文件清单。因此客户端无法浏览 `references/` 与 `scripts/`——没有列举就只能让用户手输路径。客户端只做 `SKILL.md` 正文的编辑。
 
 ### 30.2 MCP
 
@@ -1766,9 +1762,9 @@ PUT /api/workspace/transcription-provider-type  {"transcription_provider_type":"
 
 `MCPAccessPolicy` 五个字段：`default_effect`（`allow` / `ask` / `deny`，默认 `deny`）、`client_overrides`（规则数组）、`tool_defaults`（`[{tool_name, effect}]`）、`tool_overrides`（规则 + `tool_name`）、`unmanaged_rules_count`（只读计数）。规则是 `source_type`（实测只有 `channel`）× `source_value` × `subject_type`（`all` / `user`）× `subject_value` × `effect` 五维。
 
-**策略是整读整写。** 服务端按提交的 payload 重建全部「控制台托管」规则，少的字段就等于删掉一批规则，而界面上完全看不出来。0.5.0 的可编辑面只有`default_effect` 与 `tool_defaults`，`client_overrides` / `tool_overrides` 原样带回。
+**策略是整读整写。** 服务端按提交的 payload 重建全部「控制台托管」规则，少的字段就等于删掉一批规则，而界面上完全看不出来。客户端可编辑面只有`default_effect` 与 `tool_defaults`，`client_overrides` / `tool_overrides` 原样带回。
 
-**0.7.3 补充：MCP 增删改与 OAuth（2.3.0.post1 源码确认）**
+**MCP 增删改与 OAuth（2.3.0.post1 源码确认）**
 
 | 方法 | 路径 | 请求与响应 |
 | --- | --- | --- |
@@ -1781,7 +1777,7 @@ PUT /api/workspace/transcription-provider-type  {"transcription_provider_type":"
 | DELETE | `/api/mcp/oauth/{client_key:path}` | 撤销授权并清本地令牌 |
 
 - `POST /api/mcp` 的 key 不能以 `access-principals/`、`tools/`、`toggle/`、`oauth/`、`policy/` 开头，否则会被静态路由抢先匹配。
-- `GET /api/mcp/access-principals` 返回最近会话里的主体候选，只服务于五维规则编辑；0.7.3 的规则表仍留 Web，客户端不接此端点。
+- `GET /api/mcp/access-principals` 返回最近会话里的主体候选，只服务于五维规则编辑；规则表仍留 Web，客户端不接此端点。
 
 ### 30.3 市场与插件目录
 
@@ -1793,7 +1789,7 @@ PUT /api/workspace/transcription-provider-type  {"transcription_provider_type":"
 | GET | `/api/plugins/catalog` | `{updated_at, plugins[], error}` |
 | GET | `/api/plugins/market/search` | 代理 `platform.agentscope.io`，原样透传上游 JSON |
 
-**0.7.3 补充：插件配置、启停、卸载与依赖升级（2.3.0.post1 源码确认）**
+**插件配置、启停、卸载与依赖升级（2.3.0.post1 源码确认）**
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -1826,7 +1822,7 @@ PUT /api/workspace/transcription-provider-type  {"transcription_provider_type":"
 
   上游列表响应本来就带 `details_url`（UUID），但服务端映射成 `MarketResult` 时丢掉了。客户端只能自己再查一次：`GET https://platform.agentscope.io/openapi/v1/skills?search=<技能 code>&page_size=20&page_number=1`，按 `id` 与 slug **全等**匹配取`details_url`。**不能用末段比对**：`id` 形如 `@owner/name`，只比 name 会把别人的同名技能也算命中，把人带到错误页面。查不到时退回平台技能列表并说明原因。其余三个来源的 `source_url` 是真实页面，不做这一步。
 - `limit` 上限 50。三个来源并行搜索实测约 20 秒（`modelscope` 有 967 条），界面必须有「搜索中」状态，不能只显示空列表。
-- 搜索结果的 `stats` 实测为 `null`，只有部分来源会填，界面不能假设它有键。`by_provider[key].has_more` 为真只说明「还有更多」，本版不做翻页。
+- 搜索结果的 `stats` 实测为 `null`，只有部分来源会填，界面不能假设它有键。`by_provider[key].has_more` 为真只说明「还有更多」，客户端不做翻页。
 - `GET /api/plugins/catalog` 回 34 条、`error: null`。**CDN 拉不到时仍回 200**，此时 `plugins: []` 且 `error` 非空——界面必须先看 `error`，否则会把「取不到」显示成「没有插件」。条目字段含 `installed`、`installed_version`、`upgrade_available`，`description_i18n` 可能是 `null`。
 - `GET /api/plugins/market/search` 外层是 `{success, message, data:{total, plugins}}`，条目字段与插件目录完全不同：`id` / `developer` / `owner` / `version` / `downloads` /`locales{en,zh}` / `display_name` / `view_count` / `details_url` / `is_featured` /`qwenpaw_compat_labels`。失败回 502。
 
@@ -1835,13 +1831,13 @@ PUT /api/workspace/transcription-provider-type  {"transcription_provider_type":"
 ### 30.4 客户端据此定的四条规则
 
 1. **技能只编辑 `SKILL.md`**：没有列举端点，无法浏览附件文件。
-2. **技能池只读**：池内没有 `enabled`，启停的对象是「某工作区里的某个技能」。
+2. **启停对象是工作区技能**：池内没有 `enabled`，启停的对象是「某工作区里的某个技能」；技能池本身支持新建、编辑、删除、批量删除与分发（见第 40.3 节）。
 3. **MCP 规则表留 Web**：五维规则在手机上无法审阅；只改默认效果与逐工具默认效果。
 4. **白名单的三种提交语义**：全勾 → `null`（取消白名单、全部启用）；部分 → 按服务端工具顺序筛出的列表；一个都不勾 → 空列表（不是 `null`）。三者只允许有一处出口（`McpPolicyEdit.whitelistSelection`），混起来的后果是「取消全部勾选后把所有工具都打开」。
 
-### 30.5 安装、导入与广播（皆为服务端已有能力，0.5.0 客户端未接入）
+### 30.5 安装、导入与广播
 
-0.5.0 把扩展市场做成只读，是产品口径的选择，不是服务端缺接口。以下均为 2026-11-15在 qp-test（2.2.2.post1）上的实测，供后续放开时直接采用。
+以下均为 2026-11-15在 qp-test（2.2.2.post1）上的实测。
 
 **插件安装**
 
@@ -2010,7 +2006,7 @@ stdio_buffer_limit_bytes: int   # 默认 50 MB
 
 1. **终端入口看 `GET /api/terminals/status`**，`enabled:false` 时置灰并说明需在服务端开鉴权；不提供一键开启。
 2. **终端的读超时大于 20 秒**，且 `after` 用服务端返回的 `cursor` 原样回传。
-3. **Git 只做提交链路**：换分支、丢弃改动、反向提交留 Web。
+3. **Git 写操作保留影响预览与二次确认**：提交、换分支、丢弃改动与反向提交均如此，详见第 40 节。
 4. **访问控制的通过 / 拒绝 / 忽略 / 备注四态分开**，不共用「关闭」。
 5. **ACP 的 `command`、`args` 属于在服务端执行任意命令**，改动要有明确说明，不按普通开关处理。
 
@@ -2031,7 +2027,7 @@ stdio_buffer_limit_bytes: int   # 默认 50 MB
 
 **HTTP 敏感端点也自己校验访问策略。** 实测在服务端热切换鉴权开关后，带空 `Authorization: Bearer` 的请求仍能到达插件路由；因此 `GET/PUT /ssh/settings`、`GET /ssh/config`、`GET /ssh/credential` 与 `WS /ssh` 在 handler 内按「token 或受信任来源」再判一次，失败回 401，不依赖核心中间件。公网未认证来源返回 `detail.code = trusted_address_required`，App 据此提示去 Bridge 设置页配置受信任的连接。
 
-**客户端安全闸门。** 经插件下发凭据的 SSH 终端受地址校验约束：`assessSshCredentialGate(url, loginRequired, trustedHosts)` 在私有/无风险地址、或该主机已确认进 `trustedHosts` 时放行；公网未受信任地址（包括未开 Web 认证时）仍拒绝。`securityHintsEnabled=false` 只关闭提示，不能绕过闸门。v0.7.5 起两个旧集合合并：受信任的连接视同私网，提示豁免与 SSH 凭据豁免共用同一个集合；旧 `ssh_trusted_hosts` 在读取时并入。
+**客户端安全闸门。** 经插件下发凭据的 SSH 终端受地址校验约束：`assessSshCredentialGate(url, loginRequired, trustedHosts)` 在私有/无风险地址、或该主机已确认进 `trustedHosts` 时放行；公网未受信任地址（包括未开 Web 认证时）仍拒绝。`securityHintsEnabled=false` 只关闭提示，不能绕过闸门。两个旧集合合并：受信任的连接视同私网，提示豁免与 SSH 凭据豁免共用同一个集合；旧 `ssh_trusted_hosts` 在读取时并入。
 
 **两侧受信任的连接（Bridge 0.5.2）。** 域名与非内网私有访问来源在 Bridge 下发敏感内容时，必须 App 与 Bridge 两侧都配置同一地址：App 侧命中后不再提示或阻断；Bridge 侧再按请求 Host 与其受信任的连接条目比对。Bridge 只保存地址或域名，旧条目中的 `source_cidr` 仍可读取但不参与匹配。受信任的连接表示用户确认该地址是私有的，不是密码学认证。Bridge 侧列表存于 `trusted_addresses.json`，由 Console 面板「受信任的连接」维护，端点为 `GET/PUT /api/plugins/qwenpaw-node-bridge/trusted-addresses`。
 
@@ -2224,7 +2220,7 @@ Bridge 不应重写安装逻辑。
 状态与自测仍走核心端点；修复端点要求插件侧校验 token、客户端二次确认，
 日志不得包含 token、密钥或完整请求头。
 
-**0.7.3 实测补充（qp-test 2.3.0.post1）**
+**实测补充（qp-test 2.3.0.post1）**
 
 - `status` 里的 `bridge_lifecycle`、`contract_health`、`last_self_test`、`last_extension_disconnect`、`backend` 都是**对象**，不是字符串；`readiness_state` 实测为 `ready` / `blocked`。客户端按对象解析，缺字段时按空值处理。
 - `self-test` 的 `status` 实测为 `pending`；检查项用 `passed` / `pending` / `failed`，`repair_action` 可能是 `none` 或 `reload_extension`；`contract_drift` 另可能带 `severity` 与 `detail`。
@@ -2324,7 +2320,7 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
 令牌是否有效由服务端回答：`GET /api/auth/verify` 返回 `{"valid":true,"username":"…"}`，401 即无效。
 **这条端点只从 `Authorization` 头取 token**（第 1 节），反向代理开启 `auth_basic` 时令牌走 `?token=`，
 该端点读不到，因此反代实例改用一个业务端点（`GET /api/agents`）校验。
-旧实现把反代实例上的有效令牌一律判成「已失效」，0.7.2 一并修掉。
+旧实现把反代实例上的有效令牌一律判成「已失效」，现已修复。
 
 令牌载荷是 `base64url(payload).signature`，客户端可以读出 `sub` / `iat` / `exp` / `jti`，
 但**只用于显示**（「有效期至…」），不验签，身份一律以 verify 响应体为准。
@@ -2357,7 +2353,7 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
 | `availability` | `missing_code` / `failed` / `validated` / `running` |
 | `repair` | 修复建议；未安装时为 `{"action":"install","plugin_id":"…","source":"bundled:dingtalk"}` |
 | `defaults` | 该频道的默认配置 |
-| `config_fields` | 配置表单元数据（0.7.4 的配置表单使用） |
+| `config_fields` | 配置表单元数据（配置表单使用） |
 
 **2.3.0 起内置频道也是插件**：qp-test 初始所有频道 `availability=missing_code`、
 `qrcode_available=false`。硬编码「微信/企业微信/钉钉/飞书/QQ 可扫码」在 2.3.0 上会全部失效。
@@ -2389,7 +2385,7 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
 
 ### 本地模型
 
-本版只接 7 个端点（其余 7 个属于配置、删除与运行时启停，留给后续版本）：
+核心端点：
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -2419,7 +2415,7 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
   界面要标出来源，否则看起来是重复项。
 - 同样不在鉴权公开路径里，需要 token。
 
-**0.7.3 补充：配置、运行时启停、删除与更新（2.3.0.post1 源码确认）**
+**配置、运行时启停、删除与更新（2.3.0.post1 源码确认）**
 
 | 方法 | 路径 | 请求与响应 |
 | --- | --- | --- |
@@ -2457,7 +2453,7 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
 
 ---
 
-## 40、0.7.4 管理面写操作与 Git 写操作
+## 40、管理面写操作与 Git 写操作
 
 2026-11-21 在 qp-test（2.3.0.post1）上源码与只读实测核对；`GET /api/models` 为**裸数组**（38 项），
 `model-templates`、`providers/{id}/oauth/start`、`config/channels/{c}/conflict-check`、`skills/pool/*` 均实测 200。
@@ -2466,7 +2462,7 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
 
 - `PUT /api/models/{provider_id}/config` body 字段均可选；服务端 `Provider.update_config` **跳过 `None`**，
   因此「未改」传 `null` 即保留，传空串会清空 `api_key`。客户端只提交改动项。
-- `GET /api/models` 的提供商条目新增本轮依赖的字段（2026-11-22 实测）：
+- `GET /api/models` 的提供商条目新增相关字段（2026-11-22 实测）：
   `is_local`、`is_custom`、`provider_group`、`provider_group_name`、`provider_variant`、
   `is_free_tier`、`model_count`（可为 `null`）、`api_key`（脱敏字符串，空串表示未设置）、
   `freeze_url`、`meta.base_url_options:[{label,value}]`。
@@ -2550,7 +2546,7 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
 - 邮件 `GET /api/mail-access-control/agents` → `{agents:[…]}`；`GET /processing-pauses` →
   `[{pause_id,reason,count,notified,agent_id}]`；`POST /processing/{agent_id}/resume` `{pause_id}`，暂停变化时 409。
 
-### 40.6 0.7.4 修复轮补充
+### 40.6 修复补充
 
 - 模型测试只走模型级：`POST /api/models/{provider_id}/models/test`，body **必填** `{"model_id": …}`；
   提供商级 `/{provider_id}/test` 仍存在，但客户端不再提供界面入口。

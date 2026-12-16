@@ -1,6 +1,8 @@
 package io.qwenpaw.node.ui.home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -26,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,9 +57,24 @@ fun HomeSettingsScreen(
     preferences: HomePreferences,
     onPreferencesChange: (HomePreferences) -> Unit,
     onBack: () -> Unit,
+    subtitles: List<String> = emptyList(),
+    onSubtitlesChange: (List<String>?) -> Unit = {},
     /** 预览可注入固定时间；正常运行时使用当前时间。 */
     nowProvider: () -> LocalDateTime = { LocalDateTime.now() },
 ) {
+    var editingSubtitles by rememberSaveable { mutableStateOf(false) }
+    if (editingSubtitles) {
+        HomeSubtitlesEditorScreen(
+            initialText = HomeSubtitlesText.format(subtitles),
+            onSave = { raw ->
+                onSubtitlesChange(HomeSubtitlesText.parse(raw))
+                editingSubtitles = false
+            },
+            onExit = { editingSubtitles = false },
+        )
+        return
+    }
+
     fun apply(next: HomePreferences) = onPreferencesChange(next.normalized())
 
     Column(
@@ -75,7 +93,7 @@ fun HomeSettingsScreen(
                 .padding(horizontal = LocalPagePadding.current)
                 .padding(top = 12.dp, bottom = 28.dp),
         ) {
-            HomePreview(preferences, nowProvider)
+            HomePreview(preferences, subtitles, nowProvider)
             Spacer(Modifier.height(QwenTokens.sectionGap))
             QwenSectionHeader(stringResource(R.string.home_settings_section_greeting))
             PreferenceCard {
@@ -181,27 +199,27 @@ fun HomeSettingsScreen(
                     }
                     if (preferences.hitokotoSource == HitokotoSource.PRESET) {
                         Spacer(Modifier.height(10.dp))
-                        OutlinedTextField(
-                            value = preferences.effectivePresets().joinToString("\n"),
-                            onValueChange = { raw ->
-                                apply(
-                                    preferences.copy(
-                                        hitokotoPresets = raw.lines()
-                                            .map { it.trim() }
-                                            .filter { it.isNotEmpty() },
-                                    ),
-                                )
-                            },
-                            label = {
-                                Text(stringResource(R.string.home_settings_hitokoto_presets_label))
-                            },
-                            supportingText = {
-                                Text(stringResource(R.string.home_settings_hitokoto_presets_hint))
-                            },
-                            minLines = 4,
-                            maxLines = 8,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = HomeSubtitlesText.format(subtitles),
+                                onValueChange = {},
+                                readOnly = true,
+                                label = {
+                                    Text(stringResource(R.string.home_settings_hitokoto_presets_label))
+                                },
+                                supportingText = {
+                                    Text(stringResource(R.string.home_settings_hitokoto_presets_hint))
+                                },
+                                minLines = 4,
+                                maxLines = 8,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .clickable { editingSubtitles = true },
+                            )
+                        }
                     }
                     // 接口地址只属于「远程」来源：预置文案来自应用内资源，
                     // 放一个地址输入框会让用户以为两者都要配。
@@ -305,7 +323,10 @@ fun HomeSettingsScreen(
             Spacer(Modifier.height(QwenTokens.sectionGap))
             QuickSection(preferences, ::apply)
             Spacer(Modifier.height(12.dp))
-            TextButton(onClick = { apply(HomePreferences()) }) {
+            TextButton(onClick = {
+                apply(HomePreferences())
+                onSubtitlesChange(null)
+            }) {
                 Text(stringResource(R.string.home_settings_reset))
             }
         }
@@ -667,6 +688,7 @@ private fun PickerGroup(
 @Composable
 private fun HomePreview(
     preferences: HomePreferences,
+    subtitles: List<String>,
     nowProvider: () -> LocalDateTime,
 ) {
     val now = remember { nowProvider() }
@@ -688,7 +710,7 @@ private fun HomePreview(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = homeSubtitlePreview(preferences),
+                text = homeSubtitlePreview(preferences, subtitles),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -710,12 +732,15 @@ internal fun showSubtitleReroll(preferences: HomePreferences): Boolean =
  * 来源与请求地址，不伪装成已经取到；预置来源直接显示预置文案。
  */
 @Composable
-internal fun homeSubtitlePreview(preferences: HomePreferences): String =
+internal fun homeSubtitlePreview(
+    preferences: HomePreferences,
+    subtitles: List<String> = emptyList(),
+): String =
     when {
         preferences.subtitleMode != HomeSubtitleMode.HITOKOTO ->
             preferences.fixedSubtitle.ifBlank { stringResource(R.string.home_default_subtitle) }
         preferences.hitokotoSource == HitokotoSource.PRESET ->
-            preferences.effectivePresets().firstOrNull()
+            subtitles.firstOrNull()
                 ?: stringResource(R.string.home_default_subtitle)
         else -> stringResource(R.string.home_settings_hitokoto_remote_preview)
     }

@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenContentSheet
 import io.qwenpaw.node.ui.design.QwenDivider
 import io.qwenpaw.node.ui.design.QwenListRow
 import io.qwenpaw.node.ui.design.QwenNoticeCard
@@ -120,50 +121,22 @@ internal fun PagePaddingExceptionButton(onClick: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PagePaddingExceptionSheet(onDismiss: () -> Unit) {
-    ModalBottomSheet(
+    QwenContentSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
+        title = stringResource(R.string.settings_page_margin_unaffected_title),
+        skipPartiallyExpanded = false,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .qwenSheetMaxHeight()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.settings_page_margin_unaffected_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-            QwenNoticeCard(stringResource(R.string.settings_page_margin_unaffected_hint))
-            Spacer(Modifier.height(8.dp))
-            QwenSectionHeader(stringResource(R.string.settings_page_margin_group_immersive))
-            QwenCard { ExceptionRows(PagePaddingExceptions.immersive) }
-            Spacer(Modifier.height(8.dp))
-            QwenSectionHeader(stringResource(R.string.settings_page_margin_group_fixed))
-            QwenCard { ExceptionRows(PagePaddingExceptions.fixed) }
-            Spacer(Modifier.height(8.dp))
-            QwenNoticeCard(stringResource(R.string.settings_page_margin_overlays_hint))
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onDismiss)
-                    .padding(vertical = 12.dp),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.action_close),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-            }
-        }
+        QwenNoticeCard(stringResource(R.string.settings_page_margin_unaffected_hint))
+        Spacer(Modifier.height(8.dp))
+        QwenSectionHeader(stringResource(R.string.settings_page_margin_group_immersive))
+        QwenCard { ExceptionRows(PagePaddingExceptions.immersive) }
+        Spacer(Modifier.height(8.dp))
+        QwenSectionHeader(stringResource(R.string.settings_page_margin_group_fixed))
+        QwenCard { ExceptionRows(PagePaddingExceptions.fixed) }
+        Spacer(Modifier.height(8.dp))
+        QwenNoticeCard(stringResource(R.string.settings_page_margin_overlays_hint))
     }
 }
 

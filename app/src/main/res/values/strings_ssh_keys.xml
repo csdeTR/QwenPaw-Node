@@ -16,6 +16,7 @@
     <string name="sshkeys_delete">删除</string>
     <string name="sshkeys_delete_title">删除私钥</string>
     <string name="sshkeys_delete_body">删除「%1$s」后，直连与隧道都不能再使用它连接。</string>
+    <string name="sshkeys_delete_impact">删除后无法恢复，引用该私钥的连接将失效</string>
     <string name="sshkeys_error_save">保存私钥失败。</string>
     <string name="sshkeys_error_read">读取文件失败。</string>
     <string name="sshkeys_saved">私钥已保存。</string>

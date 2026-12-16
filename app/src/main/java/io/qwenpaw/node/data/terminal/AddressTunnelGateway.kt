@@ -12,6 +12,8 @@ import io.qwenpaw.node.data.local.AddressType
 import io.qwenpaw.node.data.local.tunnelAddressId
 import io.qwenpaw.node.notify.SshTunnelNotifier
 import io.qwenpaw.node.ui.i18n.Texts
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.security.MessageDigest
@@ -135,9 +137,13 @@ class AddressTunnelGateway(
     ): StartOutcome {
         val current = active
         if (current != null && current.instanceId == instanceId && current.addressId == addressId) {
-            _state.value.localUrl?.let { return StartOutcome.Ready(it) }
-            if (tunnelNeedsHostKeyWait(_state.value, pendingHostKey != null)) {
-                return StartOutcome.AwaitConfirm(ensurePendingLocked())
+            if (!matchesTarget(current, entry)) {
+                stopLocked()
+            } else {
+                _state.value.localUrl?.let { return StartOutcome.Ready(it) }
+                if (tunnelNeedsHostKeyWait(_state.value, pendingHostKey != null)) {
+                    return StartOutcome.AwaitConfirm(ensurePendingLocked())
+                }
             }
         }
         stopLocked()
@@ -218,6 +224,19 @@ class AddressTunnelGateway(
         SshTunnelNotifier.stop(context)
     }
 
+    private fun matchesTarget(current: ActiveTunnel, entry: AddressEntry): Boolean {
+        val spec = entry.tunnel ?: return false
+        return current.host == spec.host.trim() &&
+            current.port == (spec.port.takeIf { it in 1..65535 } ?: 22) &&
+            current.user == spec.user.trim() &&
+            current.remoteHost == spec.remoteHost.trim().ifBlank { "127.0.0.1" } &&
+            current.remotePort == (spec.remotePort.takeIf { it in 1..65535 } ?: 8088) &&
+            current.localBind == normalizeTunnelBind(spec.localBind) &&
+            current.localPortMin == (spec.localPortMin.takeIf { it in 1..65535 } ?: 18080) &&
+            current.localPortMax == (spec.localPortMax.takeIf { it in 1..65535 } ?: 18099) &&
+            current.wildcardAcknowledged == spec.wildcardAcknowledged
+    }
+
     private fun buildTarget(instanceId: String, addressId: String, entry: AddressEntry): ActiveTunnel? {
         val spec = entry.tunnel ?: return null
         val stored = credentialStore.load(instanceId, addressId)
@@ -245,7 +264,7 @@ class AddressTunnelGateway(
             user = spec.user.trim(),
             remoteHost = spec.remoteHost.trim().ifBlank { "127.0.0.1" },
             remotePort = spec.remotePort.takeIf { it in 1..65535 } ?: 8088,
-            localBind = spec.localBind.trim().ifBlank { "127.0.0.1" },
+            localBind = normalizeTunnelBind(spec.localBind),
             localPortMin = spec.localPortMin.takeIf { it in 1..65535 } ?: 18080,
             localPortMax = spec.localPortMax.takeIf { it in 1..65535 } ?: 18099,
             hostKeyScope = "tunnel|$instanceId|$addressId",
@@ -291,7 +310,7 @@ class AddressTunnelGateway(
     }
 
     private fun connectInternal(target: ActiveTunnel): Boolean {
-        if (target.localBind != "127.0.0.1" && !target.wildcardAcknowledged) {
+        if (isWildcardTunnelBind(target.localBind) && !target.wildcardAcknowledged) {
             _state.value = SshTunnelState.NeedSecurityConfirm
             return false
         }
@@ -358,10 +377,14 @@ class AddressTunnelGateway(
             runCatching { session?.disconnect() }
             session = created
             _state.value = SshTunnelState.Running(
-                localPort,
-                target.remoteHost,
-                target.remotePort,
-                System.currentTimeMillis(),
+                localBind = target.localBind,
+                localPort = localPort,
+                sshHost = target.host,
+                sshPort = target.port,
+                remoteHost = target.remoteHost,
+                remotePort = target.remotePort,
+                since = System.currentTimeMillis(),
+                sshResolvedHost = resolveHost(target.host),
             )
             true
         } catch (e: CancellationException) {
@@ -404,6 +427,11 @@ class AddressTunnelGateway(
         }
         true
     }.getOrDefault(false)
+
+    private fun resolveHost(host: String): String? = runCatching {
+        val addresses = InetAddress.getAllByName(host)
+        (addresses.firstOrNull { it is Inet4Address } ?: addresses.firstOrNull())?.hostAddress
+    }.getOrNull()
 
     private fun describe(e: Throwable): String {
         val message = e.message.orEmpty()

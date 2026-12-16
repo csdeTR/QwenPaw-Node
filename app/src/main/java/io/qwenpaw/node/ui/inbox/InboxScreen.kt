@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.InboxEventDto
 import io.qwenpaw.node.ui.TimeLabels
+import io.qwenpaw.node.ui.chat.OptionDialog
+import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -448,79 +450,26 @@ private fun InboxFilterDialog(
     onDismiss: () -> Unit,
     emptyHint: String? = null,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+    val allKey = "__all__"
+    val allOption = options.firstOrNull { it.value == null }
+    OptionDialog(
+        title = title,
+        leading = allOption?.let { option ->
+            OptionItem(key = allKey, label = option.label, selected = selected == null)
+        },
+        items = options.filter { it.value != null }.map { option ->
+            OptionItem(
+                key = option.value.orEmpty(),
+                label = option.label,
+                selected = selected == option.value,
             )
         },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                options.forEach { option ->
-                    InboxFilterOptionRow(
-                        label = option.label,
-                        selected = selected == option.value,
-                        onClick = { onSelect(option.value) },
-                    )
-                }
-                emptyHint?.let { hint ->
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = hint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+        onPick = { key ->
+            onSelect(if (key == allKey) null else key)
         },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
-        },
-        containerColor = MaterialTheme.colorScheme.surface,
+        onDismiss = onDismiss,
+        note = emptyHint,
     )
-}
-
-@Composable
-private fun InboxFilterOptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (selected) {
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                imageVector = QwenIcons.check,
-                contentDescription = stringResource(R.string.inbox_selected),
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-    }
 }
 
 @Composable

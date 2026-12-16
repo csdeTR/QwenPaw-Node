@@ -473,7 +473,7 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 
 ### 9.5 二级选项一律居中对话框
 
-聊天页需要选一项的操作（切换模型、审批模式、移动到分组）统一走 `OptionDialog`：`Dialog` + 圆角 16dp 卡片 + `LazyColumn(heightIn(max = 420.dp))`，选中项右侧对勾，`leading` 放固定首项（如「跟随智能体默认」「未分组」）。
+聊天页需要选一项的操作（切换模型、审批模式、移动到分组）统一走 `OptionDialog`：内部由共享居中弹窗外壳 `QwenDialog` 承载，圆角 16dp 卡片 + `LazyColumn(heightIn(max = 420.dp))`，选中项右侧对勾，`leading` 放固定首项（如「跟随智能体默认」「未分组」），可选 `note` 放在列表或空态下方。不要再单独手写 `AlertDialog` 外壳。
 
 不用 `DropdownMenu` 的理由：这些列表项较长（模型名形如`CodeArts/deepseek-v4.1-flash-1017`），下拉菜单宽度会跟着内容涨，在窄屏上挤成一列；居中对话框有稳定的最大宽度与限高。
 
@@ -737,7 +737,7 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 
 **按主机匹配，不含端口。** 同一台机器换端口不改变风险属性；按端口记会让用户为`10.0.0.5:8088` 与 `10.0.0.5:9000` 各加一次。归一化集中在 `normalizeTrustedHost`：去协议前缀、截断 `/` `?` `#` 之后、取方括号内 IPv6、单冒号去端口、去尾部点、转小写，无法识别返回 null；`isTrustedHost` 两侧都归一化后比较。
 
-**受信任的连接视同私网，只有一层。** 0.7.5 起 `trustedHosts` 与 `sshTrustedHosts` 在读取时取并集，新增/确认同时写两个 `StringSet`；`assessSecurity` 与 `assessSshCredentialGate` 共用同一个集合，命中后不再提示，也不再限制 SSH 凭据。升级时旧的两类记录自动合并；不希望的地址需手动移除。经 Bridge 下发敏感内容时，Bridge 设置页也要添加同一地址；Bridge 只填地址或域名，旧来源网段字段不再参与匹配。
+**受信任的连接视同私网，只有一层。** `trustedHosts` 与 `sshTrustedHosts` 在读取时取并集，新增/确认同时写两个 `StringSet`；`assessSecurity` 与 `assessSshCredentialGate` 共用同一个集合，命中后不再提示，也不再限制 SSH 凭据。升级时旧的两类记录自动合并；不希望的地址需手动移除。经 Bridge 下发敏感内容时，Bridge 设置页也要添加同一地址；Bridge 只填地址或域名，旧来源网段字段不再参与匹配。
 
 **新增地址要确认自有。** 点「添加」弹出确认框，勾选「我确认该地址/域名仅我可访问」后确认才可用。正文写清两个后果：不再弹提示、允许向本机下发 SSH 私钥或登录密码，以及地址由他人控制时凭据可能被窃取；确认文案是「仅你可访问」，覆盖内网与已做访问控制的公网地址。确认时同时写两个键。
 
@@ -787,7 +787,7 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 
 **标签个数和文字长度由服务端返回时，`Row` 必须带 `horizontalScroll`。**普通 `Row` 不换行、不滚动，按子项顺序测量：前面几项占满宽度后，最后一项只分到接近 0 的宽，`Text` 被迫逐字换行，渲染出来是一条竖线。它看起来像「一个没有名字的分类」，实际是布局溢出，排查时容易误判成数据为空。
 
-0.5.0 的扩展市场踩了两处：分类行（服务端实测 13 项，截断后仍有 7 个 chip）与来源行（四个来源标签）。姓名、频道、标签这类「服务端说了算」的行都属于同一类。
+扩展市场踩过两处：分类行（服务端实测 13 项，截断后仍有 7 个 chip）与来源行（四个来源标签）。姓名、频道、标签这类「服务端说了算」的行都属于同一类。
 
 **对照写法**见第 9.14 节的频道筛选行，它一开始就带了滚动。固定两个短标签的行（例如扩展市场顶部「技能市场 / 插件目录」）不会溢出，不必加。
 
@@ -824,7 +824,7 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 
 ## 10、界面文案资源
 
-**Kotlin 源码中不写中文字符串字面量。** 0.7.0-i 起全部文案在 `res/values/strings_*.xml`，注释不受此限。`NoHardcodedChineseTest` 会扫描 `app/src/main/java` 并让违反者失败。
+**Kotlin 源码中不写中文字符串字面量。** 全部文案在 `res/values/strings_*.xml`，注释不受此限。`NoHardcodedChineseTest` 会扫描 `app/src/main/java` 并让违反者失败。
 
 **Compose 用 `stringResource` / `pluralStringResource`，非 Composable 用 `Texts.get` / `Texts.quantity`。** `stringResource` 只能在 @Composable 中调用；放进 `onClick` 等 lambda 时先在外部取值，或改用 `context.getString`。ViewModel 与 `data/` 层统一走 `io.qwenpaw.node.ui.i18n.Texts`。
 
@@ -838,7 +838,7 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 
 ## 11、管理页提示、竖屏锁定与终端键盘
 
-**Web 管理页的进入提示按页面记忆，且只在本次进程内有效。** 浏览器诊断、MCP、插件管理、免鉴权地址与本地模型页首次进入时弹「建议在 Web 控制台操作」，按钮为「继续在手机操作」与「去 Web 控制台」；任一选择都视为已读，App 重启后重新提示。页面顶部另有常驻说明，不替代危险操作确认。
+**Web 管理页用顶部常驻说明，不再有首次进入弹层。** 说明由 `ConsoleHint` 渲染，文案为「会尽力优化交互体验」的版本；地址不可用时不显示「去 Web 控制台」。常驻说明不替代危险操作确认，也不按页面或进程去重。
 
 **锁定竖屏是外观偏好。** 默认关闭，跟随系统方向；开启后立即固定为竖屏，杀进程重启仍生效。不要在实例或智能体上另设一份方向偏好。
 
@@ -854,7 +854,7 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 
 **提示卡只给一次水平留白。** `QwenNoticeCard` 自身不加外边距；调用页统一在`Modifier`上给 16dp。外层已有 16dp 时传 `Modifier`，不要再套一层背景或裁剪。
 
-**高频形态先找模板。** 多选一用 `QwenDialog`，动作菜单用 `QwenActionSheet`，提示用 `QwenNoticeCard`，分组列表用 `QwenGroupCard`，搜索用 `QwenSearchField`，页签用 `QwenSegmented`。新页面不要再写裸 `AlertDialog`、无图标 `DropdownMenu` 或逐条独立卡片。
+**高频形态先找模板。** 多选一用 `OptionDialog`，居中内容与说明用 `QwenDialog`，底部表单与长内容用 `QwenContentSheet`，动作菜单用 `QwenActionSheet`，破坏性确认用 `DestructiveActionDialog`，并列选择用 `ChoiceDialog`，提示用 `QwenNoticeCard`，分组列表用 `QwenGroupCard`，搜索用 `QwenSearchField`，页签用 `QwenSegmented`。新页面不要再写裸 `AlertDialog`、无图标 `DropdownMenu` 或逐条独立卡片。
 
 **消息操作保留文字。** 「复制 / 复制为 Markdown / 选择文本」默认显示文字，只统一为浅底紧凑动作行；设置里的「只显示 SVG」开关继续生效，图标档同步使用同一间距与触摸区。
 
@@ -893,3 +893,27 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 **连接诊断从编辑页打开时是覆盖层。** 不新增导航目的地：从 `SettingsPage.EDIT` 打开诊断必须保留 `editing` 与未保存草稿，因此用 `AnimatedVisibility` 盖在编辑表单上（动画见 9.10），诊断页内自带 `BackHandler`，系统返回只关闭诊断，不能落到编辑页的「未保存」确认。首页长按连接状态仍走独立路由。诊断列表覆盖实例的全部地址：直连给「连通性 / QwenPaw 验证 / 本次使用」，SSH 给「连通性（SSH 端口）/ 测试 SSH / QwenPaw 验证」；网关同时只保活一条隧道，SSH 动作必须串行，测试前记录运行中的条目、测试后尽力恢复，原来没有隧道则收回测试隧道。SSH 已建立但远端 QwenPaw 不可达时应指出远端 host:port，不能复用「网络中断」。
 
 **隧道密码与私钥分开呈现。** 密码是条目内一次性输入，落盘进地址级加密库；密钥从全局「SSH 私钥库」选择，未选时显示「选择私钥」按钮，选中后显示密钥名与「更换私钥」按钮，不再用错误色文字提示。全局私钥库在「本机设置 → 此手机」，粘贴与文件导入都只写本机加密存储。编辑实例页有未保存改动时，返回需确认保存、不保存或取消；地址清空后底部保存置灰并显示说明。
+
+### 9.31 弹层外壳
+
+**居中弹窗统一 `QwenDialog`（`ui/design/QwenDialog.kt`）。** 16dp 圆角、`surface` 底色、`titleMedium/SemiBold` 标题、`labelSmall` 副标题与右上 32dp 关闭图标；`onClose = null` 隐藏关闭图标，`showDivider = true` 在标题区后加分隔线。默认平台宽度；`fullWidth = true` 铺满并留 16dp 边距、默认限高 620dp。`scrollable` 只负责整列滚动，列表内容由调用方放 `LazyColumn` 自行限高（`OptionDialog` 420dp、魔法命令 440dp）。`onDismissAllowed = false` 同时拦截返回、点外部并隐藏关闭图标，用于运行中的进度或提交。
+
+**底部内容弹层统一 `QwenContentSheet`（`ui/design/QwenContentSheet.kt`）。** 只承载表单与长内容；标题行与关闭图标由外壳提供，不再在底部另放「关闭」文字行。默认 `skipPartiallyExpanded = true`、限高 90%、20/20/24 内边距；可配置 `imePadding`、手势开关、整列滚动与子项间距。`RunSheetHost` 由宿主按选择项计算标题，内部 `*SheetContent` 不再带标题与滚动包裹。动作列表继续用 `QwenActionSheet`，点击动作先关闭再执行。
+
+**按用途只选一个壳。** 单选列表用 `OptionDialog`；动作菜单用 `QwenActionSheet`；破坏性确认用 `DestructiveActionDialog`，全部 `undoable = false` 并补一条写清实际后果的 `*_impact` 说明；并列选择用 `ChoiceDialog`；居中只读说明或表单用 `QwenDialog` 或 `QwenContentSheet`。全屏预览、全屏编辑、聊天输入条与表单下拉等已有专用交互保持现状，不要为统一而再套一层弹层。
+
+**预览覆盖弹层表面。** 弹层预览用无窗口的 `QwenDialogSurface` / `QwenSheetSurface` 渲染，不在预览中打开 `Dialog` 或 `ModalBottomSheet` 窗口；新增或改动外壳时在 `app/src/screenshotTest` 补预览并更新本机参考图。
+
+### 9.32 对话输出监控、SSH 监听与背景不透明度
+
+**滑块必须直接读取持久化值，不在调用点留默认常量。** 外观页卡片圆角滑杆由 `AppState.cardRadius` 统一驱动，`SettingsScreen` 的 `cardRadius` 参数不再带默认值，漏传会在编译期暴露；此前 `MainActivity` 漏传时使用默认 16dp，拖动虽写入存储，滑杆读数始终停在 16dp。
+
+**背景不透明度替代背景亮度，左侧渐变改为可关闭的遮罩。** `AgentPresentation.opacity` 取值 0–1、默认 1，渲染时以 alpha 叠加并跳过 `ColorMatrix`；为 0 时直接不绘制背景图，为 1 时图片本身完全不透明。此前三处卡片在图片上方固定叠加 `surface` 横向渐变（左侧 0.92–0.94、右侧 0.55–0.62），导致 100% 不透明度看起来仍像半透明；现在改为 `AgentPresentation.backgroundScrim` 布尔值控制，默认 `false`，旧记录缺字段也解码为关闭。智能体资料预览、智能体页卡片与首页当前卡片共用该开关，开启时才绘制原渐变；不再保存与读取旧的 `brightness` 字段。
+
+**开放 `0.0.0.0` 的确认窗 5 秒内不可关闭。** `WildcardTunnelConfirmDialog` 基于 `QwenDialog` 并显式传入 `contentPadding = PaddingValues(18.dp)`，避免默认只有纵向内边距导致正文和按钮贴边；倒计时结束前 `onDismissAllowed = false`（拦截返回、点外部并隐藏关闭图标），「取消」与「继续」同时置灰；正文写明 0.0.0.0 会使本机所有网络接口上的其他设备经本机监听地址访问这条隧道的 QwenPaw（含登录页和 API），并提示公共无线局域网（如商场、奶茶店等）与部分运营商蜂窝网络 IPv6 可能自由入站，确认后把 `wildcardAcknowledged` 写入地址配置。
+
+**自定义随机副标题独立存为 JSON 文件。** 默认文案来自随包资源 `assets/home/subtitles.json`；`HomeSubtitlesStore` 读写用户文件 `filesDir/home/subtitles.json`（`.tmp` 原子改名），用户文件不存在时回退默认 JSON，存在且 `items` 为空表示用户清空；从旧 `home_preferences_1_0.hitokotoPresets` 一次性迁移，读取时区分字段缺失与空数组。设置页仍以一行一条只读展示，点击进入 `HomeSubtitlesEditorScreen` 全屏子页（非弹窗或弹层），左侧行号按与 `BasicTextField` 相同的文本样式和宽度测量出的文本布局绘制，软换行续行不编号，保存时逐行去空白并过滤空行。
+
+**对话输出监控只在用户进入过对话后启动。** 常驻通知使用低重要性、不显示角标的渠道，标题为「xxx 对话正在输出」，提供「停止监听」动作；完成后取消常驻并在回复完成开关开启时向默认重要性渠道发送「xxx 对话已完成」。点击通知打开对应对话。停止监听、本地停止或划掉任务都会取消常驻并抑制本轮完成通知；切换实例时清理旧通知与监控状态。列表快照可能早于服务端切换 `running`，不用于判定完成；后台轮询连续两次 idle 才确认完成。
+
+**SSH 隧道通知与闲置提醒。** 运行中的隧道通知文本统一由 `formatTunnelEndpoint` 生成 `[SSH信息]本机监听→远端监听`，域名解析到不同 IP 时方括号内同时列出解析 IP 与主机名。应用在后台、隧道运行且没有监控中的运行对话连续 300 秒后发出闲置提醒，正文固定为「若不再使用QwenPaw Node，可通过本通知的按钮断开隧道，或将QwenPaw Node从概览屏幕清除，以免持续占用内存」，动作按钮「断开隧道」复用 `SshTunnelService.ACTION_STOP`；隧道运行期间通过 `ShortcutManager` 发布动态快捷方式「断开隧道」，停止后移除。

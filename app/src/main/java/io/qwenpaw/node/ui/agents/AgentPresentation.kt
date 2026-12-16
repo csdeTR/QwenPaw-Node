@@ -19,8 +19,11 @@ data class AgentPresentation(
     /** 背景图的归一化取景参数；旧记录缺字段时为 null，读取时回退中心。 */
     val lightBackgroundFrame: AgentBackgroundFrame? = null,
     val darkBackgroundFrame: AgentBackgroundFrame? = null,
-    val brightness: Float = 1f,
+    /** 背景图不透明度；0 表示完全不可见，1 表示不透明。 */
+    val opacity: Float = 1f,
     val blurDp: Float = 0f,
+    /** 是否在图片左侧叠加渐变遮罩以提高文字可读性。 */
+    val backgroundScrim: Boolean = false,
     /** 点第二次时进入的会话 id；与 enterNewChat 互斥。 */
     val enterChatId: String? = null,
     val enterNewChat: Boolean = false,
@@ -31,7 +34,7 @@ data class AgentPresentation(
         return copy(
             lightBackgroundFrame = lightBackgroundFrame?.normalized(),
             darkBackgroundFrame = darkBackgroundFrame?.normalized(),
-            brightness = brightness.coerceIn(0.5f, 1.4f),
+            opacity = opacity.coerceIn(0f, 1f),
             blurDp = blurDp.coerceIn(0f, 10f),
             enterChatId = if (newChat) null else enterChatId,
             enterNewChat = newChat,

@@ -230,6 +230,8 @@
     <string name="address_ssh_key_title">选择私钥</string>
     <string name="address_ssh_key_empty">私钥库为空，请先到「SSH 私钥库」添加</string>
     <string name="address_ssh_password_hint">密码在连接前填写</string>
+    <string name="address_ssh_local_bind">本机监听地址</string>
+    <string name="address_ssh_local_bind_hint">默认 127.0.0.1，仅本机可访问；填写 0.0.0.0 可供其他设备访问。浏览器访问 http://监听地址:本机端口 可打开 QwenPaw 页面，端口在区间内自动选择。</string>
     <string name="address_ssh_remote_host">远端主机</string>
     <string name="address_ssh_remote_port">远端端口</string>
     <string name="address_add_ssh">添加 SSH 隧道</string>

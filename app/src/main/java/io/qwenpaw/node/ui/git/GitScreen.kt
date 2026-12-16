@@ -51,8 +51,8 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.GitBranchDto
 import io.qwenpaw.node.data.model.GitChangeDto
 import io.qwenpaw.node.data.model.GitLogEntryDto
+import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
-import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSegment
@@ -100,7 +100,6 @@ fun GitScreen(
     val changesListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
 
-    WebEntryDialog(pageKey = "git", onOpenConsole = onOpenConsole)
     LaunchedEffect(Unit) { actions.open() }
     BackHandler(enabled = state.diff != null) { actions.dismissDiff() }
 
@@ -196,6 +195,7 @@ fun GitScreen(
                 )
 
                 else -> QwenPage(modifier = Modifier.fillMaxSize()) {
+                    ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
                     if (state.loading) {
                         LinearProgressIndicator(
                             modifier = Modifier

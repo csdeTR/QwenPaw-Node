@@ -1,17 +1,18 @@
 package io.qwenpaw.node.preview
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
+import io.qwenpaw.node.data.channel.ChannelField
+import io.qwenpaw.node.data.channel.ChannelFieldType
+import io.qwenpaw.node.data.channel.ChannelFormValues
 import io.qwenpaw.node.preview.fixtures.PreviewFixtures
 import io.qwenpaw.node.ui.backup.BackupCreateScreen
 import io.qwenpaw.node.ui.backup.BackupScreen
 import io.qwenpaw.node.ui.backup.BackupUiState
 import io.qwenpaw.node.ui.channels.ChannelConfigScreen
 import io.qwenpaw.node.ui.channels.ChannelConfigUiState
-import io.qwenpaw.node.ui.common.LocalSuppressWebEntryDialog
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.skills.SkillConfigScreen
 import io.qwenpaw.node.ui.skills.SkillConfigUiState
@@ -28,9 +29,7 @@ private fun Shell(content: @Composable () -> Unit) {
     Texts.installResolver { id, args ->
         if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
     }
-    CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
-        QwenPawTheme(mode = ThemeMode.LIGHT) { content() }
-    }
+    QwenPawTheme(mode = ThemeMode.LIGHT) { content() }
 }
 
 @PreviewTest
@@ -42,6 +41,26 @@ fun ChannelConfigPreview() {
             state = ChannelConfigUiState(
                 channelKey = "console",
                 label = "控制台",
+                fields = listOf(
+                    ChannelField(
+                        name = "dm_policy",
+                        label = "私聊策略",
+                        type = ChannelFieldType.SELECT,
+                        options = listOf("open", "allowlist", "closed"),
+                    ),
+                    ChannelField(
+                        name = "group_policy",
+                        label = "群聊策略",
+                        type = ChannelFieldType.SELECT,
+                        options = listOf("open", "allowlist", "closed"),
+                    ),
+                ),
+                values = ChannelFormValues(
+                    text = mapOf(
+                        "dm_policy" to "open",
+                        "group_policy" to "allowlist",
+                    ),
+                ),
                 loaded = true,
             ),
             onBack = {},

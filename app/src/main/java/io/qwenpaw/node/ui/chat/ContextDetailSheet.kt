@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +49,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.remote.Connection
+import io.qwenpaw.node.ui.design.QwenDialog
 import io.qwenpaw.node.data.stream.ChatMessage
 import io.qwenpaw.node.data.stream.Role
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -155,21 +157,13 @@ fun ContextDetailSheet(
     val ratio = state.contextUsage.coerceIn(0.0, 1.0)
     val totalChars = state.messages.sumOf { estimateChars(it) }.coerceAtLeast(1)
 
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(18.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.ctxsheet_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.height(12.dp))
+    QwenDialog(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.ctxsheet_title),
+        onClose = null,
+        contentPadding = PaddingValues(18.dp),
+    ) {
+        Spacer(Modifier.height(6.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -265,7 +259,6 @@ fun ContextDetailSheet(
                 onClick = onDismiss,
                 modifier = Modifier.align(Alignment.End),
             ) { Text(stringResource(R.string.action_close)) }
-        }
     }
 }
 

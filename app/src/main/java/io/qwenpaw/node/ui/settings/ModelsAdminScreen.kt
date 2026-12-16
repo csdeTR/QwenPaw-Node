@@ -55,7 +55,6 @@ import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
-import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.workspace.IconCircle
 
@@ -116,7 +115,6 @@ fun ModelsAdminScreen(
     val detail = state.detail
     val detailDraft = state.detailDraft
 
-    WebEntryDialog(pageKey = "models_admin", onOpenConsole = onOpenConsole)
     LaunchedEffect(Unit) { if (!state.loading && state.provider == null && detail == null) onRetry() }
     // 模型详情是页内二级页，不是独立导航页；系统返回必须先回到提供商页。
     BackHandler(enabled = detail != null) { onCloseModelDetail() }

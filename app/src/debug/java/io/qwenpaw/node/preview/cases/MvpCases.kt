@@ -20,7 +20,6 @@ val channelCase = PreviewCase(
         onOpenConfig = { key, _ -> log.event("打开配置 $key") },
         onOpenDetail = { key, _ -> log.event("打开详情 $key") },
         onConsumeNotice = {},
-        showWebNotice = false,
     )
 }
 

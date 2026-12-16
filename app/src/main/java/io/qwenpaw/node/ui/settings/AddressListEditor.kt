@@ -34,10 +34,13 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.NetworkMonitor
 import io.qwenpaw.node.data.local.AddressEntry
 import io.qwenpaw.node.data.local.AddressType
+import io.qwenpaw.node.ui.chat.OptionDialog
+import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.data.local.NetworkHint
 import io.qwenpaw.node.data.local.SshTunnelSpec
 import io.qwenpaw.node.data.terminal.SshAuthType
 import io.qwenpaw.node.data.terminal.SshKeyStore
+import io.qwenpaw.node.data.terminal.isWildcardTunnelBind
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenDivider
 import io.qwenpaw.node.ui.design.QwenFieldHeader
@@ -240,6 +243,37 @@ internal fun AddressFields(
                 }
                 QwenDivider()
                 QwenFieldHeader(label = stringResource(R.string.address_section_forward))
+                OutlinedTextField(
+                    value = tunnel.localBind,
+                    onValueChange = { raw ->
+                        val wildcard = isWildcardTunnelBind(raw)
+                        onChange(
+                            entry.copy(
+                                tunnel = tunnel.copy(
+                                    localBind = raw,
+                                    wildcardAcknowledged = if (wildcard) {
+                                        tunnel.wildcardAcknowledged
+                                    } else {
+                                        false
+                                    },
+                                ),
+                            ),
+                            false,
+                        )
+                    },
+                    label = { Text(stringResource(R.string.address_ssh_local_bind)) },
+                    placeholder = { Text("127.0.0.1") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = stringResource(R.string.address_ssh_local_bind_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = tunnel.remoteHost,
@@ -367,38 +401,18 @@ internal fun SshKeyPickerDialog(
     onPick: (String) -> Unit,
 ) {
     val keys = remember(keyStore) { keyStore.list() }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.address_ssh_key_title)) },
-        text = {
-            if (keys.isEmpty()) {
-                Text(stringResource(R.string.address_ssh_key_empty))
-            } else {
-                Column {
-                    keys.forEach { key ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onPick(key.id) }
-                                .padding(vertical = 8.dp),
-                        ) {
-                            Text(key.label, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "${key.algorithm}  ${key.fingerprint}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Divider()
-                    }
-                }
-            }
+    OptionDialog(
+        title = stringResource(R.string.address_ssh_key_title),
+        items = keys.map { key ->
+            OptionItem(
+                key = key.id,
+                label = key.label,
+                sublabel = "${key.algorithm}  ${key.fingerprint}",
+            )
         },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
+        onPick = onPick,
+        onDismiss = onDismiss,
+        emptyHint = stringResource(R.string.address_ssh_key_empty),
     )
 }
 

@@ -50,6 +50,8 @@ import io.qwenpaw.node.data.model.AgentDto
 import io.qwenpaw.node.data.model.PortabilityAssetDto
 import io.qwenpaw.node.data.model.PortabilityJobDto
 import io.qwenpaw.node.data.model.PortabilityProviderDto
+import io.qwenpaw.node.ui.chat.OptionDialog
+import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.common.TransientNoticeHost
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenPage
@@ -370,40 +372,16 @@ private fun AppsStep(
     }
 
     if (pickingAgent) {
-        AlertDialog(
-            onDismissRequest = { pickingAgent = false },
-            title = { Text(stringResource(R.string.import_target_pick)) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 360.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    candidates.forEach { agent ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    pickingAgent = false
-                                    onSelectTargetAgent(agent.id)
-                                }
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = agent.name.ifBlank { agent.id },
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                }
+        OptionDialog(
+            title = stringResource(R.string.import_target_pick),
+            items = candidates.map { agent ->
+                OptionItem(key = agent.id, label = agent.name.ifBlank { agent.id })
             },
-            confirmButton = {
-                TextButton(onClick = { pickingAgent = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
+            onPick = { id ->
+                pickingAgent = false
+                onSelectTargetAgent(id)
             },
+            onDismiss = { pickingAgent = false },
         )
     }
 }

@@ -800,35 +800,20 @@ fun ChatListScreen(
     }
 
     deletingGroup?.let { group ->
-        AlertDialog(
-            onDismissRequest = { deletingGroup = null },
-            title = { Text(stringResource(R.string.chatlist_group_delete_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.chatlist_group_delete_message,
-                        group.name.ifBlank { group.id },
-                    ),
-                )
+        io.qwenpaw.node.ui.common.DestructiveActionDialog(
+            title = stringResource(R.string.chatlist_group_delete_title),
+            message = stringResource(
+                R.string.chatlist_group_delete_message,
+                group.name.ifBlank { group.id },
+            ),
+            impacts = listOf(stringResource(R.string.chatlist_group_delete_impact)),
+            confirmLabel = stringResource(R.string.action_delete),
+            undoable = false,
+            onConfirm = {
+                onDeleteGroup(group.id)
+                deletingGroup = null
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteGroup(group.id)
-                        deletingGroup = null
-                    },
-                ) {
-                    Text(
-                        stringResource(R.string.action_delete),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deletingGroup = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { deletingGroup = null },
         )
     }
 }
@@ -1614,6 +1599,7 @@ private fun ChatRow(
         if (!selecting) {
             ChatRowMenu(
                 expanded = menu,
+                title = chat.name.ifBlank { stringResource(R.string.chatlist_untitled) },
                 pinned = chat.pinned,
                 onDismiss = { menu = false },
                 onRename = {
@@ -1877,6 +1863,7 @@ private fun StatusTag(text: String, color: androidx.compose.ui.graphics.Color) {
 @Composable
 private fun ChatRowMenu(
     expanded: Boolean,
+    title: String,
     pinned: Boolean,
     onDismiss: () -> Unit,
     onRename: () -> Unit,
@@ -1888,55 +1875,64 @@ private fun ChatRowMenu(
     /** 为 null 时不显示「移动到分组」。 */
     onMoveToGroup: (() -> Unit)? = null,
 ) {
-    androidx.compose.material3.DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-    ) {
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(stringResource(R.string.chatlist_group_rename)) },
-            leadingIcon = { MenuIcons.Leading(MenuAction.RENAME) },
-            onClick = onRename,
-        )
-        androidx.compose.material3.DropdownMenuItem(
-            text = {
-                Text(
-                    if (pinned) {
+    if (!expanded) return
+    io.qwenpaw.node.ui.design.QwenActionSheet(
+        title = title,
+        actions = buildList {
+            add(
+                io.qwenpaw.node.ui.design.QwenSheetAction(
+                    label = stringResource(R.string.chatlist_group_rename),
+                    icon = MenuIcons.of(MenuAction.RENAME),
+                    onClick = onRename,
+                ),
+            )
+            add(
+                io.qwenpaw.node.ui.design.QwenSheetAction(
+                    label = if (pinned) {
                         stringResource(R.string.chatlist_unpin)
                     } else {
                         stringResource(R.string.chatlist_pin)
                     },
+                    icon = MenuIcons.of(if (pinned) MenuAction.UNPIN else MenuAction.PIN),
+                    onClick = onTogglePin,
+                ),
+            )
+            onSetIcon?.let { action ->
+                add(
+                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                        label = stringResource(R.string.chatlist_set_icon),
+                        icon = MenuIcons.of(MenuAction.SET_ICON),
+                        onClick = action,
+                    ),
                 )
-            },
-            leadingIcon = {
-                MenuIcons.Leading(if (pinned) MenuAction.UNPIN else MenuAction.PIN)
-            },
-            onClick = onTogglePin,
-        )
-        if (onSetIcon != null) {
-            androidx.compose.material3.DropdownMenuItem(
-                text = { Text(stringResource(R.string.chatlist_set_icon)) },
-                leadingIcon = { MenuIcons.Leading(MenuAction.SET_ICON) },
-                onClick = onSetIcon,
+            }
+            onMoveToGroup?.let { action ->
+                add(
+                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                        label = stringResource(R.string.chatlist_move_to_group),
+                        icon = MenuIcons.of(MenuAction.GROUP),
+                        onClick = action,
+                    ),
+                )
+            }
+            add(
+                io.qwenpaw.node.ui.design.QwenSheetAction(
+                    label = stringResource(R.string.chatlist_archive),
+                    icon = MenuIcons.of(MenuAction.ARCHIVE),
+                    onClick = onArchive,
+                ),
             )
-        }
-        if (onMoveToGroup != null) {
-            androidx.compose.material3.DropdownMenuItem(
-                text = { Text(stringResource(R.string.chatlist_move_to_group)) },
-                leadingIcon = { MenuIcons.Leading(MenuAction.GROUP) },
-                onClick = onMoveToGroup,
+            add(
+                io.qwenpaw.node.ui.design.QwenSheetAction(
+                    label = stringResource(R.string.action_delete),
+                    icon = MenuIcons.of(MenuAction.DELETE),
+                    danger = true,
+                    onClick = onDelete,
+                ),
             )
-        }
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(stringResource(R.string.chatlist_archive)) },
-            leadingIcon = { MenuIcons.Leading(MenuAction.ARCHIVE) },
-            onClick = onArchive,
-        )
-        androidx.compose.material3.DropdownMenuItem(
-            text = { Text(stringResource(R.string.action_delete)) },
-            leadingIcon = { MenuIcons.Leading(MenuAction.DELETE) },
-            onClick = onDelete,
-        )
-    }
+        },
+        onDismiss = onDismiss,
+    )
 }
 
 /**

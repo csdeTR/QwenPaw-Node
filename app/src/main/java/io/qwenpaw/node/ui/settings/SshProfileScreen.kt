@@ -38,6 +38,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.chat.OptionDialog
+import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.design.QwenFieldHeader
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.data.terminal.SshAddress
@@ -377,44 +379,24 @@ fun SshProfileScreen(
             )
         }
         if (showKeyPicker) {
-            AlertDialog(
-                onDismissRequest = { showKeyPicker = false },
-                title = { Text(stringResource(R.string.sshprofile_key_store_title)) },
-                text = {
-                    val keys = keyStore.list()
-                    if (keys.isEmpty()) {
-                        Text(stringResource(R.string.sshprofile_key_store_empty))
-                    } else {
-                        Column {
-                            keys.forEach { key ->
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            profile = profile.copy(keyId = key.id)
-                                            keyInput = ""
-                                            passphraseInput = ""
-                                            showKeyPicker = false
-                                        }
-                                        .padding(vertical = 8.dp),
-                                ) {
-                                    Text(key.label, style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        "${key.algorithm}  ${key.fingerprint}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Divider()
-                            }
-                        }
-                    }
+            val keys = keyStore.list()
+            OptionDialog(
+                title = stringResource(R.string.sshprofile_key_store_title),
+                items = keys.map { key ->
+                    OptionItem(
+                        key = key.id,
+                        label = key.label,
+                        sublabel = "${key.algorithm}  ${key.fingerprint}",
+                    )
                 },
-                confirmButton = {
-                    TextButton(onClick = { showKeyPicker = false }) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
+                onPick = { keyId ->
+                    profile = profile.copy(keyId = keyId)
+                    keyInput = ""
+                    passphraseInput = ""
+                    showKeyPicker = false
                 },
+                onDismiss = { showKeyPicker = false },
+                emptyHint = stringResource(R.string.sshprofile_key_store_empty),
             )
         }
         Text(

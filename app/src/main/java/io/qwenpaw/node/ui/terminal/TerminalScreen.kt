@@ -387,29 +387,21 @@ fun TerminalScreen(
     }
 
     if (confirmClose) {
-        AlertDialog(
-            onDismissRequest = { confirmClose = false },
-            title = { Text(stringResource(R.string.terminal_close_title)) },
-            text = {
-                Text(
-                    if (activeTab?.source == TerminalSource.LOCAL) {
-                        stringResource(R.string.terminal_close_local_message)
-                    } else {
-                        stringResource(R.string.terminal_close_ssh_message)
-                    },
-                )
+        io.qwenpaw.node.ui.common.DestructiveActionDialog(
+            title = stringResource(R.string.terminal_close_title),
+            message = if (activeTab?.source == TerminalSource.LOCAL) {
+                stringResource(R.string.terminal_close_local_message)
+            } else {
+                stringResource(R.string.terminal_close_ssh_message)
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClose = false
-                    actions.closeActive()
-                }) { Text(stringResource(R.string.action_close)) }
+            impacts = listOf(stringResource(R.string.terminal_close_impact)),
+            confirmLabel = stringResource(R.string.action_close),
+            undoable = false,
+            onConfirm = {
+                confirmClose = false
+                actions.closeActive()
             },
-            dismissButton = {
-                TextButton(onClick = { confirmClose = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { confirmClose = false },
         )
     }
 }

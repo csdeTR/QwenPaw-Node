@@ -81,7 +81,8 @@ class ChannelConfigViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var scopeJob = SupervisorJob()
+    private var scope = CoroutineScope(scopeJob + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(ChannelConfigUiState())
     val state: StateFlow<ChannelConfigUiState> = _state.asStateFlow()
 
@@ -607,9 +608,15 @@ class ChannelConfigViewModel(
     }
 
     fun clear() {
+        scopeJob.cancel()
+        scopeJob = SupervisorJob()
+        scope = CoroutineScope(scopeJob + Dispatchers.Main.immediate)
         pollJob?.cancel()
         reloadJob?.cancel()
         repairJob?.cancel()
+        pollJob = null
+        reloadJob = null
+        repairJob = null
         _state.value = ChannelConfigUiState()
         pendingSave = null
     }

@@ -27,6 +27,7 @@
     <string name="terminal_rename_label">标签名称</string>
     <string name="terminal_close_title">关闭终端</string>
     <string name="terminal_close_local_message">关闭后会终止服务端终端及其子进程，正在运行的命令会中断。</string>
+    <string name="terminal_close_impact">关闭后当前终端会话不可恢复</string>
     <string name="terminal_close_ssh_message">关闭后会断开当前 SSH 会话。</string>
     <string name="terminal_host_key_title">确认主机密钥</string>
     <string name="terminal_host_key_message">首次连接需要确认服务器身份。请与服务器管理员核对下面的指纹。</string>

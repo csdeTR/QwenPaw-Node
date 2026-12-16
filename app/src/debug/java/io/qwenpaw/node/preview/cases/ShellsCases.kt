@@ -62,6 +62,8 @@ private fun SettingsCase(
         onUiScale = { log.event("界面字号 $it") },
         onChatScale = { log.event("聊天字号 $it") },
         onPagePadding = { log.event("页面边距 $it") },
+        cardRadius = io.qwenpaw.node.ui.theme.CardRadius.DEFAULT_DP,
+        onCardRadius = { log.event("卡片圆角 $it") },
         onUseMiSans = { log.event("MiSans $it") },
         onCompactList = { log.event("紧凑列表 $it") },
         onKeepScreenOn = { log.event("常亮 $it") },

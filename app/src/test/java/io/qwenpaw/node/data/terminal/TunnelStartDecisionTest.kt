@@ -17,7 +17,15 @@ class TunnelStartDecisionTest {
     fun `运行或失败状态不进入等待`() {
         assertFalse(
             tunnelNeedsHostKeyWait(
-                SshTunnelState.Running(18080, "127.0.0.1", 8088, 0L),
+                SshTunnelState.Running(
+                    localBind = "127.0.0.1",
+                    localPort = 18080,
+                    sshHost = "127.0.0.1",
+                    sshPort = 22,
+                    remoteHost = "127.0.0.1",
+                    remotePort = 8088,
+                    since = 0L,
+                ),
                 hasPending = true,
             ),
         )

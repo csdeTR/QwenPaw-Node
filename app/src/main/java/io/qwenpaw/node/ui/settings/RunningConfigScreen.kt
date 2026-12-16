@@ -60,6 +60,7 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.ActiveModelDto
 import io.qwenpaw.node.ui.design.qwenSheetMaxHeight
 import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenContentSheet
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenSegment
@@ -762,28 +763,18 @@ private fun ExecutionTab(
         modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
     )
     deleteTarget?.let { loop ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text(stringResource(R.string.runconfig_loop_delete_title)) },
-            text = {
-                Text(stringResource(R.string.runconfig_loop_delete_message, loop.name))
+        io.qwenpaw.node.ui.common.DestructiveActionDialog(
+            title = stringResource(R.string.runconfig_loop_delete_title),
+            message = stringResource(R.string.runconfig_loop_delete_message, loop.name),
+            impacts = listOf(stringResource(R.string.runconfig_loop_delete_impact)),
+            confirmLabel = stringResource(R.string.action_delete),
+            undoable = false,
+            onConfirm = {
+                onLoopDelete(loop.id)
+                deleteTarget = null
+                loopTab = "default"
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onLoopDelete(loop.id)
-                        deleteTarget = null
-                        loopTab = "default"
-                    },
-                ) {
-                    Text(stringResource(R.string.action_delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { deleteTarget = null },
         )
     }
 }
@@ -1633,7 +1624,9 @@ private fun MemoryTab(
     QwenSectionHeader(stringResource(R.string.runconfig_section_memory))
     QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
-            val workerState = status.jsonText("runtime", "worker", "status") ?: "-"
+            val workerState = memoryWorkerStatusLabel(
+                status.jsonText("runtime", "worker", "status"),
+            )
             val pending = status.jsonText("runtime", "worker", "queue_pending") ?: "0"
             val running = status.jsonText("runtime", "worker", "tasks_running") ?: "0"
             val total = status.jsonText("components_total")
@@ -2293,85 +2286,6 @@ private fun EnvRow(
     }
 }
 
-@Composable
-private fun EnvChoiceDialog(
-    title: String,
-    options: List<Pair<String, String>>,
-    current: String,
-    saving: Boolean,
-    onPick: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text(title) },
-        text = {
-            Column {
-                options.forEach { (value, label) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = !saving) { onPick(value) }
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (value == current) {
-                            Icon(
-                                imageVector = QwenIcons.check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss, enabled = !saving) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
-}
-
-@Composable
-private fun EnvEditDialog(
-    title: String,
-    initial: String,
-    saving: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
-) {
-    var value by remember(initial) { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            TextButton(enabled = !saving, onClick = { onSave(value.trim()) }) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(enabled = !saving, onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
-}
 
 private enum class RunningTab(val key: String, @StringRes val labelRes: Int) {
     WORKSPACE("workspace", R.string.runconfig_tab_workspace),
@@ -2865,7 +2779,6 @@ private fun customGateParamsJson(gate: CustomGateDraft): kotlinx.serialization.j
         }
     }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CustomLoopSheet(
     saving: Boolean,
@@ -2890,20 +2803,12 @@ private fun CustomLoopSheet(
     }
     val canSave = name.isNotBlank() && command.isNotBlank() &&
         gates.any { it.enabled } && !saving
-    ModalBottomSheet(
+    QwenContentSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
+        title = stringResource(R.string.runconfig_custom_loop_title),
+        skipPartiallyExpanded = true,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .qwenSheetMaxHeight(0.9f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SheetTitle(stringResource(R.string.runconfig_custom_loop_title), onDismiss)
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -3018,7 +2923,5 @@ private fun CustomLoopSheet(
             ) {
                 Text(stringResource(R.string.action_save))
             }
-            Spacer(Modifier.height(8.dp))
-        }
     }
 }

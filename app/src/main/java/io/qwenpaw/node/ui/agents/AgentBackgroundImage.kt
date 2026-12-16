@@ -7,8 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
@@ -31,7 +29,7 @@ import java.io.File
 internal fun AgentBackgroundImage(
     file: File?,
     frame: AgentBackgroundFrame,
-    brightness: Float,
+    opacity: Float,
     blurDp: Float,
     modifier: Modifier = Modifier,
 ) {
@@ -49,20 +47,8 @@ internal fun AgentBackgroundImage(
     // 读取 state 才会在图片加载完成时触发重组；否则自绘 Canvas 不会重画。
     val painterState = painter.state
     val intrinsic = painter.intrinsicSize
-    val normalizedBrightness = brightness.coerceIn(0.5f, 1.4f)
-    val filter = remember(normalizedBrightness) {
-        ColorFilter.colorMatrix(
-            ColorMatrix(
-                floatArrayOf(
-                    normalizedBrightness, 0f, 0f, 0f, 0f,
-                    0f, normalizedBrightness, 0f, 0f, 0f,
-                    0f, 0f, normalizedBrightness, 0f, 0f,
-                    0f, 0f, 0f, 1f, 0f,
-                ),
-            ),
-        )
-    }
-    val effectiveFilter = if (normalizedBrightness == 1f) null else filter
+    val normalizedOpacity = opacity.coerceIn(0f, 1f)
+    if (normalizedOpacity <= 0f) return
     val blur = if (blurDp > 0f) Modifier.blur(blurDp.coerceIn(0f, 10f).dp) else Modifier
 
     Canvas(
@@ -88,8 +74,7 @@ internal fun AgentBackgroundImage(
                 with(painter) {
                     draw(
                         size = Size(transform.width, transform.height),
-                        alpha = 1f,
-                        colorFilter = effectiveFilter,
+                        alpha = normalizedOpacity,
                     )
                 }
             }

@@ -349,6 +349,8 @@ class AppViewModel(
         io.qwenpaw.node.data.update.UpdateChecker(),
     /** 应用级终端会话；生产环境由 QwenPawApp 持有，测试可为 null。 */
     private val terminalHost: io.qwenpaw.node.ui.terminal.TerminalViewModel? = null,
+    /** 应用级对话输出监控；生产环境由 QwenPawApp 持有，测试可为 null。 */
+    private val chatOutputMonitor: io.qwenpaw.node.notify.ChatOutputMonitor? = null,
 ) : ViewModel() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -1068,6 +1070,7 @@ class AppViewModel(
         // 否则重新添加同 id 的实例时会显示一条早已不存在的「本次使用」。
         _state.update { it.copy(sessionPicks = it.sessionPicks - id) }
         if (repository.active() == null) {
+            chatOutputMonitor?.clear()
             _state.update {
                 it.copy(connected = false, serverLink = ServerLinkState.UNKNOWN)
             }
@@ -1222,6 +1225,9 @@ class AppViewModel(
                 }
             }
             repository.logout(instanceId)
+            if (repository.activeId.value == instanceId) {
+                chatOutputMonitor?.clear()
+            }
             val updated = instances.value.firstOrNull { it.id == instanceId }
             if (updated != null && repository.activeId.value == instanceId) {
                 bind(updated)
@@ -2615,6 +2621,7 @@ class AppViewModel(
         // 用仓库解析出的地址：本次运行已探明能连通的优先，否则用列表第一个。
         val url = repository.resolvedBaseUrl(instance)
         val conn = Connection(url, instance.token, instance.agentId, instance.basicAuth)
+        chatOutputMonitor?.setConnection(instance.id, instance.agentId, conn)
         // 顶栏要显示「已通过「EasyTier」连接至 QwenPaw」：优先用该地址的别名，
         // 没有别名时退回地址本身。不再用实例名——那样反而看不出连的是哪条路。
         // 实例名单独传给末尾的归属名。用 serverDisplayName 而不是 name：
@@ -2783,6 +2790,7 @@ class AppViewModel(
                         appContext = appContext,
                         isAppVisible = { AppVisibility.visibleCount > 0 },
                         chatIconStore = app.chatIconStore,
+                        outputMonitor = app.chatOutputMonitor,
                     )
                     return AppViewModel(
                         repository = app.instanceRepository,
@@ -2800,6 +2808,7 @@ class AppViewModel(
                         downloadClient = app.downloadClient,
                         appContext = appContext,
                         terminalHost = app.terminal,
+                        chatOutputMonitor = app.chatOutputMonitor,
                     ) as T
                 }
             }

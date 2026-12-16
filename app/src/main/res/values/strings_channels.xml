@@ -350,4 +350,5 @@
     <string name="channels_acl_next">下一页</string>
     <string name="channels_acl_page">%1$d / %2$d</string>
     <string name="channels_acl_remove_confirm">确定把 %1$s 从名单中移除吗？</string>
+    <string name="channels_acl_remove_impact">该条目需重新添加才能恢复权限</string>
 </resources>

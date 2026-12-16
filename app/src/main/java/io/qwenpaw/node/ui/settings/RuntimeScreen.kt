@@ -38,6 +38,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.chat.OptionDialog
+import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
@@ -293,35 +295,31 @@ private fun AcpTab(
                 enabled = !state.saving,
                 onClick = { onSaveNodePath(nodePath) },
             ) { Text(stringResource(R.string.runtime_action_save_node_path)) }
-            Box {
-                TextButton(onClick = { nodeMenu = true }) {
-                    Text(stringResource(R.string.runtime_node_pick))
-                }
-                DropdownMenu(expanded = nodeMenu, onDismissRequest = { nodeMenu = false }) {
-                    val candidates = state.nodeRuntime?.candidates.orEmpty()
-                    candidates.filter { it.available }.forEach { candidate ->
+            TextButton(onClick = { nodeMenu = true }) {
+                Text(stringResource(R.string.runtime_node_pick))
+            }
+            if (nodeMenu) {
+                val candidates = state.nodeRuntime?.candidates.orEmpty()
+                OptionDialog(
+                    title = stringResource(R.string.runtime_node_pick),
+                    items = candidates.filter { it.available }.map { candidate ->
                         val version = candidate.nodeVersion.ifBlank {
                             stringResource(R.string.runtime_node_version_unknown)
                         }
-                        DropdownMenuItem(
-                            text = {
-                                Text(stringResource(R.string.runtime_pair, candidate.label, version))
-                            },
-                            onClick = {
-                                nodeMenu = false
-                                nodePath = candidate.nodePath
-                                onSaveNodePath(candidate.nodePath)
-                            },
+                        OptionItem(
+                            key = candidate.nodePath,
+                            label = stringResource(R.string.runtime_pair, candidate.label, version),
+                            selected = candidate.nodePath == nodePath,
                         )
-                    }
-                    if (candidates.none { it.available }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.runtime_node_pick_empty)) },
-                            onClick = { nodeMenu = false },
-                            enabled = false,
-                        )
-                    }
-                }
+                    },
+                    onPick = { path ->
+                        nodeMenu = false
+                        nodePath = path
+                        onSaveNodePath(path)
+                    },
+                    onDismiss = { nodeMenu = false },
+                    emptyHint = stringResource(R.string.runtime_node_pick_empty),
+                )
             }
         }
     }

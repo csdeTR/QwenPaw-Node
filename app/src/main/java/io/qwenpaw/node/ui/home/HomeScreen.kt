@@ -62,6 +62,8 @@ import coil.compose.AsyncImage
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.agents.AgentBackgroundImage
 import io.qwenpaw.node.ui.ServerLinkState
+import io.qwenpaw.node.ui.chat.OptionDialog
+import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.console.AgentSwitchDialog
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenDivider
@@ -120,7 +122,7 @@ fun HomeScreen(
                 subtitle = subtitle,
                 subtitleRandom = showSubtitleReroll(preferences),
                 onRerollSubtitle = {
-                    HomeTextSession.reroll(preferences.effectivePresets(), subtitle)
+                    HomeTextSession.reroll(state.subtitlePresets, subtitle)
                 },
                 avatarFile = state.userAvatarFile,
                 serverAvatarFile = state.serverUserAvatar,
@@ -288,35 +290,21 @@ fun HomeScreen(
     }
 
     if (showContinuePicker) {
-        AlertDialog(
-            onDismissRequest = { showContinuePicker = false },
-            title = { Text(stringResource(R.string.home_continue_pick_title)) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 380.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    state.continueChoices.forEach { chat ->
-                        ContinueChoiceRow(
-                            label = null,
-                            title = chat.title,
-                            detail = chat.time,
-                            selected = continueChoice == chat.id,
-                            onClick = {
-                                continueChoice = chat.id
-                                showContinuePicker = false
-                            },
-                        )
-                    }
-                }
+        OptionDialog(
+            title = stringResource(R.string.home_continue_pick_title),
+            items = state.continueChoices.map { chat ->
+                OptionItem(
+                    key = chat.id,
+                    label = chat.title,
+                    sublabel = chat.time,
+                    selected = continueChoice == chat.id,
+                )
             },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showContinuePicker = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
+            onPick = { id ->
+                continueChoice = id
+                showContinuePicker = false
             },
+            onDismiss = { showContinuePicker = false },
         )
     }
 }
@@ -592,23 +580,25 @@ private fun HomeCurrentCard(
             AgentBackgroundImage(
                 file = agent.backgroundFile,
                 frame = agent.backgroundFrame,
-                brightness = agent.brightness,
+                opacity = agent.opacity,
                 blurDp = agent.blurDp,
                 modifier = Modifier.matchParentSize(),
             )
         }
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            surface.copy(alpha = 0.94f),
-                            surface.copy(alpha = 0.58f),
+        if (agent.backgroundScrim) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                surface.copy(alpha = 0.94f),
+                                surface.copy(alpha = 0.58f),
+                            ),
                         ),
                     ),
-                ),
-        )
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()

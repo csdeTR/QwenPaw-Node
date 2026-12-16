@@ -41,6 +41,8 @@ import io.qwenpaw.node.data.model.CRON_TIMEZONE
 import io.qwenpaw.node.data.model.CronExecutionRecordDto
 import io.qwenpaw.node.data.model.CronJobSpecDto
 import io.qwenpaw.node.data.model.CronJobStateDto
+import io.qwenpaw.node.ui.chat.OptionDialog
+import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.i18n.Texts
@@ -177,56 +179,28 @@ internal fun CronSection(
     }
 
     if (templatePicker) {
-        AlertDialog(
-            onDismissRequest = { templatePicker = false },
-            title = { Text(stringResource(R.string.cron_template_title)) },
-            text = {
-                Column {
-                    Text(
-                        text = stringResource(R.string.cron_template_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        OptionDialog(
+            title = stringResource(R.string.cron_template_title),
+            items = CRON_TEMPLATES.map { template ->
+                OptionItem(
+                    key = template.id,
+                    label = stringResource(template.titleRes),
+                    sublabel = buildString {
+                        append(stringResource(template.descriptionRes))
+                        template.cron?.let { append("\n").append(it) }
+                    },
+                )
+            },
+            onPick = { id ->
+                templatePicker = false
+                CRON_TEMPLATES.firstOrNull { it.id == id }?.let { template ->
+                    onCreateFromTemplate(
+                        template.toSpec(state.serverTimezone ?: CRON_TIMEZONE),
                     )
-                    Spacer(Modifier.height(8.dp))
-                    CRON_TEMPLATES.forEach { template ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    templatePicker = false
-                                    onCreateFromTemplate(
-                                        template.toSpec(state.serverTimezone ?: CRON_TIMEZONE),
-                                    )
-                                }
-                                .padding(vertical = 8.dp),
-                        ) {
-                            Text(
-                                text = stringResource(template.titleRes),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            Text(
-                                text = stringResource(template.descriptionRes),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            template.cron?.let { cron ->
-                                Text(
-                                    text = cron,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                )
-                            }
-                        }
-                        Divider()
-                    }
                 }
             },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { templatePicker = false }) {
-                    Text(stringResource(R.string.cron_timezone_cancel))
-                }
-            },
+            onDismiss = { templatePicker = false },
+            note = stringResource(R.string.cron_template_hint),
         )
     }
 
@@ -524,46 +498,60 @@ private fun CronRow(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { onMenuOpenChange(false) },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.cron_action_run)) },
-                        onClick = {
-                            onMenuOpenChange(false)
-                            onRun()
+                if (menuOpen) {
+                    io.qwenpaw.node.ui.design.QwenActionSheet(
+                        title = job.name.ifBlank { stringResource(R.string.cron_unnamed_task) },
+                        actions = buildList {
+                            add(
+                                io.qwenpaw.node.ui.design.QwenSheetAction(
+                                    label = stringResource(R.string.cron_action_run),
+                                    onClick = {
+                                        onMenuOpenChange(false)
+                                        onRun()
+                                    },
+                                ),
+                            )
+                            add(
+                                io.qwenpaw.node.ui.design.QwenSheetAction(
+                                    label = stringResource(R.string.action_edit),
+                                    onClick = {
+                                        onMenuOpenChange(false)
+                                        onEdit()
+                                    },
+                                ),
+                            )
+                            add(
+                                io.qwenpaw.node.ui.design.QwenSheetAction(
+                                    label = stringResource(R.string.cron_action_history),
+                                    onClick = {
+                                        onMenuOpenChange(false)
+                                        onHistory()
+                                    },
+                                ),
+                            )
+                            if (review) {
+                                add(
+                                    io.qwenpaw.node.ui.design.QwenSheetAction(
+                                        label = stringResource(R.string.cron_action_promote),
+                                        onClick = {
+                                            onMenuOpenChange(false)
+                                            onPromote()
+                                        },
+                                    ),
+                                )
+                            }
+                            add(
+                                io.qwenpaw.node.ui.design.QwenSheetAction(
+                                    label = stringResource(R.string.action_delete),
+                                    danger = true,
+                                    onClick = {
+                                        onMenuOpenChange(false)
+                                        onDelete()
+                                    },
+                                ),
+                            )
                         },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_edit)) },
-                        onClick = {
-                            onMenuOpenChange(false)
-                            onEdit()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.cron_action_history)) },
-                        onClick = {
-                            onMenuOpenChange(false)
-                            onHistory()
-                        },
-                    )
-                    if (review) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.cron_action_promote)) },
-                            onClick = {
-                                onMenuOpenChange(false)
-                                onPromote()
-                            },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_delete)) },
-                        onClick = {
-                            onMenuOpenChange(false)
-                            onDelete()
-                        },
+                        onDismiss = { onMenuOpenChange(false) },
                     )
                 }
             }

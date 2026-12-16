@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.AgentDto
 import kotlinx.coroutines.launch
+import io.qwenpaw.node.ui.design.QwenDialog
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.theme.QwenIcons
 
@@ -69,68 +69,68 @@ fun AgentPickerDialog(
 
     LaunchedEffect(Unit) { reload() }
 
-    AlertDialog(
+    QwenDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.agentpick_title)) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
+        title = stringResource(R.string.agentpick_title),
+        maxHeight = 440.dp,
+        scrollable = true,
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
             ) {
-                when {
-                    loading -> Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 16.dp),
-                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    }
-
-                    failure != null -> Column {
-                        Text(
-                            text = failure.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        TextButton(onClick = { reload() }) {
-                            Text(stringResource(R.string.action_retry))
-                        }
-                    }
-
-                    agents.isEmpty() -> Text(
-                        text = stringResource(R.string.agentpick_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    else -> agents.forEach { agent ->
-                        PickerRow(
-                            agent = agent,
-                            selected = agent.id == picked,
-                            onClick = { picked = agent.id },
-                        )
-                        Spacer(Modifier.height(6.dp))
-                    }
-                }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(
+                    onClick = { onPick(picked) },
+                    enabled = !loading && agents.isNotEmpty(),
+                ) { Text(stringResource(R.string.action_save)) }
             }
         },
-        confirmButton = {
-            TextButton(
-                onClick = { onPick(picked) },
-                enabled = !loading && agents.isNotEmpty(),
-            ) { Text(stringResource(R.string.action_save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        },
-    )
+    ) {
+        when {
+            loading -> Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 16.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                )
+            }
+
+            failure != null -> Column {
+                Text(
+                    text = failure.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                TextButton(onClick = { reload() }) {
+                    Text(stringResource(R.string.action_retry))
+                }
+            }
+
+            agents.isEmpty() -> Text(
+                text = stringResource(R.string.agentpick_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+
+            else -> Column {
+                agents.forEach { agent ->
+                    PickerRow(
+                        agent = agent,
+                        selected = agent.id == picked,
+                        onClick = { picked = agent.id },
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+            }
+        }
+    }
 }
 
 @Composable

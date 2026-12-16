@@ -60,6 +60,11 @@ class QwenPawApp : Application() {
     /** 地址级 SSH 隧道；一条服务器地址条目对应一条隧道。 */
     lateinit var tunnelGateway: io.qwenpaw.node.data.terminal.AddressTunnelGateway
         private set
+    /** 已进入过的运行中对话监控。 */
+    lateinit var chatOutputMonitor: io.qwenpaw.node.notify.ChatOutputMonitor
+        private set
+    /** SSH 隧道后台闲置提醒。 */
+    private lateinit var tunnelIdleReminder: io.qwenpaw.node.notify.TunnelIdleReminder
 
     private val terminalScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -97,6 +102,14 @@ class QwenPawApp : Application() {
         instanceRepository = InstanceRepository(InstanceStore(this), api, networkMonitor)
         tunnelGateway = io.qwenpaw.node.data.terminal.AddressTunnelGateway(this, terminalScope)
         instanceRepository.tunnelGateway = tunnelGateway
+        chatOutputMonitor = io.qwenpaw.node.notify.ChatOutputMonitor(this, api, terminalScope)
+        tunnelIdleReminder = io.qwenpaw.node.notify.TunnelIdleReminder(
+            context = this,
+            scope = terminalScope,
+            tunnelState = tunnelGateway.state,
+            chatMonitoring = chatOutputMonitor.monitoring,
+            inForeground = io.qwenpaw.node.ui.AppVisibility.inForeground,
+        ).also { it.start() }
         if (!instanceRepository.secureCredentialStorage) {
             android.widget.Toast.makeText(
                 this,

@@ -30,8 +30,9 @@ data class HomeAgentUi(
     val avatarFile: File?,
     val backgroundFile: File?,
     val backgroundFrame: AgentBackgroundFrame = AgentBackgroundFrame.DEFAULT,
-    val brightness: Float,
+    val opacity: Float,
     val blurDp: Float,
+    val backgroundScrim: Boolean = false,
 )
 
 enum class HomePendingKind { APPROVALS, INBOX }
@@ -80,6 +81,7 @@ data class HomeUiState(
     val useServerAvatar: Boolean = false,
     val userName: String = "",
     val hitokoto: String? = null,
+    val subtitlePresets: List<String> = emptyList(),
 )
 
 data class HomeActions(

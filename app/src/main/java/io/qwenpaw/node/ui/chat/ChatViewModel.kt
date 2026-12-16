@@ -515,6 +515,8 @@ class ChatViewModel(
      * 「新建了同 id 的对话」时显示上一次的图标。
      */
     private val chatIconStore: io.qwenpaw.node.avatar.ChatIconStore? = null,
+    /** 应用级对话输出监控；测试与预览可为 null。 */
+    private val outputMonitor: io.qwenpaw.node.notify.ChatOutputMonitor? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var streamJob: Job? = null
@@ -555,6 +557,13 @@ class ChatViewModel(
 
     /** 绑定代次。切换实例/智能体后自增，旧请求的迟到响应据此丢弃。 */
     private var bindGeneration = 0
+
+    private fun chatNameOf(chatId: String): String =
+        _state.value.chats.firstOrNull { it.id == chatId }?.name?.takeIf { it.isNotBlank() }
+            ?: _state.value.archivedChats.firstOrNull { it.id == chatId }?.name?.takeIf { it.isNotBlank() }
+            ?: _state.value.currentChatName.takeIf {
+                _state.value.currentChatId == chatId && it.isNotBlank()
+            }.orEmpty()
 
     /** 历史前缀与本轮流式内容拼成界面上要显示的全部消息。 */
     private fun mergedMessages(): List<ChatMessage> = mergeHistory(historyPrefix, accumulator.snapshot())
@@ -786,6 +795,7 @@ class ChatViewModel(
                         ?: restoreChatId?.takeIf { it in live }
                         ?: ordered.firstOrNull()?.id
                     _state.update { it.copy(chats = ordered, loading = false) }
+                    outputMonitor?.onChatsLoaded(ordered)
                     if (target != null) {
                         openChat(target, reloadHistory = false)
                     } else {
@@ -2052,6 +2062,9 @@ class ChatViewModel(
         preservePending: Boolean = false,
     ) {
         val conn = currentConnection ?: return
+        if (chatId.isNotBlank()) {
+            outputMonitor?.recordEntered(chatId, chatNameOf(chatId))
+        }
         if (!preservePending) {
             _state.update { it.copy(pendingProjectDirs = emptyList()) }
         }
@@ -2153,6 +2166,7 @@ class ChatViewModel(
                 loadDraft(chatId)
                 refreshOffloadPolicy()
                 if (status == "running") {
+                    outputMonitor?.markRunning(chatId, name.ifBlank { chatNameOf(chatId) })
                     attachRunningStream(chatId)
                 }
             } else {
@@ -2254,6 +2268,7 @@ class ChatViewModel(
                     }
                     withContext(Dispatchers.IO) { db.chatDao().clearMessages(chatId) }
                     runCatching { chatIconStore?.clear(chatId) }
+                    outputMonitor?.removeChat(chatId)
                     val next = _state.value.chats.firstOrNull()
                     if (next != null) openChat(next.id) else {
                         accumulator = StreamAccumulator()
@@ -2283,6 +2298,7 @@ class ChatViewModel(
                     }
                     withContext(Dispatchers.IO) { db.chatDao().clearMessages(chatId) }
                     runCatching { chatIconStore?.clear(chatId) }
+                    outputMonitor?.removeChat(chatId)
                 }
                 .onFailure { e -> _state.update { it.copy(error = friendly(e)) } }
         }
@@ -2384,6 +2400,7 @@ class ChatViewModel(
                 }
                 chatId = created.id
                 placeholderNames[created.id] = placeholder
+                outputMonitor?.recordEntered(created.id, placeholder)
                 flushPendingWorkspace(conn, created.id)
                 _state.update { it.copy(chats = listOf(created) + it.chats, currentChatId = created.id) }
                 io.qwenpaw.node.log.RunLog.d(
@@ -2493,6 +2510,7 @@ class ChatViewModel(
         }
         // 立即清掉持久化草稿：updateDraft 带 400ms 防抖，
         // 若只靠它更新状态，发送成功后再次进入对话会看到过期草稿。
+        outputMonitor?.markRunning(chatId, chatNameOf(chatId))
         saveDebounce?.cancel()
         scope.launch {
             withContext(Dispatchers.IO) { db.chatDao().deleteDraft(instanceId, chatId) }
@@ -2600,18 +2618,21 @@ class ChatViewModel(
             // 流结束（含断流）后都与服务端对齐一次，避免界面残留未落库的内容。
             reconcileWithServer(conn, chatId)
             finishRun(conn, chatId)
+            if (failure == null) {
+                outputMonitor?.onRunCompleted(chatId)
+            } else {
+                outputMonitor?.onRunFailed(chatId)
+            }
         }
     }
 
     /**
-     * 收尾：缓存消息、按需发通知、刷新列表。
+     * 收尾：缓存消息、刷新列表。
      *
-     * [notify] 为 false 时不发「回复已完成」。用户主动点「停止」属于中断，
-     * 不是服务端把回复跑完了；此时再弹一条「回复已完成」会让人以为任务正常结束。
+     * 完成通知由 [ChatOutputMonitor] 统一处理，这里不再重复发送。
      */
-    private fun finishRun(conn: Connection, chatId: String, notify: Boolean = true) {
+    private fun finishRun(conn: Connection, chatId: String) {
         cacheMessages(chatId, _state.value.messages)
-        if (notify) notifyIfBackground()
         // 服务端会在首轮结束后自动生成对话标题，结束后刷新一次列表。
         //
         // 但它的标题生成是 `asyncio.create_task` 起的后台任务，向模型要标题
@@ -2640,6 +2661,7 @@ class ChatViewModel(
     private suspend fun chatNameInList(conn: Connection, chatId: String): String? =
         runCatching { withContext(Dispatchers.IO) { api.chats(conn) } }
             .onSuccess { chats ->
+                outputMonitor?.onChatsLoaded(chats)
                 _state.update { s ->
                     s.copy(
                         chats = chats,
@@ -2650,29 +2672,6 @@ class ChatViewModel(
             .getOrNull()
             ?.firstOrNull { it.id == chatId }
             ?.name
-
-    /**
-     * 回复结束时如果 App 不在前台，发一条本地通知。
-     *
-     * QwenPaw 没有推送通道，这里只是「本机已经拿到结果」的提醒：
-     * 用户切走时流仍在接收，结束时立刻提示，比下次打开 App 再发现要快。
-     */
-    private fun notifyIfBackground() {
-        if (isAppVisible()) return
-        // 用户可在「通知与行为」里关掉回复完成提醒。
-        val prefs = appContext.getSharedPreferences("qwenpaw_ui", android.content.Context.MODE_PRIVATE)
-        if (!prefs.getBoolean("notify_reply_done", true)) return
-        val title = _state.value.currentChatName.ifBlank { Texts.get(R.string.chatvm_chat_fallback) }
-        val reply = _state.value.messages.lastOrNull { it.role == Role.ASSISTANT && it.kind == ChatMessage.Kind.TEXT }
-        val preview = reply?.text?.takeIf { it.isNotBlank() }?.let { body ->
-            body.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(80)
-        } ?: Texts.get(R.string.chatvm_notify_reply_done)
-        ChatNotifier.notifyDone(
-            appContext,
-            appContext.getString(io.qwenpaw.node.R.string.notify_done_title, title),
-            preview,
-        )
-    }
 
     /**
      * 用服务端历史覆盖本地视图。
@@ -2784,6 +2783,12 @@ class ChatViewModel(
             }
             reconcileWithServer(conn, chatId)
             finishRun(conn, chatId)
+            val error = collected.exceptionOrNull()
+            when {
+                error == null -> outputMonitor?.onRunCompleted(chatId)
+                error is CancellationException -> Unit
+                else -> outputMonitor?.onRunFailed(chatId)
+            }
         }
     }
 
@@ -2796,6 +2801,7 @@ class ChatViewModel(
         // 新的协程里，不能继续沿用被取消的那个。
         streamJob?.cancel()
         accumulator.finish()
+        outputMonitor?.onRunStopped(chatId)
         _state.update { it.copy(running = false, messages = mergedMessages()) }
 
         scope.launch {
@@ -2807,7 +2813,7 @@ class ChatViewModel(
                 }
             reconcileWithServer(conn, chatId)
             // 主动停止不是「服务端把回复跑完」，不再发完成提醒。
-            finishRun(conn, chatId, notify = false)
+            finishRun(conn, chatId)
         }
     }
 

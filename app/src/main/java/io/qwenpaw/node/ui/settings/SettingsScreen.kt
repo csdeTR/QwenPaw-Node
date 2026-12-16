@@ -75,6 +75,8 @@ import io.qwenpaw.node.data.local.InstanceConfig
 import io.qwenpaw.node.font.FontState
 import io.qwenpaw.node.font.MiSansSource
 import io.qwenpaw.node.ui.VoiceTrigger
+import io.qwenpaw.node.ui.chat.OptionDialog
+import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenFieldHeader
 import io.qwenpaw.node.ui.design.QwenPage
@@ -220,7 +222,7 @@ internal fun SettingsScreen(
     onUiScale: (Float) -> Unit,
     onChatScale: (Float) -> Unit,
     onPagePadding: (Int) -> Unit,
-    cardRadius: Int = io.qwenpaw.node.ui.theme.CardRadius.DEFAULT_DP,
+    cardRadius: Int,
     onCardRadius: (Int) -> Unit = {},
     /** 重新运行首次外观引导。 */
     onRunAppearanceOnboarding: () -> Unit = {},
@@ -499,30 +501,18 @@ internal fun SettingsScreen(
         )
     }
 
-    // 退出登录的确认。吊销凭据是不可撤销的服务端动作，必须二次确认。
     logoutFor?.let { instance ->
-        AlertDialog(
-            onDismissRequest = { logoutFor = null },
-            title = { Text(stringResource(R.string.settings_logout_title)) },
-            text = {
-                Text(stringResource(R.string.settings_logout_message))
+        io.qwenpaw.node.ui.common.DestructiveActionDialog(
+            title = stringResource(R.string.settings_logout_title),
+            message = stringResource(R.string.settings_logout_message),
+            impacts = listOf(stringResource(R.string.settings_logout_impact)),
+            confirmLabel = stringResource(R.string.settings_logout_title),
+            undoable = false,
+            onConfirm = {
+                onLogout(instance.id)
+                logoutFor = null
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    onLogout(instance.id)
-                    logoutFor = null
-                }) {
-                    Text(
-                        text = stringResource(R.string.settings_logout_title),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { logoutFor = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { logoutFor = null },
         )
     }
 
@@ -3642,49 +3632,54 @@ internal fun VoiceServerSettingsCard(
                 .firstOrNull { it.id == voiceServer.configuredProviderId }
                 ?.let { it.name.ifBlank { it.id } }
                 ?: stringResource(R.string.settings_transcription_provider_none)
-            Box(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = { providerMenu = true })
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { providerMenu = true }
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = providerLabel,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        imageVector = QwenIcons.chevronDown,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                DropdownMenu(
-                    expanded = providerMenu,
-                    onDismissRequest = { providerMenu = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.settings_transcription_provider_none)) },
-                        onClick = {
-                            onTranscriptionProvider("")
-                            providerMenu = false
-                        },
-                    )
-                    voiceServer.providers.forEach { provider ->
-                        DropdownMenuItem(
-                            text = { Text(provider.name.ifBlank { provider.id }) },
-                            onClick = {
-                                onTranscriptionProvider(provider.id)
-                                providerMenu = false
-                            },
+                Text(
+                    text = providerLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = QwenIcons.chevronDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (providerMenu) {
+                OptionDialog(
+                    title = stringResource(R.string.settings_transcription_provider_title),
+                    items = buildList {
+                        add(
+                            OptionItem(
+                                key = "",
+                                label = stringResource(R.string.settings_transcription_provider_none),
+                                selected = voiceServer.configuredProviderId.isNullOrBlank(),
+                            ),
                         )
-                    }
-                }
+                        voiceServer.providers.forEach { provider ->
+                            add(
+                                OptionItem(
+                                    key = provider.id,
+                                    label = provider.name.ifBlank { provider.id },
+                                    selected = provider.id == voiceServer.configuredProviderId,
+                                ),
+                            )
+                        }
+                    },
+                    onPick = { id ->
+                        providerMenu = false
+                        onTranscriptionProvider(id)
+                    },
+                    onDismiss = { providerMenu = false },
+                    note = stringResource(R.string.settings_transcription_provider_hint),
+                )
             }
             Divider()
             var modelDraft by remember(voiceServer.model) {

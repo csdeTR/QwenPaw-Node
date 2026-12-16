@@ -45,6 +45,7 @@ fun DestructiveActionDialog(
     confirmLabel: String = stringResource(R.string.action_delete),
     undoable: Boolean = false,
     confirmDanger: Boolean = true,
+    confirmEnabled: Boolean = true,
     /** 影响列表之后的自定义内容，例如反向提交的 diff 预览。 */
     details: (@Composable () -> Unit)? = null,
     onConfirm: () -> Unit,
@@ -116,7 +117,7 @@ fun DestructiveActionDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            TextButton(onClick = onConfirm, enabled = confirmEnabled) {
                 Text(
                     text = confirmLabel,
                     color = if (confirmDanger) {

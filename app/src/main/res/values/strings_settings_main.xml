@@ -87,6 +87,7 @@
     <string name="settings_instance_remove_impact_cache">本机缓存的离线消息仍会保留，重新添加同一实例后可继续查看</string>
     <string name="settings_logout_title">退出登录</string>
     <string name="settings_logout_message">将吊销服务端签发给你这台手机的凭据，并清除本机保存的 token。实例与地址会保留，再次连接时需要重新输入账号密码。</string>
+    <string name="settings_logout_impact">退出后需要重新登录才能继续使用此实例</string>
 
     <!-- 外观页 -->
     <string name="settings_ui_scale_title">界面字号</string>
@@ -171,7 +172,7 @@
     <string name="settings_tool_display_card">卡片视图</string>
     <string name="settings_tool_display_raw">原始参数</string>
     <string name="settings_notify_title">通知</string>
-    <string name="settings_notify_subtitle">仅在应用不在前台时提醒；系统通知关闭时不会提醒。</string>
+    <string name="settings_notify_subtitle">回复完成与后台审批、消息提醒；系统通知关闭时不会提醒。</string>
     <string name="settings_notify_approval_title">审批提醒</string>
     <string name="settings_notify_approval_subtitle">需要你授权时提醒</string>
     <string name="settings_notify_reply_title">回复完成</string>

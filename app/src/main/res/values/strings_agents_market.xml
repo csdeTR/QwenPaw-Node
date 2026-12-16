@@ -176,6 +176,7 @@
     <string name="market_install_failed_title">安装失败</string>
     <string name="market_install_running_title">正在安装</string>
     <string name="market_install_conflict_message">服务端已有同名插件目录。覆盖会替换原有文件。</string>
+    <string name="market_install_conflict_impact">服务端原有同名插件的文件会被永久替换</string>
     <string name="market_install_uploaded">已上传 %1$d/%2$d 字节</string>
     <string name="market_action_overwrite">覆盖</string>
     <string name="market_hub_result_title">导入结果</string>
@@ -371,7 +372,9 @@
     <string name="agent_profile_avatar_fallback">未设置时使用资料页的「智能体默认头像」</string>
     <string name="agent_profile_light_bg">浅色背景</string>
     <string name="agent_profile_dark_bg">深色背景</string>
-    <string name="agent_profile_brightness">背景亮度</string>
+    <string name="agent_profile_opacity">背景不透明度</string>
+    <string name="agent_profile_background_scrim">左侧渐变遮罩</string>
+    <string name="agent_profile_background_scrim_hint">在图片左侧叠加渐变背景，提高文字可读性</string>
     <string name="agent_profile_blur">背景模糊</string>
     <string name="agent_profile_pick">选择图片</string>
     <string name="agent_profile_remove">移除</string>

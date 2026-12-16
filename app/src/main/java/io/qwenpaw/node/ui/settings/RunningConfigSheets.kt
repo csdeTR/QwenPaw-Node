@@ -13,13 +13,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,11 +34,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import io.qwenpaw.node.R
-import io.qwenpaw.node.ui.design.qwenSheetMaxHeight
 import io.qwenpaw.node.ui.chat.APPROVAL_OPTIONS
 import io.qwenpaw.node.ui.chat.approvalVisual
+import io.qwenpaw.node.ui.design.QwenContentSheet
 import io.qwenpaw.node.ui.theme.QwenIcons
 import java.time.ZoneId
 
@@ -72,7 +75,6 @@ private val timezoneOptions = listOf(
     TimezoneOption("Europe/London", R.string.runconfig_tz_london, "UTC+00:00"),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RunSheetHost(
     sheet: RunSheet?,
@@ -92,21 +94,20 @@ internal fun RunSheetHost(
     onApproval: (String) -> Unit,
 ) {
     if (sheet == null) return
-    ModalBottomSheet(
+    QwenContentSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
+        title = runSheetTitle(sheet, modelTitle),
+        skipPartiallyExpanded = true,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         when (sheet) {
             RunSheet.Language -> LanguageSheetContent(
                 current = language,
                 onPick = onLanguage,
-                onDismiss = onDismiss,
             )
             RunSheet.Timezone -> TimezoneSheetContent(
                 current = timezone,
                 onPick = onTimezone,
-                onDismiss = onDismiss,
             )
             RunSheet.Workspace -> WorkspaceSheetContent(
                 current = projectDir,
@@ -115,58 +116,36 @@ internal fun RunSheetHost(
                 onDismiss = onDismiss,
             )
             is RunSheet.Model -> ModelPickerSheetContent(
-                title = modelTitle,
                 options = modelOptions,
                 onPick = { onModel(sheet.kind, it) },
-                onDismiss = onDismiss,
             )
             RunSheet.Approval -> ApprovalSheetContent(
                 current = approvalLevel,
                 onPick = onApproval,
-                onDismiss = onDismiss,
             )
             is RunSheet.MemoryOverview -> MemoryOverviewSheetContent(
                 kind = sheet.kind,
                 statusJson = memoryStatusJson,
-                onDismiss = onDismiss,
             )
         }
     }
 }
 
 @Composable
-internal fun SheetTitle(title: String, onDismiss: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = onDismiss) {
-            Text(stringResource(R.string.action_close))
-        }
-    }
+internal fun runSheetTitle(sheet: RunSheet, modelTitle: String): String = when (sheet) {
+    RunSheet.Language -> stringResource(R.string.runconfig_env_language)
+    RunSheet.Timezone -> stringResource(R.string.runconfig_env_timezone)
+    RunSheet.Workspace -> stringResource(R.string.runconfig_workspace_sheet_title)
+    is RunSheet.Model -> modelTitle
+    RunSheet.Approval -> stringResource(R.string.runconfig_section_approval)
+    is RunSheet.MemoryOverview -> memoryOverviewTitle(sheet.kind)
 }
 
 @Composable
-private fun SheetColumn(content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .qwenSheetMaxHeight(0.9f)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        content()
-        Spacer(Modifier.size(12.dp))
-    }
+internal fun memoryOverviewTitle(kind: String): String = when (kind) {
+    "jobs" -> stringResource(R.string.runconfig_memory_stat_jobs)
+    "resources" -> stringResource(R.string.runconfig_memory_stat_resources)
+    else -> stringResource(R.string.runconfig_memory_stat_status)
 }
 
 @Composable
@@ -226,33 +205,28 @@ private fun OptionRow(
 internal fun LanguageSheetContent(
     current: String,
     onPick: (String) -> Unit,
-    onDismiss: () -> Unit,
 ) {
-    SheetColumn {
-        SheetTitle(stringResource(R.string.runconfig_env_language), onDismiss)
-        Text(
-            text = stringResource(R.string.runconfig_language_sheet_note),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        listOf("zh" to R.string.lang_name_zh, "en" to R.string.lang_name_en)
-            .forEach { (code, label) ->
-                OptionRow(
-                    title = stringResource(label),
-                    subtitle = code,
-                    selected = current == code,
-                    icon = QwenIcons.languages,
-                    onClick = { onPick(code) },
-                )
-            }
-    }
+    Text(
+        text = stringResource(R.string.runconfig_language_sheet_note),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    listOf("zh" to R.string.lang_name_zh, "en" to R.string.lang_name_en)
+        .forEach { (code, label) ->
+            OptionRow(
+                title = stringResource(label),
+                subtitle = code,
+                selected = current == code,
+                icon = QwenIcons.languages,
+                onClick = { onPick(code) },
+            )
+        }
 }
 
 @Composable
 internal fun TimezoneSheetContent(
     current: String,
     onPick: (String) -> Unit,
-    onDismiss: () -> Unit,
 ) {
     val deviceZone = remember { ZoneId.systemDefault().id }
     val deviceOffset = remember {
@@ -260,30 +234,27 @@ internal fun TimezoneSheetContent(
             .id.replace("Z", "+00:00")
             .let { if (it.startsWith("+")) "UTC$it" else "UTC$it" }
     }
-    SheetColumn {
-        SheetTitle(stringResource(R.string.runconfig_env_timezone), onDismiss)
+    OptionRow(
+        title = stringResource(R.string.runconfig_tz_use_device),
+        subtitle = stringResource(R.string.runconfig_tz_follow_device),
+        selected = false,
+        icon = QwenIcons.clock,
+        onClick = { onPick(deviceZone) },
+    )
+    Text(
+        text = stringResource(R.string.runconfig_tz_common),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 6.dp),
+    )
+    timezoneOptions.forEach { option ->
         OptionRow(
-            title = stringResource(R.string.runconfig_tz_use_device),
-            subtitle = stringResource(R.string.runconfig_tz_follow_device),
-            selected = false,
-            icon = QwenIcons.clock,
-            onClick = { onPick(deviceZone) },
+            title = stringResource(option.labelRes) + " " + option.offset,
+            subtitle = option.id,
+            selected = current == option.id,
+            icon = QwenIcons.globe,
+            onClick = { onPick(option.id) },
         )
-        Text(
-            text = stringResource(R.string.runconfig_tz_common),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        timezoneOptions.forEach { option ->
-            OptionRow(
-                title = stringResource(option.labelRes) + " " + option.offset,
-                subtitle = option.id,
-                selected = current == option.id,
-                icon = QwenIcons.globe,
-                onClick = { onPick(option.id) },
-            )
-        }
     }
 }
 
@@ -295,81 +266,81 @@ internal fun WorkspaceSheetContent(
     onDismiss: () -> Unit,
 ) {
     var draft by remember(current) { mutableStateOf(current) }
-    SheetColumn {
-        SheetTitle(stringResource(R.string.runconfig_workspace_sheet_title), onDismiss)
+    Text(
+        text = stringResource(R.string.runconfig_workspace_sheet_note),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (options.isNotEmpty()) {
         Text(
-            text = stringResource(R.string.runconfig_workspace_sheet_note),
-            style = MaterialTheme.typography.labelSmall,
+            text = stringResource(R.string.runconfig_workspace_options),
+            style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
         )
-        if (options.isNotEmpty()) {
-            Text(
-                text = stringResource(R.string.runconfig_workspace_options),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp),
+        options.forEach { (path, label) ->
+            OptionRow(
+                title = label.ifBlank { path },
+                subtitle = path,
+                selected = draft == path,
+                icon = QwenIcons.folder,
+                onClick = { draft = path },
             )
-            options.forEach { (path, label) ->
-                OptionRow(
-                    title = label.ifBlank { path },
-                    subtitle = path,
-                    selected = draft == path,
-                    icon = QwenIcons.folder,
-                    onClick = { draft = path },
-                )
-            }
         }
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { draft = it },
-            label = { Text(stringResource(R.string.runconfig_workspace_path)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-            TextButton(
-                onClick = { onApply(draft.trim()) },
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(stringResource(R.string.action_apply))
-            }
+    }
+    OutlinedTextField(
+        value = draft,
+        onValueChange = { draft = it },
+        label = { Text(stringResource(R.string.runconfig_workspace_path)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedButton(
+            onClick = onDismiss,
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(11.dp),
+        ) {
+            Text(stringResource(R.string.action_cancel))
+        }
+        Button(
+            onClick = { onApply(draft.trim()) },
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(11.dp),
+        ) {
+            Text(stringResource(R.string.action_apply))
         }
     }
 }
 
 @Composable
 internal fun ModelPickerSheetContent(
-    title: String,
     options: List<ModelPickerOption>,
     onPick: (String) -> Unit,
-    onDismiss: () -> Unit,
 ) {
-    SheetColumn {
-        SheetTitle(title, onDismiss)
+    Text(
+        text = stringResource(R.string.runconfig_model_sheet_note),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (options.isEmpty()) {
         Text(
-            text = stringResource(R.string.runconfig_model_sheet_note),
-            style = MaterialTheme.typography.labelSmall,
+            text = stringResource(R.string.runconfig_model_sheet_empty),
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (options.isEmpty()) {
-            Text(
-                text = stringResource(R.string.runconfig_model_sheet_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        options.forEach { option ->
-            OptionRow(
-                title = option.label,
-                subtitle = option.hint,
-                selected = option.selected,
-                icon = QwenIcons.bot,
-                onClick = { onPick(option.key) },
-            )
-        }
+    }
+    options.forEach { option ->
+        OptionRow(
+            title = option.label,
+            subtitle = option.hint,
+            selected = option.selected,
+            icon = QwenIcons.bot,
+            onClick = { onPick(option.key) },
+        )
     }
 }
 
@@ -377,25 +348,34 @@ internal fun ModelPickerSheetContent(
 internal fun ApprovalSheetContent(
     current: String,
     onPick: (String) -> Unit,
-    onDismiss: () -> Unit,
 ) {
-    SheetColumn {
-        SheetTitle(stringResource(R.string.runconfig_section_approval), onDismiss)
-        Text(
-            text = stringResource(R.string.runconfig_approval_hint),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Text(
+        text = stringResource(R.string.runconfig_approval_hint),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    APPROVAL_OPTIONS.forEach { option ->
+        val visual = approvalVisual(option.code)
+        OptionRow(
+            title = option.label,
+            subtitle = option.hint,
+            selected = current == option.code,
+            icon = visual.icon,
+            onClick = { onPick(option.code) },
         )
-        APPROVAL_OPTIONS.forEach { option ->
-            val visual = approvalVisual(option.code)
-            OptionRow(
-                title = option.label,
-                subtitle = option.hint,
-                selected = current == option.code,
-                icon = visual.icon,
-                onClick = { onPick(option.code) },
-            )
-        }
+    }
+}
+
+internal fun JsonObject?.jsonTextOrNull(key: String): String? =
+    (this?.get(key) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+@Composable
+internal fun memoryWorkerStatusLabel(raw: String?): String {
+    val normalized = raw?.trim()?.lowercase().orEmpty()
+    return when {
+        normalized.isEmpty() -> "-"
+        normalized == "idle" -> stringResource(R.string.agents_status_idle)
+        else -> normalized
     }
 }
 
@@ -403,7 +383,6 @@ internal fun ApprovalSheetContent(
 internal fun MemoryOverviewSheetContent(
     kind: String,
     statusJson: String,
-    onDismiss: () -> Unit,
 ) {
     val root = remember(statusJson) {
         runCatching {
@@ -412,57 +391,45 @@ internal fun MemoryOverviewSheetContent(
         }.getOrNull()
     }
     fun JsonObject?.obj(key: String): JsonObject? = this?.get(key) as? JsonObject
-    fun JsonObject?.text(key: String): String? =
-        (this?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.content
     val worker = root.obj("runtime").obj("worker")
     val recent = root.obj("runtime").obj("recent")
     val auto = root.obj("runtime").obj("auto_memory")
-    val status = worker.text("status") ?: "-"
-    val pending = worker.text("queue_pending") ?: "0"
-    val running = worker.text("tasks_running") ?: "0"
-    val interval = auto.text("interval") ?: "-"
-    SheetColumn {
-        SheetTitle(
-            when (kind) {
-                "jobs" -> stringResource(R.string.runconfig_memory_stat_jobs)
-                "resources" -> stringResource(R.string.runconfig_memory_stat_resources)
-                else -> stringResource(R.string.runconfig_memory_stat_status)
-            },
-            onDismiss,
-        )
-        when (kind) {
-            "jobs" -> {
-                MemoryKv(stringResource(R.string.runconfig_memory_auto_title), interval)
-                MemoryKv(stringResource(R.string.runconfig_memory_processing), running)
-                MemoryKv(stringResource(R.string.runconfig_memory_waiting), pending)
-                MemoryKv(
-                    stringResource(R.string.runconfig_memory_recent_task),
-                    stringResource(R.string.runconfig_memory_none),
-                )
-            }
-            "resources" -> {
-                MemoryKv(
-                    stringResource(R.string.runconfig_memory_component_estimate),
-                    root.text("components_total") ?: "-",
-                )
-                MemoryKv(
-                    stringResource(R.string.runconfig_memory_process_rss),
-                    root.text("process_rss") ?: "-",
-                )
-                MemoryKv(
-                    stringResource(R.string.runconfig_memory_note),
-                    stringResource(R.string.runconfig_memory_note_hint),
-                )
-            }
-            else -> {
-                MemoryKv(stringResource(R.string.runconfig_memory_service_title), status)
-                MemoryKv(stringResource(R.string.runconfig_memory_processing), running)
-                MemoryKv(stringResource(R.string.runconfig_memory_waiting), pending)
-                MemoryKv(
-                    stringResource(R.string.runconfig_memory_recent_error),
-                    recent.text("last_error") ?: stringResource(R.string.runconfig_memory_none),
-                )
-            }
+    val status = memoryWorkerStatusLabel(worker.jsonTextOrNull("status"))
+    val pending = worker.jsonTextOrNull("queue_pending") ?: "0"
+    val running = worker.jsonTextOrNull("tasks_running") ?: "0"
+    val interval = auto.jsonTextOrNull("interval") ?: "-"
+    when (kind) {
+        "jobs" -> {
+            MemoryKv(stringResource(R.string.runconfig_memory_auto_title), interval)
+            MemoryKv(stringResource(R.string.runconfig_memory_processing), running)
+            MemoryKv(stringResource(R.string.runconfig_memory_waiting), pending)
+            MemoryKv(
+                stringResource(R.string.runconfig_memory_recent_task),
+                stringResource(R.string.runconfig_memory_none),
+            )
+        }
+        "resources" -> {
+            MemoryKv(
+                stringResource(R.string.runconfig_memory_component_estimate),
+                root.jsonTextOrNull("components_total") ?: "-",
+            )
+            MemoryKv(
+                stringResource(R.string.runconfig_memory_process_rss),
+                root.jsonTextOrNull("process_rss") ?: "-",
+            )
+            MemoryKv(
+                stringResource(R.string.runconfig_memory_note),
+                stringResource(R.string.runconfig_memory_note_hint),
+            )
+        }
+        else -> {
+            MemoryKv(stringResource(R.string.runconfig_memory_service_title), status)
+            MemoryKv(stringResource(R.string.runconfig_memory_processing), running)
+            MemoryKv(stringResource(R.string.runconfig_memory_waiting), pending)
+            MemoryKv(
+                stringResource(R.string.runconfig_memory_recent_error),
+                recent.jsonTextOrNull("last_error") ?: stringResource(R.string.runconfig_memory_none),
+            )
         }
     }
 }

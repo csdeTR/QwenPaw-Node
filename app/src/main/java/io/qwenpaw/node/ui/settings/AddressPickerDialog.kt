@@ -26,6 +26,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.local.AddressEntry
+import io.qwenpaw.node.ui.chat.OptionDialog
+import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.theme.QwenIcons
 
 /**
@@ -48,48 +50,36 @@ internal fun AddressPickerDialog(
     val selectable = addresses.filter { it.url.isNotBlank() }
     val chosen = preferredBaseUrl?.takeIf { url -> selectable.any { it.url == url } }
     val current = sessionPick?.takeIf { url -> selectable.any { it.url == url } } ?: chosen
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_instance_address_choose)) },
-        text = {
-            Column {
-                AddressChoice(
-                    label = stringResource(R.string.settings_instance_address_auto_ordered),
-                    selected = sessionPick.isNullOrBlank() && chosen == null,
-                    onClick = {
-                        onChooseSession(null)
-                        onChoosePreferred(null)
-                        onDismiss()
-                    },
-                )
-                selectable.forEach { entry ->
-                    Spacer(Modifier.height(6.dp))
-                    AddressChoice(
-                        label = if (entry.label == entry.url) {
-                            compactUrl(entry.url)
-                        } else {
-                            "${entry.label}  ${compactUrl(entry.url)}"
-                        },
-                        selected = entry.url == current,
-                        onClick = {
-                            onChooseSession(entry.url)
-                            onDismiss()
-                        },
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.settings_session_address_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+    val autoKey = "__auto__"
+    OptionDialog(
+        title = stringResource(R.string.settings_instance_address_choose),
+        leading = OptionItem(
+            key = autoKey,
+            label = stringResource(R.string.settings_instance_address_auto_ordered),
+            selected = sessionPick.isNullOrBlank() && chosen == null,
+        ),
+        items = selectable.map { entry ->
+            OptionItem(
+                key = entry.url,
+                label = if (entry.label == entry.url) {
+                    compactUrl(entry.url)
+                } else {
+                    "${entry.label}  ${compactUrl(entry.url)}"
+                },
+                selected = entry.url == current,
+            )
         },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_close))
+        onPick = { key ->
+            if (key == autoKey) {
+                onChooseSession(null)
+                onChoosePreferred(null)
+            } else {
+                onChooseSession(key)
             }
+            onDismiss()
         },
+        onDismiss = onDismiss,
+        note = stringResource(R.string.settings_session_address_hint),
     )
 }
 

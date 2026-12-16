@@ -22,6 +22,7 @@
     <string name="skill_config_clear">清空配置</string>
     <string name="skill_config_clear_title">清空技能配置</string>
     <string name="skill_config_clear_message">清空后该技能的配置对象会被移除；正文与其它设置不受影响。</string>
+    <string name="skill_config_clear_impact">清空后需要重新填写配置，无法撤销</string>
     <string name="skill_config_clear_confirm">清空</string>
     <string name="skill_config_save">保存</string>
     <string name="skill_config_busy">正在保存</string>
@@ -139,6 +140,7 @@
     <string name="skill_pool_builtin_clear">清除选择</string>
     <string name="skill_pool_discard_title">放弃未保存的修改？</string>
     <string name="skill_pool_discard_message">当前编辑内容还没有保存，离开后会丢失。</string>
+    <string name="skill_pool_discard_impact">未保存的修改无法找回</string>
     <string name="skill_pool_discard_confirm">放弃修改</string>
 
     <!-- 技能池广播与筛选（1.0.2） -->

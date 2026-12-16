@@ -42,6 +42,7 @@ import io.qwenpaw.node.ui.TimeLabels
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenChip
+import io.qwenpaw.node.ui.design.QwenContentSheet
 import io.qwenpaw.node.ui.design.QwenEmptyState
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenTabs
@@ -212,7 +213,6 @@ private fun ScannerModeRow(state: SecurityUiState, onClick: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ScannerModeSheet(
     state: SecurityUiState,
@@ -224,72 +224,57 @@ private fun ScannerModeSheet(
         Triple(SKILL_SCANNER_WARN, R.string.security_scanner_warn, R.string.security_scanner_warn_hint),
         Triple(SKILL_SCANNER_OFF, R.string.security_scanner_off, R.string.security_scanner_off_hint),
     )
-    ModalBottomSheet(
+    QwenContentSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
+        title = stringResource(R.string.security_scanner_mode_title),
+        skipPartiallyExpanded = true,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .qwenSheetMaxHeight(0.9f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.security_scanner_mode_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = stringResource(R.string.security_scanner_mode_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            options.forEach { (mode, label, hint) ->
-                val selected = state.skillScannerMode == mode
-                QwenCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp)
-                        .clickable(enabled = !state.saving) { onPick(mode) },
+        Text(
+            text = stringResource(R.string.security_scanner_mode_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        options.forEach { (mode, label, hint) ->
+            val selected = state.skillScannerMode == mode
+            QwenCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .clickable(enabled = !state.saving) { onPick(mode) },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = if (selected) QwenIcons.shieldCheck else QwenIcons.shield,
-                            contentDescription = null,
-                            tint = if (selected) {
-                                MaterialTheme.colorScheme.secondary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier
-                                .padding(end = 10.dp)
-                                .size(18.dp),
+                    Icon(
+                        imageVector = if (selected) QwenIcons.shieldCheck else QwenIcons.shield,
+                        contentDescription = null,
+                        tint = if (selected) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier
+                            .padding(end = 10.dp)
+                            .size(18.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(label),
+                            style = MaterialTheme.typography.bodyMedium,
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(label),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                text = stringResource(hint),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (selected) {
-                            Text(
-                                text = stringResource(R.string.security_scanner_mode_selected),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary,
-                            )
-                        }
+                        Text(
+                            text = stringResource(hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (selected) {
+                        Text(
+                            text = stringResource(R.string.security_scanner_mode_selected),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
                     }
                 }
             }
@@ -478,90 +463,69 @@ private fun WhitelistSection(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ScannerDetailSheet(record: SkillScanRecord, onDismiss: () -> Unit) {
-    ModalBottomSheet(
+    QwenContentSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
+        title = stringResource(
+            R.string.security_scanner_detail_title,
+            record.skillName.ifBlank { "-" },
+        ),
+        subtitle = scannerRecordMeta(record),
+        skipPartiallyExpanded = true,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .qwenSheetMaxHeight(0.9f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-        ) {
+        if (record.findings.isEmpty()) {
             Text(
-                text = stringResource(
-                    R.string.security_scanner_detail_title,
-                    record.skillName.ifBlank { "-" },
-                ),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = scannerRecordMeta(record),
-                style = MaterialTheme.typography.labelSmall,
+                text = stringResource(R.string.security_scanner_detail_empty),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
             )
-            Spacer(Modifier.height(12.dp))
-            if (record.findings.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.security_scanner_detail_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                record.findings.forEach { finding ->
-                    QwenCard(modifier = Modifier.padding(bottom = 8.dp)) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = severityLabel(finding.severity),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = finding.title.ifBlank { record.skillName },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            if (finding.filePath.isNotBlank()) {
-                                DetailField(
-                                    label = stringResource(R.string.security_scanner_detail_file),
-                                    value = finding.lineNumber?.let { line ->
-                                        stringResource(
-                                            R.string.security_scanner_detail_file_line,
-                                            finding.filePath,
-                                            line,
-                                        )
-                                    } ?: finding.filePath,
-                                    monospace = true,
-                                )
-                            }
-                            if (finding.description.isNotBlank()) {
-                                DetailField(
-                                    label = stringResource(R.string.security_scanner_detail_description),
-                                    value = finding.description,
-                                )
-                            }
-                            if (finding.ruleId.isNotBlank()) {
-                                DetailField(
-                                    label = stringResource(R.string.security_scanner_detail_rule),
-                                    value = finding.ruleId,
-                                    monospace = true,
-                                )
-                            }
+        } else {
+            record.findings.forEach { finding ->
+                QwenCard(modifier = Modifier.padding(bottom = 8.dp)) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = severityLabel(finding.severity),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = finding.title.ifBlank { record.skillName },
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (finding.filePath.isNotBlank()) {
+                            DetailField(
+                                label = stringResource(R.string.security_scanner_detail_file),
+                                value = finding.lineNumber?.let { line ->
+                                    stringResource(
+                                        R.string.security_scanner_detail_file_line,
+                                        finding.filePath,
+                                        line,
+                                    )
+                                } ?: finding.filePath,
+                                monospace = true,
+                            )
+                        }
+                        if (finding.description.isNotBlank()) {
+                            DetailField(
+                                label = stringResource(R.string.security_scanner_detail_description),
+                                value = finding.description,
+                            )
+                        }
+                        if (finding.ruleId.isNotBlank()) {
+                            DetailField(
+                                label = stringResource(R.string.security_scanner_detail_rule),
+                                value = finding.ruleId,
+                                monospace = true,
+                            )
                         }
                     }
                 }

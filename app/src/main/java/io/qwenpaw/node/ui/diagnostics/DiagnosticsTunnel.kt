@@ -5,6 +5,7 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.local.AddressEntry
 import io.qwenpaw.node.data.local.AddressType
 import io.qwenpaw.node.data.terminal.SshTunnelState
+import io.qwenpaw.node.data.terminal.formatTunnelEndpoint
 
 /** 当前正在运行的那条隧道条目；网关同一时刻只保活一条。 */
 internal fun runningTunnelEntry(
@@ -71,9 +72,7 @@ internal fun tunnelStateText(context: Context, state: SshTunnelState): String = 
     SshTunnelState.Starting -> context.getString(R.string.tunnel_status_starting)
     is SshTunnelState.Running -> context.getString(
         R.string.tunnel_status_running,
-        state.localPort,
-        state.remoteHost,
-        state.remotePort,
+        formatTunnelEndpoint(state),
     )
     is SshTunnelState.Failed -> context.getString(R.string.tunnel_status_failed, state.reason)
     is SshTunnelState.NeedHostKey -> context.getString(R.string.tunnel_status_need_hostkey)

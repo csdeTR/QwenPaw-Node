@@ -62,6 +62,22 @@
                 android:value="Keep the SSH local forwarding tunnel alive while the app runs in the background." />
         </service>
 
+        <service
+            android:name=".notify.ChatMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keep monitoring running QwenPaw chats and notify when they finish." />
+        </service>
+
+        <activity
+            android:name=".notify.TunnelShortcutActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

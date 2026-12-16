@@ -51,6 +51,7 @@ import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.TransientNoticeHost
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenChip
+import io.qwenpaw.node.ui.design.QwenDialog
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSearchField
 import io.qwenpaw.node.ui.design.QwenSectionHeader
@@ -1057,29 +1058,17 @@ private fun RulesDialog(
             }
         }
     }
-    Dialog(
+    QwenDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        title = category?.let { ruleCategoryLabel(it) }
+            ?: stringResource(R.string.security_rules_open),
+        fullWidth = true,
+        scrollable = true,
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .heightIn(max = 620.dp),
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                DialogHeader(
-                    title = category?.let { ruleCategoryLabel(it) }
-                        ?: stringResource(R.string.security_rules_open),
-                    onDismiss = onDismiss,
-                )
                 QwenSearchField(
                     value = query,
                     onValueChange = {
@@ -1152,7 +1141,6 @@ private fun RulesDialog(
                     )
                 }
             }
-        }
     }
 }
 
@@ -1213,33 +1201,6 @@ private fun RuleRow(item: ToolGuardRuleItem, onToggle: (Boolean) -> Unit) {
     }
 }
 
-
-/** 全宽对话框的标题行：左侧标题、右侧关闭按钮，与项目其他全宽弹层一致。 */
-@Composable
-private fun DialogHeader(title: String, onDismiss: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
-        )
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onDismiss),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = QwenIcons.close,
-                contentDescription = stringResource(R.string.action_close),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-    }
-}
 
 /** 保存前的确认：逐条列出保存后的名单。 */
 @Composable

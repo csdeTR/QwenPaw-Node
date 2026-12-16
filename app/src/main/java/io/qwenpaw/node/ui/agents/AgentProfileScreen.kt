@@ -66,6 +66,7 @@ import io.qwenpaw.node.ui.design.QwenListRow
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenStickyActionBar
+import io.qwenpaw.node.ui.design.QwenSwitchRow
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 import java.io.ByteArrayOutputStream
@@ -363,15 +364,27 @@ fun AgentProfileScreen(
             }
 
             Spacer(Modifier.height(16.dp))
-            QwenSectionHeader(stringResource(R.string.agent_profile_brightness))
+            QwenSectionHeader(stringResource(R.string.agent_profile_opacity))
             Slider(
-                value = presentation.brightness,
+                value = presentation.opacity,
                 onValueChange = { value ->
-                    val next = presentation.copy(brightness = value).normalized()
+                    val next = presentation.copy(opacity = value).normalized()
                     presentation = next
-                    presentationStore.update(agent.id) { current -> current.copy(brightness = value) }
+                    presentationStore.update(agent.id) { current -> current.copy(opacity = value) }
                 },
-                valueRange = 0.5f..1.4f,
+                valueRange = 0f..1f,
+            )
+            QwenSwitchRow(
+                title = stringResource(R.string.agent_profile_background_scrim),
+                subtitle = stringResource(R.string.agent_profile_background_scrim_hint),
+                checked = presentation.backgroundScrim,
+                onCheckedChange = { checked ->
+                    val next = presentation.copy(backgroundScrim = checked).normalized()
+                    presentation = next
+                    presentationStore.update(agent.id) { current ->
+                        current.copy(backgroundScrim = checked)
+                    }
+                },
             )
             Text(
                 text = stringResource(R.string.agent_profile_blur) + " " +
@@ -479,20 +492,22 @@ private fun ProfilePreview(
             AgentBackgroundImage(
                 file = background.file,
                 frame = background.frame,
-                brightness = presentation.brightness,
+                opacity = presentation.opacity,
                 blurDp = presentation.blurDp,
                 modifier = Modifier.matchParentSize(),
             )
         }
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(surface.copy(alpha = 0.92f), surface.copy(alpha = 0.55f)),
+        if (presentation.backgroundScrim) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(surface.copy(alpha = 0.92f), surface.copy(alpha = 0.55f)),
+                        ),
                     ),
-                ),
-        )
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()

@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.remote.UploadConflictPolicy
+import io.qwenpaw.node.ui.chat.OptionDialog
+import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSegment
@@ -694,39 +696,15 @@ private fun WorkspaceList(
 
     if (showAddPrompt) {
         val candidates = entries.filter { !it.isDir && it.name !in promptFiles }
-        AlertDialog(
-            onDismissRequest = { showAddPrompt = false },
-            title = { Text(stringResource(R.string.workspace_prompt_add)) },
-            text = {
-                if (candidates.isEmpty()) {
-                    Text(stringResource(R.string.workspace_prompt_empty))
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .heightIn(max = 360.dp)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        candidates.forEach { entry ->
-                            Text(
-                                text = entry.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onTogglePrompt(entry.name, true)
-                                        showAddPrompt = false
-                                    }
-                                    .padding(vertical = 10.dp),
-                            )
-                        }
-                    }
-                }
+        OptionDialog(
+            title = stringResource(R.string.workspace_prompt_add),
+            items = candidates.map { entry -> OptionItem(key = entry.name, label = entry.name) },
+            onPick = { name ->
+                onTogglePrompt(name, true)
+                showAddPrompt = false
             },
-            confirmButton = {
-                TextButton(onClick = { showAddPrompt = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            onDismiss = { showAddPrompt = false },
+            emptyHint = stringResource(R.string.workspace_prompt_empty),
         )
     }
 }

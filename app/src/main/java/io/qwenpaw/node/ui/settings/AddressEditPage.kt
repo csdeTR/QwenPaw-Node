@@ -25,11 +25,21 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.local.AddressEntry
 import io.qwenpaw.node.data.local.AddressType
 import io.qwenpaw.node.data.terminal.SshKeyStore
+import io.qwenpaw.node.data.terminal.isWildcardTunnelBind
+import io.qwenpaw.node.data.terminal.normalizeTunnelBind
 import io.qwenpaw.node.ui.common.ChoiceDialog
 import io.qwenpaw.node.ui.theme.LocalCaptionColor
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+
+private enum class WildcardAction { SAVE, VERIFY }
+
+private fun normalizedTunnelDraft(entry: AddressEntry): AddressEntry {
+    val tunnel = entry.tunnel ?: return entry
+    if (entry.type != AddressType.SSH) return entry
+    return entry.copy(tunnel = tunnel.copy(localBind = normalizeTunnelBind(tunnel.localBind)))
+}
 
 /** 地址条目跨进程重建：草稿里的密码也是临时值，随状态一起恢复。 */
 private val AddressEntrySaver: Saver<AddressEntry, String> = Saver(
@@ -61,6 +71,7 @@ internal fun AddressEditPage(
         mutableStateOf(initial)
     }
     var askExit by remember { mutableStateOf(false) }
+    var wildcardConfirm by remember { mutableStateOf<WildcardAction?>(null) }
     var verifying by remember { mutableStateOf(false) }
     var verifyOutcome by remember { mutableStateOf<AddressVerifyOutcome?>(null) }
     val scope = rememberCoroutineScope()
@@ -74,13 +85,21 @@ internal fun AddressEditPage(
         if (dirty) askExit = true else onDiscard(draft)
     }
 
+    fun needsWildcardConfirm(): Boolean {
+        val prepared = normalizedTunnelDraft(draft)
+        if (prepared.type != AddressType.SSH) return false
+        val tunnel = prepared.tunnel ?: return false
+        return isWildcardTunnelBind(tunnel.localBind) && !tunnel.wildcardAcknowledged
+    }
+
     fun verify() {
         val verifyEntry = onVerifyEntry ?: return
         if (!canVerify) return
         verifying = true
         verifyOutcome = null
+        val prepared = normalizedTunnelDraft(draft)
         scope.launch {
-            verifyOutcome = verifyEntry(draft)
+            verifyOutcome = verifyEntry(prepared)
             verifying = false
         }
     }
@@ -93,7 +112,13 @@ internal fun AddressEditPage(
         bottomBar = {
             PrimaryBarButton(
                 text = stringResource(R.string.action_save),
-                onClick = { onSave(draft) },
+                onClick = {
+                    if (needsWildcardConfirm()) {
+                        wildcardConfirm = WildcardAction.SAVE
+                    } else {
+                        onSave(normalizedTunnelDraft(draft))
+                    }
+                },
             )
         },
     ) {
@@ -123,7 +148,13 @@ internal fun AddressEditPage(
                     } else {
                         LocalCaptionColor.current
                     },
-                    onClick = { verify() },
+                    onClick = {
+                        if (needsWildcardConfirm()) {
+                            wildcardConfirm = WildcardAction.VERIFY
+                        } else {
+                            verify()
+                        }
+                    },
                 )
                 if (verifying) {
                     Spacer(Modifier.width(8.dp))
@@ -157,9 +188,35 @@ internal fun AddressEditPage(
             ),
             onPick = { choice ->
                 askExit = false
-                if (choice == 0) onSave(draft) else onDiscard(draft)
+                if (choice == 0) {
+                    if (needsWildcardConfirm()) {
+                        wildcardConfirm = WildcardAction.SAVE
+                    } else {
+                        onSave(normalizedTunnelDraft(draft))
+                    }
+                } else {
+                    onDiscard(draft)
+                }
             },
             onDismiss = { askExit = false },
+        )
+    }
+
+    wildcardConfirm?.let { action ->
+        WildcardTunnelConfirmDialog(
+            onCancel = { wildcardConfirm = null },
+            onConfirm = {
+                wildcardConfirm = null
+                val prepared = normalizedTunnelDraft(draft)
+                val acknowledged = prepared.copy(
+                    tunnel = prepared.tunnel?.copy(wildcardAcknowledged = true),
+                )
+                draft = acknowledged
+                when (action) {
+                    WildcardAction.SAVE -> onSave(acknowledged)
+                    WildcardAction.VERIFY -> verify()
+                }
+            },
         )
     }
 }

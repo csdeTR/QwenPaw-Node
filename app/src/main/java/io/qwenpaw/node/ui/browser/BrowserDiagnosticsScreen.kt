@@ -46,7 +46,6 @@ import io.qwenpaw.node.data.model.BrowserChromeStatusDto
 import io.qwenpaw.node.data.model.BrowserSelfTestDto
 import io.qwenpaw.node.ui.TimeLabels
 import io.qwenpaw.node.ui.common.ConsoleHint
-import io.qwenpaw.node.ui.common.WebEntryDialog
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
@@ -80,7 +79,6 @@ fun BrowserDiagnosticsScreen(
     var showBackendLogs by remember { mutableStateOf(false) }
     var confirmRepair by remember { mutableStateOf(false) }
 
-    WebEntryDialog(pageKey = "browser-diagnostics", onOpenConsole = onOpenConsole)
 
     if (confirmRepair) {
         AlertDialog(

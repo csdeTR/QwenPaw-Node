@@ -58,6 +58,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import io.qwenpaw.node.ui.home.HomeActions
 import io.qwenpaw.node.ui.home.HomePreferencesStore
 import io.qwenpaw.node.ui.home.HomeRoute
+import io.qwenpaw.node.ui.home.HomeSubtitlesStore
 import io.qwenpaw.node.ui.home.HomeSettingsScreen
 import io.qwenpaw.node.ui.home.QuickEntryIds
 
@@ -109,6 +110,7 @@ class MainActivity : ComponentActivity() {
         // 进程可能从旧语言启动，Activity 重建时这里刷新一次，存活的 ViewModel 才能取到新语言。
         Texts.install(this)
         handleTerminalIntent(intent)
+        handleChatIntent(intent)
         // 先按持久化偏好定方向，避免首帧先横屏再转竖屏。
         applyLockPortrait(AppViewModel.readLockPortrait(this))
         val app = application as QwenPawApp
@@ -142,6 +144,12 @@ class MainActivity : ComponentActivity() {
                             Text(stringResource(R.string.action_cancel))
                         }
                     },
+                )
+            }
+            if (gatewayTunnelState is io.qwenpaw.node.data.terminal.SshTunnelState.NeedSecurityConfirm) {
+                io.qwenpaw.node.ui.settings.WildcardTunnelConfirmDialog(
+                    onCancel = { app.tunnelGateway.stop() },
+                    onConfirm = { app.tunnelGateway.acknowledgeWildcard() },
                 )
             }
             // 用户在外观设置里切换「锁定竖屏」后立即生效。
@@ -232,12 +240,23 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleTerminalIntent(intent)
+        handleChatIntent(intent)
     }
 
     private fun handleTerminalIntent(intent: Intent?) {
         if (intent?.action != ACTION_OPEN_TERMINAL) return
         io.qwenpaw.node.notify.TerminalSessionNotifier.requestOpen()
         intent.action = null
+    }
+
+    private fun handleChatIntent(intent: Intent?) {
+        if (intent?.action != ACTION_OPEN_CHAT) return
+        val chatId = intent.getStringExtra(EXTRA_CHAT_ID)?.takeIf { it.isNotBlank() }
+        if (chatId != null) {
+            io.qwenpaw.node.notify.ChatOutputNotifier.requestOpen(chatId)
+        }
+        intent.action = null
+        intent.removeExtra(EXTRA_CHAT_ID)
     }
 
     private fun applyLockPortrait(locked: Boolean) {
@@ -250,6 +269,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_OPEN_TERMINAL = "io.qwenpaw.node.action.OPEN_TERMINAL"
+        const val ACTION_OPEN_CHAT = "io.qwenpaw.node.action.OPEN_CHAT"
+        const val EXTRA_CHAT_ID = "chat_id"
     }
 }
 
@@ -324,6 +345,10 @@ private fun QwenPawNav(
     var homePreferences by remember {
         mutableStateOf(homePreferencesStore.load().normalized())
     }
+    val homeSubtitlesStore = remember { HomeSubtitlesStore(context) }
+    var homeSubtitles by remember {
+        mutableStateOf(homeSubtitlesStore.effective())
+    }
     val agentPresentationStore = remember { io.qwenpaw.node.ui.agents.AgentPresentationStore(context) }
     // 智能体背景与首页卡片跟随实际生效的明暗，而不是再解析一次主题模式。
     val darkTheme = io.qwenpaw.node.ui.theme.LocalQwenDarkTheme.current
@@ -348,6 +373,13 @@ private fun QwenPawNav(
         io.qwenpaw.node.notify.TerminalSessionNotifier.openRequests.collect {
             if (currentPage != AppPage.TERMINAL) navigator.open(AppRoutes.TERMINAL)
             io.qwenpaw.node.notify.TerminalSessionNotifier.consumeOpen()
+        }
+    }
+    LaunchedEffect(Unit) {
+        io.qwenpaw.node.notify.ChatOutputNotifier.openRequests.collect { chatId ->
+            chatVm.openChat(chatId)
+            if (currentPage != AppPage.CHAT) navigator.open(AppRoutes.CHAT)
+            io.qwenpaw.node.notify.ChatOutputNotifier.consumeOpen()
         }
     }
 
@@ -1101,6 +1133,7 @@ private fun QwenPawNav(
             inboxUnread = inboxUnread,
             lastChatId = lastChatId,
             preferences = homePreferences,
+            subtitles = homeSubtitles,
             presentationStore = agentPresentationStore,
             darkTheme = darkTheme,
             avatarVersion = avatarVersion,
@@ -1346,6 +1379,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onUiScale = viewModel::setUiScale,
                     onChatScale = viewModel::setChatScale,
                     onPagePadding = viewModel::setPagePadding,
+                    cardRadius = appState.cardRadius,
                     onCardRadius = viewModel::setCardRadius,
                     onRunAppearanceOnboarding = { viewModel.setAppearanceOnboarded(false) },
                     onUseMiSans = viewModel::setUseMiSans,
@@ -2449,6 +2483,16 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     homePreferencesStore.save(next)
                 },
                 onBack = { navigator.back() },
+                subtitles = homeSubtitles,
+                onSubtitlesChange = { next ->
+                    if (next == null) {
+                        homeSubtitles = homeSubtitlesStore.defaults()
+                        homeSubtitlesStore.reset()
+                    } else {
+                        homeSubtitles = next
+                        homeSubtitlesStore.save(next)
+                    }
+                },
             )
             AppPage.TABBAR_SETTINGS -> io.qwenpaw.node.ui.shell.TabBarSettingsScreen(
                 tabs = appTabs,

@@ -1,7 +1,6 @@
 package io.qwenpaw.node.preview
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
@@ -13,7 +12,6 @@ import io.qwenpaw.node.ui.agents.AgentPresentationStore
 import io.qwenpaw.node.ui.agents.AgentProfileScreen
 import io.qwenpaw.node.ui.agents.PortabilityImportScreen
 import io.qwenpaw.node.ui.agents.PortabilityUiState
-import io.qwenpaw.node.ui.common.LocalSuppressWebEntryDialog
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.mcp.McpActions
 import io.qwenpaw.node.ui.mcp.McpScreen
@@ -33,9 +31,7 @@ private fun Shell(content: @Composable () -> Unit) {
     Texts.installResolver { id, args ->
         if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
     }
-    CompositionLocalProvider(LocalSuppressWebEntryDialog provides true) {
-        QwenPawTheme(mode = ThemeMode.LIGHT) { content() }
-    }
+    QwenPawTheme(mode = ThemeMode.LIGHT) { content() }
 }
 
 @PreviewTest

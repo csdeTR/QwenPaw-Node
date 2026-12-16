@@ -1,17 +1,12 @@
 package io.qwenpaw.node.ui.chat
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -25,16 +20,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.ThinkingControlDto
 import io.qwenpaw.node.data.model.ThinkingValueDto
+import io.qwenpaw.node.ui.design.QwenDialog
 import io.qwenpaw.node.ui.theme.QwenIcons
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -60,86 +52,54 @@ internal fun ThinkingDialog(
     onDismiss: () -> Unit,
 ) {
     val scale = remember(control) { ThinkingScale.of(control) }
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(vertical = 14.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 18.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.thinking_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
+    QwenDialog(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.thinking_title),
+        footer = if (scale == null) {
+            null
+        } else {
+            {
+                Row(
                     modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.End,
                 ) {
-                    Icon(
-                        imageVector = QwenIcons.close,
-                        contentDescription = stringResource(R.string.action_close),
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            if (scale == null) {
-                Text(
-                    text = stringResource(R.string.thinking_unsupported),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                )
-                return@Column
-            }
-
-            if (scale.isEffort) {
-                EffortSlider(scale, value, effective, onSet)
-            } else {
-                BudgetSlider(scale, value, effective, onSet)
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                val following = thinkingFollowsDefault(value)
-                TextButton(onClick = { onSet("inherit", null) }) {
-                    if (following) {
-                        Icon(
-                            imageVector = QwenIcons.check,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.primary,
+                    val following = thinkingFollowsDefault(value)
+                    TextButton(onClick = { onSet("inherit", null) }) {
+                        if (following) {
+                            Icon(
+                                imageVector = QwenIcons.check,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text(
+                            text = stringResource(R.string.thinking_follow_default_action),
+                            color = if (following) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.secondary
+                            },
                         )
-                        Spacer(Modifier.width(4.dp))
                     }
-                    Text(
-                        text = stringResource(R.string.thinking_follow_default_action),
-                        color = if (following) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.secondary
-                        },
-                    )
                 }
             }
+        },
+    ) {
+        if (scale == null) {
+            Text(
+                text = stringResource(R.string.thinking_unsupported),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+            )
+        } else if (scale.isEffort) {
+            EffortSlider(scale, value, effective, onSet)
+        } else {
+            BudgetSlider(scale, value, effective, onSet)
         }
     }
 }
