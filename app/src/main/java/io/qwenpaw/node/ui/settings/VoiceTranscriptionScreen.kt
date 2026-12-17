@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.design.QwenCard
@@ -32,6 +33,9 @@ fun VoiceTranscriptionScreen(
     onProviderType: (String) -> Unit,
     onProvider: (String) -> Unit,
     onModel: (String) -> Unit,
+    onInstallLocalWhisper: () -> Unit = {},
+    onEnableLocalWhisper: () -> Unit = {},
+    onRefreshLocalWhisper: () -> Unit = {},
 ) {
     LaunchedEffect(Unit) { onLoad() }
     Scaffold(
@@ -59,14 +63,26 @@ fun VoiceTranscriptionScreen(
                 onTranscriptionModel = onModel,
             )
             if (state.audioMode != "native") {
-                VoiceCapabilityCard(state)
+                VoiceCapabilityCard(
+                    state = state,
+                    onInstall = onInstallLocalWhisper,
+                    onEnable = onEnableLocalWhisper,
+                    onRefresh = onRefreshLocalWhisper,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun VoiceCapabilityCard(state: VoiceServerUiState) {
+private fun VoiceCapabilityCard(
+    state: VoiceServerUiState,
+    onInstall: () -> Unit,
+    onEnable: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val local = state.localWhisper
+    val newApi = local != null && (local.state.isNotBlank() || local.pluginStatus.isNotBlank())
     QwenSectionHeader(stringResource(R.string.voice_capability_title))
     QwenCard {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -78,7 +94,54 @@ private fun VoiceCapabilityCard(state: VoiceServerUiState) {
                 label = stringResource(R.string.voice_capability_whisper),
                 ok = state.whisperInstalled,
             )
-            if (state.providerType == "local_whisper" && !state.localWhisperAvailable) {
+            if (newApi && local != null) {
+                val stateRes = when (local.state) {
+                    "missing" -> R.string.voice_local_plugin_missing
+                    "disabled" -> R.string.voice_local_plugin_disabled
+                    "installing" -> R.string.voice_local_installing
+                    "needs_confirmation" -> R.string.voice_local_needs_confirmation
+                    "missing_dependencies" -> R.string.voice_local_missing_deps
+                    "failed" -> R.string.voice_local_failed
+                    "inactive" -> R.string.voice_local_inactive
+                    "ready" -> R.string.voice_local_ready
+                    else -> R.string.voice_local_inactive
+                }
+                Text(
+                    text = stringResource(stateRes),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (local.available) MaterialTheme.colorScheme.secondary
+                    else MaterialTheme.colorScheme.error,
+                )
+                local.error?.takeIf { it.isNotBlank() }?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val canInstall = local.state != "installing" && !state.localWhisperBusy &&
+                        local.state != "needs_confirmation"
+                    if (canInstall && local.state != "ready" && local.state != "disabled") {
+                        TextButton(onClick = onInstall, enabled = !state.localWhisperBusy) {
+                            Text(
+                                stringResource(
+                                    if (local.pluginInstalled) R.string.voice_local_action_retry
+                                    else R.string.voice_local_action_install,
+                                ),
+                            )
+                        }
+                    }
+                    if (local.pluginInstalled && !local.pluginEnabled && local.state == "disabled") {
+                        TextButton(onClick = onEnable, enabled = !state.localWhisperBusy) {
+                            Text(stringResource(R.string.voice_local_action_enable))
+                        }
+                    }
+                    TextButton(onClick = onRefresh, enabled = !state.localWhisperBusy) {
+                        Text(stringResource(R.string.voice_local_action_refresh))
+                    }
+                }
+            } else if (state.providerType == "local_whisper" && !state.localWhisperAvailable) {
                 Text(
                     text = stringResource(R.string.voice_local_missing),
                     style = MaterialTheme.typography.labelSmall,

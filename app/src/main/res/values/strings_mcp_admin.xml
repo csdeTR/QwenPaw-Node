@@ -132,4 +132,15 @@
     <string name="mcp_import_result_conflict">标识已存在，已跳过</string>
     <string name="mcp_import_result_failed">失败：%1$s</string>
     <string name="mcp_import_unnamed">未填写标识</string>
+    <string name="mcp_plugin_not_installed">MCP 插件尚未安装</string>
+    <string name="mcp_plugin_disabled">MCP 插件已安装但未启用</string>
+    <string name="mcp_plugin_failed">MCP 插件加载失败</string>
+    <string name="mcp_plugin_inactive">MCP 插件未就绪</string>
+    <string name="mcp_plugin_unavailable_hint">安装并启用 MCP 插件后，邮件与 ACP 等依赖 MCP 的功能才可使用。配置仍可查看与编辑。</string>
+    <string name="mcp_plugin_action_activate">安装并启用</string>
+    <string name="mcp_plugin_action_enable">启用 MCP 插件</string>
+    <string name="mcp_plugin_action_repair">修复 MCP 插件</string>
+    <string name="mcp_plugin_action_update">更新到 %1$s</string>
+    <string name="mcp_plugin_busy">正在处理 MCP 插件…</string>
+    <string name="mcp_plugin_failed_action">操作失败：%1$s</string>
 </resources>

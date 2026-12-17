@@ -15,6 +15,7 @@ import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.i18n.Texts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -269,6 +270,9 @@ data class VoiceServerUiState(
     val ffmpegInstalled: Boolean = false,
     val whisperInstalled: Boolean = false,
     val localWhisperAvailable: Boolean = false,
+    /** 2.3.1 扩展状态；旧服务端只有前三个布尔量。 */
+    val localWhisper: io.qwenpaw.node.data.model.LocalWhisperStatusDto? = null,
+    val localWhisperBusy: Boolean = false,
 )
 
 internal const val SKILL_SCANNER_BLOCK = "block"
@@ -1147,10 +1151,88 @@ class SettingsConfigViewModel(
                     ffmpegInstalled = snap.localWhisper?.ffmpegInstalled == true,
                     whisperInstalled = snap.localWhisper?.whisperInstalled == true,
                     localWhisperAvailable = snap.localWhisper?.available == true,
+                    localWhisper = snap.localWhisper,
                 )
             }.onFailure { e ->
                 _voice.update { it.copy(loading = false, loaded = true, error = ErrorText.of(e)) }
             }
+        }
+    }
+
+    /** 安装/修复本地 Whisper 插件，并在服务端准备期间轮询状态。 */
+    fun installLocalWhisper() {
+        val conn = connection() ?: return
+        if (_voice.value.localWhisperBusy) return
+        _voice.update { it.copy(localWhisperBusy = true, error = null, notice = null) }
+        scope.launch {
+            val started = runCatching {
+                withContext(Dispatchers.IO) { api.installLocalWhisper(conn) }
+            }
+            started.onFailure { e ->
+                _voice.update { it.copy(localWhisperBusy = false, error = ErrorText.of(e)) }
+                return@launch
+            }
+            var status = started.getOrNull()
+            _applyLocalWhisper(status)
+            var attempts = 0
+            while (status?.state == "installing" && attempts < 90) {
+                delay(2_000)
+                attempts++
+                status = runCatching {
+                    withContext(Dispatchers.IO) { api.localWhisperStatus(conn) }
+                }.getOrNull() ?: status
+                _applyLocalWhisper(status)
+            }
+            _voice.update { it.copy(localWhisperBusy = false) }
+        }
+    }
+
+    /** 启用已安装的本地 Whisper 插件并刷新状态。 */
+    fun enableLocalWhisper() {
+        val conn = connection() ?: return
+        if (_voice.value.localWhisperBusy) return
+        _voice.update { it.copy(localWhisperBusy = true, error = null, notice = null) }
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { api.setPluginEnabled(conn, "local-whisper", true) }
+            }.onFailure { e ->
+                _voice.update { it.copy(localWhisperBusy = false, error = ErrorText.of(e)) }
+                return@launch
+            }
+            val status = runCatching {
+                withContext(Dispatchers.IO) { api.localWhisperStatus(conn) }
+            }.getOrNull()
+            _applyLocalWhisper(status)
+            _voice.update { it.copy(localWhisperBusy = false) }
+        }
+    }
+
+    /** 只刷新本地 Whisper 状态，不重载整页其余语音设置。 */
+    fun refreshLocalWhisper() {
+        val conn = connection() ?: return
+        if (_voice.value.localWhisperBusy) return
+        _voice.update { it.copy(localWhisperBusy = true, error = null) }
+        scope.launch {
+            val status = runCatching {
+                withContext(Dispatchers.IO) { api.localWhisperStatus(conn) }
+            }
+            status.onFailure { e ->
+                _voice.update { it.copy(localWhisperBusy = false, error = ErrorText.of(e)) }
+            }
+            status.onSuccess { _applyLocalWhisper(it) }
+            _voice.update { it.copy(localWhisperBusy = false) }
+        }
+    }
+
+    private fun _applyLocalWhisper(status: io.qwenpaw.node.data.model.LocalWhisperStatusDto?) {
+        if (status == null) return
+        _voice.update {
+            it.copy(
+                ffmpegInstalled = status.ffmpegInstalled,
+                whisperInstalled = status.whisperInstalled,
+                localWhisperAvailable = status.available,
+                localWhisper = status,
+            )
         }
     }
 

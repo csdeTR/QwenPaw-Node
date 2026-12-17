@@ -5,6 +5,7 @@ import io.qwenpaw.node.data.model.AcpNodeRuntimeDto
 import io.qwenpaw.node.data.model.HarnessProviderDto
 import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.ErrorText
+import io.qwenpaw.node.data.remote.isMcpPluginUnavailable
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.i18n.Texts
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +54,8 @@ data class AcpUiState(
     val loaded: Boolean = false,
     val error: String? = null,
     val notice: String? = null,
+    /** ACP 启用失败且原因是 MCP 插件不可用，界面给出跳转 MCP 页的入口。 */
+    val mcpUnavailable: Boolean = false,
 )
 
 /** 登录返回的展示字段。`url` 非空时界面提供「打开浏览器」。 */
@@ -207,7 +210,7 @@ class RuntimeConfigViewModel(
     }
 
     fun dismissAcpNotice() {
-        _acp.update { it.copy(notice = null, error = null) }
+        _acp.update { it.copy(notice = null, error = null, mcpUnavailable = false) }
     }
 
     // ---------------- 智能体附加设置 ----------------

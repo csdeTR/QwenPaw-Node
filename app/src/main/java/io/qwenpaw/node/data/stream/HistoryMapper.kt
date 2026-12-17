@@ -5,6 +5,7 @@ import io.qwenpaw.node.data.model.ContentBlockDto
 import io.qwenpaw.node.data.model.MessageDto
 import io.qwenpaw.node.ui.i18n.Texts
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 
 /** UI 层的消息角色。 */
@@ -24,7 +25,29 @@ data class ToolCard(
      * 界面上要的是文件卡片，不是那一串字节。
      */
     val delivered: List<DeliveredFile> = emptyList(),
+    /** Shell 工具参数里的展示标题；缺失时为 null。 */
+    val title: String? = null,
 )
+
+/** 服务端 shell 工具名；2.3.1 起参数里带展示用 `title`。 */
+const val SHELL_TOOL_NAME = "execute_shell_command"
+
+private fun shellArgs(name: String, arguments: String): kotlinx.serialization.json.JsonObject? {
+    if (name != SHELL_TOOL_NAME) return null
+    return runCatching {
+        kotlinx.serialization.json.Json.parseToJsonElement(arguments).jsonObject
+    }.getOrNull()
+}
+
+/** 取 shell 工具参数中的 `title`；缺失或解析失败返回 null。 */
+fun shellToolTitle(name: String, arguments: String): String? =
+    (shellArgs(name, arguments)?.get("title") as? kotlinx.serialization.json.JsonPrimitive)
+        ?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+
+/** 取 shell 工具参数中的 `command`；用于标题缺失时的回退。 */
+fun shellToolCommand(name: String, arguments: String): String? =
+    (shellArgs(name, arguments)?.get("command") as? kotlinx.serialization.json.JsonPrimitive)
+        ?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
 
 /** 渲染用的消息单元。 */
 data class ChatMessage(
@@ -68,6 +91,18 @@ data class ChatMessage(
      * 否则每一段正文都会重复一遍同样的数字。
      */
     val turnEnd: Boolean = false,
+    /** 服务端 transcript 位置里的 turn_id，用于回合分支（fork）。 */
+    val turnId: String? = null,
+    /** 客户端幂等标识；运行中修正（steer）消息据此与回执对齐。 */
+    val clientMessageId: String? = null,
+    /** `steer` 表示运行中追加的修正消息。 */
+    val inputKind: String? = null,
+    /** 同一轮内的消息顺序（`qwenpaw_transcript_position.ordinal`）。 */
+    val ordinal: Int? = null,
+    /** 修正消息所属的用户消息 id；助手分段按此归组。 */
+    val afterUserMessageId: String? = null,
+    /** 本地修正回执状态（submitting/accepted/applied/failed/unknown），已落库消息为空。 */
+    val steerStatus: String? = null,
 ) {
     enum class Kind { TEXT, REASONING, TOOL, IMAGE }
 }
@@ -90,7 +125,8 @@ object HistoryMapper {
         // 因此要记住每个 call_id 的参数，配对时才取得到文件名。
         val argsByCallId = mutableMapOf<String, String>()
 
-        messages.forEachIndexed { index, dto ->
+        val ordered = orderByTranscriptPosition(messages)
+        ordered.forEachIndexed { index, dto ->
             // 这一条 dto 可能拆成多个渲染单元（文字 + 图片），
             // 记住起点，处理完再统一把 metadata 盖上去。
             val firstOfDto = out.size
@@ -103,10 +139,13 @@ object HistoryMapper {
                 "plugin_call" -> {
                     val data = firstData(dto) ?: return@forEachIndexed
                     val callId = data.string("call_id").orEmpty()
+                    val toolName = data.string("name").orEmpty()
+                    val toolArgs = data.string("arguments").orEmpty()
                     val card = ToolCard(
                         callId = callId,
-                        name = data.string("name").orEmpty(),
-                        arguments = data.string("arguments").orEmpty(),
+                        name = toolName,
+                        arguments = toolArgs,
+                        title = shellToolTitle(toolName, toolArgs),
                     )
                     toolIndex[callId] = out.size
                     argsByCallId[callId] = card.arguments
@@ -153,6 +192,7 @@ object HistoryMapper {
                                 output = output,
                                 done = true,
                                 delivered = delivered,
+                                title = shellToolTitle(name, argsByCallId[callId].orEmpty()),
                             ),
                         )
                     }
@@ -260,6 +300,7 @@ object HistoryMapper {
             val meta = dto.metadata
             if (out.size > firstOfDto) {
                 val stats = turnStatsOf(dto)
+                val position = meta?.transcriptPosition
                 for (i in firstOfDto until out.size) {
                     out[i] = out[i].copy(
                         timestamp = meta?.timestamp,
@@ -267,11 +308,31 @@ object HistoryMapper {
                         senderName = meta?.originalName,
                         originalId = meta?.originalId,
                         stats = stats,
+                        turnId = position?.turnId?.takeIf { it.isNotBlank() },
+                        ordinal = position?.ordinal,
+                        clientMessageId = meta?.clientMessageId,
+                        inputKind = meta?.inputKind,
+                        afterUserMessageId = meta?.afterUserMessageId,
                     )
                 }
             }
         }
         return uniqueIds(markTurnEnd(out))
+    }
+
+    /** 服务端历史偶尔按落库顺序返回；有 transcript ordinal 且非单调时按 ordinal 排序。 */
+    private fun orderByTranscriptPosition(messages: List<MessageDto>): List<MessageDto> {
+        fun rank(dto: MessageDto): Int =
+            dto.metadata?.transcriptPosition?.ordinal ?: Int.MAX_VALUE
+
+        var outOfOrder = false
+        for (i in 1 until messages.size) {
+            if (rank(messages[i]) < rank(messages[i - 1])) {
+                outOfOrder = true
+                break
+            }
+        }
+        return if (outOfOrder) messages.sortedBy(::rank) else messages
     }
 
     /**

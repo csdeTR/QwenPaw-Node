@@ -43,6 +43,14 @@ fun ApprovalBanner(
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
+            approvalBehaviorLabel(approval.approvalBehavior)?.let { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
             val summary = approval.resultSummary ?: approval.reasoning
             if (!summary.isNullOrBlank()) {
                 Text(
@@ -74,4 +82,14 @@ fun ApprovalBanner(
             }
         }
     }
+}
+
+/** 审批范围短标签；`unknown` 与未声明的值不显示。 */
+@Composable
+private fun approvalBehaviorLabel(behavior: String?): String? = when (behavior) {
+    "once" -> stringResource(R.string.approval_behavior_once)
+    "session_rule" -> stringResource(R.string.approval_behavior_session_rule)
+    "strict" -> stringResource(R.string.approval_behavior_strict)
+    "session_app" -> stringResource(R.string.approval_behavior_session_app)
+    else -> null
 }

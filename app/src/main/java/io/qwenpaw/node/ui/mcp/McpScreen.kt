@@ -95,6 +95,8 @@ data class McpActions(
     val onRefreshOAuth: () -> Unit = {},
     val onRevokeOAuth: () -> Unit = {},
     val onConsumeOAuthUrl: () -> Unit = {},
+    val onActivatePlugin: () -> Unit = {},
+    val onUpdatePlugin: () -> Unit = {},
 )
 
 /**
@@ -310,6 +312,74 @@ private fun McpList(
             .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val plugin = state.plugin
+        if (plugin != null && (!plugin.available || plugin.status != "active" || plugin.update != null)) {
+            CardBox {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = if (plugin.status == "active" && plugin.available) {
+                            stringResource(R.string.mcp_plugin_action_update, plugin.update?.version.orEmpty())
+                        } else {
+                            stringResource(
+                                when {
+                                    !plugin.installed -> R.string.mcp_plugin_not_installed
+                                    plugin.status == "failed" -> R.string.mcp_plugin_failed
+                                    !plugin.enabled -> R.string.mcp_plugin_disabled
+                                    else -> R.string.mcp_plugin_inactive
+                                },
+                            )
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    if (plugin.status != "active" || !plugin.available) {
+                        Text(
+                            text = stringResource(R.string.mcp_plugin_unavailable_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (state.pluginBusy) {
+                        Text(
+                            text = stringResource(R.string.mcp_plugin_busy),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (plugin.status != "active" || !plugin.available) {
+                            val actionRes = when {
+                                !plugin.installed || plugin.status == "failed" -> R.string.mcp_plugin_action_activate
+                                !plugin.enabled -> R.string.mcp_plugin_action_enable
+                                else -> R.string.mcp_plugin_action_repair
+                            }
+                            ActionChip(
+                                text = stringResource(actionRes),
+                                onClick = actions.onActivatePlugin,
+                                enabled = !state.pluginBusy,
+                            )
+                        }
+                        plugin.update?.let { update ->
+                            ActionChip(
+                                text = stringResource(R.string.mcp_plugin_action_update, update.version),
+                                onClick = actions.onUpdatePlugin,
+                                enabled = !state.pluginBusy,
+                            )
+                        }
+                    }
+                    state.pluginError?.let { message ->
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

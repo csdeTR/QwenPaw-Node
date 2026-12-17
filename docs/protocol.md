@@ -1538,10 +1538,10 @@ webp 这种没有内联字节，客户端要自己把 `file://` 绝对路径换�
 | GET | `/api/workspace/transcription-provider-type` | `{"transcription_provider_type":"disabled"\|"whisper_api"\|"local_whisper"}` |
 | GET/PUT | `/api/workspace/transcription-provider` | `{"provider_id":""}`，空串表示未选定 |
 | GET | `/api/workspace/transcription-providers` | `{"providers":[{id,name,available}],"configured_provider_id":""}` |
-| GET | `/api/workspace/local-whisper-status` | `{"available":false,"ffmpeg_installed":false,"whisper_installed":false}` |
+| GET | `/api/workspace/local-whisper-status` | `{"available":false,"ffmpeg_installed":false,"whisper_installed":false}`；2.3.1 起另含插件字段，见第 41 节 |
 | GET/PUT | `/api/workspace/audio-mode` | `{"audio_mode":"auto"\|"native"}` |
 
-客户端只用前四组；`audio-mode` 是「收到的语音消息如何交给模型」的服务端策略，`local-whisper-status` 只用于判定 `local_whisper` 档位是否装齐依赖。
+客户端只用前四组；`audio-mode` 是「收到的语音消息如何交给模型」的服务端策略，`local-whisper-status` 只用于判定 `local_whisper` 档位是否装齐依赖。2.3.1 起本地 Whisper 改为插件提供，安装走 `POST /api/workspace/local-whisper-install`（202），启用走 `POST /api/plugins/local-whisper/enabled`，详见第 41 节。
 
 ### 28.1 `transcribe` 的四套失败形状
 
@@ -2354,6 +2354,8 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
 | `repair` | 修复建议；未安装时为 `{"action":"install","plugin_id":"…","source":"bundled:dingtalk"}` |
 | `defaults` | 该频道的默认配置 |
 | `config_fields` | 配置表单元数据（配置表单使用） |
+| `update` | 2.3.1 起：`{installed_version, version, source}`，有新版本时出现，见第 41 节 |
+| `diagnostic` | 2.3.1 起：插件诊断信息 |
 
 **2.3.0 起内置频道也是插件**：qp-test 初始所有频道 `availability=missing_code`、
 `qrcode_available=false`。硬编码「微信/企业微信/钉钉/飞书/QQ 可扫码」在 2.3.0 上会全部失效。
@@ -2384,6 +2386,8 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
 `qrcode_available` 变 true。安装成功不等于立即可用，客户端应稍后重查 `schemas`。
 
 ### 本地模型
+
+2.3.1 起本地模型由 `local-llamacpp` 插件提供，插件缺失或未加载时以下端点回 404 或 503；客户端据此读取插件列表与目录并给出安装、启用或重装引导，详见第 41 节。
 
 核心端点：
 
@@ -2561,3 +2565,41 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
   客户端优先 `zh-CN`，并为已知字段名补中文映射。
 - 二维码授权与 Console 一致放在频道配置页；`qrcode_available` 为真才显示入口，
   `missing_code` 时显示安装动作。
+
+---
+
+## 41、上游 2.3.1 插件化与新聊天能力（客户端 1.0.5）
+
+以下形状来自上游 2.3.1 源码与本地单测中的报文核对；客户端不按版本号分支，全部以端点可用性与错误码判定，2.3.0.post1 上缺失的路由回退到既有流程。
+
+### 插件门禁与 MCP
+
+- MCP 插件：`GET /api/mcp-plugin` 返回 `{id,installed,enabled,status,available,version,diagnostics,update?,workspace?,legacy_mcp_archived,official_plugins_path}`；`status` 实测含 `not_installed`、`disabled`、`failed`、`active`。`POST /api/mcp-plugin/install` 安装或修复；更新走通用 `POST /api/plugins/install {source, force:true}`，来源取自插件目录或 `update.source`（内置 `bundled:qwenpaw-mcp`）。`workspace.needs_review` 为真时提示待复核。
+- 插件不可用时 MCP 写操作返回 `503`，`detail` 为 `{code:"mcp_plugin_unavailable", message:"…"}`。客户端保留 `errorCode`，同时保留原始 `detail` 字符串给既有的冲突解析使用，并在访问控制与运行时 ACP 页面给出前往 MCP 页面的入口。
+- OAuth：`GET /api/mcp/oauth/status/{key}?session_id=` 支持会话标识（含 `/` 等字符需逐段编码），响应新增 `attempt_status` 字段。
+- 插件目录：`GET /api/plugins/catalog` 的条目含 `id/plugin_id/install_url/installed/installed_version/upgrade_available`；`GET /api/plugins` 的行新增 `status` 与 `diagnostics`；启用仍为 `POST /api/plugins/{id}/enabled {enabled, interrupt_tasks}`。
+
+### 本地 Whisper 与本地模型
+
+- `GET /api/workspace/local-whisper-status` 在 2.3.1 新增 `plugin_installed`、`plugin_enabled`、`plugin_status`、`state`、`error`、`dependency_upgrade`；`state` 取值 `missing/disabled/installing/needs_confirmation/missing_dependencies/failed/inactive/ready`。`POST /api/workspace/local-whisper-install` 返回 202（异步安装，需轮询状态），启用走 `POST /api/plugins/local-whisper/enabled`。
+- 本地模型由 `local-llamacpp` 插件提供。插件缺失或未加载时 `/api/local-models/*` 返回 404 或 503；客户端读取 `GET /api/plugins` 与 `/api/plugins/catalog` 区分「插件未安装 / 已停用 / 加载失败 / 旧版服务端不支持」，缺失时用 `install_url` 调 `POST /api/plugins/install`（已安装或存在升级时 `force=true`），停用时调启用，操作后复查。
+
+### 频道插件
+
+- 2.3.1 起频道 schema 行新增 `update {installed_version, version, source}` 与 `diagnostic`；`update.source` 非空表示有新版本，客户端展示版本并用 `force=true` 更新插件，更新后延时重查。飞书字段新增 `ignore_mention_all`。
+- 频道列表在存在可更新版本时显示「插件有新版本 x」。
+
+### 聊天：分支、修正与上下文
+
+- 会话列表与历史请求统一带 `include_app_owned=false`。
+- 历史响应新增 `steer_scope`、`steer {active_turn_id, needs_sync, receipts_by_turn}`、`turn_fork_capabilities {turn_id: bool}`、`history` 与 `context_state {generation, usage:{context_usage}}`。上下文用量优先取 `context_state.usage.context_usage`，为空时回退到最后一条消息 `metadata.metadata.qwenpaw_turn_usage.context_usage`。
+- 分支：`GET /api/chats/{id}/fork-capability?turn_id=` 返回 `{can_fork, reason}`；`POST /api/chats/{id}/fork {turn_id}` 返回新 `ChatSpecDto`。消息元数据 `qwenpaw_transcript_position {turn_id, turn_seq, ordinal}` 提供 `turnId` 与排序位置。
+- 运行中修正：`GET /api/chats/{id}/steer?turn_id=` 返回 `{scope, turn_id, can_steer, needs_sync, reason, receipts}`；`POST /api/chats/{id}/steer {turn_id, client_message_id, content:[{type:"text", text}]}` 返回回执 `{turn_id, client_message_id, user_message_id, content, append_seq, revision, status, created_at, reason, message}`，`status` 取 `accepted/applied/failed/unknown` 等。消息元数据新增 `client_message_id`、`input_kind=steer`、`after_user_message_id`。4xx 视为明确失败，网络异常标为未知。
+- SSE 解析新增 `replay_end` 与 `reconnect_required`；后者按重连需重新同步处理并提示。
+
+### 运行配置与其他
+
+- 长期记忆 `reme_light_memory_config.memory_model` 为 `{provider_id, model}` 或 `null`，也兼容裸模型名字符串；客户端在未改动时保留原始 JSON，设置时写对象，清除时写 `null`。
+- `ApprovalDto` 新增 `approval_behavior`，取 `once`、`session_rule`、`strict`、`session_app`、`unknown`；仅用于横幅标签展示，不改变按钮行为。
+- Shell 工具 `execute_shell_command` 参数新增展示用 `title`；工具调用参数可能是 JSON 对象，客户端统一转成 JSON 文本后再解析 `title` 与 `command`，缺失时回退工具名。
+- 智能体列表项新增 `available_in_chat`；客户端在智能体页、首页快捷入口、连接默认选择与探活结果中只保留为真的条目。

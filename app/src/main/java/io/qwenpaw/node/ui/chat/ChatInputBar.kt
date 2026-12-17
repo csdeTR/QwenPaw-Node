@@ -203,6 +203,14 @@ fun ChatInputBar(
                 )
                 Spacer(Modifier.size(6.dp))
             }
+            if (running && draft.isNotBlank()) {
+                Text(
+                    text = stringResource(R.string.chatinput_steer_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
+                )
+            }
 
             // 录音时描边不跟随焦点：这一圈是「输入框正在接收文字」的信号，
             // 而按住说话期间焦点可能还停在输入框上。
@@ -355,6 +363,7 @@ fun ChatInputBar(
                             SendButton(
                                 running = running,
                                 enabled = draft.isNotBlank() || attachments.isNotEmpty(),
+                                steerable = running && draft.isNotBlank(),
                                 onSend = onSend,
                                 onStop = onStop,
                                 round = false,
@@ -444,6 +453,7 @@ fun ChatInputBar(
                             SendButton(
                                 running = running,
                                 enabled = draft.isNotBlank() || attachments.isNotEmpty(),
+                                steerable = running && draft.isNotBlank(),
                                 onSend = onSend,
                                 onStop = onStop,
                                 round = true,
@@ -724,18 +734,30 @@ private fun composerIconTint(
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
+internal enum class SendButtonMode { SEND, STOP, STEER }
+
+/** 生成中且输入框有内容时按钮提交本轮修正；生成中且输入为空时才是停止。 */
+internal fun sendButtonMode(running: Boolean, steerable: Boolean): SendButtonMode = when {
+    running && steerable -> SendButtonMode.STEER
+    running -> SendButtonMode.STOP
+    else -> SendButtonMode.SEND
+}
+
 /** 发送 / 停止：34dp 圆角矩形，与 console Web 的发送键同一形状。 */
 @Composable
 private fun SendButton(
     running: Boolean,
     enabled: Boolean,
+    /** 运行中且输入框有内容：按钮改为提交本轮修正，停止需先清空输入。 */
+    steerable: Boolean,
     onSend: () -> Unit,
     onStop: () -> Unit,
     round: Boolean = false,
 ) {
-    val active = running || enabled
+    val stopping = sendButtonMode(running, steerable) == SendButtonMode.STOP
+    val active = if (stopping) true else running || enabled
     // 无障碍描述要在 semantics lambda 之外取：lambda 不是 Composable 上下文。
-    val sendDescription = if (running) {
+    val sendDescription = if (stopping) {
         stringResource(R.string.action_stop)
     } else {
         stringResource(R.string.chatinput_send)
@@ -755,10 +777,10 @@ private fun SendButton(
                 else MaterialTheme.colorScheme.outlineVariant,
             )
             .semantics { contentDescription = sendDescription }
-            .clickable(enabled = active, onClick = if (running) onStop else onSend),
+            .clickable(enabled = active, onClick = if (stopping) onStop else onSend),
         contentAlignment = Alignment.Center,
     ) {
-        if (running) {
+        if (stopping) {
             Box(
                 modifier = Modifier
                     .size(10.dp)

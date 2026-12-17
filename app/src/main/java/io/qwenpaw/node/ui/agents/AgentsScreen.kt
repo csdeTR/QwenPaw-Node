@@ -65,11 +65,11 @@ import io.qwenpaw.node.ui.backup.AgentExportUiState
 import io.qwenpaw.node.ui.chat.OptionDialog
 import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
+import io.qwenpaw.node.ui.design.CollapsibleHeader
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTextAction
-import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.settings.SwitchRow
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.workspace.DownloadSink
@@ -150,7 +150,8 @@ fun AgentsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            QwenTopBar(
+            CollapsibleHeader(
+                collapsed = scrollState.value > 72,
                 title = stringResource(
                     if (onBack != null) R.string.agents_title_manage else R.string.tab_agents,
                 ),
@@ -480,7 +481,7 @@ private fun AgentCard(
                 modifier = Modifier.matchParentSize(),
             )
         }
-        if (presentation.backgroundScrim) {
+        if (background != null && presentation.backgroundScrim) {
             Box(
                 modifier = Modifier
                     .matchParentSize()

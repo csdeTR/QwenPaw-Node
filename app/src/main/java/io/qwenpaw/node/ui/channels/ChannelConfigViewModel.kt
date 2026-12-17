@@ -66,6 +66,10 @@ data class ChannelConfigUiState(
     val repairing: Boolean = false,
     /** 插件没装或运行时缺失：显示安装面板，不显示通用错误。 */
     val missingPlugin: Boolean = false,
+    /** 2.3.1 起服务端声明频道插件有新版本时的版本与安装来源。 */
+    val updateVersion: String? = null,
+    val updateInstalledVersion: String? = null,
+    val updateSource: String? = null,
 )
 
 /**
@@ -138,6 +142,9 @@ class ChannelConfigViewModel(
                         repairAction = capability.repairAction,
                         pluginId = capability.pluginId,
                         repairSource = capability.repairSource,
+                        updateVersion = capability.updateVersion,
+                        updateInstalledVersion = capability.updateInstalledVersion,
+                        updateSource = capability.updateSource,
                     )
                 }
             } else {
@@ -171,6 +178,9 @@ class ChannelConfigViewModel(
                 repairAction = capability.repairAction,
                 pluginId = capability.pluginId,
                 repairSource = capability.repairSource,
+                updateVersion = capability.updateVersion,
+                updateInstalledVersion = capability.updateInstalledVersion,
+                updateSource = capability.updateSource,
                 health = fetched.third.getOrNull() ?: it.health,
                 loading = false,
                 loaded = true,
@@ -584,6 +594,44 @@ class ChannelConfigViewModel(
                             "enable" -> Texts.get(R.string.channels_enable_started)
                             else -> Texts.get(R.string.channels_repair_started)
                         }
+                    } else {
+                        it.notice
+                    },
+                    error = when {
+                        failure == null -> null
+                        taskRunning -> repairTaskRunningText(pluginErrorRaw(failure))
+                        else -> ErrorText.of(failure)
+                    },
+                )
+            }
+            if (result.isSuccess) {
+                listOf(2_000L, 2_000L, 2_000L, 5_000L, 5_000L).forEach { wait ->
+                    delay(wait)
+                    reload(conn)
+                }
+            }
+        }
+    }
+
+    /** 按 schema 的 `update.source` 重装更新版频道插件（`force=true`），成功后延时复查。 */
+    fun updatePlugin() {
+        val current = _state.value
+        val source = current.updateSource ?: return
+        val conn = connection() ?: return
+        if (current.repairing) return
+        _state.update { it.copy(repairing = true, error = null, notice = null) }
+        repairJob?.cancel()
+        repairJob = scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) { api.installPlugin(conn, source, force = true) }
+            }
+            val failure = result.exceptionOrNull()
+            val taskRunning = isPluginTaskRunning(failure?.let(::pluginErrorRaw))
+            _state.update {
+                it.copy(
+                    repairing = false,
+                    notice = if (result.isSuccess) {
+                        Texts.get(R.string.channels_update_started)
                     } else {
                         it.notice
                     },

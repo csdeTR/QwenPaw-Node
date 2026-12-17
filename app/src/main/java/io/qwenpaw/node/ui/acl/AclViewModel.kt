@@ -7,6 +7,7 @@ import io.qwenpaw.node.data.model.MailAclActionEntryDto
 import io.qwenpaw.node.data.model.MailAclPauseDto
 import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.ErrorText
+import io.qwenpaw.node.data.remote.isMcpPluginUnavailable
 import io.qwenpaw.node.data.remote.QwenPawApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,8 @@ data class AclUiState(
     val mailFilter: String? = null,
     val selected: Set<String> = emptySet(),
     val busy: Boolean = false,
+    /** 最近一次写操作因 MCP 插件不可用被服务端拒绝，界面给出跳转 MCP 页的入口。 */
+    val mcpUnavailable: Boolean = false,
 ) {
     val pending: List<AclPendingDto>
         get() = if (tab == AclTab.CHAT) chatPending else mailPending
@@ -64,7 +67,7 @@ class AclViewModel(
 
     fun refresh() {
         val conn = connection() ?: return
-        _state.update { it.copy(loading = true, error = null) }
+        _state.update { it.copy(loading = true, error = null, mcpUnavailable = false) }
         scope.launch {
             val chatOverview = async(Dispatchers.IO) { runCatching { api.aclOverview(conn) } }
             val chatPending = async(Dispatchers.IO) { runCatching { api.aclPending(conn) } }
@@ -156,7 +159,14 @@ class AclViewModel(
                 }
             }
             _state.update { it.copy(busy = false) }
-            result.onFailure { e -> _state.update { it.copy(error = ErrorText.of(e)) } }
+            result.onFailure { e ->
+                _state.update {
+                    it.copy(
+                        error = ErrorText.of(e),
+                        mcpUnavailable = isMcpPluginUnavailable(e),
+                    )
+                }
+            }
             if (result.isSuccess) refresh()
         }
     }
@@ -208,7 +218,14 @@ class AclViewModel(
                 }
             }
             _state.update { it.copy(busy = false) }
-            result.onFailure { e -> _state.update { it.copy(error = ErrorText.of(e)) } }
+            result.onFailure { e ->
+                _state.update {
+                    it.copy(
+                        error = ErrorText.of(e),
+                        mcpUnavailable = isMcpPluginUnavailable(e),
+                    )
+                }
+            }
             if (result.isSuccess) refresh()
         }
     }
@@ -222,7 +239,14 @@ class AclViewModel(
                 withContext(Dispatchers.IO) { api.mailAclResume(conn, agentId, pauseId) }
             }
             _state.update { it.copy(busy = false) }
-            result.onFailure { e -> _state.update { it.copy(error = ErrorText.of(e)) } }
+            result.onFailure { e ->
+                _state.update {
+                    it.copy(
+                        error = ErrorText.of(e),
+                        mcpUnavailable = isMcpPluginUnavailable(e),
+                    )
+                }
+            }
             if (result.isSuccess) refresh()
         }
     }
@@ -293,7 +317,14 @@ class AclViewModel(
                 }
             }
             _state.update { it.copy(busy = false, selected = emptySet()) }
-            result.onFailure { e -> _state.update { it.copy(error = ErrorText.of(e)) } }
+            result.onFailure { e ->
+                _state.update {
+                    it.copy(
+                        error = ErrorText.of(e),
+                        mcpUnavailable = isMcpPluginUnavailable(e),
+                    )
+                }
+            }
             if (result.isSuccess) refresh()
         }
     }
@@ -318,7 +349,14 @@ class AclViewModel(
                 }
             }
             _state.update { it.copy(busy = false) }
-            result.onFailure { e -> _state.update { it.copy(error = ErrorText.of(e)) } }
+            result.onFailure { e ->
+                _state.update {
+                    it.copy(
+                        error = ErrorText.of(e),
+                        mcpUnavailable = isMcpPluginUnavailable(e),
+                    )
+                }
+            }
             if (result.isSuccess) refresh()
         }
     }
@@ -392,13 +430,20 @@ class AclViewModel(
                 }
             }
             _state.update { it.copy(busy = false) }
-            result.onFailure { e -> _state.update { it.copy(error = ErrorText.of(e)) } }
+            result.onFailure { e ->
+                _state.update {
+                    it.copy(
+                        error = ErrorText.of(e),
+                        mcpUnavailable = isMcpPluginUnavailable(e),
+                    )
+                }
+            }
             if (result.isSuccess) refresh()
         }
     }
 
     fun dismissNotice() {
-        _state.update { it.copy(error = null, notice = null) }
+        _state.update { it.copy(error = null, notice = null, mcpUnavailable = false) }
     }
 
     /** 切实例或智能体时清空：待审批与名单都按实例/智能体隔离。 */

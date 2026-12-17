@@ -2,8 +2,10 @@ package io.qwenpaw.node.ui.settings
 
 import androidx.annotation.StringRes
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.chat.APPROVAL_OPTIONS
 import io.qwenpaw.node.ui.i18n.Texts
@@ -84,6 +86,18 @@ data class DoomStageForm(
 )
 
 /**
+ * 记忆写入模型的编辑态。
+ *
+ * 未改动时不写该字段，保留服务端原始 JSON（可能是对象、裸字符串或 null）；
+ * 清除写 `null`；选择模型写 `{provider_id, model}`。
+ */
+sealed interface MemoryModelForm {
+    data object Unchanged : MemoryModelForm
+    data object Clear : MemoryModelForm
+    data class Set(val providerId: String, val model: String) : MemoryModelForm
+}
+
+/**
  * `reme_light_memory_config` 的表单值。
  *
  * 布尔项用可空类型：字段缺失（旧版插件）时保持 null，保存时不写入，
@@ -127,6 +141,7 @@ data class MemoryConfigForm(
     val embeddingMaxBatch: String = "",
     val embeddingMaxCache: String = "",
     val embeddingMaxInput: String = "",
+    val memoryModel: MemoryModelForm = MemoryModelForm.Unchanged,
 )
 
 /**
@@ -484,6 +499,19 @@ internal object RunningConfigEdit {
         m.embeddingMaxInput.trim().toIntOrNull()?.let {
             out = out.putPath(MEM + listOf("embedding_model_config", "max_input_length"), JsonPrimitive(it))
         }
+        when (val model = m.memoryModel) {
+            MemoryModelForm.Unchanged -> {}
+            MemoryModelForm.Clear -> out = out.putPath(MEM + "memory_model", JsonNull)
+            is MemoryModelForm.Set -> out = out.putPath(
+                MEM + "memory_model",
+                buildJsonObject {
+                    if (model.providerId.isNotBlank()) {
+                        put("provider_id", JsonPrimitive(model.providerId))
+                    }
+                    put("model", JsonPrimitive(model.model))
+                },
+            )
+        }
         return out
     }
 
@@ -699,7 +727,26 @@ internal object RunningConfigEdit {
             embeddingMaxBatch = m.textAt(listOf("embedding_model_config", "max_batch_size")),
             embeddingMaxCache = m.textAt(listOf("embedding_model_config", "max_cache_size")),
             embeddingMaxInput = m.textAt(listOf("embedding_model_config", "max_input_length")),
+            memoryModel = m.memoryModelForm(),
         )
+    }
+
+    /** 读取 `memory_model`：对象取 `provider_id`/`model`，裸字符串按 provider 为空处理。 */
+    private fun JsonObject.memoryModelForm(): MemoryModelForm = when (val value = this["memory_model"]) {
+        null, is JsonNull -> MemoryModelForm.Unchanged
+        is JsonPrimitive -> value.contentOrNull?.takeIf { it.isNotBlank() }
+            ?.let { MemoryModelForm.Set(providerId = "", model = it) }
+            ?: MemoryModelForm.Unchanged
+        is JsonObject -> {
+            val model = (value["model"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            val provider = (value["provider_id"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            if (model.isBlank()) {
+                MemoryModelForm.Unchanged
+            } else {
+                MemoryModelForm.Set(providerId = provider, model = model)
+            }
+        }
+        else -> MemoryModelForm.Unchanged
     }
 
     private fun JsonObject.textAt(key: String): String =

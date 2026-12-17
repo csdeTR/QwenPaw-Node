@@ -675,7 +675,7 @@ class InstanceRepository(
             }
             api.agents(Connection(probe.baseUrl, token, "default", probe.basicAuth))
         }
-        return agents
+        return agents.filter { it.availableInChat }
     }
 
     /**
@@ -695,7 +695,7 @@ class InstanceRepository(
             api.verifyTokenDetail(conn)
             api.agents(conn)
         }
-        return agents
+        return agents.filter { it.availableInChat }
     }
 
     /**
@@ -763,7 +763,7 @@ class InstanceRepository(
         ) { conn ->
             api.agents(conn)
         }
-        return agents
+        return agents.filter { it.availableInChat }
     }
 
     /**
@@ -823,9 +823,10 @@ class InstanceRepository(
             // 校验 token 与 agent 是否可用，顺便拿到智能体列表。
             api.agents(Connection(probe.baseUrl, resolvedToken, agentId, probe.basicAuth))
         }
+        val selectable = agents.filter { it.availableInChat }
         val resolvedAgent = when {
-            agents.any { it.id == agentId } -> agentId
-            agents.isNotEmpty() -> agents.first().id
+            selectable.any { it.id == agentId } -> agentId
+            selectable.isNotEmpty() -> selectable.first().id
             else -> agentId
         }
 
@@ -892,9 +893,10 @@ class InstanceRepository(
             version = runCatching { api.version(probe.baseUrl, probe.basicAuth).version }.getOrNull()
             api.agents(conn)
         }
+        val selectable = agents.filter { it.availableInChat }
         val resolvedAgent = when {
-            agents.any { it.id == agentId } -> agentId
-            agents.isNotEmpty() -> agents.first().id
+            selectable.any { it.id == agentId } -> agentId
+            selectable.isNotEmpty() -> selectable.first().id
             else -> agentId
         }
         val identity = runCatching {

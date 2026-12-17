@@ -1341,7 +1341,7 @@ class AppViewModel(
             username.ifBlank { null },
             password.ifBlank { null },
             basicAuth,
-        )
+        ).filter { it.availableInChat }
     }
 
     /**
@@ -1374,7 +1374,7 @@ class AppViewModel(
         token: String,
         basicAuth: io.qwenpaw.node.data.remote.BasicAuth? = null,
     ): List<io.qwenpaw.node.data.model.AgentDto> = withContext(Dispatchers.IO) {
-        repository.probeAgentsWithToken(hosts, token, basicAuth)
+        repository.probeAgentsWithToken(hosts, token, basicAuth).filter { it.availableInChat }
     }
 
     /** 服务端是否要求登录。用于引导页第 2 步判断要不要填账号。 */
@@ -1427,7 +1427,7 @@ class AppViewModel(
      * 实例编辑页切换智能体时用：实例可能带 token，直接复用比让用户重新输入密码方便。
      */
     suspend fun loadAgentsFor(instance: InstanceConfig): List<AgentDto> = withContext(Dispatchers.IO) {
-        repository.agentsFor(instance)
+        repository.agentsFor(instance).filter { it.availableInChat }
     }
 
     fun setThemeMode(mode: ThemeMode) {

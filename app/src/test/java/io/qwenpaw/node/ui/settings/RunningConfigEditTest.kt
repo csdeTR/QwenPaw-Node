@@ -3,6 +3,7 @@ import io.qwenpaw.node.TestTexts
 import org.junit.Before
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -297,6 +298,48 @@ class RunningConfigEditTest {
         assertNotNull(RunningConfigEdit.validate(base.copy(llmAcquireTimeout = "5")))
         assertNull(RunningConfigEdit.validate(base.copy(llmMaxQpm = "0", llmRateLimitJitter = "0")))
         assertNull(RunningConfigEdit.validate(base.copy(llmBackoffBase = "1", llmBackoffCap = "10")))
+    }
+
+    @Test
+    fun `memory model object is read and untouched when unchanged`() {
+        val raw = obj(
+            """{"reme_light_memory_config":{"memory_model":{"provider_id":"p1","model":"m1"},"keep":1}}""",
+        )
+        val form = RunningConfigEdit.fromJson(raw)
+        assertEquals(MemoryModelForm.Set("p1", "m1"), form.memory.memoryModel)
+        val out = RunningConfigEdit.apply(raw, form)
+        assertEquals(
+            raw["reme_light_memory_config"],
+            out["reme_light_memory_config"],
+        )
+        assertEquals("1", out["reme_light_memory_config"]!!.jsonObject["keep"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `memory model bare string is read with empty provider`() {
+        val raw = obj("""{"reme_light_memory_config":{"memory_model":"m-only"}}""")
+        val form = RunningConfigEdit.fromJson(raw)
+        assertEquals(MemoryModelForm.Set("", "m-only"), form.memory.memoryModel)
+    }
+
+    @Test
+    fun `memory model can be set and cleared`() {
+        val raw = obj("""{"reme_light_memory_config":{"keep":1}}""")
+        val form = RunningConfigEdit.fromJson(raw)
+        val setOut = RunningConfigEdit.apply(
+            raw,
+            form.copy(memory = form.memory.copy(memoryModel = MemoryModelForm.Set("p2", "m2"))),
+        )
+        val setObj = setOut["reme_light_memory_config"]!!.jsonObject["memory_model"]!!.jsonObject
+        assertEquals("p2", setObj["provider_id"]!!.jsonPrimitive.content)
+        assertEquals("m2", setObj["model"]!!.jsonPrimitive.content)
+        assertEquals("1", setOut["reme_light_memory_config"]!!.jsonObject["keep"]!!.jsonPrimitive.content)
+
+        val clearOut = RunningConfigEdit.apply(
+            raw,
+            form.copy(memory = form.memory.copy(memoryModel = MemoryModelForm.Clear)),
+        )
+        assertTrue(clearOut["reme_light_memory_config"]!!.jsonObject["memory_model"] is JsonNull)
     }
 
     @Test

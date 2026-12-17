@@ -39,6 +39,10 @@ class AclViewModelTest {
                         MockResponse().setBody("[]")
                     path.startsWith("/api/access-control") ->
                         MockResponse().setBody("{}")
+                    path.startsWith("/api/mail-access-control/whitelist/add") ->
+                        MockResponse().setResponseCode(503).setBody(
+                            """{"detail":{"code":"mcp_plugin_unavailable","message":"MCP plugin is unavailable"}}""",
+                        )
                     path.startsWith("/api/mail-access-control/pending/count") ->
                         MockResponse().setBody("{\"count\":0}")
                     path.startsWith("/api/mail-access-control/pending/all") ->
@@ -62,6 +66,22 @@ class AclViewModelTest {
     fun tearDown() {
         Dispatchers.resetMain()
         server.shutdown()
+    }
+
+    @Test
+    fun `mail write rejected by mcp plugin gate exposes guidance state`() = runBlocking {
+        viewModel.addMember("agent-1", "sender@example.com", "", mail = true)
+
+        val flagged = withTimeoutOrNull(5_000) {
+            while (!viewModel.state.value.mcpUnavailable) delay(20)
+            true
+        }
+        assertTrue("503 mcp_plugin_unavailable 应标记为插件不可用", flagged == true)
+        assertTrue(!viewModel.state.value.busy)
+        assertTrue(!viewModel.state.value.error.isNullOrBlank())
+
+        viewModel.dismissNotice()
+        assertFalse(viewModel.state.value.mcpUnavailable)
     }
 
     @Test

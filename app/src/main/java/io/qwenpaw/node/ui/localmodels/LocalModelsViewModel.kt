@@ -55,6 +55,10 @@ data class LocalModelsUiState(
     val update: LocalModelServerUpdateDto? = null,
     val checkingUpdate: Boolean = false,
     val updateError: String? = null,
+    /** 服务端 2.3.1 起本地模型由插件提供；非 [LocalPluginGate.NONE] 时整个页面走插件引导。 */
+    val pluginState: LocalPluginGate = LocalPluginGate.NONE,
+    val pluginBusy: Boolean = false,
+    val pluginError: String? = null,
 ) {
     /** 当前活动中的下载：运行时优先，其次是模型。 */
     val activeSource: DownloadSource?
@@ -70,6 +74,9 @@ data class LocalModelsUiState(
 }
 
 enum class DownloadSource { SERVER, MODEL }
+
+/** `local-llamacpp` 插件的可用状态；旧版服务端没有插件门禁时保持 [NONE]。 */
+enum class LocalPluginGate { NONE, MISSING, DISABLED, FAILED }
 
 /**
  * 本地模型页的数据与轮询。
@@ -95,7 +102,7 @@ class LocalModelsViewModel(
     fun refresh(force: Boolean = false) {
         if (!force && (_state.value.loaded || _state.value.loading)) return
         val conn = connection() ?: return
-        _state.update { it.copy(loading = true, error = null) }
+        _state.update { it.copy(loading = true, error = null, pluginError = null) }
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -115,16 +122,127 @@ class LocalModelsViewModel(
                         loading = false,
                         loaded = true,
                         error = null,
+                        pluginState = LocalPluginGate.NONE,
                     )
                 }
                 ensurePolling(conn)
                 maybeLoadConfig()
             }.onFailure { e ->
+                if (e is ApiException && (e.code == 404 || e.code == 503)) {
+                    val gate = withContext(Dispatchers.IO) { resolvePluginGate(conn) }
+                    if (gate != LocalPluginGate.NONE) {
+                        _state.update {
+                            it.copy(
+                                loading = false,
+                                loaded = true,
+                                error = null,
+                                pluginState = gate,
+                                pluginError = null,
+                            )
+                        }
+                        return@launch
+                    }
+                }
                 _state.update {
-                    it.copy(loading = false, loaded = true, error = ErrorText.of(e))
+                    it.copy(
+                        loading = false,
+                        loaded = true,
+                        error = ErrorText.of(e),
+                        pluginState = LocalPluginGate.NONE,
+                    )
                 }
             }
         }
+    }
+
+    /**
+     * 本地模型端点 404/503 时区分「插件未装/停用/加载失败」与旧版服务端不支持。
+     *
+     * 旧版（2.3.0.post1 及以前）把本地模型做在路由里，`/api/plugins` 没有
+     * `local-llamacpp`，插件目录里也没有；此时返回 [LocalPluginGate.NONE]，
+     * 仍由页面显示通用的不支持文案。
+     */
+    private fun resolvePluginGate(conn: Connection): LocalPluginGate {
+        val plugins = runCatching { api.plugins(conn) }.getOrNull()
+        val item = plugins?.firstOrNull { it.id == LOCAL_MODELS_PLUGIN_ID }
+        if (item != null) {
+            if (!item.enabled || item.status == "disabled") return LocalPluginGate.DISABLED
+            if (item.status == "failed" || item.status == "needs_review" ||
+                item.diagnostics.isNotEmpty() || !item.loaded
+            ) {
+                return LocalPluginGate.FAILED
+            }
+            return LocalPluginGate.NONE
+        }
+        val catalog = runCatching { api.pluginCatalog(conn) }.getOrNull() ?: return LocalPluginGate.NONE
+        if (!catalog.error.isNullOrBlank()) return LocalPluginGate.NONE
+        val entry = catalog.plugins.firstOrNull {
+            it.pluginId == LOCAL_MODELS_PLUGIN_ID || it.id == LOCAL_MODELS_PLUGIN_ID
+        }
+        return if (entry != null) LocalPluginGate.MISSING else LocalPluginGate.NONE
+    }
+
+    /** 页面处于插件引导时执行：停用则启用，其余情况从插件目录取安装地址重装。 */
+    fun installPlugin() {
+        val conn = connection() ?: run {
+            _state.update {
+                it.copy(pluginError = Texts.get(R.string.local_models_admin_error_not_connected))
+            }
+            return
+        }
+        if (_state.value.pluginBusy) return
+        val gate = _state.value.pluginState
+        _state.update { it.copy(pluginBusy = true, pluginError = null) }
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val plugins = runCatching { api.plugins(conn) }.getOrNull().orEmpty()
+                    val existing = plugins.firstOrNull { it.id == LOCAL_MODELS_PLUGIN_ID }
+                    if (gate == LocalPluginGate.DISABLED && existing != null &&
+                        !existing.enabled && existing.status != "failed"
+                    ) {
+                        api.setPluginEnabled(conn, LOCAL_MODELS_PLUGIN_ID, true)
+                    } else {
+                        val catalog = api.pluginCatalog(conn)
+                        catalog.error?.takeIf { it.isNotBlank() }?.let {
+                            throw IllegalStateException(it)
+                        }
+                        val entry = catalog.plugins.firstOrNull {
+                            it.pluginId == LOCAL_MODELS_PLUGIN_ID || it.id == LOCAL_MODELS_PLUGIN_ID
+                        } ?: throw IllegalStateException(
+                            Texts.get(R.string.local_models_plugin_missing_source),
+                        )
+                        val source = entry.installUrl.takeIf { it.isNotBlank() }
+                            ?: throw IllegalStateException(
+                                Texts.get(R.string.local_models_plugin_missing_source),
+                            )
+                        api.installPlugin(
+                            conn,
+                            source,
+                            force = entry.installed || entry.upgradeAvailable || existing != null,
+                        )
+                    }
+                }
+            }.onSuccess {
+                _state.update { it.copy(pluginBusy = false, pluginError = null) }
+                refresh(force = true)
+            }.onFailure { e ->
+                _state.update {
+                    it.copy(
+                        pluginBusy = false,
+                        pluginError = Texts.get(
+                            R.string.local_models_plugin_failed,
+                            ErrorText.of(e),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun refreshPlugin() {
+        if (_state.value.pluginBusy) return
+        refresh(force = true)
     }
 
     private data class Quad(
@@ -597,5 +715,9 @@ class LocalModelsViewModel(
     fun clear() {
         stopPolling()
         _state.value = LocalModelsUiState()
+    }
+
+    private companion object {
+        const val LOCAL_MODELS_PLUGIN_ID = "local-llamacpp"
     }
 }

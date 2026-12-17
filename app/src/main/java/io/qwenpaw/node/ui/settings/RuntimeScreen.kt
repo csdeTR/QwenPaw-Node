@@ -85,6 +85,7 @@ fun RuntimeScreen(
     onLoopClose: () -> Unit = {},
     /** true 时只渲染智能体附加设置；ACP 页不再展示 Harness 与智能体页签。 */
     advancedMode: Boolean = false,
+    onOpenMcp: (() -> Unit)? = null,
 ) {
     var editing by remember { mutableStateOf<AcpAgentForm?>(null) }
 
@@ -152,6 +153,7 @@ fun RuntimeScreen(
                     onEdit = { editing = it },
                     onSave = onSaveAcpAgent,
                     onDismissNotice = onDismissAcpNotice,
+                    onOpenMcp = onOpenMcp,
                 )
             }
         }
@@ -239,6 +241,7 @@ private fun AcpTab(
     onEdit: (AcpAgentForm) -> Unit,
     onSave: (AcpAgentForm) -> Unit,
     onDismissNotice: () -> Unit,
+    onOpenMcp: (() -> Unit)? = null,
 ) {
     var nodePath by remember(state.nodePath) { mutableStateOf(state.nodePath) }
     var nodeMenu by remember { mutableStateOf(false) }
@@ -272,6 +275,24 @@ private fun AcpTab(
         notice = state.notice,
         onDismiss = onDismissNotice,
     )
+    if (state.mcpUnavailable) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.runtime_mcp_unavailable_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (onOpenMcp != null) {
+                TextButton(onClick = onOpenMcp) {
+                    Text(stringResource(R.string.runtime_action_open_mcp))
+                }
+            }
+        }
+    }
 
     QwenSectionHeader(stringResource(R.string.runtime_section_node_runtime))
     QwenCard {

@@ -497,7 +497,7 @@ private fun ProfilePreview(
                 modifier = Modifier.matchParentSize(),
             )
         }
-        if (presentation.backgroundScrim) {
+        if (background != null && presentation.backgroundScrim) {
             Box(
                 modifier = Modifier
                     .matchParentSize()

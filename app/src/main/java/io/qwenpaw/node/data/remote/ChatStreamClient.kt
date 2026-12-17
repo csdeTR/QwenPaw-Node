@@ -41,7 +41,8 @@ class ChatStreamClient(
             val response = call.execute()
             if (!response.isSuccessful) {
                 val text = response.body?.string().orEmpty()
-                val detail = extractDetail(text, response.code)
+                val parsed = ServerDetailParser.parse(text, response.code)
+                val detail = parsed.message
                 io.qwenpaw.node.log.RunLog.d(
                     io.qwenpaw.node.log.LogKind.STREAM,
                     "SSE",
@@ -52,6 +53,7 @@ class ChatStreamClient(
                         response.code,
                         detail,
                         detail = detail,
+                        errorCode = parsed.code,
                         wwwAuthenticate = response.header("WWW-Authenticate"),
                         tokenSent = conn.token != null || conn.basicAuth != null,
                     ),

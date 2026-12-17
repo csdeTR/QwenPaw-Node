@@ -26,6 +26,22 @@ class ErrorTextTest {
     }
 
     @Test
+    fun `503 mcp plugin unavailable maps to plugin guidance`() {
+        val failure = ApiException(
+            503,
+            "MCP plugin is unavailable",
+            detail = "MCP plugin is unavailable",
+            errorCode = "mcp_plugin_unavailable",
+        )
+        assertEquals(
+            io.qwenpaw.node.ui.i18n.Texts.get(io.qwenpaw.node.R.string.error_mcp_plugin_unavailable),
+            ErrorText.of(failure),
+        )
+        assertTrue(isMcpPluginUnavailable(failure))
+        assertFalse(isMcpPluginUnavailable(ApiException(503, "disabled")))
+    }
+
+    @Test
     fun `business errors win over network heuristics`() {
         // ApiException 继承自 IOException，若不先判会落进「网络中断」分支。
         // 401 的三种成因各有专属文案，见 ErrorTextAuthTest；这里的 detail 无法归类，

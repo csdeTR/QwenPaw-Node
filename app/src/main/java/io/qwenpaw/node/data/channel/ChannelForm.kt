@@ -334,6 +334,7 @@ fun channelFieldLabelRes(name: String): Int? = when (name) {
     "endpoint" -> R.string.channels_field_endpoint
     "at_sender_on_reply" -> R.string.channels_field_at_sender_on_reply
     "share_session_in_group" -> R.string.channels_field_share_session_in_group
+    "ignore_mention_all" -> R.string.channels_field_ignore_mention_all
 
     // OneBot 与其它走 WebSocket 的频道
     "ws_host" -> R.string.channels_field_ws_host
@@ -449,6 +450,7 @@ fun channelFieldHelpRes(name: String): Int? = when (name) {
     "group_disabled" -> R.string.channels_help_group_disabled
     "require_mention" -> R.string.channels_help_require_mention
     "share_session_in_group" -> R.string.channels_help_share_session_in_group
+    "ignore_mention_all" -> R.string.channels_help_ignore_mention_all
     "accept_bot_messages" -> R.string.channels_help_accept_bot_messages
     "allow_from" -> R.string.channels_help_allow_from
     "dm_policy" -> R.string.channels_help_dm_policy

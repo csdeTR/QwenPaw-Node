@@ -578,5 +578,10 @@
     <string name="runconfig_model_unset">未设置</string>
     <string name="runconfig_model_default">默认</string>
     <string name="runconfig_model_fallback_off">未启用</string>
+    <string name="runconfig_model_memory">记忆写入模型</string>
+    <string name="runconfig_model_memory_follow_main">未设置（使用主模型）</string>
+    <string name="runconfig_memory_model_hint">供自动记忆与记忆写入调用；未设置时使用主模型。</string>
     <string name="runconfig_tz_device">使用设备时区（%1$s）</string>
+    <string name="runtime_mcp_unavailable_hint">启用 ACP 依赖 MCP 插件，请先安装或启用 MCP 插件。</string>
+    <string name="runtime_action_open_mcp">前往 MCP 页面</string>
 </resources>

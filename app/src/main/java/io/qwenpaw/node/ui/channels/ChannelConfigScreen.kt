@@ -78,6 +78,7 @@ fun ChannelConfigScreen(
     onRetryQr: () -> Unit = {},
     onCloseQr: () -> Unit = {},
     onRepair: () -> Unit = {},
+    onUpdatePlugin: () -> Unit = {},
     onOpenConsole: (() -> Unit)? = null,
 ) {
     var selectingField by remember { mutableStateOf<ChannelField?>(null) }
@@ -211,6 +212,35 @@ fun ChannelConfigScreen(
                                 onClick = onRepair,
                                 enabled = !state.repairing,
                             ) { Text(repairActionLabel(state.repairAction)) }
+                        }
+                    }
+                    if (!state.updateSource.isNullOrBlank()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.channel_config_update_available,
+                                    state.updateInstalledVersion.orEmpty().ifBlank { "?" },
+                                    state.updateVersion.orEmpty(),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = onUpdatePlugin,
+                                enabled = !state.repairing,
+                            ) {
+                                Text(
+                                    if (state.repairing) {
+                                        stringResource(R.string.channel_config_busy)
+                                    } else {
+                                        stringResource(R.string.channel_config_update_action)
+                                    },
+                                )
+                            }
                         }
                     }
                     if (state.qrAvailable) {

@@ -1275,6 +1275,13 @@ private fun QwenPawNav(
                         sourceText = text
                         navigator.open(AppRoutes.CHAT_SOURCE)
                     },
+                    onForkTurn = { message ->
+                        val chatId = chatVmState.currentChatId
+                        val turnId = message.turnId
+                        if (chatId != null && turnId != null) {
+                            chatVm.forkFromTurn(chatId, turnId)
+                        }
+                    },
                 )
                 }
     val settingsContent: @Composable () -> Unit = {
@@ -1696,6 +1703,9 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onProviderType = viewModel.settingsConfig::setTranscriptionProviderType,
                     onProvider = viewModel.settingsConfig::setTranscriptionProvider,
                     onModel = viewModel.settingsConfig::setTranscriptionModel,
+                    onInstallLocalWhisper = viewModel.settingsConfig::installLocalWhisper,
+                    onEnableLocalWhisper = viewModel.settingsConfig::enableLocalWhisper,
+                    onRefreshLocalWhisper = viewModel.settingsConfig::refreshLocalWhisper,
                 )
             }
 
@@ -1982,6 +1992,8 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onSaveConfig = viewModel.localModels::saveConfig,
                     onConfigDraftChange = viewModel.localModels::updateConfigDraft,
                     onReloadConfig = { viewModel.localModels.loadConfig(force = true) },
+                    onInstallPlugin = viewModel.localModels::installPlugin,
+                    onRefreshPlugin = viewModel.localModels::refreshPlugin,
                 )
             }
 
@@ -2019,12 +2031,14 @@ settingsStateHolder.SaveableStateProvider("settings") {
             AppPage.RUNTIME -> RuntimeRoute(
                 viewModel = viewModel,
                 onBack = { navigator.back() },
+                onOpenMcp = { navigator.open(AppRoutes.CONSOLE_MCP) },
             )
 
             AppPage.RUNTIME_ADVANCED -> RuntimeRoute(
                 viewModel = viewModel,
                 onBack = { navigator.back() },
                 advanced = true,
+                onOpenMcp = { navigator.open(AppRoutes.CONSOLE_MCP) },
             )
 
             AppPage.AGENTS, AppPage.AGENT_MANAGE -> AgentsRoute(
@@ -2299,6 +2313,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     currentAgentId = instances.firstOrNull { it.id == activeId }?.agentId
                         ?: "default",
                     onOpenConsole = openConsole,
+                    onOpenMcp = { navigator.open(AppRoutes.CONSOLE_MCP) },
                 )
             }
 
@@ -3068,6 +3083,8 @@ private fun McpAdminPage(
             onRefreshOAuth = viewModel.mcp::refreshOAuth,
             onRevokeOAuth = viewModel.mcp::revokeOAuth,
             onConsumeOAuthUrl = viewModel.mcp::consumeOAuthUrl,
+            onActivatePlugin = viewModel.mcp::activatePlugin,
+            onUpdatePlugin = viewModel.mcp::updatePlugin,
         ),
         onBack = onBack,
         onOpenConsole = onOpenConsole,
@@ -3105,6 +3122,7 @@ private fun ChannelConfigPage(
         onRetryQr = viewModel.channelConfig::retryQr,
         onCloseQr = viewModel.channelConfig::closeQr,
         onRepair = viewModel.channelConfig::repairChannel,
+        onUpdatePlugin = viewModel.channelConfig::updatePlugin,
         onOpenConsole = openConsole,
     )
 }
@@ -3287,6 +3305,8 @@ private fun ModelsAdminPage(
             onSaveConfig = viewModel.localModels::saveConfig,
             onConfigDraftChange = viewModel.localModels::updateConfigDraft,
             onReloadConfig = { viewModel.localModels.loadConfig(force = true) },
+            onInstallPlugin = viewModel.localModels::installPlugin,
+            onRefreshPlugin = viewModel.localModels::refreshPlugin,
         )
         return
     }
@@ -3713,6 +3733,7 @@ private fun RuntimeRoute(
     viewModel: AppViewModel,
     onBack: () -> Unit,
     advanced: Boolean = false,
+    onOpenMcp: (() -> Unit)? = null,
 ) {
     val acp by viewModel.runtime.acp.collectAsState()
     val agentExtras by viewModel.runtime.agentExtras.collectAsState()
@@ -3741,6 +3762,7 @@ private fun RuntimeRoute(
         onLoopClose = viewModel.runtime::closeCustomLoopEditor,
         onDismissAgentExtrasNotice = viewModel.runtime::dismissAgentExtrasNotice,
         advancedMode = advanced,
+        onOpenMcp = onOpenMcp,
     )
 }
 

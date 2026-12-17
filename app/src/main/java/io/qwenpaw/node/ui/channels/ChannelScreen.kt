@@ -373,6 +373,10 @@ private fun statusText(row: ChannelRow): String {
             stringResource(R.string.channels_status_disabled_plugin)
 
         row.repairAction != null -> stringResource(R.string.channels_status_validation_pending)
+        !row.updateVersion.isNullOrBlank() -> stringResource(
+            R.string.channels_status_update_available,
+            row.updateVersion,
+        )
         else -> null
     }
     return listOfNotNull(enabled.takeIf { it.isNotBlank() }, plugin).joinToString("，")

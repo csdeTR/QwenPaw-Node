@@ -74,7 +74,7 @@ fun HomeRoute(
     val currentAgentId = activeInstance?.agentId ?: agentsState.currentAgentId
     val currentAgent = agentsState.rows.firstOrNull { it.agent.id == currentAgentId }?.agent
     val homeAgents = agentsState.rows
-        .filter { it.agent.enabled }
+        .filter { it.agent.enabled && it.agent.availableInChat }
         .map { ConsoleAgentOption(id = it.agent.id, name = it.agent.name.ifBlank { it.agent.id }) }
     val agentAvatarFile = remember(currentAgentId, avatarVersion, defaultAgentAvatarFile) {
         presentationStore.avatar(currentAgentId.orEmpty()) ?: defaultAgentAvatarFile

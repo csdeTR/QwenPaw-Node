@@ -247,7 +247,13 @@ private fun StepsHeader(
 ) {
     val reasoningLabel = stringResource(R.string.msg_reasoning)
     val latest = steps.lastOrNull()?.let { step ->
-        step.tool?.name?.takeIf { it.isNotBlank() }
+        step.tool?.let { tool ->
+            tool.title?.takeIf { it.isNotBlank() }
+                ?: io.qwenpaw.node.data.stream.shellToolTitle(tool.name, tool.arguments)
+                ?: io.qwenpaw.node.data.stream.shellToolCommand(tool.name, tool.arguments)
+                    ?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
+                ?: tool.name.takeIf { it.isNotBlank() }
+        }
             ?: when (step.kind) {
                 ChatMessage.Kind.REASONING -> reasoningLabel
                 ChatMessage.Kind.TEXT -> step.text.lineSequence()
@@ -392,7 +398,11 @@ private fun ProcessToolRow(
 ) {
     val tool = step.tool ?: return
     val fallbackToolLabel = stringResource(R.string.msg_tool_fallback)
-    val toolLabel = tool.name.ifBlank { fallbackToolLabel }
+    val toolLabel = tool.title?.takeIf { it.isNotBlank() }
+        ?: io.qwenpaw.node.data.stream.shellToolTitle(tool.name, tool.arguments)
+        ?: io.qwenpaw.node.data.stream.shellToolCommand(tool.name, tool.arguments)
+            ?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
+        ?: tool.name.ifBlank { fallbackToolLabel }
     var open by remember(step.id, toolDisplay) {
         mutableStateOf(defaultOpen || toolDisplay == ToolDisplay.RAW)
     }
@@ -661,6 +671,8 @@ fun MessageBubble(
     renderMarkdown: Boolean = true,
     /** 点「选择文本」对话框里选「显示」时，把这条消息的原始 Markdown 交给上层打开原文页。 */
     onOpenSource: (String) -> Unit = {},
+    /** 从此轮创建分支会话；仅对已完成且带 turnId 的助手消息显示。 */
+    onFork: ((ChatMessage) -> Unit)? = null,
 ) {
     when (message.kind) {
         // 正常路径下这几种已在 ChatTimeline 里并成 StepsGroup；
@@ -687,6 +699,7 @@ fun MessageBubble(
             appearance = appearance,
             renderMarkdown = renderMarkdown,
             onOpenSource = onOpenSource,
+            onFork = onFork,
         )
     }
 }
@@ -782,6 +795,7 @@ private fun TextBubble(
     appearance: MessageAppearance,
     renderMarkdown: Boolean = true,
     onOpenSource: (String) -> Unit = {},
+    onFork: ((ChatMessage) -> Unit)? = null,
 ) {
     val isUser = message.role == Role.USER
     val container = when {
@@ -807,6 +821,8 @@ private fun TextBubble(
     // 「选择文本」前先问是否改看原文。三个答案：
     // 显示 → 交给上层打开原文页；不显示 → 进原有的选择态；取消 → 什么都不做。
     var askSource by remember(message.id) { mutableStateOf(false) }
+    var askFork by remember(message.id) { mutableStateOf(false) }
+    val canFork = !isUser && onFork != null && message.turnId != null && message.turnEnd
     val shownText = if (collapsible && !expanded) {
         collapsedUserPreview(message.text)
     } else {
@@ -841,6 +857,20 @@ private fun TextBubble(
                 }
             },
             onDismiss = { askSource = false },
+        )
+    }
+
+    if (askFork) {
+        io.qwenpaw.node.ui.common.ChoiceDialog(
+            title = stringResource(R.string.chatmsg_fork_dialog_title),
+            message = stringResource(R.string.chatmsg_fork_dialog_body),
+            choices = listOf(stringResource(R.string.chatmsg_fork_confirm)),
+            dismissLabel = stringResource(R.string.action_cancel),
+            onPick = {
+                askFork = false
+                onFork?.invoke(message)
+            },
+            onDismiss = { askFork = false },
         )
     }
 
@@ -940,6 +970,21 @@ private fun TextBubble(
                         body()
                     }
                 }
+                if (message.steerStatus != null) {
+                    Spacer(Modifier.height(4.dp))
+                    val labelRes = when (message.steerStatus) {
+                        "submitting" -> R.string.chatmsg_steer_submitting
+                        "accepted" -> R.string.chatmsg_steer_accepted
+                        "applied" -> R.string.chatmsg_steer_applied
+                        "failed" -> R.string.chatmsg_steer_failed
+                        else -> R.string.chatmsg_steer_unknown
+                    }
+                    Text(
+                        text = stringResource(labelRes),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentColor.copy(alpha = 0.8f),
+                    )
+                }
                 // 长消息折叠时的展开/收起入口。
                 if (collapsible && message.error == null) {
                     Spacer(Modifier.height(6.dp))
@@ -971,7 +1016,7 @@ private fun TextBubble(
             if (menuOpen) {
                 io.qwenpaw.node.ui.design.QwenActionSheet(
                     title = stringResource(R.string.msg_actions_title),
-                    actions = listOf(
+                    actions = listOfNotNull(
                         io.qwenpaw.node.ui.design.QwenSheetAction(
                             label = stringResource(R.string.action_copy),
                             icon = MenuIcons.of(MenuAction.COPY),
@@ -1001,6 +1046,18 @@ private fun TextBubble(
                             icon = MenuIcons.of(MenuAction.SELECT_TEXT),
                             onClick = { askSource = true },
                         ),
+                        if (canFork) {
+                            io.qwenpaw.node.ui.design.QwenSheetAction(
+                                label = stringResource(R.string.chatmsg_action_fork),
+                                icon = io.qwenpaw.node.ui.theme.QwenIcons.share,
+                                onClick = {
+                                    menuOpen = false
+                                    askFork = true
+                                },
+                            )
+                        } else {
+                            null
+                        },
                     ),
                     onDismiss = { menuOpen = false },
                 )

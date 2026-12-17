@@ -58,6 +58,7 @@ import io.qwenpaw.node.data.terminal.TerminalConnection
 import io.qwenpaw.node.data.terminal.TerminalShell
 import io.qwenpaw.node.data.terminal.TerminalSource
 import android.widget.Toast
+import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.workspace.IconCircle
 import org.connectbot.terminal.Terminal
@@ -438,10 +439,7 @@ private fun TerminalTopBar(
     onClose: () -> Unit,
 ) {
     val defaultTitle = stringResource(R.string.terminal_default_title)
-    io.qwenpaw.node.ui.design.CollapsibleHeader(
-        // 终端内容由终端视图自行滚动，没有可用的滚动位置；这里保持统一的一行紧凑样式，
-        // 不随内容折叠，但标题与操作按钮和其它底栏页一致。
-        collapsed = false,
+    QwenTopBar(
         title = state.title.ifBlank { defaultTitle },
         subtitle = when (state.source) {
             TerminalSource.LOCAL -> stringResource(R.string.terminal_source_local)

@@ -94,40 +94,51 @@ fun InboxScreen(
         }
     }
 
+    val unreadSubtitle = if (state.unreadCount > 0) {
+        pluralStringResource(
+            R.plurals.inbox_unread_count,
+            state.unreadCount,
+            state.unreadCount,
+        )
+    } else {
+        null
+    }
+    val markAllAction: @Composable () -> Unit = {
+        if (state.unreadCount > 0 && !state.filtered) {
+            Text(
+                text = stringResource(R.string.inbox_mark_all_read),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onMarkAllRead)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                io.qwenpaw.node.ui.design.CollapsibleHeader(
-                    collapsed = listState.firstVisibleItemIndex > 0 ||
-                        listState.firstVisibleItemScrollOffset > 72,
-                    title = stringResource(R.string.inbox_title),
-                    subtitle = if (state.unreadCount > 0) {
-                        pluralStringResource(
-                            R.plurals.inbox_unread_count,
-                            state.unreadCount,
-                            state.unreadCount,
-                        )
-                    } else {
-                        null
-                    },
-                    onBack = onBack,
-                    actions = {
-                        if (state.unreadCount > 0 && !state.filtered) {
-                            Text(
-                                text = stringResource(R.string.inbox_mark_all_read),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onMarkAllRead)
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                            )
-                        }
-                    },
-                )
+                if (onBack != null) {
+                    QwenTopBar(
+                        title = stringResource(R.string.inbox_title),
+                        subtitle = unreadSubtitle,
+                        onBack = onBack,
+                        actions = { markAllAction() },
+                    )
+                } else {
+                    io.qwenpaw.node.ui.design.CollapsibleHeader(
+                        collapsed = listState.firstVisibleItemIndex > 0 ||
+                            listState.firstVisibleItemScrollOffset > 72,
+                        title = stringResource(R.string.inbox_title),
+                        subtitle = unreadSubtitle,
+                        onBack = null,
+                        actions = { markAllAction() },
+                    )
+                }
                 InboxFilterRow(
                     sourceFilter = state.sourceFilter,
                     agentFilter = state.agentFilter,

@@ -43,7 +43,19 @@ object ErrorText {
             }
             404 -> Texts.get(R.string.error_not_found_404)
             409 -> conflictText(e.detail ?: e.message)
-            503 -> Texts.get(R.string.error_console_disabled_503)
+            503 -> {
+                val raw = listOfNotNull(e.errorCode, e.detail, e.message)
+                    .joinToString(" ")
+                when {
+                    raw.contains("mcp_plugin_unavailable") ->
+                        Texts.get(R.string.error_mcp_plugin_unavailable)
+
+                    raw.contains("TRANSCRIPTION_UNAVAILABLE") ->
+                        Texts.get(R.string.error_transcription_unavailable)
+
+                    else -> Texts.get(R.string.error_console_disabled_503)
+                }
+            }
             // 422 的 detail 是 pydantic 的数组原文，整段贴到界面上看不出是哪个字段错了。
             // 其余状态码同样可能是 JSON 形状的 detail，一并转成可读文本。
             else -> {
@@ -321,4 +333,11 @@ object ErrorText {
             text.contains("Connection refused", ignoreCase = true) ||
             text.contains("Network is unreachable", ignoreCase = true)
     }
+}
+
+/** 服务端因 MCP 插件不可用拒绝请求（503 且 `detail.code == "mcp_plugin_unavailable"`）。 */
+fun isMcpPluginUnavailable(e: Throwable): Boolean {
+    val ex = e as? ApiException ?: return false
+    return ex.errorCode == "mcp_plugin_unavailable" ||
+        listOfNotNull(ex.detail, ex.message).any { it.contains("mcp_plugin_unavailable") }
 }

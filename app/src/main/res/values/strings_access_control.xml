@@ -2,6 +2,8 @@
 <resources>
     <!-- 访问控制 -->
     <string name="acl_title">访问控制</string>
+    <string name="acl_mcp_unavailable_hint">邮件审批与名单写入依赖 MCP 插件，请先安装或启用 MCP 插件。</string>
+    <string name="acl_action_open_mcp">前往 MCP 页面</string>
         <string name="acl_tab_chat">聊天渠道</string>
     <string name="acl_tab_mail">邮件</string>
         <string name="acl_pending_title">待审批</string>

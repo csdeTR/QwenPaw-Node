@@ -68,6 +68,12 @@ sealed interface ChatEvent {
 
     data class RateLimited(val message: String, val alternatives: List<String>) : ChatEvent
 
+    /** 重连流里的持久化 replay 前缀结束标记；此后是实时增量。 */
+    data object ReplayEnd : ChatEvent
+
+    /** 服务端流缓冲溢出，需要重新拉取历史对齐。 */
+    data class ReconnectRequired(val reason: String) : ChatEvent
+
     data class Failure(val message: String) : ChatEvent
 
     /** 无法识别但可以安全忽略的帧。 */
@@ -92,6 +98,10 @@ object ChatEventParser {
             "rate_limited" -> return ChatEvent.RateLimited(
                 message = root.string("error").orEmpty(),
                 alternatives = root.stringList("alternatives"),
+            )
+            "replay_end" -> return ChatEvent.ReplayEnd
+            "reconnect_required" -> return ChatEvent.ReconnectRequired(
+                reason = root.string("reason").orEmpty(),
             )
         }
 
@@ -129,7 +139,7 @@ object ChatEventParser {
                     ChatEvent.ToolCall(
                         callId = callId,
                         name = name,
-                        arguments = data.string("arguments").orEmpty(),
+                        arguments = data.stringOrJson("arguments").orEmpty(),
                         sequence = sequence,
                     )
                 } else {
@@ -219,6 +229,13 @@ object ChatEventParser {
 
     private fun JsonObject.string(key: String): String? =
         this[key]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
+
+    /** 取字符串字段；对象/数组值转成 JSON 文本，供 arguments 这类双形态字段使用。 */
+    private fun JsonObject.stringOrJson(key: String): String? {
+        val element = this[key] ?: return null
+        return (element as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+            ?: element.toString()
+    }
 
     private fun JsonObject.int(key: String): Int? =
         this[key]?.let { runCatching { it.jsonPrimitive.intOrNull }.getOrNull() }

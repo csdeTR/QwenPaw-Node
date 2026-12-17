@@ -96,6 +96,27 @@ class ChatEventParserTest {
     }
 
     @Test
+    fun `parses replay end event`() {
+        assertEquals(ChatEvent.ReplayEnd, ChatEventParser.parse("""{"type":"replay_end"}"""))
+    }
+
+    @Test
+    fun `parses reconnect required with reason`() {
+        val event = ChatEventParser.parse(
+            """{"type":"reconnect_required","reason":"replay_overflow"}""",
+        ) as ChatEvent.ReconnectRequired
+        assertEquals("replay_overflow", event.reason)
+    }
+
+    @Test
+    fun `plugin call arguments object is preserved as json text`() {
+        val raw = """{"id":"m","type":"plugin_call","role":"assistant","object":"message","content":[{"type":"data","data":{"call_id":"c1","name":"execute_shell_command","arguments":{"command":"ls -la","title":"查看目录"}}}],"status":"completed"}"""
+        val event = ChatEventParser.parse(raw) as ChatEvent.ToolCall
+        assertTrue(event.arguments.contains("\"title\""))
+        assertTrue(event.arguments.contains("查看目录"))
+    }
+
+    @Test
     fun `parses rate limited with alternatives`() {
         val raw = """{"type":"rate_limited","error":"quota exceeded","alternatives":["qwen3.8-flash","qwen-max"]}"""
         val event = ChatEventParser.parse(raw) as ChatEvent.RateLimited

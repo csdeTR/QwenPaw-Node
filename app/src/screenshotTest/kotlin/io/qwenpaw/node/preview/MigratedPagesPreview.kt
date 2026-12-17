@@ -152,6 +152,43 @@ fun HomePreview() {
 }
 
 @PreviewTest
+@Preview(name = "Home scrim no image 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun HomeScrimNoImagePreview() {
+    PreviewShell {
+        HomeScreen(
+            state = HomeUiState(
+                preferences = HomePreferences(fixedGreeting = "你好"),
+                server = HomeServerUi(
+                    name = "qp-test",
+                    address = "10.10.0.211:8088",
+                    version = "2.3.1",
+                    pluginVersion = "1.0.0",
+                    connected = true,
+                    link = ServerLinkState.ONLINE,
+                ),
+                agent = HomeAgentUi(
+                    id = "qa",
+                    name = "QA Agent",
+                    role = "助手",
+                    model = "qwen3-coder",
+                    approvalLabel = "自动模式",
+                    thinkingLabel = "中",
+                    avatarFile = null,
+                    backgroundFile = null,
+                    backgroundScrim = true,
+                    opacity = 1f,
+                    blurDp = 0f,
+                ),
+                userName = "测试用户",
+            ),
+            actions = HomeActions(),
+            nowProvider = { LocalDateTime.of(2026, 12, 17, 10, 0) },
+        )
+    }
+}
+
+@PreviewTest
 @Preview(name = "Home long model 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
 fun HomeLongModelPreview() {

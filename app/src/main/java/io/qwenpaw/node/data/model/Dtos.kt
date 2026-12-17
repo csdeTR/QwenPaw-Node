@@ -29,6 +29,11 @@ data class ChatSpecDto(
     val archived: Boolean = false,
     @SerialName("group_id") val groupId: String? = null,
     val source: String? = null,
+    @SerialName("storage_id") val storageId: String? = null,
+    @SerialName("parent_chat_id") val parentChatId: String? = null,
+    @SerialName("fork_name_root_id") val forkNameRootId: String? = null,
+    @SerialName("fork_turn_id") val forkTurnId: String? = null,
+    @SerialName("fork_turn_seq") val forkTurnSeq: Int? = null,
 )
 
 /** 会话历史，对应 `GET /api/chats/{chat_id}`。 */
@@ -36,6 +41,62 @@ data class ChatSpecDto(
 data class ChatHistoryDto(
     val messages: List<MessageDto> = emptyList(),
     val status: String? = null,
+    @SerialName("steer_scope") val steerScope: String? = null,
+    val steer: ChatSteerHistoryDto? = null,
+    @SerialName("turn_fork_capabilities") val turnForkCapabilities: Map<String, Boolean> = emptyMap(),
+    val history: ChatHistoryMetadataDto? = null,
+    @SerialName("context_state") val contextState: ChatContextStateDto? = null,
+)
+
+@Serializable
+data class ChatHistoryMetadataDto(
+    @SerialName("has_more") val hasMore: Boolean = false,
+    @SerialName("next_before") val nextBefore: String? = null,
+    val snapshot: String? = null,
+    @SerialName("migration_pending") val migrationPending: Boolean = false,
+)
+
+@Serializable
+data class ChatContextStateDto(
+    val generation: Int = 0,
+    val usage: TurnUsageWrapperDto? = null,
+)
+
+@Serializable
+data class ChatSteerHistoryDto(
+    @SerialName("active_turn_id") val activeTurnId: String? = null,
+    @SerialName("needs_sync") val needsSync: Boolean = false,
+    @SerialName("receipts_by_turn") val receiptsByTurn: Map<String, List<ChatSteerReceiptDto>> = emptyMap(),
+)
+
+@Serializable
+data class ChatSteerReceiptDto(
+    @SerialName("turn_id") val turnId: String = "",
+    @SerialName("client_message_id") val clientMessageId: String = "",
+    @SerialName("user_message_id") val userMessageId: String = "",
+    val content: List<JsonElement> = emptyList(),
+    @SerialName("append_seq") val appendSeq: Long = 0,
+    val revision: Int = 0,
+    val status: String = "unknown",
+    @SerialName("created_at") val createdAt: Double? = null,
+    val reason: String? = null,
+    val message: JsonElement? = null,
+)
+
+@Serializable
+data class ChatSteerStatusDto(
+    val scope: String = "",
+    @SerialName("turn_id") val turnId: String? = null,
+    @SerialName("can_steer") val canSteer: Boolean = false,
+    @SerialName("needs_sync") val needsSync: Boolean = false,
+    val reason: String? = null,
+    val receipts: List<ChatSteerReceiptDto> = emptyList(),
+)
+
+@Serializable
+data class ChatForkCapabilityDto(
+    @SerialName("can_fork") val canFork: Boolean = false,
+    val reason: String? = null,
 )
 
 /**
@@ -60,6 +121,17 @@ data class MessageMetadataDto(
     @SerialName("original_name") val originalName: String? = null,
     /** 用量与上下文信息。服务端把整轮数据挂在这一层，键名为 `qwenpaw_turn_usage`。 */
     val metadata: TurnUsageMetaDto? = null,
+    @SerialName("qwenpaw_transcript_position") val transcriptPosition: TranscriptPositionDto? = null,
+    @SerialName("client_message_id") val clientMessageId: String? = null,
+    @SerialName("input_kind") val inputKind: String? = null,
+    @SerialName("after_user_message_id") val afterUserMessageId: String? = null,
+)
+
+@Serializable
+data class TranscriptPositionDto(
+    @SerialName("turn_id") val turnId: String = "",
+    @SerialName("turn_seq") val turnSeq: Int = 0,
+    val ordinal: Int = 0,
 )
 
 /** `metadata` 里的一层包装。目前只有 `qwenpaw_turn_usage` 一个键。 */
@@ -77,6 +149,14 @@ data class TurnUsageMetaDto(
 @Serializable
 data class TurnUsageWrapperDto(
     val usage: TurnUsageStatsDto? = null,
+    @SerialName("context_usage") val contextUsage: ContextUsageDto? = null,
+)
+
+@Serializable
+data class ContextUsageDto(
+    @SerialName("estimated_tokens") val estimatedTokens: Long = 0,
+    @SerialName("max_input_length") val maxInputLength: Long = 0,
+    @SerialName("context_usage_ratio") val contextUsageRatio: Double = 0.0,
 )
 
 /**
@@ -152,6 +232,7 @@ data class ApprovalDto(
     @SerialName("tool_params") val toolParams: JsonElement? = null,
     @SerialName("created_at") val createdAt: Double? = null,
     @SerialName("timeout_seconds") val timeoutSeconds: Double? = null,
+    @SerialName("approval_behavior") val approvalBehavior: String? = null,
 )
 
 /** 推送轮询响应，对应 `GET /api/console/push-messages`。 */
@@ -413,6 +494,8 @@ data class PluginInstallResultDto(
     val description: String = "",
     val author: String = "",
     val loaded: Boolean = false,
+    val enabled: Boolean = true,
+    val status: String = "",
     val message: String? = null,
 )
 
@@ -1472,12 +1555,18 @@ data class TranscriptionProvidersDto(
     @SerialName("configured_provider_id") val configuredProviderId: String = "",
 )
 
-/** `GET /api/workspace/local-whisper-status`。两项依赖都装齐才算可用。 */
+/** `GET /api/workspace/local-whisper-status`。 */
 @Serializable
 data class LocalWhisperStatusDto(
     val available: Boolean = false,
     @SerialName("ffmpeg_installed") val ffmpegInstalled: Boolean = false,
     @SerialName("whisper_installed") val whisperInstalled: Boolean = false,
+    @SerialName("plugin_installed") val pluginInstalled: Boolean = false,
+    @SerialName("plugin_enabled") val pluginEnabled: Boolean = false,
+    @SerialName("plugin_status") val pluginStatus: String = "",
+    val state: String = "",
+    val error: String? = null,
+    @SerialName("dependency_upgrade") val dependencyUpgrade: JsonObject? = null,
 )
 
 /**
@@ -2008,6 +2097,48 @@ data class McpOAuthStatusDto(
     @SerialName("expires_at") val expiresAt: Double = 0.0,
     val scope: String = "",
     @SerialName("client_id") val clientId: String = "",
+    @SerialName("can_revoke") val canRevoke: Boolean? = null,
+    @SerialName("attempt_status") val attemptStatus: String? = null,
+)
+
+/** `GET /api/mcp-plugin` 的插件状态。 */
+@Serializable
+data class McpPluginStateDto(
+    val id: String = "qwenpaw-mcp",
+    val installed: Boolean = false,
+    val enabled: Boolean = false,
+    val status: String = "not_installed",
+    val available: Boolean = false,
+    val diagnostics: List<JsonElement> = emptyList(),
+    @SerialName("legacy_mcp_archived") val legacyMcpArchived: Boolean = false,
+    @SerialName("official_plugins_path") val officialPluginsPath: String = "",
+    val version: String? = null,
+    val network: String? = null,
+    val update: McpPluginUpdateDto? = null,
+    @SerialName("update_diagnostics") val updateDiagnostics: List<JsonElement> = emptyList(),
+    val upgrade: McpPluginUpgradeDto? = null,
+    val workspace: McpPluginWorkspaceDto? = null,
+)
+
+@Serializable
+data class McpPluginUpdateDto(
+    @SerialName("installed_version") val installedVersion: String = "",
+    val version: String = "",
+    val source: String = "",
+)
+
+@Serializable
+data class McpPluginUpgradeDto(
+    val status: String = "",
+    val diagnostics: List<JsonElement> = emptyList(),
+)
+
+@Serializable
+data class McpPluginWorkspaceDto(
+    val id: String = "",
+    val status: String = "",
+    val eligible: Boolean = true,
+    val diagnostics: List<JsonElement> = emptyList(),
 )
 
 /** MCP 访问策略摘要，挂在客户端卡片上。 */

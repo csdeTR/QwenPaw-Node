@@ -89,6 +89,7 @@
     <string name="channels_field_endpoint">API 地址</string>
     <string name="channels_field_at_sender_on_reply">回复时 @ 发送者</string>
     <string name="channels_field_share_session_in_group">群聊共享上下文</string>
+    <string name="channels_field_ignore_mention_all">忽略 @所有人</string>
     <string name="channels_field_ws_host">WebSocket 主机</string>
     <string name="channels_field_ws_port">WebSocket 端口</string>
     <string name="channels_field_ws_url">WebSocket 地址</string>
@@ -181,6 +182,7 @@
     <string name="channels_help_group_disabled">开启后，机器人将完全忽略所有群聊消息</string>
     <string name="channels_help_require_mention">开启后，群聊中仅在被 @ 提及 时才会回复</string>
     <string name="channels_help_share_session_in_group">启用时，群内所有成员共享同一会话上下文；禁用时，每位成员维护各自独立的会话。</string>
+    <string name="channels_help_ignore_mention_all">开启后，群聊中收到 @所有人 消息时忽略，不触发回复</string>
     <string name="channels_help_accept_bot_messages">开启后，将接收来自其他机器人的消息</string>
     <string name="channels_help_allow_from">允许与机器人交互的用户 ID 列表。启用白名单后，用户私聊机器人即可在拒绝消息中看到自己的 ID</string>
     <string name="channels_help_dm_policy">控制谁可以通过私聊与机器人交互。开放：所有人；白名单：仅限授权用户</string>
@@ -267,6 +269,8 @@
     <!-- 频道插件修复动作 -->
     <string name="channels_action_enable">启用频道插件</string>
     <string name="channels_action_repair">修复频道插件</string>
+    <string name="channels_update_started">已开始更新频道插件，稍后会自动刷新</string>
+    <string name="channels_status_update_available">插件有新版本 %1$s</string>
     <string name="channels_status_validation_pending">已安装，待校验</string>
     <string name="channels_status_missing_code">频道插件未安装</string>
     <string name="channels_status_disabled_plugin">已安装但已停用</string>

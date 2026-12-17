@@ -40,4 +40,6 @@
     <string name="channel_config_saved">已保存并重新加载配置</string>
     <string name="channel_config_restarted">频道已重启</string>
     <string name="channel_config_busy">正在提交</string>
-    </resources>
+    <string name="channel_config_update_available">频道插件有新版本：%1$s → %2$s</string>
+    <string name="channel_config_update_action">更新插件</string>
+</resources>

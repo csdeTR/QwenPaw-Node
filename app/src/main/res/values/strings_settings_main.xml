@@ -390,6 +390,18 @@
     <string name="voice_capability_missing">未安装</string>
     <string name="voice_native_hint">原生音频模式由客户端直接处理音频，不依赖服务端 ffmpeg。</string>
     <string name="voice_local_missing">本地 Whisper 未就绪，缺少必要依赖。请安装 ffmpeg 与 openai-whisper，或改用其他转写方式。</string>
+    <string name="voice_local_plugin_missing">本地 Whisper 插件尚未安装</string>
+    <string name="voice_local_plugin_disabled">本地 Whisper 插件已安装但未启用</string>
+    <string name="voice_local_installing">正在安装本地 Whisper 插件…</string>
+    <string name="voice_local_needs_confirmation">需要确认依赖升级，请在插件管理中处理</string>
+    <string name="voice_local_missing_deps">本地 Whisper 依赖不完整</string>
+    <string name="voice_local_failed">本地 Whisper 插件加载失败</string>
+    <string name="voice_local_inactive">本地 Whisper 插件未就绪</string>
+    <string name="voice_local_ready">本地 Whisper 已就绪</string>
+    <string name="voice_local_action_install">安装本地 Whisper</string>
+    <string name="voice_local_action_retry">重新安装</string>
+    <string name="voice_local_action_enable">启用插件</string>
+    <string name="voice_local_action_refresh">刷新状态</string>
     <string name="settings_nav_ssh_keys">SSH 私钥库</string>
     <string name="settings_nav_ssh_keys_sub">直连与隧道共用的私钥</string>
 </resources>

@@ -1,6 +1,7 @@
 package io.qwenpaw.node.preview
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
@@ -8,6 +9,7 @@ import io.qwenpaw.node.data.model.ChatSpecDto
 import io.qwenpaw.node.log.LogEntry
 import io.qwenpaw.node.log.LogKind
 import io.qwenpaw.node.preview.fixtures.PreviewFixtures
+import io.qwenpaw.node.ui.agents.AgentPresentationStore
 import io.qwenpaw.node.ui.agents.AgentsScreen
 import io.qwenpaw.node.ui.chat.ArchivedScreen
 import io.qwenpaw.node.ui.chat.MessageSourceScreen

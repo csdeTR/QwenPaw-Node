@@ -1,5 +1,6 @@
 package io.qwenpaw.node.data.channel
 
+import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.common.SecretDraft
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -232,6 +233,35 @@ class ChannelFormTest {
         assertTrue(isChannelFieldHidden("console", "enabled"))
         assertFalse(isChannelFieldHidden("wechat", "enabled"))
         assertFalse(isChannelFieldHidden("console", "bot_prefix"))
+    }
+
+    @Test
+    fun `capability parses plugin update and diagnostic`() {
+        val raw = parseJson(
+            """
+            {"availability":"validated","diagnostic":"依赖缺失",
+             "repair":{"action":"repair","plugin_id":"qwenpaw-channel-feishu","source":"bundled:qwenpaw-channel-feishu"},
+             "update":{"installed_version":"1.0.0","version":"1.1.0","source":"bundled:qwenpaw-channel-feishu"},
+             "config_fields":[{"name":"ignore_mention_all","label":"Ignore @all","type":"switch"}]}
+            """,
+        )
+        val capability = channelCapability(raw)
+        assertEquals("依赖缺失", capability.diagnostic)
+        assertEquals("1.0.0", capability.updateInstalledVersion)
+        assertEquals("1.1.0", capability.updateVersion)
+        assertEquals("bundled:qwenpaw-channel-feishu", capability.updateSource)
+        assertTrue(capability.hasUpdate)
+
+        val field = parseChannelFields(raw).single()
+        assertEquals(R.string.channels_field_ignore_mention_all, field.labelRes)
+        assertEquals(R.string.channels_help_ignore_mention_all, field.helpRes)
+    }
+
+    @Test
+    fun `capability without update block has no pending update`() {
+        val capability = channelCapability(parseJson("""{"availability":"running"}"""))
+        assertFalse(capability.hasUpdate)
+        assertTrue(capability.updateVersion == null)
     }
 
     private fun parseJson(text: String): JsonObject =

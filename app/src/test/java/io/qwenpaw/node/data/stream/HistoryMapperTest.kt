@@ -128,6 +128,35 @@ class HistoryMapperTest {
         assertEquals("http://host/a.png", messages[0].imageUrl)
     }
 
+    @Test
+    fun `shell tool title is kept on the tool card`() {
+        val raw = """
+            [{"type":"plugin_call","role":"assistant","content":[{"type":"data","data":{"call_id":"c1","name":"execute_shell_command","arguments":"{\"command\": \"git status\", \"title\": \"检查工作区状态\"}"}}],"status":"completed"}]
+        """.trimIndent()
+        val tool = HistoryMapper.map(parse(raw)).single().tool!!
+        assertEquals("检查工作区状态", tool.title)
+    }
+
+    @Test
+    fun `orders by transcript ordinal and keeps position metadata`() {
+        val raw = """
+            [
+              {"id":"m2","type":"message","role":"assistant","content":[{"type":"text","text":"后"}],"status":"completed",
+               "metadata":{"qwenpaw_transcript_position":{"turn_id":"turn-1","turn_seq":2,"ordinal":5},
+                 "client_message_id":"cid-2","input_kind":"steer","after_user_message_id":"user-1"}},
+              {"id":"m1","type":"message","role":"assistant","content":[{"type":"text","text":"前"}],"status":"completed",
+               "metadata":{"qwenpaw_transcript_position":{"turn_id":"turn-1","turn_seq":1,"ordinal":4}}}
+            ]
+        """.trimIndent()
+        val messages = HistoryMapper.map(parse(raw))
+        assertEquals(listOf("前", "后"), messages.map { it.text })
+        assertEquals("turn-1", messages[1].turnId)
+        assertEquals("cid-2", messages[1].clientMessageId)
+        assertEquals("steer", messages[1].inputKind)
+        assertEquals("user-1", messages[1].afterUserMessageId)
+        assertEquals(5, messages[1].ordinal)
+    }
+
     // 文件附件降级成一行文字，避免正文被整块吞掉。
     @Test
     fun `renders file attachment as text hint`() {

@@ -83,6 +83,8 @@ fun LocalModelsScreen(
     onSaveConfig: () -> Unit = {},
     onConfigDraftChange: (LocalModelConfigDraft) -> Unit = {},
     onReloadConfig: () -> Unit = {},
+    onInstallPlugin: () -> Unit = {},
+    onRefreshPlugin: () -> Unit = {},
 ) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { onEnsureLoaded() }
@@ -128,6 +130,17 @@ fun LocalModelsScreen(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(vertical = 10.dp),
                 )
+            }
+
+            if (state.pluginState != LocalPluginGate.NONE) {
+                PluginGateCard(
+                    gate = state.pluginState,
+                    busy = state.pluginBusy || state.loading,
+                    error = state.pluginError,
+                    onInstallPlugin = onInstallPlugin,
+                    onRefreshPlugin = onRefreshPlugin,
+                )
+                return@QwenPage
             }
 
             QwenSectionHeader(stringResource(R.string.local_models_section_server))
@@ -824,6 +837,76 @@ private fun ProgressCard(
                     text = it,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+/** 插件缺失/停用/加载失败时的引导卡：安装、启用或重装插件，不再暴露不可用的管理操作。 */
+@Composable
+private fun PluginGateCard(
+    gate: LocalPluginGate,
+    busy: Boolean,
+    error: String?,
+    onInstallPlugin: () -> Unit,
+    onRefreshPlugin: () -> Unit,
+) {
+    val titleRes = when (gate) {
+        LocalPluginGate.DISABLED -> R.string.local_models_plugin_disabled_title
+        LocalPluginGate.FAILED -> R.string.local_models_plugin_failed_title
+        else -> R.string.local_models_plugin_missing_title
+    }
+    val bodyRes = when (gate) {
+        LocalPluginGate.DISABLED -> R.string.local_models_plugin_disabled_body
+        LocalPluginGate.FAILED -> R.string.local_models_plugin_failed_body
+        else -> R.string.local_models_plugin_missing_body
+    }
+    val actionRes = when (gate) {
+        LocalPluginGate.DISABLED -> R.string.local_models_plugin_action_enable
+        LocalPluginGate.FAILED -> R.string.local_models_plugin_action_repair
+        else -> R.string.local_models_plugin_action_install
+    }
+    QwenSectionHeader(stringResource(R.string.local_models_title))
+    QwenCard {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(titleRes),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = stringResource(bodyRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (busy) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.local_models_plugin_working),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            error?.takeIf { it.isNotBlank() }?.let { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionChip(
+                    text = stringResource(actionRes),
+                    onClick = onInstallPlugin,
+                    enabled = !busy,
+                )
+                ActionChip(
+                    text = stringResource(R.string.local_models_plugin_action_refresh),
+                    onClick = onRefreshPlugin,
+                    enabled = !busy,
                 )
             }
         }

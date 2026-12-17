@@ -211,6 +211,7 @@
     <string name="chatinput_fullscreen">全屏输入</string>
     <string name="chatinput_workspace">文件</string>
     <string name="chatinput_send">发送</string>
+    <string name="chatinput_steer_hint">运行中发送将修正本轮</string>
     <string name="chatinput_remove_attachment">移除附件</string>
 
     <!-- 空对话首页 EmptyChatHome -->

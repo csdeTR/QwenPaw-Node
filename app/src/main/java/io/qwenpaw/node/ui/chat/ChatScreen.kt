@@ -127,6 +127,8 @@ fun ChatScreen(
     onBrowseDirs: suspend (String) -> io.qwenpaw.node.data.model.BrowseDirsDto? = { null },
     /** 「选择文本」里选「显示」时，把这条消息的原始 Markdown 交给上层打开原文页。 */
     onOpenSource: (String) -> Unit = {},
+    /** 从此轮创建分支会话。 */
+    onForkTurn: ((ChatMessage) -> Unit)? = null,
     /** 可补全的斜杠命令；空列表时不显示候选。 */
     commands: List<io.qwenpaw.node.data.model.SlashCommandDto> = emptyList(),
     /** 工具调用控制。展开卡片时重取状态并订阅实时输出。 */
@@ -584,6 +586,7 @@ fun ChatScreen(
                             onImageClick = { viewingImage = it },
                             onRetry = onRetry,
                             onOpenSource = onOpenSource,
+                            onFork = onForkTurn,
                             onCancelTool = onCancelTool,
                             onOffloadTool = onOffloadTool,
                             onExtendOffload = { id -> onExtendTool(id, 30.0, "offload") },
@@ -956,6 +959,7 @@ fun ChatMessageList(
     onImageClick: (String) -> Unit = {},
     onRetry: ((ChatMessage) -> Unit)? = null,
     onOpenSource: (String) -> Unit = {},
+    onFork: ((ChatMessage) -> Unit)? = null,
     onCancelTool: (String) -> Unit = {},
     onOffloadTool: (String) -> Unit = {},
     onExtendOffload: (String) -> Unit = {},
@@ -991,6 +995,7 @@ fun ChatMessageList(
                 onImageClick = onImageClick,
                 onRetry = onRetry,
                 onOpenSource = onOpenSource,
+                onFork = onFork,
                 toolCalls = state.toolCalls,
                 toolLive = state.toolLive,
                 onCancelTool = onCancelTool,
@@ -1020,6 +1025,7 @@ internal fun ChatTimelineItem(
     onImageClick: (String) -> Unit = {},
     onRetry: ((ChatMessage) -> Unit)? = null,
     onOpenSource: (String) -> Unit = {},
+    onFork: ((ChatMessage) -> Unit)? = null,
     toolCalls: Map<String, io.qwenpaw.node.data.model.ToolCallInfoDto> = emptyMap(),
     toolLive: Map<String, String> = emptyMap(),
     onCancelTool: (String) -> Unit = {},
@@ -1044,6 +1050,7 @@ internal fun ChatTimelineItem(
                 renderAssistantMarkdown
             },
             onOpenSource = onOpenSource,
+            onFork = onFork,
         )
     }
     when (item) {

@@ -585,7 +585,7 @@ private fun HomeCurrentCard(
                 modifier = Modifier.matchParentSize(),
             )
         }
-        if (agent.backgroundScrim) {
+        if (agent.backgroundFile != null && agent.backgroundScrim) {
             Box(
                 modifier = Modifier
                     .matchParentSize()

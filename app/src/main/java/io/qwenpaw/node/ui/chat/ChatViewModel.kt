@@ -8,7 +8,9 @@ import io.qwenpaw.node.data.local.CachedMessageEntity
 import io.qwenpaw.node.data.local.DraftEntity
 import io.qwenpaw.node.data.model.ApprovalDto
 import io.qwenpaw.node.data.model.ChatGroupDto
+import io.qwenpaw.node.data.model.ChatHistoryDto
 import io.qwenpaw.node.data.model.ChatSpecDto
+import io.qwenpaw.node.data.model.ContextUsageDto
 import io.qwenpaw.node.data.model.ProjectDirDto
 import io.qwenpaw.node.data.model.ThinkingViewDto
 import io.qwenpaw.node.data.remote.ApiException
@@ -41,12 +43,18 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.util.UUID
+
+private class StreamResyncRequired : Exception()
 
 private const val WORKSPACE_DIR_LIMIT = 10
 
@@ -2089,6 +2097,7 @@ class ChatViewModel(
         val previousMessages = _state.value.messages
         val known = _state.value.chats.firstOrNull { it.id == chatId }
             ?: _state.value.archivedChats.firstOrNull { it.id == chatId }
+        val switchingChat = previousId != chatId
         _state.update {
             it.copy(
                 currentChatId = chatId,
@@ -2097,6 +2106,9 @@ class ChatViewModel(
                 currentChatPinned = known?.pinned ?: false,
                 currentChatGroupId = known?.groupId,
                 thinking = null,
+                contextUsage = if (switchingChat) 0.0 else it.contextUsage,
+                contextTokens = if (switchingChat) 0L else it.contextTokens,
+                contextMax = if (switchingChat) 0L else it.contextMax,
             )
         }
 
@@ -2161,6 +2173,7 @@ class ChatViewModel(
                         running = status == "running",
                     )
                 }
+                history.getOrNull()?.let(::restoreContextUsage)
                 // 空历史不要写缓存：那是「服务端还没落库」，不是「用户删光了消息」。
                 if (initial.isNotEmpty()) cacheMessages(chatId, initial)
                 loadDraft(chatId)
@@ -2365,7 +2378,7 @@ class ChatViewModel(
         val attachments = _state.value.attachments
         if (trimmed.isEmpty() && attachments.isEmpty()) return
         if (_state.value.running) {
-            _state.update { it.copy(error = Texts.get(R.string.chatvm_busy)) }
+            sendSteer(trimmed)
             return
         }
         val conn = currentConnection ?: return
@@ -2417,6 +2430,99 @@ class ChatViewModel(
                 )
             }
             startRun(conn, chatId, trimmed, attachments)
+        }
+    }
+
+    /** 运行中发送：向当前 turn 追加一条修正消息（steer）。 */
+    private fun sendSteer(text: String) {
+        val conn = currentConnection ?: return
+        val chatId = _state.value.currentChatId ?: return
+        if (text.isBlank()) {
+            _state.update { it.copy(error = Texts.get(R.string.chatvm_busy)) }
+            return
+        }
+        scope.launch {
+            val status = runCatching {
+                withContext(Dispatchers.IO) { api.chatSteerStatus(conn, chatId) }
+            }.getOrNull()
+            val turnId = status?.turnId
+            if (status == null || !status.canSteer || turnId.isNullOrBlank()) {
+                _state.update { it.copy(error = Texts.get(R.string.chatvm_steer_unavailable)) }
+                return@launch
+            }
+            val clientId = "mobile-steer-" + UUID.randomUUID().toString().take(12)
+            val content = buildJsonArray {
+                addJsonObject {
+                    put("type", "text")
+                    put("text", text)
+                }
+            }
+            accumulator.appendSteer(text, clientId, "submitting")
+            _state.update {
+                it.copy(
+                    messages = mergedMessages(),
+                    draft = "",
+                    draftSelection = TextRange.Zero,
+                    error = null,
+                )
+            }
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    api.sendChatSteer(conn, chatId, turnId, clientId, content)
+                }
+            }.onSuccess { receipt ->
+                accumulator.updateSteerStatus(clientId, receipt.status.ifBlank { "accepted" })
+                _state.update { it.copy(messages = mergedMessages()) }
+            }.onFailure { e ->
+                val rejected = (e as? ApiException)?.code?.let { it in 400..499 } == true
+                accumulator.updateSteerStatus(clientId, if (rejected) "failed" else "unknown")
+                _state.update {
+                    it.copy(messages = mergedMessages(), error = friendly(e))
+                }
+            }
+        }
+    }
+
+    /** 某轮是否可创建分支；结果通过回调返回，不落界面错误条。 */
+    fun checkForkCapability(
+        chatId: String,
+        turnId: String,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val conn = currentConnection ?: return
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { api.chatForkCapability(conn, chatId, turnId) }
+            }.onSuccess { result ->
+                onResult(result.canFork, result.reason)
+            }.onFailure { e ->
+                onResult(false, friendly(e))
+            }
+        }
+    }
+
+    /** 从某一轮创建分支会话；成功后打开新会话。 */
+    fun forkFromTurn(chatId: String, turnId: String) {
+        val conn = currentConnection ?: return
+        scope.launch {
+            val capability = runCatching {
+                withContext(Dispatchers.IO) { api.chatForkCapability(conn, chatId, turnId) }
+            }.getOrNull()
+            if (capability == null || !capability.canFork) {
+                _notifications.tryEmit(
+                    capability?.reason?.takeIf { it.isNotBlank() }
+                        ?: Texts.get(R.string.chatvm_fork_unavailable),
+                )
+                return@launch
+            }
+            val created = runCatching {
+                withContext(Dispatchers.IO) { api.forkChat(conn, chatId, turnId) }
+            }.getOrElse { e ->
+                _notifications.tryEmit(friendly(e))
+                return@launch
+            }
+            _notifications.tryEmit(Texts.get(R.string.chatvm_fork_created))
+            refreshChats(selectChatId = created.id)
         }
     }
 
@@ -2581,6 +2687,12 @@ class ChatViewModel(
                             failure = event.message
                         }
 
+                        ChatEvent.ReplayEnd -> Unit
+
+                        is ChatEvent.ReconnectRequired -> {
+                            failure = Texts.get(R.string.chatvm_reconnect_resync)
+                        }
+
                         ChatEvent.Ignored -> Unit
                     }
                 }
@@ -2682,6 +2794,7 @@ class ChatViewModel(
     private suspend fun reconcileWithServer(conn: Connection, chatId: String) {
         runCatching { withContext(Dispatchers.IO) { api.chat(conn, chatId) } }
             .onSuccess { history ->
+                restoreContextUsage(history)
                 val mapped = HistoryMapper.map(history.messages)
                 if (mapped.isNotEmpty()) {
                     accumulator = StreamAccumulator()
@@ -2691,6 +2804,18 @@ class ChatViewModel(
                     cacheMessages(chatId, mapped)
                 }
             }
+    }
+
+    /** 从历史响应恢复当前上下文用量；优先 `context_state`，缺失时回退最后一条消息的用量快照。 */
+    private fun restoreContextUsage(history: ChatHistoryDto) {
+        val ctx = contextUsageOf(history) ?: return
+        _state.update {
+            it.copy(
+                contextUsage = contextRatioOf(ctx),
+                contextTokens = ctx.estimatedTokens,
+                contextMax = ctx.maxInputLength,
+            )
+        }
     }
 
     /**
@@ -2721,6 +2846,7 @@ class ChatViewModel(
                 "ChatVM",
                 Texts.get(R.string.chattail_log_reconnect_stream, chatId),
             )
+            var reconnectRequired = false
             val collected = runCatching {
                 streamClient.open(conn, body).collect { event ->
                     when (event) {
@@ -2736,6 +2862,10 @@ class ChatViewModel(
                             )
                         }
                         is ChatEvent.ResponseStatus -> if (event.status == "completed") accumulator.finish()
+                        is ChatEvent.ReconnectRequired -> {
+                            reconnectRequired = true
+                            throw StreamResyncRequired()
+                        }
                         else -> Unit
                     }
                     val appended = accumulator.snapshot()
@@ -2756,15 +2886,17 @@ class ChatViewModel(
             // 正常结束（服务端已完成、流自然收尾）不算断线，因此只在异常时置 OFFLINE。
             // 主动停止会让 `stop()` 取消这个协程，那时抛的是 CancellationException，
             // 它不是网络故障，必须排除，否则点一次「停止」顶栏就显示断线。
-            collected.exceptionOrNull()?.takeIf { it !is CancellationException }?.let { e ->
-                io.qwenpaw.node.log.RunLog.e(
-                    io.qwenpaw.node.log.LogKind.STREAM,
-                    "ChatVM",
-                    e,
-                    Texts.get(R.string.chattail_log_reconnect_failed, chatId),
-                )
-                updateLink(LinkState.OFFLINE)
-            }
+            collected.exceptionOrNull()
+                ?.takeIf { it !is CancellationException && !reconnectRequired }
+                ?.let { e ->
+                    io.qwenpaw.node.log.RunLog.e(
+                        io.qwenpaw.node.log.LogKind.STREAM,
+                        "ChatVM",
+                        e,
+                        Texts.get(R.string.chattail_log_reconnect_failed, chatId),
+                    )
+                    updateLink(LinkState.OFFLINE)
+                }
             // 无论正常结束还是中途断开，都要把界面从「进行中」拉回来。
             // 先清掉 state 里的流式标记：reconcileWithServer 在离线时会失败，
             // 那时界面仍用本地合并结果，若不清标记就还停在「运行中」。
@@ -2776,6 +2908,11 @@ class ChatViewModel(
                 // 合并方式与流内一致：同 id 取收尾快照，顺序沿用界面现有的。
                 s.copy(
                     running = false,
+                    error = if (reconnectRequired) {
+                        Texts.get(R.string.chatvm_reconnect_resync)
+                    } else {
+                        s.error
+                    },
                     messages = HistoryMapper.uniqueIds(
                         overlayById(s.messages.map { it.copy(streaming = false) }, finalized),
                     ),
@@ -2785,7 +2922,7 @@ class ChatViewModel(
             finishRun(conn, chatId)
             val error = collected.exceptionOrNull()
             when {
-                error == null -> outputMonitor?.onRunCompleted(chatId)
+                error == null || reconnectRequired -> outputMonitor?.onRunCompleted(chatId)
                 error is CancellationException -> Unit
                 else -> outputMonitor?.onRunFailed(chatId)
             }
@@ -3144,4 +3281,18 @@ class ChatViewModel(
         private val UPLOAD_NOTICE_PREFIX: String
             get() = Texts.get(R.string.chattail_upload_notice_prefix)
     }
+}
+
+/** 历史快照里的上下文用量：优先 `context_state`，缺失时回退最后一条消息携带的快照。 */
+internal fun contextUsageOf(history: ChatHistoryDto): ContextUsageDto? =
+    history.contextState?.usage?.contextUsage
+        ?: history.messages.asReversed()
+            .firstNotNullOfOrNull { it.metadata?.metadata?.turnUsage?.contextUsage }
+
+/** 计算上下文占比（0..1）；优先 tokens/max，缺失时按百分数折算。 */
+internal fun contextRatioOf(ctx: ContextUsageDto): Double = when {
+    ctx.maxInputLength > 0 ->
+        ctx.estimatedTokens.toDouble() / ctx.maxInputLength.toDouble()
+
+    else -> ctx.contextUsageRatio / 100.0
 }

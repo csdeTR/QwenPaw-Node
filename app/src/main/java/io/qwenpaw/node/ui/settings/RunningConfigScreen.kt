@@ -284,6 +284,8 @@ fun RunningConfigScreen(
                 RunningTab.MEMORY -> MemoryTab(
                     form = form,
                     onForm = { form = it },
+                    modelDefaults = modelDefaults,
+                    onOpenModel = { sheet = RunSheet.Model("memory") },
                     status = memoryStatus,
                     runtime = memoryRuntime,
                     busy = memoryBusy,
@@ -372,6 +374,27 @@ fun RunningConfigScreen(
                 stringResource(R.string.runconfig_model_unset),
                 modelDefaults.fallbacks.firstOrNull(),
             )
+            "memory" -> {
+                val current = form.memory.memoryModel
+                val list = mutableListOf(
+                    ModelPickerOption(
+                        key = "",
+                        label = stringResource(R.string.runconfig_model_memory_follow_main),
+                        selected = current !is MemoryModelForm.Set,
+                    ),
+                )
+                list += modelChoicesForSlot(modelDefaults.choices, decision = false).map { choice ->
+                    ModelPickerOption(
+                        key = choice.providerId + "\u0000" + choice.modelId,
+                        label = choice.modelName,
+                        hint = choice.providerName,
+                        selected = current is MemoryModelForm.Set &&
+                            current.providerId == choice.providerId &&
+                            current.model == choice.modelId,
+                    )
+                }
+                list
+            }
             else -> emptyList()
         }
     }
@@ -394,6 +417,15 @@ fun RunningConfigScreen(
             "subagent" -> onSetAgentSubagent(provider, model)
             "decision" -> onSetAgentDecision(provider, model)
             "fallback" -> onSetAgentFallback(provider, model)
+            "memory" -> {
+                val current = form.memory.memoryModel
+                val next = if (provider == null || model == null) {
+                    if (current is MemoryModelForm.Set) MemoryModelForm.Clear else MemoryModelForm.Unchanged
+                } else {
+                    MemoryModelForm.Set(providerId = provider, model = model)
+                }
+                form = form.copy(memory = form.memory.copy(memoryModel = next))
+            }
         }
         sheet = null
     }
@@ -453,6 +485,7 @@ fun RunningConfigScreen(
             "subagent" -> stringResource(R.string.runconfig_model_subagent)
             "decision" -> stringResource(R.string.runconfig_model_decision)
             "fallback" -> stringResource(R.string.runconfig_model_fallback)
+            "memory" -> stringResource(R.string.runconfig_model_memory)
             else -> ""
         },
         modelOptions = (activeSheet as? RunSheet.Model)?.let {
@@ -1607,6 +1640,8 @@ private fun kotlinx.serialization.json.JsonObject?.jsonText(vararg path: String)
 private fun MemoryTab(
     form: RunningConfigForm,
     onForm: (RunningConfigForm) -> Unit,
+    modelDefaults: ModelDefaultsUiState,
+    onOpenModel: () -> Unit,
     status: kotlinx.serialization.json.JsonObject?,
     runtime: kotlinx.serialization.json.JsonObject?,
     busy: Boolean,
@@ -1767,6 +1802,24 @@ private fun MemoryTab(
     QwenSectionHeader(stringResource(R.string.runconfig_memory_auto_title))
     QwenCard {
         Column(modifier = Modifier.padding(14.dp)) {
+            val memoryModelValue = when (val current = mem.memoryModel) {
+                is MemoryModelForm.Set -> {
+                    val choice = modelDefaults.choices.firstOrNull {
+                        it.providerId == current.providerId && it.modelId == current.model
+                    } ?: modelDefaults.choices.firstOrNull {
+                        current.providerId.isBlank() && it.modelId == current.model
+                    }
+                    choice?.modelName ?: current.model
+                }
+                else -> stringResource(R.string.runconfig_model_memory_follow_main)
+            }
+            EnvRow(
+                label = stringResource(R.string.runconfig_model_memory),
+                value = memoryModelValue,
+                hint = stringResource(R.string.runconfig_memory_model_hint),
+                onClick = onOpenModel,
+            )
+            Divider()
             SwitchRow(
                 title = stringResource(R.string.runconfig_memory_auto_enabled),
                 subtitle = stringResource(R.string.runconfig_memory_auto_enabled_hint),

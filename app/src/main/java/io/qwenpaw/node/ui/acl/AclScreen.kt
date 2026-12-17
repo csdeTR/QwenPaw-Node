@@ -85,6 +85,7 @@ fun AclScreen(
     ) -> Unit = { _, _, _, _, _, _, _ -> },
     onResumeProcessing: (agentId: String, pauseId: String) -> Unit = { _, _ -> },
     onMailFilter: (String?) -> Unit = {},
+    onOpenMcp: (() -> Unit)? = null,
 ) {
     var remarkFor by remember { mutableStateOf<AclPendingDto?>(null) }
     var remarkText by remember { mutableStateOf("") }

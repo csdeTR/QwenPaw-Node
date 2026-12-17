@@ -39,4 +39,19 @@
     <string name="local_models_source_huggingface">HuggingFace</string>
     <string name="local_models_source_modelscope">ModelScope</string>
     <string name="local_models_progress_speed">%1$s/s</string>
+
+    <!-- 插件状态：服务端 2.3.1 起本地模型由 local-llamacpp 插件提供 -->
+    <string name="local_models_plugin_missing_title">需要安装 QwenPaw Local 插件</string>
+    <string name="local_models_plugin_missing_body">当前服务端的本地模型功能由 local-llamacpp 插件提供，安装并启用后即可继续管理运行时与模型。</string>
+    <string name="local_models_plugin_disabled_title">QwenPaw Local 插件已停用</string>
+    <string name="local_models_plugin_disabled_body">启用插件后即可继续管理本地模型运行时与模型。</string>
+    <string name="local_models_plugin_failed_title">QwenPaw Local 插件加载失败</string>
+    <string name="local_models_plugin_failed_body">插件当前未能正常加载，可尝试重新安装修复。</string>
+    <string name="local_models_plugin_action_install">安装插件</string>
+    <string name="local_models_plugin_action_enable">启用插件</string>
+    <string name="local_models_plugin_action_repair">重新安装</string>
+    <string name="local_models_plugin_action_refresh">重新检查</string>
+    <string name="local_models_plugin_working">正在处理插件…</string>
+    <string name="local_models_plugin_failed">插件操作失败：%1$s</string>
+    <string name="local_models_plugin_missing_source">插件目录中没有可用的安装来源</string>
 </resources>

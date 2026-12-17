@@ -71,14 +71,22 @@ data class ChannelCapability(
     val repairSource: String?,
     /** 失败诊断原文。 */
     val diagnostic: String?,
+    /** 2.3.1 起的频道插件更新信息：已安装版本、目标版本与安装来源。 */
+    val updateInstalledVersion: String? = null,
+    val updateVersion: String? = null,
+    val updateSource: String? = null,
 ) {
     /** 插件缺失时配置接口不可用，界面要引导安装而不是显示通用错误。 */
     val missingPlugin: Boolean get() = isMissingPlugin(availability, repairAction)
+
+    /** 服务端声明有可安装的新版本插件。 */
+    val hasUpdate: Boolean get() = !updateSource.isNullOrBlank() && !updateVersion.isNullOrBlank()
 }
 
 /** 解析频道能力；2.3.0.post1 起能否扫码完全由 `qrcode_available` 声明。 */
 fun channelCapability(schema: JsonObject?): ChannelCapability {
     val repair = schema?.get("repair") as? JsonObject
+    val update = schema?.get("update") as? JsonObject
     return ChannelCapability(
         qrAvailable = schema?.let { jsonBoolean(it, "qrcode_available") } ?: false,
         availability = schema?.let { jsonString(it, "availability") },
@@ -87,6 +95,9 @@ fun channelCapability(schema: JsonObject?): ChannelCapability {
         pluginId = repair?.let { jsonString(it, "plugin_id") },
         repairSource = repair?.let { jsonString(it, "source") },
         diagnostic = schema?.let { jsonString(it, "diagnostic") },
+        updateInstalledVersion = update?.let { jsonString(it, "installed_version") },
+        updateVersion = update?.let { jsonString(it, "version") },
+        updateSource = update?.let { jsonString(it, "source") },
     )
 }
 

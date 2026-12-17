@@ -72,6 +72,7 @@ class StreamAccumulator {
             callId = event.callId,
             name = event.name,
             arguments = event.arguments,
+            title = shellToolTitle(event.name, event.arguments),
         )
         val existing = toolIndexByCallId[event.callId]
         if (existing != null) {
@@ -168,6 +169,29 @@ class StreamAccumulator {
         )
         messages += message
         return message
+    }
+
+    /** 运行中追加一条修正消息（steer），在等回执与落库期间先显示在流里。 */
+    fun appendSteer(text: String, clientMessageId: String, status: String): ChatMessage {
+        val message = ChatMessage(
+            id = "local-steer-$clientMessageId",
+            role = Role.USER,
+            kind = ChatMessage.Kind.TEXT,
+            text = text,
+            timestamp = java.time.Instant.now().toString(),
+            clientMessageId = clientMessageId,
+            inputKind = "steer",
+            steerStatus = status,
+        )
+        messages += message
+        return message
+    }
+
+    fun updateSteerStatus(clientMessageId: String, status: String) {
+        val at = messages.indexOfFirst { it.clientMessageId == clientMessageId }
+        if (at >= 0) {
+            messages[at] = messages[at].copy(steerStatus = status)
+        }
     }
 
     /** 追加一条用户发出的图片，用于发送后立即在气泡里回显。 */

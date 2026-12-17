@@ -39,6 +39,8 @@ data class ChannelRow(
     val repairSource: String?,
     /** 失败诊断原文。 */
     val diagnostic: String?,
+    /** 2.3.1 起频道插件有新版本时的目标版本。 */
+    val updateVersion: String? = null,
 ) {
     /** 需要安装/启用/修复时才显示动作按钮。 */
     val needsRepair: Boolean get() = repairAction != null
@@ -168,6 +170,7 @@ class ChannelViewModel(
                 pluginId = capability.pluginId,
                 repairSource = capability.repairSource,
                 diagnostic = capability.diagnostic,
+                updateVersion = capability.updateVersion,
             )
         }
         return rows.sortedWith(

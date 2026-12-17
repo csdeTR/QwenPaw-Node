@@ -39,7 +39,10 @@ import io.qwenpaw.node.data.model.BrowserSelfTestDto
 import io.qwenpaw.node.data.model.BrowseDirsDto
 import io.qwenpaw.node.data.model.ChatGroupDto
 import io.qwenpaw.node.data.model.ChatHistoryDto
+import io.qwenpaw.node.data.model.ChatForkCapabilityDto
 import io.qwenpaw.node.data.model.ChatSpecDto
+import io.qwenpaw.node.data.model.ChatSteerReceiptDto
+import io.qwenpaw.node.data.model.ChatSteerStatusDto
 import io.qwenpaw.node.data.model.ChatStatusDto
 import io.qwenpaw.node.data.model.ChannelConflictDto
 import io.qwenpaw.node.data.model.ChannelHealthDto
@@ -81,6 +84,7 @@ import io.qwenpaw.node.data.model.LocalModelServerUpdateDto
 import io.qwenpaw.node.data.model.LocalWhisperStatusDto
 import io.qwenpaw.node.data.model.LlmToolDailyDto
 import io.qwenpaw.node.data.model.MarketCategoryDto
+import io.qwenpaw.node.data.model.McpPluginStateDto
 import io.qwenpaw.node.data.model.MarketProviderDto
 import io.qwenpaw.node.data.model.MarketSearchResponseDto
 import io.qwenpaw.node.data.model.McpClientDto
@@ -254,6 +258,8 @@ class ApiException(
      * `Invalid or expired token` 是两种完全不同的处置）。
      */
     val detail: String? = null,
+    /** 服务端 `detail` 对象里的机器码（如 `mcp_plugin_unavailable`）。 */
+    val errorCode: String? = null,
     /**
      * 响应头 `WWW-Authenticate`。
      *
@@ -414,7 +420,14 @@ class QwenPawApi(
                 ) {
                     throw e
                 }
-                throw ApiException(401, e.message, BAD_CREDENTIALS, e.detail, e.wwwAuthenticate, false)
+                throw ApiException(
+                    401,
+                    e.message,
+                    BAD_CREDENTIALS,
+                    e.detail,
+                    wwwAuthenticate = e.wwwAuthenticate,
+                    tokenSent = false,
+                )
             }
             throw e
         }
@@ -1101,15 +1114,78 @@ class QwenPawApi(
 
     fun chats(conn: Connection, archived: Boolean? = false): List<ChatSpecDto> =
         decode(
-            request(conn, "GET", "/api/chats?archived=$archived"),
+            request(
+                conn,
+                "GET",
+                "/api/chats?archived=$archived&include_app_owned=false",
+            ),
             kotlinx.serialization.builtins.ListSerializer(ChatSpecDto.serializer()),
         )
 
     fun chat(conn: Connection, chatId: String): ChatHistoryDto =
-        decode(request(conn, "GET", "/api/chats/$chatId"), ChatHistoryDto.serializer())
+        decode(
+            request(conn, "GET", "/api/chats/$chatId?include_app_owned=false"),
+            ChatHistoryDto.serializer(),
+        )
 
     fun chatStatus(conn: Connection, chatId: String): ChatStatusDto =
         decode(request(conn, "GET", "/api/chats/$chatId/status"), ChatStatusDto.serializer())
+
+    /** 运行中修正：读取当前 turn 是否能提交修正与已有回执。 */
+    fun chatSteerStatus(
+        conn: Connection,
+        chatId: String,
+        turnId: String? = null,
+    ): ChatSteerStatusDto {
+        val query = turnId?.takeIf { it.isNotBlank() }
+            ?.let { "?turn_id=${encodeSegment(it)}" }
+            .orEmpty()
+        return decode(
+            request(conn, "GET", "/api/chats/$chatId/steer$query"),
+            ChatSteerStatusDto.serializer(),
+        )
+    }
+
+    /** 运行中修正：向进行中的 turn 追加一条用户修正消息。 */
+    fun sendChatSteer(
+        conn: Connection,
+        chatId: String,
+        turnId: String,
+        clientMessageId: String,
+        content: JsonArray,
+    ): ChatSteerReceiptDto {
+        val body = buildJsonObject {
+            put("turn_id", turnId)
+            put("client_message_id", clientMessageId)
+            put("content", content)
+        }
+        return decode(
+            request(conn, "POST", "/api/chats/$chatId/steer", body),
+            ChatSteerReceiptDto.serializer(),
+        )
+    }
+
+    fun chatForkCapability(
+        conn: Connection,
+        chatId: String,
+        turnId: String,
+    ): ChatForkCapabilityDto =
+        decode(
+            request(
+                conn,
+                "GET",
+                "/api/chats/$chatId/fork-capability?turn_id=${encodeSegment(turnId)}",
+            ),
+            ChatForkCapabilityDto.serializer(),
+        )
+
+    fun forkChat(conn: Connection, chatId: String, turnId: String): ChatSpecDto {
+        val body = buildJsonObject { put("turn_id", turnId) }
+        return decode(
+            request(conn, "POST", "/api/chats/$chatId/fork", body),
+            ChatSpecDto.serializer(),
+        )
+    }
 
     /**
      * 新建会话。
@@ -2421,11 +2497,27 @@ class QwenPawApi(
         )
     }
 
-    fun mcpOAuthStatus(conn: Connection, key: String): McpOAuthStatusDto =
-        decode(
-            request(conn, "GET", "/api/mcp/oauth/status/$key"),
+    /** `GET /api/mcp-plugin`：MCP 插件安装/启用/运行状态。 */
+    fun mcpPluginState(conn: Connection): McpPluginStateDto =
+        decode(request(conn, "GET", "/api/mcp-plugin"), McpPluginStateDto.serializer())
+
+    /** `POST /api/mcp-plugin/install`：安装或修复 MCP 插件。 */
+    fun installMcpPlugin(conn: Connection): McpPluginStateDto =
+        decode(request(conn, "POST", "/api/mcp-plugin/install"), McpPluginStateDto.serializer())
+
+    fun mcpOAuthStatus(
+        conn: Connection,
+        key: String,
+        sessionId: String? = null,
+    ): McpOAuthStatusDto {
+        val query = sessionId?.takeIf { it.isNotBlank() }
+            ?.let { "?session_id=${encodeSegment(it)}" }
+            .orEmpty()
+        return decode(
+            request(conn, "GET", "/api/mcp/oauth/status/$key$query"),
             McpOAuthStatusDto.serializer(),
         )
+    }
 
     /** 撤销 OAuth 授权并清掉本地令牌。 */
     fun mcpOAuthRevoke(conn: Connection, key: String) {
@@ -3196,6 +3288,12 @@ class QwenPawApi(
     /** `GET /api/workspace/local-whisper-status`。`local_whisper` 档位下用它判断依赖是否装齐。 */
     fun localWhisperStatus(conn: Connection): LocalWhisperStatusDto = decode(
         request(conn, "GET", "/api/workspace/local-whisper-status"),
+        LocalWhisperStatusDto.serializer(),
+    )
+
+    /** `POST /api/workspace/local-whisper-install`：安装或修复本地 Whisper 插件（202）。 */
+    fun installLocalWhisper(conn: Connection): LocalWhisperStatusDto = decode(
+        request(conn, "POST", "/api/workspace/local-whisper-install"),
         LocalWhisperStatusDto.serializer(),
     )
 
@@ -5084,13 +5182,18 @@ class QwenPawApi(
         body: String,
         wwwAuthenticate: String?,
         tokenSent: Boolean,
-    ): ApiException = ApiException(
-        code = code,
-        message = extractDetail(body, code),
-        detail = extractDetail(body, code),
-        wwwAuthenticate = wwwAuthenticate,
-        tokenSent = tokenSent,
-    )
+    ): ApiException {
+        val parsed = ServerDetailParser.parse(body, code)
+        return ApiException(
+            code = code,
+            message = parsed.message,
+            // detail 保持服务端原文形状：上传冲突、技能导入等调用方会按 JSON 再解析它。
+            detail = extractDetail(body, code),
+            errorCode = parsed.code,
+            wwwAuthenticate = wwwAuthenticate,
+            tokenSent = tokenSent,
+        )
+    }
 
     private fun <T> decode(text: String, serializer: kotlinx.serialization.DeserializationStrategy<T>): T {
         if (text.isBlank()) throw ApiException(204, Texts.get(R.string.api_empty_response))

@@ -86,7 +86,8 @@ class AgentsViewModel(
         scope.launch {
             try {
                 val (rows, backends) = withContext(Dispatchers.IO) {
-                    val agents = api.agents(conn)
+                    // App 托管智能体不参与对话，也不在智能体列表展示。
+                    val agents = api.agents(conn).filter { it.availableInChat }
                     // 逐个取状态：数量很少，顺序请求比并发更容易读日志，
                     // 也不会在弱网下同时挂起一堆请求。
                     val rows = agents.map { agent ->

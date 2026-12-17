@@ -36,6 +36,21 @@
     <string name="chatvm_busy">当前对话有回复正在生成，请稍候或先停止</string>
     <string name="chatvm_rate_limited">模型限流：%1$s</string>
     <string name="chatvm_rate_limited_alternatives">模型限流：%1$s\n可用备选：%2$s</string>
+    <string name="chatvm_reconnect_resync">连接缓冲已溢出，已重新同步当前会话</string>
+    <string name="chatvm_steer_unavailable">当前回复暂不支持运行中修正，请稍候或先停止</string>
+    <string name="chatvm_steer_failed">修正消息提交失败</string>
+    <string name="chatvm_fork_created">已从该轮创建分支会话</string>
+    <string name="chatvm_fork_unavailable">该轮暂不可创建分支</string>
+    <string name="chatvm_fork_failed">创建分支会话失败</string>
+    <string name="chatmsg_steer_submitting">正在提交修正</string>
+    <string name="chatmsg_steer_accepted">修正已接收，等待应用</string>
+    <string name="chatmsg_steer_applied">修正已应用</string>
+    <string name="chatmsg_steer_failed">修正已拒绝</string>
+    <string name="chatmsg_steer_unknown">修正状态未知</string>
+    <string name="chatmsg_action_fork">从此轮创建分支</string>
+    <string name="chatmsg_fork_dialog_title">创建分支会话</string>
+    <string name="chatmsg_fork_dialog_body">将在该轮回复之前的历史基础上创建新的会话，原会话保持不变。</string>
+    <string name="chatmsg_fork_confirm">创建</string>
     <plurals name="chatvm_approvals_pending">
         <item quantity="other">有 %1$d 个操作等待审批</item>
     </plurals>
@@ -163,6 +178,10 @@
     <string name="thinking_budget_hint">连续调节思考 Token 上限，文字随比例变化，不代表固定档位。</string>
 
     <!-- ApprovalBanner -->
+    <string name="approval_behavior_once">单次授权</string>
+    <string name="approval_behavior_session_rule">会话规则</string>
+    <string name="approval_behavior_strict">严格</string>
+    <string name="approval_behavior_session_app">应用级</string>
     <string name="approval_needed">需要审批：%1$s</string>
     <string name="approval_allow">允许</string>
     <string name="approval_deny">拒绝</string>

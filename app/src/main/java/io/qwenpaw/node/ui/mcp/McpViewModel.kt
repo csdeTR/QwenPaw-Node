@@ -5,6 +5,7 @@ import io.qwenpaw.node.data.model.McpClientDto
 import io.qwenpaw.node.data.model.McpClientWriteDto
 import io.qwenpaw.node.data.model.McpOAuthStartDto
 import io.qwenpaw.node.data.model.McpOAuthStatusDto
+import io.qwenpaw.node.data.model.McpPluginStateDto
 import io.qwenpaw.node.data.model.McpPolicyDto
 import io.qwenpaw.node.data.model.McpToolDto
 import io.qwenpaw.node.data.remote.ApiException
@@ -49,6 +50,7 @@ data class McpOAuthUi(
     val starting: Boolean = false,
     val polling: Boolean = false,
     val status: McpOAuthStatusDto? = null,
+    val sessionId: String? = null,
     val error: String? = null,
 )
 
@@ -118,6 +120,10 @@ data class McpUiState(
     val deleting: Boolean = false,
     val deleteError: String? = null,
     val oauth: McpOAuthUi = McpOAuthUi(),
+    /** `GET /api/mcp-plugin` 返回的插件状态；旧服务端无该端点时为 null。 */
+    val plugin: McpPluginStateDto? = null,
+    val pluginBusy: Boolean = false,
+    val pluginError: String? = null,
 ) {
     /** 当前选中的客户端。详情页各处都要用它判断是否已禁用。 */
     val selected: McpClientDto?
@@ -156,6 +162,12 @@ class McpViewModel(
         }
         _state.update { it.copy(loading = true, error = null) }
         scope.launch {
+            val plugin = runCatching {
+                withContext(Dispatchers.IO) { api.mcpPluginState(conn) }
+            }.getOrNull()
+            if (plugin != null) {
+                _state.update { it.copy(plugin = plugin) }
+            }
             runCatching { withContext(Dispatchers.IO) { api.mcpClients(conn) } }
                 .onSuccess { list ->
                     _state.update { current ->
@@ -173,6 +185,70 @@ class McpViewModel(
                 .onFailure { e ->
                     _state.update { it.copy(loading = false, loaded = true, error = ErrorText.of(e)) }
                 }
+        }
+    }
+
+    /** 安装/修复或启用 MCP 插件，完成后刷新插件状态与客户端列表。 */
+    fun activatePlugin() {
+        val conn = connection() ?: return
+        if (_state.value.pluginBusy) return
+        val plugin = _state.value.plugin
+        _state.update { it.copy(pluginBusy = true, pluginError = null) }
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val needsInstall = plugin == null ||
+                        !plugin.installed ||
+                        plugin.status == "failed" ||
+                        plugin.diagnostics.isNotEmpty() ||
+                        (plugin.workspace?.diagnostics?.isNotEmpty() == true) ||
+                        plugin.workspace?.status == "needs_review"
+                    if (needsInstall) {
+                        api.installMcpPlugin(conn)
+                    } else {
+                        api.setPluginEnabled(conn, "qwenpaw-mcp", true)
+                    }
+                }
+            }.onSuccess {
+                _state.update { it.copy(pluginBusy = false, pluginError = null) }
+                refresh()
+            }.onFailure { e ->
+                _state.update {
+                    it.copy(
+                        pluginBusy = false,
+                        pluginError = Texts.get(
+                            R.string.mcp_plugin_failed_action,
+                            adminFailureText(e),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    /** 更新 bundled 的 MCP 插件（force 重装）。 */
+    fun updatePlugin() {
+        val conn = connection() ?: return
+        val source = _state.value.plugin?.update?.source
+        if (_state.value.pluginBusy || source.isNullOrBlank()) return
+        _state.update { it.copy(pluginBusy = true, pluginError = null) }
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { api.installPlugin(conn, source, force = true) }
+            }.onSuccess {
+                _state.update { it.copy(pluginBusy = false, pluginError = null) }
+                refresh()
+            }.onFailure { e ->
+                _state.update {
+                    it.copy(
+                        pluginBusy = false,
+                        pluginError = Texts.get(
+                            R.string.mcp_plugin_failed_action,
+                            adminFailureText(e),
+                        ),
+                    )
+                }
+            }
         }
     }
 
@@ -715,6 +791,7 @@ class McpViewModel(
                                 starting = false,
                                 polling = true,
                                 authUrl = result.authUrl.takeIf { it.isNotBlank() },
+                                sessionId = result.sessionId.takeIf { it.isNotBlank() },
                                 error = null,
                             ),
                         )
@@ -744,8 +821,11 @@ class McpViewModel(
         if (!McpEditDraft.isRemote(client.transport)) return
         val conn = connection() ?: return
         val key = client.key
+        val sessionId = current.oauth.sessionId
         scope.launch {
-            runCatching { withContext(Dispatchers.IO) { api.mcpOAuthStatus(conn, key) } }
+            runCatching {
+                withContext(Dispatchers.IO) { api.mcpOAuthStatus(conn, key, sessionId) }
+            }
                 .onSuccess { status -> applyOAuthStatus(key, status) }
                 .onFailure { e ->
                     _state.update { state ->
@@ -816,13 +896,26 @@ class McpViewModel(
      * 用户长时间不回来则由次数上限兜底，不会留下常驻定时器。
      */
     private fun waitForOAuth(conn: Connection, key: String) {
+        val sessionId = _state.value.oauth.sessionId
         scope.launch {
             repeat(pollTimes) { attempt ->
                 delay(pollIntervalMs)
                 val status = runCatching {
-                    withContext(Dispatchers.IO) { api.mcpOAuthStatus(conn, key) }
+                    withContext(Dispatchers.IO) { api.mcpOAuthStatus(conn, key, sessionId) }
                 }.getOrNull()
                 if (status != null && applyOAuthStatus(key, status)) return@launch
+                if (status?.attemptStatus == "failed" || status?.attemptStatus == "expired") {
+                    _state.update { state ->
+                        if (state.selectedKey != key) return@update state
+                        state.copy(
+                            oauth = state.oauth.copy(
+                                polling = false,
+                                error = Texts.get(R.string.mcp_admin_oauth_error_status, status.attemptStatus),
+                            ),
+                        )
+                    }
+                    return@launch
+                }
                 if (attempt == pollTimes - 1) {
                     _state.update { state ->
                         if (state.selectedKey != key) return@update state
