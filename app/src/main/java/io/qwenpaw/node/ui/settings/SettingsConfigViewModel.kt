@@ -636,18 +636,33 @@ class SettingsConfigViewModel(
         }
     }
 
-    fun saveRunningConfig(form: RunningConfigForm) {
-        RunningConfigEdit.validate(form)?.let { message ->
-            _runningConfig.update { it.copy(error = message, notice = null) }
+    fun saveRunningConfig(form: RunningConfigForm, onResult: (Boolean) -> Unit = {}) {
+        val current = _runningConfig.value
+        if (current.raw == null) {
+            onResult(false)
             return
         }
-        val conn = connection() ?: return
-        val raw = _runningConfig.value.raw ?: return
+        if (form == current.form) {
+            _runningConfig.update { it.copy(error = null) }
+            onResult(true)
+            return
+        }
+        RunningConfigEdit.validate(form, current.form)?.let { message ->
+            _runningConfig.update { it.copy(error = message, notice = null) }
+            onResult(false)
+            return
+        }
+        val conn = connection()
+        if (conn == null) {
+            onResult(false)
+            return
+        }
+        val raw = current.raw
         _runningConfig.update { it.copy(saving = true, error = null, notice = null) }
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    api.saveRunningConfig(conn, RunningConfigEdit.apply(raw, form))
+                    api.saveRunningConfig(conn, RunningConfigEdit.apply(raw, form, current.form))
                 }
             }.onSuccess { saved ->
                 _runningConfig.value = RunningConfigUiState(
@@ -656,10 +671,12 @@ class SettingsConfigViewModel(
                     loaded = true,
                     notice = Texts.get(R.string.cfgvm_saved),
                 )
+                onResult(true)
             }.onFailure { e ->
                 _runningConfig.update {
                     it.copy(saving = false, error = ErrorText.of(e))
                 }
+                onResult(false)
             }
         }
     }

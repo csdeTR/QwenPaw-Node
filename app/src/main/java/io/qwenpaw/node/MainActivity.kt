@@ -392,9 +392,22 @@ private fun QwenPawNav(
     // 插件更新检查跟在 bridgeStatus 之后：冷启动时探测可能还没回来，
     // 只看 screen 会让第一次进入聊天页白跑一次判定。
     LaunchedEffect(currentPage, appState.bridgeStatus) {
-        if (currentPage == AppPage.SETTINGS) viewModel.refreshBridgeStatus()
+        if (currentPage == AppPage.SETTINGS || currentPage == AppPage.AGENT_PROFILE) {
+            viewModel.refreshBridgeStatus()
+        }
         // 进入对话列表或聊天页时问一次插件更新；6 小时冷却由 ViewModel 判定。
         if (currentPage == AppPage.LIST || currentPage == AppPage.CHAT) viewModel.checkPluginUpdateIfDue()
+    }
+
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_START) {
+                viewModel.refreshBridgeStatus()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // 每日首次启动静默查一次 APK 新版本。判定读的是已落盘的检查日期，
@@ -438,7 +451,7 @@ private fun QwenPawNav(
     // 实际可用的地址可能不是列表第一个，用第一个会让图片加载与导出
     // 连到一条已经不通的路上，表现为「聊天正常但图片一直转圈」。
     val connection = remember(instances, activeId) {
-        instances.firstOrNull { it.id == activeId }?.let {
+        (instances.firstOrNull { it.id == activeId } ?: instances.firstOrNull())?.let {
             io.qwenpaw.node.data.remote.Connection(
                 app.instanceRepository.resolvedBaseUrl(it),
                 it.token,
@@ -2091,11 +2104,48 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 ),
                 viewModel = viewModel,
                 presentationStore = agentPresentationStore,
-                instanceId = activeId.orEmpty(),
+                instanceId = (activeInstance?.id ?: activeId).orEmpty(),
                 connection = connection,
-                agentDataSupported = appState.bridgeFeaturesEnabled &&
+                agentDataSupported =
                     (appState.bridgeStatus as? io.qwenpaw.node.data.plugin.BridgeStatus.Ready)
                         ?.info?.supports("agent_data") == true,
+                instanceName = activeInstance?.name.orEmpty(),
+                instanceAlias = activeInstance?.let {
+                    app.instanceRepository.activeEntry(it)?.alias?.takeIf { alias -> alias.isNotBlank() }
+                },
+                instanceAddress = activeInstance?.let { instance ->
+                    val entry = app.instanceRepository.activeEntry(instance)
+                    when (entry?.type) {
+                        io.qwenpaw.node.data.local.AddressType.SSH ->
+                            entry.tunnel?.let { "${it.remoteHost}:${it.remotePort}" }.orEmpty()
+                        else -> app.instanceRepository.resolvedBaseUrl(instance)
+                    }
+                }.orEmpty(),
+                previewModelLabel = io.qwenpaw.node.ui.home.homeAgentModelLabel(
+                    chatVmState.currentModelLabel,
+                    agentsState.rows
+                        .firstOrNull { it.agent.id == routeArgs?.getString("agentId") }
+                        ?.agent?.activeModel?.model,
+                ),
+                previewApprovalLevel = chatVmState.approvalLevel,
+                previewServer = activeInstance?.let { instance ->
+                    val entry = app.instanceRepository.activeEntry(instance)
+                    val address = app.instanceRepository.resolvedBaseUrl(instance)
+                        .removePrefix("https://")
+                        .removePrefix("http://")
+                        .trimEnd('/')
+                    io.qwenpaw.node.ui.home.HomeServerUi(
+                        name = instance.name.ifBlank { chatVmState.boundServerName },
+                        address = address,
+                        addressAlias = entry?.alias?.takeIf { it.isNotBlank() },
+                        addressType = entry?.type,
+                        version = instance.serverVersion,
+                        pluginVersion = (appState.bridgeStatus as? io.qwenpaw.node.data.plugin.BridgeStatus.Ready)
+                            ?.info?.pluginVersion,
+                        connected = appState.connected,
+                        link = appState.serverLink,
+                    )
+                },
                 onBack = {
                     val parent = agentProfileParent.value
                     agentProfileParent.value = null
@@ -3616,7 +3666,7 @@ private fun RunningConfigRoute(
         state = state,
         onBack = onBack,
         onEnsureLoaded = { viewModel.settingsConfig.loadRunningConfig() },
-        onSave = viewModel.settingsConfig::saveRunningConfig,
+        onSave = { form, result -> viewModel.settingsConfig.saveRunningConfig(form, result) },
         onDismissNotice = viewModel.settingsConfig::dismissRunningNotice,
         agentExtras = agentExtras,
         onLoadAgentExtras = { viewModel.runtime.loadAgentExtras() },
@@ -3850,6 +3900,12 @@ private fun AgentProfileRoute(
     instanceId: String,
     connection: io.qwenpaw.node.data.remote.Connection?,
     agentDataSupported: Boolean,
+    instanceName: String = "",
+    instanceAddress: String = "",
+    instanceAlias: String? = null,
+    previewServer: io.qwenpaw.node.ui.home.HomeServerUi? = null,
+    previewModelLabel: String? = null,
+    previewApprovalLevel: String? = null,
     onBack: () -> Unit,
 ) {
     if (agent == null) {
@@ -3882,6 +3938,12 @@ private fun AgentProfileRoute(
             chats = chats,
             connection = connection,
             agentDataSupported = agentDataSupported,
+            instanceName = instanceName,
+            instanceAddress = instanceAddress,
+            instanceAlias = instanceAlias,
+            previewServer = previewServer,
+            previewModelLabel = previewModelLabel,
+            previewApprovalLevel = previewApprovalLevel,
             onBack = onBack,
         )
     }

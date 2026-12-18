@@ -395,6 +395,7 @@
     <string name="agent_profile_preview_title">预览</string>
     <string name="agent_profile_preview_agent_card">智能体卡片</string>
     <string name="agent_profile_preview_home_card">首页连接卡</string>
+    <string name="agent_profile_preview_home_card_hint">静态预览：展示当前实例与该智能体在首页连接卡的布局，按钮不可点击。</string>
     <string name="agent_profile_preview_home_server">当前实例</string>
     <string name="agent_profile_preview_home_connected">已连接</string>
     <string name="agent_profile_pick">选择图片</string>

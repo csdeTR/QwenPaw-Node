@@ -1,5 +1,6 @@
 package io.qwenpaw.node.ui.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,6 +70,7 @@ import io.qwenpaw.node.ui.design.QwenTextAction
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.chat.APPROVAL_OPTIONS
 import io.qwenpaw.node.ui.chat.approvalVisual
+import io.qwenpaw.node.ui.common.ChoiceDialog
 import io.qwenpaw.node.ui.common.TransientNoticeHost
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -93,7 +95,7 @@ fun RunningConfigScreen(
     state: RunningConfigUiState,
     onBack: () -> Unit,
     onEnsureLoaded: () -> Unit,
-    onSave: (RunningConfigForm) -> Unit,
+    onSave: (RunningConfigForm, (Boolean) -> Unit) -> Unit,
     onDismissNotice: () -> Unit,
     agentExtras: AgentExtrasUiState = AgentExtrasUiState(),
     onLoadAgentExtras: () -> Unit = {},
@@ -152,6 +154,8 @@ fun RunningConfigScreen(
         mutableStateOf(modelDefaults.fallbackEnabled)
     }
     var advisorDraft by remember(advisorEnabled) { mutableStateOf(advisorEnabled) }
+    var askExit by remember { mutableStateOf(false) }
+    var exitAfterSave by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<RunSheet?>(null) }
     var customLoopOpen by remember { mutableStateOf(false) }
     var customEditId by remember { mutableStateOf<String?>(null) }
@@ -175,6 +179,42 @@ fun RunningConfigScreen(
         onEnsureModels()
         onLoadProjects()
     }
+
+    fun saveAll(thenExit: Boolean) {
+        if (envLanguage != state.language) onSaveLanguage(envLanguage)
+        if (envTimezone != state.timezone) onSaveTimezone(envTimezone)
+        if (envProjectDir != state.projectDir) onSaveProjectDir(envProjectDir)
+        if (codingDraft != agentExtras.codingEnabled) {
+            onSetCodingEnabled(codingDraft)
+        }
+        if (fallbackDraft != modelDefaults.fallbackEnabled) {
+            onFallbackEnabled(fallbackDraft)
+        }
+        if (advisorDraft != advisorEnabled) onSaveAdvisorEnabled(advisorDraft)
+        onSaveModels()
+        if (form == baseline) {
+            if (thenExit) onBack()
+            return
+        }
+        exitAfterSave = thenExit
+        onSave(form) { ok ->
+            val shouldExit = ok && exitAfterSave
+            exitAfterSave = false
+            if (shouldExit) onBack()
+        }
+    }
+
+    fun requestExit() {
+        if (state.saving) return
+        if (dirty) askExit = true else onBack()
+    }
+
+    BackHandler(
+        enabled = sheet == null && !customLoopOpen &&
+            agentExtras.customLoopDraft == null && !askExit,
+    ) {
+        requestExit()
+    }
     LaunchedEffect(tab) {
         if (tab == RunningTab.MEMORY.key) onLoadMemory()
     }
@@ -185,25 +225,12 @@ fun RunningConfigScreen(
         topBar = {
             QwenTopBar(
                 title = stringResource(R.string.runconfig_title),
-                onBack = onBack,
+                onBack = { requestExit() },
                 action = stringResource(
                     if (dirty) R.string.runconfig_save_dirty else R.string.action_save,
                 ),
                 busy = state.saving,
-                onAction = {
-                    if (envLanguage != state.language) onSaveLanguage(envLanguage)
-                    if (envTimezone != state.timezone) onSaveTimezone(envTimezone)
-                    if (envProjectDir != state.projectDir) onSaveProjectDir(envProjectDir)
-                    if (codingDraft != agentExtras.codingEnabled) {
-                        onSetCodingEnabled(codingDraft)
-                    }
-                    if (fallbackDraft != modelDefaults.fallbackEnabled) {
-                        onFallbackEnabled(fallbackDraft)
-                    }
-                    if (advisorDraft != advisorEnabled) onSaveAdvisorEnabled(advisorDraft)
-                    onSaveModels()
-                    onSave(form)
-                },
+                onAction = { saveAll(false) },
             )
         },
     ) { padding ->
@@ -312,6 +339,22 @@ fun RunningConfigScreen(
             onDraft = onLoopDraft,
             onSave = onLoopSave,
             onDismiss = onLoopClose,
+        )
+    }
+
+    if (askExit) {
+        ChoiceDialog(
+            title = stringResource(R.string.runconfig_unsaved_title),
+            message = stringResource(R.string.runconfig_unsaved_message),
+            choices = listOf(
+                stringResource(R.string.action_save),
+                stringResource(R.string.action_discard),
+            ),
+            onPick = { choice ->
+                askExit = false
+                if (choice == 0) saveAll(true) else onBack()
+            },
+            onDismiss = { askExit = false },
         )
     }
 

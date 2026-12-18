@@ -337,6 +337,7 @@ class InstanceRepository(
             }
         }.getOrNull() ?: return null
         runtimeHit[bucketKey(instance.id)] = hit.first
+        updateServerVersion(instance.id, hit.second.version)
         return hit.first
     }
 
@@ -1090,9 +1091,30 @@ class InstanceRepository(
         persist(list)
     }
 
+    /** 探测或插件自述读到的新版本号只回填实例，不重建连接、不改地址与凭据。 */
+    @Synchronized
+    fun updateServerVersion(instanceId: String, version: String?) {
+        val normalized = version?.trim().orEmpty()
+        if (normalized.isEmpty()) return
+        val list = _instances.value.map { instance ->
+            if (instance.id == instanceId && instance.serverVersion != normalized) {
+                instance.copy(serverVersion = normalized)
+            } else {
+                instance
+            }
+        }
+        if (list == _instances.value) return
+        persist(list)
+    }
+
     /** 就地修改一条实例配置，改完如果是当前实例需要重新连接。 */
+    @Synchronized
     fun update(instance: InstanceConfig) {
-        val list = _instances.value.map { if (it.id == instance.id) instance else it }
+        val current = _instances.value.firstOrNull { it.id == instance.id }
+        val merged = instance.copy(
+            serverVersion = current?.serverVersion ?: instance.serverVersion,
+        )
+        val list = _instances.value.map { if (it.id == merged.id) merged else it }
         persist(list)
     }
 

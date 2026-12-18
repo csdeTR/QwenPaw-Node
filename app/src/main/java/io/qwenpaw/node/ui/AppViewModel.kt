@@ -1842,13 +1842,20 @@ class AppViewModel(
      *
      * 401 记为「待重探」而不是「未安装」，见 [io.qwenpaw.node.data.plugin.PluginProbe]。
      */
+    private var bridgeProbeJob: kotlinx.coroutines.Job? = null
+
     fun refreshBridgeStatus() {
         val probe = pluginProbe ?: return
         val instance = repository.active() ?: return
         val conn = repository.connection(instance) ?: return
-        scope.launch {
+        if (bridgeProbeJob?.isActive == true) return
+        bridgeProbeJob = scope.launch {
             val status = withContext(Dispatchers.IO) {
-                probe.probe(instance.id, conn)
+                probe.probe(instance.id, conn).also { result ->
+                    if (result is io.qwenpaw.node.data.plugin.BridgeStatus.Ready) {
+                        repository.updateServerVersion(instance.id, result.info.serverVersion)
+                    }
+                }
             }
             _state.update { it.copy(bridgeStatus = status) }
             restartBridgeEvents(status, conn)

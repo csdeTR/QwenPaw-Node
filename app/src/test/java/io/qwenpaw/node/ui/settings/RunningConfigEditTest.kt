@@ -368,4 +368,46 @@ class RunningConfigEditTest {
         assertEquals("true", loop?.get("rubric")?.jsonObject?.get("enabled")?.jsonPrimitive?.content)
         assertEquals("x", loop?.get("rubric")?.jsonObject?.get("prompt")?.jsonPrimitive?.content)
     }
+    @Test
+    fun `baseline invalid embedding is ignored until related field changes`() {
+        val form = RunningConfigForm(
+            memory = MemoryConfigForm(
+                embeddingBackend = "openai",
+                embeddingModel = "",
+                embeddingDimensions = "1024",
+            ),
+        )
+        assertNotNull(RunningConfigEdit.validate(form))
+        assertNull(RunningConfigEdit.validate(form, form))
+        val moved = form.copy(maxIters = "120")
+        assertNull(RunningConfigEdit.validate(moved, form))
+        val changedBackend = form.copy(
+            memory = form.memory.copy(embeddingBackend = "ollama"),
+        )
+        assertNotNull(RunningConfigEdit.validate(changedBackend, form))
+        val fixedModel = form.copy(
+            memory = form.memory.copy(embeddingModel = "text-embedding-3-small"),
+        )
+        assertNull(RunningConfigEdit.validate(fixedModel, form))
+    }
+
+    @Test
+    fun `apply with baseline does not materialize untouched defaults`() {
+        val raw = obj(
+            """{"max_iters":80,
+               "reme_light_memory_config":{"embedding_model_config":{"backend":"openai"}}}""",
+        )
+        val baseline = RunningConfigEdit.fromJson(raw)
+        val out = RunningConfigEdit.apply(raw, baseline.copy(maxIters = "90"), baseline)
+        assertEquals("90", out["max_iters"]?.jsonPrimitive?.content)
+        assertNull(out["auto_title_config"])
+        assertNull(out["llm_retry_enabled"])
+        assertNull(out["approval_level"])
+        val memory = out["reme_light_memory_config"]?.jsonObject
+        assertEquals(
+            "openai",
+            memory?.get("embedding_model_config")?.jsonObject?.get("backend")?.jsonPrimitive?.content,
+        )
+    }
+
 }

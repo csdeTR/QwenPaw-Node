@@ -124,6 +124,52 @@ fun AgentProfilePreview() {
             agent = AgentDto(id = "main", name = "主智能体", description = "默认智能体"),
             presentationStore = store,
             instanceId = "preview",
+            instanceName = "10.43.1.3:8088",
+            instanceAddress = "http://10.43.1.3:8088",
+            previewModelLabel = "CodeArts/deepseek-v4.1-flash-1017",
+            previewApprovalLevel = "AUTO",
+            previewServer = io.qwenpaw.node.ui.home.HomeServerUi(
+                name = "10.43.1.3:8088",
+                address = "10.43.1.3:8088",
+                version = "2.3.1",
+                pluginVersion = "1.0.2",
+                connected = true,
+                link = io.qwenpaw.node.ui.ServerLinkState.ONLINE,
+            ),
+            onBack = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Agent profile home card 360", widthDp = 360, heightDp = 1800, showBackground = true)
+@Composable
+fun AgentProfileHomeCardPreview() {
+    Shell {
+        val context = LocalContext.current
+        val store = remember(context) { AgentPresentationStore(context) }
+        AgentProfileScreen(
+            agent = AgentDto(id = "main", name = "主智能体", description = "默认智能体"),
+            presentationStore = store,
+            instanceId = "preview",
+            instanceName = "10.43.1.3:8088",
+            instanceAddress = "http://10.43.1.3:8088",
+            previewModelLabel = "CodeArts/deepseek-v4.1-flash-1017",
+            previewApprovalLevel = "AUTO",
+            connection = io.qwenpaw.node.data.remote.Connection(
+                "http://10.43.1.3:8088",
+                "preview",
+                "default",
+            ),
+            agentDataSupported = true,
+            previewServer = io.qwenpaw.node.ui.home.HomeServerUi(
+                name = "10.43.1.3:8088",
+                address = "10.43.1.3:8088",
+                version = "2.3.1",
+                pluginVersion = "1.0.2",
+                connected = true,
+                link = io.qwenpaw.node.ui.ServerLinkState.ONLINE,
+            ),
             onBack = {},
         )
     }

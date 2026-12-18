@@ -141,7 +141,7 @@ fun HomeScreen(
                             if (!currentCardRendered) {
                                 currentCardRendered = true
                                 Spacer(Modifier.height(QwenTokens.sectionGap))
-                                HomeCurrentCard(
+                                HomeConnectionCard(
                                     server = state.server,
                                     agent = state.agent,
                                     showServer = HomeCard.SERVER !in preferences.hiddenCards,
@@ -546,7 +546,7 @@ private fun HomeCompactBar(
 }
 
 @Composable
-private fun HomeCurrentCard(
+internal fun HomeConnectionCard(
     server: HomeServerUi,
     agent: HomeAgentUi,
     showServer: Boolean,
@@ -566,14 +566,7 @@ private fun HomeCurrentCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
-                        MaterialTheme.colorScheme.surface,
-                    ),
-                ),
-            )
+            .background(surface)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
     ) {
         if (agent.backgroundFile != null) {

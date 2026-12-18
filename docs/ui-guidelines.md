@@ -908,7 +908,7 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 
 **滑块必须直接读取持久化值，不在调用点留默认常量。** 外观页卡片圆角滑杆由 `AppState.cardRadius` 统一驱动，`SettingsScreen` 的 `cardRadius` 参数不再带默认值，漏传会在编译期暴露；此前 `MainActivity` 漏传时使用默认 16dp，拖动虽写入存储，滑杆读数始终停在 16dp。
 
-**智能体卡片不叠加橙色或遮罩渐变，背景不透明度单独控制图片。** `AgentPresentation.opacity` 取值 0–1、默认 1，渲染时以 alpha 叠加并跳过 `ColorMatrix`；为 0 时直接不绘制背景图，为 1 时图片本身完全不透明。`AgentCard` 与 `ProfilePreview` 使用中性 `surface` 底色，不再以 `secondaryContainer` 渐变作为底图；`backgroundScrim` 字段与左侧渐变遮罩开关已移除，旧 JSON 由 `ignoreUnknownKeys` 忽略。首页连接卡保持自身样式。本地数据页顶部为背景设置，中部为「本地数据管理」（导入、导出，插件支持 `agent_data` 时显示上传与下载），下部「预览」分组分别标注「智能体卡片」与「首页连接卡」并使用同一套背景渲染；下载或导入覆盖已有背景前必须弹窗确认。`AgentPresentationStore` 以 `(instanceId, agentId)` 存储，图片文件名带实例哈希，旧 `agent_presentations_1_0` 首次读取迁移到当前活动实例。
+**智能体卡片不叠加橙色或遮罩渐变，背景不透明度单独控制图片。** `AgentPresentation.opacity` 取值 0–1、默认 1，渲染时以 alpha 叠加并跳过 `ColorMatrix`；为 0 时直接不绘制背景图，为 1 时图片本身完全不透明。`AgentCard` 与 `ProfilePreview` 使用中性 `surface` 底色，不再以 `secondaryContainer` 渐变作为底图；`backgroundScrim` 字段与左侧渐变遮罩开关已移除，旧 JSON 由 `ignoreUnknownKeys` 忽略。首页连接卡同样使用纯 `surface` 底色与外边框，不再叠加橙色渐变；真实首页与资料页预览共用 `HomeConnectionCard`，预览说明须写明为静态预览且按钮不可点击。本地数据页顶部为背景设置，中部为「本地数据管理」（导入、导出，插件可用且支持 `agent_data` 时显示上传与下载），下部「预览」分组分别标注「智能体卡片」与「首页连接卡」并使用同一套背景渲染；下载或导入覆盖已有背景前必须弹窗确认。`AgentPresentationStore` 以 `(instanceId, agentId)` 存储，图片文件名带实例哈希，旧 `agent_presentations_1_0` 首次读取迁移到当前活动实例。
 
 **开放 `0.0.0.0` 的确认窗 5 秒内不可关闭。** `WildcardTunnelConfirmDialog` 基于 `QwenDialog` 并显式传入 `contentPadding = PaddingValues(18.dp)`，避免默认只有纵向内边距导致正文和按钮贴边；倒计时结束前 `onDismissAllowed = false`（拦截返回、点外部并隐藏关闭图标），「取消」与「继续」同时置灰；正文写明 0.0.0.0 会使本机所有网络接口上的其他设备经本机监听地址访问这条隧道的 QwenPaw（含登录页和 API），并提示公共无线局域网（如商场、奶茶店等）与部分运营商蜂窝网络 IPv6 可能自由入站，确认后把 `wildcardAcknowledged` 写入地址配置。
 

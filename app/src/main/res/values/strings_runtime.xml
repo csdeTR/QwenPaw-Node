@@ -259,6 +259,8 @@
     <string name="runconfig_advanced_hint">保存后会重新加载当前 Agent，使新的记忆后端生效。</string>
     <!-- 运行配置：RunningConfigScreen 与 RunningConfigEdit -->
     <string name="runconfig_title">运行配置</string>
+    <string name="runconfig_unsaved_title">尚未保存</string>
+    <string name="runconfig_unsaved_message">运行配置有未保存的修改，返回前要保存吗？</string>
     <string name="runconfig_section_note">说明</string>
     <string name="runconfig_note">以下配置属于当前智能体。保存时会整份回写，未列出的字段保持不变。</string>
     <string name="runconfig_section_loop">循环与输入</string>

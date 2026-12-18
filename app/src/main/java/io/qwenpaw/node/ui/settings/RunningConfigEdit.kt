@@ -232,7 +232,11 @@ internal object RunningConfigEdit {
     )
 
     /** 把表单写回原始 JSON。空字符串表示「本次不改这一项」。 */
-    fun apply(raw: JsonObject, form: RunningConfigForm): JsonObject {
+    fun apply(
+        raw: JsonObject,
+        form: RunningConfigForm,
+        baseline: RunningConfigForm? = null,
+    ): JsonObject {
         var out = raw
         form.maxIters.trim().toIntOrNull()?.let { out = out.putPath(listOf("max_iters"), JsonPrimitive(it)) }
         form.maxInputLength.trim().toIntOrNull()?.let {
@@ -247,11 +251,15 @@ internal object RunningConfigEdit {
         form.shellCommandExecutable.trim().takeIf { it.isNotEmpty() }?.let {
             out = out.putPath(listOf("shell_command_executable"), JsonPrimitive(it))
         }
-        out = out.putPath(AUTO_TITLE_PATH, JsonPrimitive(form.autoTitleEnabled))
+        if (baseline == null || form.autoTitleEnabled != baseline.autoTitleEnabled) {
+            out = out.putPath(AUTO_TITLE_PATH, JsonPrimitive(form.autoTitleEnabled))
+        }
         form.memoryManagerBackend.trim().takeIf { it.isNotEmpty() }?.let {
             out = out.putPath(listOf("memory_manager_backend"), JsonPrimitive(it))
         }
-        out = out.putPath(listOf("llm_retry_enabled"), JsonPrimitive(form.llmRetryEnabled))
+        if (baseline == null || form.llmRetryEnabled != baseline.llmRetryEnabled) {
+            out = out.putPath(listOf("llm_retry_enabled"), JsonPrimitive(form.llmRetryEnabled))
+        }
         form.llmMaxRetries.trim().toIntOrNull()?.let {
             out = out.putPath(listOf("llm_max_retries"), JsonPrimitive(it))
         }
@@ -276,7 +284,9 @@ internal object RunningConfigEdit {
         form.llmAcquireTimeout.trim().toDoubleOrNull()?.let {
             out = out.putPath(listOf("llm_acquire_timeout"), JsonPrimitive(it))
         }
-        out = out.putPath(listOf("approval_level"), JsonPrimitive(form.approvalLevel))
+        if (baseline == null || form.approvalLevel != baseline.approvalLevel) {
+            out = out.putPath(listOf("approval_level"), JsonPrimitive(form.approvalLevel))
+        }
         form.iterationGuard?.let {
             out = out.putPath(listOf("loop", "iteration", "enabled"), JsonPrimitive(it))
         }
@@ -515,135 +525,145 @@ internal object RunningConfigEdit {
         return out
     }
 
-    /** 返回需要展示给用户的错误；null 表示可以提交。 */
-    fun validate(form: RunningConfigForm): String? {
-        nonNegativeInt(form.maxIters, R.string.runconfig_max_iters, allowZero = false)?.let { return it }
-        nonNegativeInt(
-            form.maxInputLength,
-            R.string.runconfig_max_input_length,
-            allowZero = true,
-        )?.let { return it }
-        nonNegativeInt(
-            form.historyMaxLength,
-            R.string.runconfig_history_length,
-            allowZero = true,
-        )?.let { return it }
-        val timeout = form.shellCommandTimeout.trim()
-        if (timeout.isNotEmpty()) {
-            val value = timeout.toDoubleOrNull()
-                ?: return Texts.get(R.string.runconfig_error_timeout_nan)
-            if (value <= 0) return Texts.get(R.string.runconfig_error_timeout_positive)
+    /** 返回需要展示给用户的错误；null 表示可以提交。传 baseline 时只校验改动的字段。 */
+    fun validate(form: RunningConfigForm, baseline: RunningConfigForm? = null): String? {
+        val base = baseline
+        fun <T> changed(selector: (RunningConfigForm) -> T): Boolean =
+            base == null || selector(form) != selector(base)
+
+        if (changed { it.maxIters }) {
+            nonNegativeInt(form.maxIters, R.string.runconfig_max_iters, allowZero = false)?.let { return it }
         }
-        nonNegativeInt(form.llmMaxRetries, R.string.runconfig_retries_label, allowZero = true)
-            ?.let { return it }
-        nonNegativeInt(form.llmMaxConcurrent, R.string.runconfig_rate_concurrent, allowZero = false)
-            ?.let { return it }
-        nonNegativeInt(form.llmMaxQpm, R.string.runconfig_rate_qpm, allowZero = true)
-            ?.let { return it }
-        doubleAtLeast(form.llmBackoffBase, R.string.runconfig_backoff_base, 0.1)?.let { return it }
-        doubleAtLeast(form.llmBackoffCap, R.string.runconfig_backoff_cap, 0.5)?.let { return it }
-        val base = form.llmBackoffBase.trim().toDoubleOrNull()
-        val cap = form.llmBackoffCap.trim().toDoubleOrNull()
-        if (base != null && cap != null && cap < base) {
-            return Texts.get(R.string.runconfig_error_cap_gte_base)
+        if (changed { it.maxInputLength }) {
+            nonNegativeInt(form.maxInputLength, R.string.runconfig_max_input_length, allowZero = true)?.let { return it }
         }
-        doubleAtLeast(form.llmRateLimitPause, R.string.runconfig_rate_pause, 1.0)?.let { return it }
-        doubleAtLeast(form.llmRateLimitJitter, R.string.runconfig_rate_jitter, 0.0)?.let { return it }
-        doubleAtLeast(form.llmAcquireTimeout, R.string.runconfig_rate_acquire, 10.0)?.let { return it }
-        if (APPROVAL_OPTIONS.none { it.code == form.approvalLevel }) {
+        if (changed { it.historyMaxLength }) {
+            nonNegativeInt(form.historyMaxLength, R.string.runconfig_history_length, allowZero = true)?.let { return it }
+        }
+        if (changed { it.shellCommandTimeout }) {
+            val timeout = form.shellCommandTimeout.trim()
+            if (timeout.isNotEmpty()) {
+                val value = timeout.toDoubleOrNull()
+                    ?: return Texts.get(R.string.runconfig_error_timeout_nan)
+                if (value <= 0) return Texts.get(R.string.runconfig_error_timeout_positive)
+            }
+        }
+        if (changed { it.llmMaxRetries }) {
+            nonNegativeInt(form.llmMaxRetries, R.string.runconfig_retries_label, allowZero = true)?.let { return it }
+        }
+        if (changed { it.llmMaxConcurrent }) {
+            nonNegativeInt(form.llmMaxConcurrent, R.string.runconfig_rate_concurrent, allowZero = false)?.let { return it }
+        }
+        if (changed { it.llmMaxQpm }) {
+            nonNegativeInt(form.llmMaxQpm, R.string.runconfig_rate_qpm, allowZero = true)?.let { return it }
+        }
+        if (changed { it.llmBackoffBase }) {
+            doubleAtLeast(form.llmBackoffBase, R.string.runconfig_backoff_base, 0.1)?.let { return it }
+        }
+        if (changed { it.llmBackoffCap }) {
+            doubleAtLeast(form.llmBackoffCap, R.string.runconfig_backoff_cap, 0.5)?.let { return it }
+        }
+        if (changed { it.llmBackoffBase } || changed { it.llmBackoffCap }) {
+            val baseValue = form.llmBackoffBase.trim().toDoubleOrNull()
+            val cap = form.llmBackoffCap.trim().toDoubleOrNull()
+            if (baseValue != null && cap != null && cap < baseValue) {
+                return Texts.get(R.string.runconfig_error_cap_gte_base)
+            }
+        }
+        if (changed { it.llmRateLimitPause }) {
+            doubleAtLeast(form.llmRateLimitPause, R.string.runconfig_rate_pause, 1.0)?.let { return it }
+        }
+        if (changed { it.llmRateLimitJitter }) {
+            doubleAtLeast(form.llmRateLimitJitter, R.string.runconfig_rate_jitter, 0.0)?.let { return it }
+        }
+        if (changed { it.llmAcquireTimeout }) {
+            doubleAtLeast(form.llmAcquireTimeout, R.string.runconfig_rate_acquire, 10.0)?.let { return it }
+        }
+        if (changed { it.approvalLevel } && APPROVAL_OPTIONS.none { it.code == form.approvalLevel }) {
             return Texts.get(R.string.runconfig_error_approval_invalid)
         }
-        ratioError(form.compactThresholdRatio)?.let { return it }
-        ratioError(form.reserveThresholdRatio)?.let { return it }
-        ratioError(form.decisionDropThreshold)?.let { return it }
-        val divisor = form.tokenEstimateDivisor.trim()
-        if (divisor.isNotEmpty()) {
-            val value = divisor.toDoubleOrNull()
-                ?: return Texts.get(R.string.runconfig_error_number, Texts.get(R.string.runconfig_divisor))
-            if (value < 1 || value > 32) return Texts.get(R.string.runconfig_error_ratio_range)
+        if (changed { it.compactThresholdRatio }) {
+            ratioError(form.compactThresholdRatio)?.let { return it }
         }
-        nonNegativeInt(
-            form.decisionPreserveRecent,
-            R.string.runconfig_decision_recent,
-            allowZero = true,
-        )?.let { return it }
-        nonNegativeInt(
-            form.decisionPreviewChars,
-            R.string.runconfig_decision_preview,
-            allowZero = true,
-        )?.let { return it }
-        doubleAtLeast(form.decisionTimeout, R.string.runconfig_decision_timeout, 1.0)?.let { return it }
-        nonNegativeInt(
-            form.historyRetentionDays,
-            R.string.runconfig_retention_days,
-            allowZero = true,
-        )?.let { return it }
-        nonNegativeInt(
-            form.pruningOldMaxBytes,
-            R.string.runconfig_pruning_bytes,
-            allowZero = true,
-        )?.let { return it }
-        memoryError(form.memory)?.let { return it }
+        if (changed { it.reserveThresholdRatio }) {
+            ratioError(form.reserveThresholdRatio)?.let { return it }
+        }
+        if (changed { it.decisionDropThreshold }) {
+            ratioError(form.decisionDropThreshold)?.let { return it }
+        }
+        if (changed { it.tokenEstimateDivisor }) {
+            val divisor = form.tokenEstimateDivisor.trim()
+            if (divisor.isNotEmpty()) {
+                val value = divisor.toDoubleOrNull()
+                    ?: return Texts.get(R.string.runconfig_error_number, Texts.get(R.string.runconfig_divisor))
+                if (value < 1 || value > 32) return Texts.get(R.string.runconfig_error_ratio_range)
+            }
+        }
+        if (changed { it.decisionPreserveRecent }) {
+            nonNegativeInt(form.decisionPreserveRecent, R.string.runconfig_decision_recent, allowZero = true)?.let { return it }
+        }
+        if (changed { it.decisionPreviewChars }) {
+            nonNegativeInt(form.decisionPreviewChars, R.string.runconfig_decision_preview, allowZero = true)?.let { return it }
+        }
+        if (changed { it.decisionTimeout }) {
+            doubleAtLeast(form.decisionTimeout, R.string.runconfig_decision_timeout, 1.0)?.let { return it }
+        }
+        if (changed { it.historyRetentionDays }) {
+            nonNegativeInt(form.historyRetentionDays, R.string.runconfig_retention_days, allowZero = true)?.let { return it }
+        }
+        if (changed { it.pruningOldMaxBytes }) {
+            nonNegativeInt(form.pruningOldMaxBytes, R.string.runconfig_pruning_bytes, allowZero = true)?.let { return it }
+        }
+        if (changed { it.memory }) {
+            memoryError(form.memory, base?.memory)?.let { return it }
+        }
         return null
     }
 
-    private fun memoryError(m: MemoryConfigForm): String? {
-        nonNegativeInt(
-            m.autoMemoryInterval,
-            R.string.runconfig_memory_auto_interval,
-            allowZero = true,
-        )?.let { return it }
-        nonNegativeInt(
-            m.autoRecallMaxResults,
-            R.string.runconfig_memory_recall_max,
-            allowZero = false,
-        )?.let { return it }
-        if (m.rerankerEnabled == true) {
-            if (m.rerankerBaseUrl.isBlank()) {
-                return Texts.get(R.string.runconfig_memory_error_reranker_url)
-            }
-            if (m.rerankerModel.isBlank()) {
-                return Texts.get(R.string.runconfig_memory_error_reranker_model)
+    private fun memoryError(m: MemoryConfigForm, baseline: MemoryConfigForm? = null): String? {
+        val base = baseline
+        fun <T> changed(selector: (MemoryConfigForm) -> T): Boolean =
+            base == null || selector(m) != selector(base)
+
+        if (changed { it.autoMemoryInterval }) {
+            nonNegativeInt(m.autoMemoryInterval, R.string.runconfig_memory_auto_interval, allowZero = true)?.let { return it }
+        }
+        if (changed { it.autoRecallMaxResults }) {
+            nonNegativeInt(m.autoRecallMaxResults, R.string.runconfig_memory_recall_max, allowZero = false)?.let { return it }
+        }
+        val rerankerChanged = changed { it.rerankerEnabled } ||
+            changed { it.rerankerBaseUrl } ||
+            changed { it.rerankerModel }
+        if (rerankerChanged && m.rerankerEnabled == true) {
+            if (m.rerankerBaseUrl.isBlank()) return Texts.get(R.string.runconfig_memory_error_reranker_url)
+            if (m.rerankerModel.isBlank()) return Texts.get(R.string.runconfig_memory_error_reranker_model)
+        }
+        if (changed { it.rerankerMultiplier }) {
+            nonNegativeInt(m.rerankerMultiplier, R.string.runconfig_memory_reranker_multiplier, allowZero = false)?.let { return it }
+        }
+        if (changed { it.rerankerTimeout }) {
+            doubleAtLeast(m.rerankerTimeout, R.string.runconfig_memory_reranker_timeout, 1.0)?.let { return it }
+        }
+        if (changed { it.embeddingBackend } || changed { it.embeddingModel }) {
+            if (m.embeddingBackend.isNotBlank() && m.embeddingModel.isBlank()) {
+                return Texts.get(R.string.runconfig_memory_error_embedding_model)
             }
         }
-        nonNegativeInt(
-            m.rerankerMultiplier,
-            R.string.runconfig_memory_reranker_multiplier,
-            allowZero = false,
-        )?.let { return it }
-        doubleAtLeast(
-            m.rerankerTimeout,
-            R.string.runconfig_memory_reranker_timeout,
-            1.0,
-        )?.let { return it }
-        if (m.embeddingBackend.isNotBlank() && m.embeddingModel.isBlank()) {
-            return Texts.get(R.string.runconfig_memory_error_embedding_model)
+        if (changed { it.embeddingDimensions }) {
+            nonNegativeInt(m.embeddingDimensions, R.string.runconfig_memory_embedding_dimensions, allowZero = false)?.let { return it }
         }
-        nonNegativeInt(
-            m.embeddingDimensions,
-            R.string.runconfig_memory_embedding_dimensions,
-            allowZero = false,
-        )?.let { return it }
-        doubleAtLeast(
-            m.embeddingHealthTimeout,
-            R.string.runconfig_memory_embedding_health,
-            1.0,
-        )?.let { return it }
-        nonNegativeInt(
-            m.embeddingMaxBatch,
-            R.string.runconfig_memory_embedding_batch,
-            allowZero = false,
-        )?.let { return it }
-        nonNegativeInt(
-            m.embeddingMaxCache,
-            R.string.runconfig_memory_embedding_cache_size,
-            allowZero = true,
-        )?.let { return it }
-        nonNegativeInt(
-            m.embeddingMaxInput,
-            R.string.runconfig_memory_embedding_input,
-            allowZero = false,
-        )?.let { return it }
+        if (changed { it.embeddingHealthTimeout }) {
+            doubleAtLeast(m.embeddingHealthTimeout, R.string.runconfig_memory_embedding_health, 1.0)?.let { return it }
+        }
+        if (changed { it.embeddingMaxBatch }) {
+            nonNegativeInt(m.embeddingMaxBatch, R.string.runconfig_memory_embedding_batch, allowZero = false)?.let { return it }
+        }
+        if (changed { it.embeddingMaxCache }) {
+            nonNegativeInt(m.embeddingMaxCache, R.string.runconfig_memory_embedding_cache_size, allowZero = true)?.let { return it }
+        }
+        if (changed { it.embeddingMaxInput }) {
+            nonNegativeInt(m.embeddingMaxInput, R.string.runconfig_memory_embedding_input, allowZero = false)?.let { return it }
+        }
         return null
     }
 

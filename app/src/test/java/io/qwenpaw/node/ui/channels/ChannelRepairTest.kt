@@ -3,8 +3,10 @@ package io.qwenpaw.node.ui.channels
 import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.QwenPawApi
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import okhttp3.mockwebserver.Dispatcher
@@ -68,6 +70,11 @@ class ChannelRepairTest {
     @After
     fun tearDown() {
         viewModel.clear()
+        runCatching {
+            val field = ChannelViewModel::class.java.getDeclaredField("scope")
+            field.isAccessible = true
+            (field.get(viewModel) as CoroutineScope).cancel()
+        }
         server.shutdown()
         Dispatchers.resetMain()
     }

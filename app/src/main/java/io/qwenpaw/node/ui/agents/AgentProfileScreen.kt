@@ -72,6 +72,10 @@ import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenStickyActionBar
 import io.qwenpaw.node.ui.design.QwenSwitchRow
 import io.qwenpaw.node.ui.design.QwenTopBar
+import io.qwenpaw.node.ui.home.HomeAgentUi
+import io.qwenpaw.node.ui.home.HomeConnectionCard
+import io.qwenpaw.node.ui.home.HomeServerUi
+import io.qwenpaw.node.ui.ServerLinkState
 import io.qwenpaw.node.ui.theme.QwenIcons
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -96,6 +100,12 @@ fun AgentProfileScreen(
     chats: List<io.qwenpaw.node.data.model.ChatSpecDto> = emptyList(),
     connection: Connection? = null,
     agentDataSupported: Boolean = false,
+    instanceName: String = "",
+    instanceAddress: String = "",
+    instanceAlias: String? = null,
+    previewServer: HomeServerUi? = null,
+    previewModelLabel: String? = null,
+    previewApprovalLevel: String? = null,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -421,7 +431,16 @@ fun AgentProfileScreen(
                     QwenListRow(
                         title = stringResource(R.string.agent_local_data_export),
                         subtitle = stringResource(R.string.agent_local_data_export_hint),
-                        onClick = { exportLauncher.launch("agent-local-data.zip") },
+                        onClick = {
+                            exportLauncher.launch(
+                                AgentExportName.fileName(
+                                    alias = instanceAlias,
+                                    address = instanceAddress,
+                                    instanceName = instanceName,
+                                    agentId = agent.id,
+                                ),
+                            )
+                        },
                     ) {
                         Icon(
                             imageVector = QwenIcons.chevronRight,
@@ -565,6 +584,12 @@ fun AgentProfileScreen(
                 text = stringResource(R.string.agent_profile_preview_home_card),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+            Text(
+                text = stringResource(R.string.agent_profile_preview_home_card_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 6.dp),
             )
             HomeConnectionPreview(
@@ -575,6 +600,19 @@ fun AgentProfileScreen(
                 defaultAgentAvatarFile = defaultAgentAvatarFile,
                 dark = darkPreview,
                 name = agent.name.ifBlank { agent.id },
+                previewModelLabel = previewModelLabel,
+                previewApprovalLevel = previewApprovalLevel,
+                server = previewServer ?: HomeServerUi(
+                    name = instanceName.ifBlank {
+                        stringResource(R.string.agent_profile_preview_home_server)
+                    },
+                    address = instanceAddress,
+                    addressAlias = instanceAlias,
+                    version = null,
+                    pluginVersion = null,
+                    connected = false,
+                    link = ServerLinkState.UNKNOWN,
+                ),
             )
 
             Spacer(Modifier.height(16.dp))
@@ -774,98 +812,52 @@ private fun HomeConnectionPreview(
     defaultAgentAvatarFile: java.io.File?,
     dark: Boolean,
     name: String,
+    previewModelLabel: String?,
+    previewApprovalLevel: String?,
+    server: HomeServerUi,
 ) {
     val background = presentationStore.backgroundSelection(instanceId, agent.id, dark)
     val avatar = presentationStore.file(presentation.avatarFile) ?: defaultAgentAvatarFile
-    val shape = RoundedCornerShape(16.dp)
-    val surface = MaterialTheme.colorScheme.surface
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(surface)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
-    ) {
-        if (background != null) {
-            AgentBackgroundImage(
-                file = background.file,
-                frame = background.frame,
-                opacity = presentation.opacity,
-                blurDp = presentation.blurDp,
-                modifier = Modifier.matchParentSize(),
-            )
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = QwenIcons.server,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.agent_profile_preview_home_server),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = stringResource(R.string.agent_profile_preview_home_connected),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (avatar != null) {
-                        AsyncImage(
-                            model = avatar,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Image(
-                            painter = painterResource(R.drawable.agent_default),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                }
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+    val role = when {
+        agent.id == "default" || agent.name.equals("Default", ignoreCase = true) ->
+            stringResource(R.string.home_default_agent_role)
+        " | " in agent.description -> agent.description.substringBefore(" | ").take(40)
+        else -> agent.description.take(40)
     }
+    val approvalLabel = when (previewApprovalLevel?.uppercase()) {
+        "STRICT" -> stringResource(R.string.chattop_approval_strict)
+        "SMART" -> stringResource(R.string.chattop_approval_smart)
+        "JEV" -> stringResource(R.string.chattop_approval_jev)
+        "AUTO" -> stringResource(R.string.chattop_approval_auto)
+        "OFF" -> stringResource(R.string.chattop_approval_off)
+        else -> ""
+    }
+    HomeConnectionCard(
+        server = server,
+        agent = HomeAgentUi(
+            id = agent.id,
+            name = name,
+            role = role,
+            model = previewModelLabel?.takeIf { it.isNotBlank() }
+                ?: agent.activeModel?.model.orEmpty(),
+            approvalLabel = approvalLabel,
+            thinkingLabel = "",
+            avatarFile = avatar,
+            backgroundFile = background?.file,
+            backgroundFrame = background?.frame ?: AgentBackgroundFrame.DEFAULT,
+            opacity = presentation.opacity,
+            blurDp = presentation.blurDp,
+        ),
+        showServer = true,
+        showAgent = true,
+        hasAgents = false,
+        onSwitchServer = {},
+        onRefreshLink = {},
+        onOpenDiagnostics = {},
+        onContinue = {},
+        onNewChat = {},
+        onSwitchAgent = {},
+    )
 }
 
 @Composable
