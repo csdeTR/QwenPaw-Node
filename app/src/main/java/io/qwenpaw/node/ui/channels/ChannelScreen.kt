@@ -369,14 +369,14 @@ private fun statusText(row: ChannelRow): String {
             stringResource(R.string.channels_availability_missing_runtime)
 
         row.missingPlugin -> stringResource(R.string.channels_status_missing_code)
-        row.repairAction == "enable" ->
-            stringResource(R.string.channels_status_disabled_plugin)
-
-        row.repairAction != null -> stringResource(R.string.channels_status_validation_pending)
         !row.updateVersion.isNullOrBlank() -> stringResource(
             R.string.channels_status_update_available,
             row.updateVersion,
         )
+        row.repairAction == "enable" ->
+            stringResource(R.string.channels_status_disabled_plugin)
+
+        row.repairAction != null -> stringResource(R.string.channels_status_validation_pending)
         else -> null
     }
     return listOfNotNull(enabled.takeIf { it.isNotBlank() }, plugin).joinToString("，")

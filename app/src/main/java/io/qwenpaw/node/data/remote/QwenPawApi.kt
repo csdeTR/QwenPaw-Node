@@ -1136,15 +1136,17 @@ class QwenPawApi(
         conn: Connection,
         chatId: String,
         turnId: String? = null,
-    ): ChatSteerStatusDto {
-        val query = turnId?.takeIf { it.isNotBlank() }
-            ?.let { "?turn_id=${encodeSegment(it)}" }
-            .orEmpty()
-        return decode(
-            request(conn, "GET", "/api/chats/$chatId/steer$query"),
-            ChatSteerStatusDto.serializer(),
-        )
-    }
+    ): ChatSteerStatusDto = decode(
+        getUrl(
+            conn,
+            workspaceUrl(
+                conn,
+                "/api/chats/$chatId/steer",
+                mapOf("turn_id" to turnId?.takeIf { it.isNotBlank() }),
+            ),
+        ),
+        ChatSteerStatusDto.serializer(),
+    )
 
     /** 运行中修正：向进行中的 turn 追加一条用户修正消息。 */
     fun sendChatSteer(
@@ -1171,10 +1173,13 @@ class QwenPawApi(
         turnId: String,
     ): ChatForkCapabilityDto =
         decode(
-            request(
+            getUrl(
                 conn,
-                "GET",
-                "/api/chats/$chatId/fork-capability?turn_id=${encodeSegment(turnId)}",
+                workspaceUrl(
+                    conn,
+                    "/api/chats/$chatId/fork-capability",
+                    mapOf("turn_id" to turnId),
+                ),
             ),
             ChatForkCapabilityDto.serializer(),
         )
@@ -2509,15 +2514,17 @@ class QwenPawApi(
         conn: Connection,
         key: String,
         sessionId: String? = null,
-    ): McpOAuthStatusDto {
-        val query = sessionId?.takeIf { it.isNotBlank() }
-            ?.let { "?session_id=${encodeSegment(it)}" }
-            .orEmpty()
-        return decode(
-            request(conn, "GET", "/api/mcp/oauth/status/$key$query"),
-            McpOAuthStatusDto.serializer(),
-        )
-    }
+    ): McpOAuthStatusDto = decode(
+        getUrl(
+            conn,
+            workspaceUrl(
+                conn,
+                "/api/mcp/oauth/status/$key",
+                mapOf("session_id" to sessionId?.takeIf { it.isNotBlank() }),
+            ),
+        ),
+        McpOAuthStatusDto.serializer(),
+    )
 
     /** 撤销 OAuth 授权并清掉本地令牌。 */
     fun mcpOAuthRevoke(conn: Connection, key: String) {

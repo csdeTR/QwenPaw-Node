@@ -11,6 +11,7 @@ import io.qwenpaw.node.ui.i18n.Texts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -139,7 +140,9 @@ class ChatSteerForkViewModelTest {
     fun tearDown() {
         collectJob.cancel()
         runCatching {
-            viewModel.bind("stop", Connection("http://127.0.0.1:1", null), "admin")
+            val field = ChatViewModel::class.java.getDeclaredField("scope")
+            field.isAccessible = true
+            (field.get(viewModel) as CoroutineScope).cancel()
         }
         db.close()
         Dispatchers.resetMain()
@@ -263,7 +266,11 @@ class ChatSteerForkViewModelTest {
         viewModel.bind("inst-1", connection(), "admin")
         viewModel.forkFromTurn("chat-1", "turn-1")
         val done = withTimeoutOrNull(5_000) {
-            while (viewModel.state.value.currentChatId != "chat-new") delay(20)
+            while (viewModel.state.value.currentChatId != "chat-new" ||
+                requests.none { it.startsWith("GET /api/chats/chat-new?") }
+            ) {
+                delay(20)
+            }
             true
         }
         assertTrue("fork 成功后应切到新会话", done == true)

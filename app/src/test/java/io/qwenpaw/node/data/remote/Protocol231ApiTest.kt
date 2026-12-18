@@ -97,6 +97,14 @@ class Protocol231ApiTest {
         assertEquals(null, statusReq.requestUrl!!.queryParameter("turn_id"))
 
         server.enqueue(
+            MockResponse().setBody("""{"scope":"turn","turn_id":"legacy:2","can_steer":true}"""),
+        )
+        api.chatSteerStatus(conn, "chat-1", "legacy:2")
+        val turnReq = server.takeRequest()
+        assertEquals("legacy:2", turnReq.requestUrl!!.queryParameter("turn_id"))
+        assertEquals("turn_id=legacy%3A2", turnReq.requestUrl!!.encodedQuery)
+
+        server.enqueue(
             MockResponse().setBody(
                 """{"turn_id":"turn-1","client_message_id":"cid","user_message_id":"u1","content":[],"append_seq":1,"revision":1,"status":"accepted"}""",
             ),
@@ -121,23 +129,24 @@ class Protocol231ApiTest {
     @Test
     fun `fork capability and fork use the turn endpoints`() {
         server.enqueue(MockResponse().setBody("""{"can_fork":false,"reason":"no boundary"}"""))
-        val capability = api.chatForkCapability(conn, "chat-1", "turn-1")
+        val capability = api.chatForkCapability(conn, "chat-1", "legacy:2")
         assertFalse(capability.canFork)
         assertEquals("no boundary", capability.reason)
         val capReq = server.takeRequest()
         assertEquals("/api/chats/chat-1/fork-capability", capReq.requestUrl!!.encodedPath)
-        assertEquals("turn-1", capReq.requestUrl!!.queryParameter("turn_id"))
+        assertEquals("legacy:2", capReq.requestUrl!!.queryParameter("turn_id"))
+        assertEquals("turn_id=legacy%3A2", capReq.requestUrl!!.encodedQuery)
 
         server.enqueue(
-            MockResponse().setBody("""{"id":"chat-2","name":"分支","parent_chat_id":"chat-1","fork_turn_id":"turn-1"}"""),
+            MockResponse().setBody("""{"id":"chat-2","name":"分支","parent_chat_id":"chat-1","fork_turn_id":"legacy:2"}"""),
         )
-        val created = api.forkChat(conn, "chat-1", "turn-1")
+        val created = api.forkChat(conn, "chat-1", "legacy:2")
         assertEquals("chat-2", created.id)
         assertEquals("chat-1", created.parentChatId)
         val forkReq = server.takeRequest()
         assertEquals("POST", forkReq.method)
         assertEquals("/api/chats/chat-1/fork", forkReq.requestUrl!!.encodedPath)
-        assertEquals("turn-1", bodyOf(forkReq.body.readUtf8())["turn_id"]!!.jsonPrimitive.content)
+        assertEquals("legacy:2", bodyOf(forkReq.body.readUtf8())["turn_id"]!!.jsonPrimitive.content)
     }
 
     @Test
@@ -195,7 +204,8 @@ class Protocol231ApiTest {
         assertEquals(false, status.canRevoke)
         val req = server.takeRequest()
         assertEquals("/api/mcp/oauth/status/web", req.requestUrl!!.encodedPath)
-        assertEquals("s%2F1", req.requestUrl!!.queryParameter("session_id"))
+        assertEquals("s/1", req.requestUrl!!.queryParameter("session_id"))
+        assertEquals("session_id=s%2F1", req.requestUrl!!.encodedQuery)
 
         server.enqueue(MockResponse().setBody("""{"auth_url":"https://a","session_id":"s-2"}"""))
         api.mcpOAuthStart(conn, "web", McpOAuthStartDto(url = "https://example.com/mcp"))
