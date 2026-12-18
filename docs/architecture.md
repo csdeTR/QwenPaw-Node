@@ -213,6 +213,8 @@ sherpa 的实现与 `fullImplementation` 的 AAR 都只在 `app/src/full`；
   防抖是为了避免每次按键都写磁盘，同时保证用户切走时草稿不丢。
 - `cached_messages`：用于离线查看历史。
 
+智能体本地展示数据（头像、背景、取景、不透明度、模糊与进入对话设置）由 `AgentPresentationStore` 保存在 `qwenpaw_ui` 的 `agent_presentations_2_0` 与 `filesDir/agent_presentation/`，键为 `instanceId|agentId`，新图片文件名含实例哈希；旧 `agent_presentations_1_0` 首次读取时迁移到当前活动实例，删除实例时清理对应记录与文件。
+
 **服务端自己保存会话上下文**，客户端发消息时只传 `session_id`，不传历史。
 因此本地不需要消息同步、冲突合并、增量对账这一整套机制。
 这也是本项目能保持较小体量的主要原因之一。
@@ -287,7 +289,7 @@ DIRECT 直接用 `url`，SSH 先启动隧道，未就绪或失败就跳过并继
 `connect` / `connectWithToken` / `probeReachable` 与已保存实例的智能体请求走
 `AddressChain`：轮到某条 SSH 条目时才启动它，避免把列表里所有隧道依次拉起、
 互相踢掉后只剩末尾一条可用。网关用互斥保证同一时刻只保活一条会话，切换条目时
-先停旧再起新。
+先停旧再起新；`bind()` 解析出当前连接地址后调用 `InstanceRepository.reconcileTunnel()`，若运行中的隧道不属于当前实例，或当前地址已不是该隧道的本地 URL（例如改用直连地址），则断开会话、取消重连监听并移除通知与快捷入口；删除实例时同样停止该实例隧道。连接页草稿验证与诊断的临时隧道不经过该 reconcile。
 
 优先级判定的实现抽成纯函数 `resolveOrderPure()`，因为它有五个输入、
 五种组合，只有单测能覆盖到边界（例如 `sessionPick` 指向已从列表删掉的地址时应当忽略）。

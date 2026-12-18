@@ -74,12 +74,18 @@ fun ChatItem.containsOriginalId(originalId: String): Boolean = when (this) {
 }
 
 /** 过程里的一步：思考或工具调用。正文不算步骤，与官方计数口径一致。 */
-private fun ChatMessage.isStep(): Boolean =
-    kind == ChatMessage.Kind.REASONING || kind == ChatMessage.Kind.TOOL
+private fun ChatMessage.isStep(): Boolean = when (kind) {
+    ChatMessage.Kind.REASONING -> text.isNotBlank()
+    ChatMessage.Kind.TOOL -> tool != null
+    else -> false
+}
 
 /** 正文类消息：文本或图片，也就是用户想看的「回复」。 */
-private fun ChatMessage.isResult(): Boolean =
-    kind == ChatMessage.Kind.TEXT || kind == ChatMessage.Kind.IMAGE
+private fun ChatMessage.isResult(): Boolean = when (kind) {
+    ChatMessage.Kind.TEXT -> text.isNotBlank() || error != null
+    ChatMessage.Kind.IMAGE -> !imageUrl.isNullOrBlank()
+    else -> false
+}
 
 /**
  * 一组步骤里真正算作「步骤」的条数。
@@ -124,7 +130,9 @@ private fun buildTurn(
 ): List<ChatItem> {
     // 思考按用户开关过滤；出错的消息始终保留，否则问题会无声消失。
     val visible = turn.filter { msg ->
-        msg.error != null || msg.kind != ChatMessage.Kind.REASONING || showReasoning
+        val hasBody = msg.error != null || msg.kind == ChatMessage.Kind.IMAGE ||
+            msg.tool != null || msg.text.isNotBlank()
+        hasBody && (msg.error != null || msg.kind != ChatMessage.Kind.REASONING || showReasoning)
     }
     val hasError = visible.any { it.error != null }
     val body = if (mode == AssistantCollapse.EXPANDED) {

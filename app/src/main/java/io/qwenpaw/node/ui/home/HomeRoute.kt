@@ -76,16 +76,17 @@ fun HomeRoute(
     val homeAgents = agentsState.rows
         .filter { it.agent.enabled && it.agent.availableInChat }
         .map { ConsoleAgentOption(id = it.agent.id, name = it.agent.name.ifBlank { it.agent.id }) }
-    val agentAvatarFile = remember(currentAgentId, avatarVersion, defaultAgentAvatarFile) {
-        presentationStore.avatar(currentAgentId.orEmpty()) ?: defaultAgentAvatarFile
+    val instanceId = activeInstance?.id.orEmpty()
+    val agentAvatarFile = remember(currentAgentId, instanceId, avatarVersion, defaultAgentAvatarFile) {
+        presentationStore.avatar(instanceId, currentAgentId.orEmpty()) ?: defaultAgentAvatarFile
     }
     val presentationVersion by presentationStore.version.collectAsState()
-    val agentBackground = remember(currentAgentId, darkTheme, presentationVersion) {
-        presentationStore.backgroundSelection(currentAgentId.orEmpty(), darkTheme)
+    val agentBackground = remember(currentAgentId, instanceId, darkTheme, presentationVersion) {
+        presentationStore.backgroundSelection(instanceId, currentAgentId.orEmpty(), darkTheme)
     }
     val agentBackgroundFile = agentBackground?.file
-    val presentation = remember(currentAgentId, presentationVersion) {
-        presentationStore.get(currentAgentId.orEmpty())
+    val presentation = remember(currentAgentId, instanceId, presentationVersion) {
+        presentationStore.get(instanceId, currentAgentId.orEmpty())
     }
     val pluginVersion = (appState.bridgeStatus as? io.qwenpaw.node.data.plugin.BridgeStatus.Ready)
         ?.info?.pluginVersion
@@ -190,7 +191,6 @@ fun HomeRoute(
                 backgroundFrame = agentBackground?.frame ?: AgentBackgroundFrame.DEFAULT,
                 opacity = presentation.opacity,
                 blurDp = presentation.blurDp,
-                backgroundScrim = presentation.backgroundScrim,
             ),
             agents = homeAgents,
             pending = buildList {

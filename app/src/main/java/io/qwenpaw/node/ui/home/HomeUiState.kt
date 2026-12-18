@@ -32,7 +32,6 @@ data class HomeAgentUi(
     val backgroundFrame: AgentBackgroundFrame = AgentBackgroundFrame.DEFAULT,
     val opacity: Float,
     val blurDp: Float,
-    val backgroundScrim: Boolean = false,
 )
 
 enum class HomePendingKind { APPROVALS, INBOX }

@@ -524,7 +524,7 @@ private fun QwenPawNav(
         serverUserAvatar = serverAvatarFile,
         useServerAvatar = appState.useServerAvatar,
         actionStyle = appState.actionStyle,
-        agentAvatarFile = connection?.agentId?.let { agentPresentationStore.avatar(it) },
+        agentAvatarFile = connection?.agentId?.let { agentPresentationStore.avatar(activeId.orEmpty(), it) },
         toolDisplay = appState.toolDisplay,
     )
 
@@ -2053,6 +2053,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 exportState = backupState.agentExport,
                 darkTheme = darkTheme,
                 presentationStore = agentPresentationStore,
+                instanceId = activeId.orEmpty(),
                 onBack = if (current == AppPage.AGENT_MANAGE) {
                     { navigator.back() }
                 } else {
@@ -2090,6 +2091,11 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 ),
                 viewModel = viewModel,
                 presentationStore = agentPresentationStore,
+                instanceId = activeId.orEmpty(),
+                connection = connection,
+                agentDataSupported = appState.bridgeFeaturesEnabled &&
+                    (appState.bridgeStatus as? io.qwenpaw.node.data.plugin.BridgeStatus.Ready)
+                        ?.info?.supports("agent_data") == true,
                 onBack = {
                     val parent = agentProfileParent.value
                     agentProfileParent.value = null
@@ -3777,6 +3783,7 @@ private fun AgentsRoute(
     exportState: io.qwenpaw.node.ui.backup.AgentExportUiState?,
     darkTheme: Boolean,
     presentationStore: io.qwenpaw.node.ui.agents.AgentPresentationStore,
+    instanceId: String,
     onBack: (() -> Unit)?,
     onOpenManage: () -> Unit,
     onOpenCreate: () -> Unit,
@@ -3821,6 +3828,7 @@ private fun AgentsRoute(
         onOpenChat = onOpenChat,
         onNewChat = onNewChat,
         presentationStore = presentationStore,
+        instanceId = instanceId,
         darkTheme = darkTheme,
         onExport = { agent, sink ->
             viewModel.backup.startAgentExport(agent.id, agent.name, sink)
@@ -3839,6 +3847,9 @@ private fun AgentProfileRoute(
     defaultAgentAvatarFile: java.io.File?,
     viewModel: AppViewModel,
     presentationStore: io.qwenpaw.node.ui.agents.AgentPresentationStore,
+    instanceId: String,
+    connection: io.qwenpaw.node.data.remote.Connection?,
+    agentDataSupported: Boolean,
     onBack: () -> Unit,
 ) {
     if (agent == null) {
@@ -3866,8 +3877,11 @@ private fun AgentProfileRoute(
         io.qwenpaw.node.ui.agents.AgentProfileScreen(
             agent = agent,
             presentationStore = presentationStore,
+            instanceId = instanceId,
             defaultAgentAvatarFile = defaultAgentAvatarFile,
             chats = chats,
+            connection = connection,
+            agentDataSupported = agentDataSupported,
             onBack = onBack,
         )
     }

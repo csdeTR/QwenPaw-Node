@@ -822,7 +822,7 @@ private fun TextBubble(
     // 显示 → 交给上层打开原文页；不显示 → 进原有的选择态；取消 → 什么都不做。
     var askSource by remember(message.id) { mutableStateOf(false) }
     var askFork by remember(message.id) { mutableStateOf(false) }
-    val canFork = !isUser && onFork != null && message.turnId != null && message.turnEnd
+    val canFork = canForkFromMessage(message, isUser, onFork != null)
     val shownText = if (collapsible && !expanded) {
         collapsedUserPreview(message.text)
     } else {
@@ -979,8 +979,19 @@ private fun TextBubble(
                         "failed" -> R.string.chatmsg_steer_failed
                         else -> R.string.chatmsg_steer_unknown
                     }
+                    val reason = message.steerReason?.trim()?.takeIf { it.isNotBlank() }
+                    val label = if (message.steerStatus == "failed" && reason != null) {
+                        val reasonText = if (reason == "cancelled") {
+                            stringResource(R.string.chatmsg_steer_stopped)
+                        } else {
+                            reason
+                        }
+                        stringResource(R.string.chatmsg_steer_failed_reason, reasonText)
+                    } else {
+                        stringResource(labelRes)
+                    }
                     Text(
-                        text = stringResource(labelRes),
+                        text = label,
                         style = MaterialTheme.typography.labelSmall,
                         color = contentColor.copy(alpha = 0.8f),
                     )
@@ -1329,3 +1340,10 @@ internal fun toolOutputForCards(raw: String?): String? {
     }
     return if (texts.isEmpty()) raw else texts.joinToString("\n\n")
 }
+
+/** 分支入口只看「已完成的助手消息是否带回合标识」，不依赖统计落在哪条消息上。 */
+internal fun canForkFromMessage(
+    message: ChatMessage,
+    isUser: Boolean,
+    hasForkAction: Boolean,
+): Boolean = !isUser && hasForkAction && !message.streaming && !message.turnId.isNullOrBlank()

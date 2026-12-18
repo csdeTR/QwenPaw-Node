@@ -163,4 +163,27 @@ class StreamAccumulatorTest {
         assertEquals(1, acc.snapshot().size)
         assertEquals(kept.id, acc.snapshot()[0].id)
     }
+    @Test
+    fun `empty message start and tool data delta leave no ghost rows`() {
+        val acc = StreamAccumulator()
+        acc.onMessageBlock(ChatEvent.MessageBlock("tool-msg", "plugin_call_output", "in_progress", 1))
+        acc.onMessageBlock(ChatEvent.MessageBlock("r1", "reasoning", "in_progress", 2))
+        acc.onToolCall(
+            ChatEvent.ToolCall("c1", "execute_shell_command", "{}", 3, msgId = "tool-msg"),
+        )
+        acc.finish()
+        val messages = acc.snapshot()
+        assertEquals(1, messages.size)
+        assertEquals(ChatMessage.Kind.TOOL, messages[0].kind)
+        assertEquals("c1", messages[0].tool?.callId)
+        assertEquals("tool-msg", messages[0].id)
+    }
+
+    @Test
+    fun `seed replaces state with replay snapshot`() {
+        val acc = StreamAccumulator()
+        acc.onDelta(ChatEvent.TextDelta("old", 0, "旧内容"))
+        acc.seed(listOf(ChatMessage("m1", Role.ASSISTANT, ChatMessage.Kind.TEXT, "快照")))
+        assertEquals(listOf("快照"), acc.snapshot().map { it.text })
+    }
 }

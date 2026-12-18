@@ -5,10 +5,21 @@ import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import io.qwenpaw.node.ui.i18n.Texts
 
 /** 历史消息映射测试，使用本机真实返回结构。 */
+@RunWith(RobolectricTestRunner::class)
 class HistoryMapperTest {
+
+    @Before
+    fun setUp() {
+        Texts.install(RuntimeEnvironment.getApplication())
+    }
 
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
@@ -170,5 +181,56 @@ class HistoryMapperTest {
         assertEquals(1, messages.size)
         assertEquals(ChatMessage.Kind.TEXT, messages[0].kind)
         assertTrue(messages[0].text.contains("report.pdf"))
+    }
+
+    @Test
+    fun `multi turn ordinal resets do not reorder turns`() {
+        val raw = """
+            [
+              {"id":"u1","type":"message","role":"user","content":[{"type":"text","text":"第一问"}],"status":"completed",
+               "metadata":{"qwenpaw_transcript_position":{"turn_id":"t1","turn_seq":1,"ordinal":0}}},
+              {"id":"a1","type":"message","role":"assistant","content":[{"type":"text","text":"第一答"}],"status":"completed",
+               "metadata":{"qwenpaw_transcript_position":{"turn_id":"t1","turn_seq":1,"ordinal":1}}},
+              {"id":"u2","type":"message","role":"user","content":[{"type":"text","text":"第二问"}],"status":"completed",
+               "metadata":{"qwenpaw_transcript_position":{"turn_id":"t2","turn_seq":2,"ordinal":0}}},
+              {"id":"a2","type":"message","role":"assistant","content":[{"type":"text","text":"第二答"}],"status":"completed",
+               "metadata":{"qwenpaw_transcript_position":{"turn_id":"t2","turn_seq":2,"ordinal":1}}}
+            ]
+        """.trimIndent()
+        val messages = HistoryMapper.map(parse(raw))
+        assertEquals(listOf("第一问", "第一答", "第二问", "第二答"), messages.map { it.text })
+        assertEquals(listOf(1, 1, 2, 2), messages.map { it.turnSeq })
+    }
+
+    @Test
+    fun `failed steer receipt is restored with reason`() {
+        val raw = """
+            {
+              "status":"idle",
+              "messages":[
+                {"id":"u1","type":"message","role":"user","content":[{"type":"text","text":"第一问"}],"status":"completed",
+                 "metadata":{"qwenpaw_transcript_position":{"turn_id":"t1","turn_seq":1,"ordinal":0}}},
+                {"id":"a1","type":"message","role":"assistant","content":[{"type":"text","text":"第一答"}],"status":"completed",
+                 "metadata":{"qwenpaw_transcript_position":{"turn_id":"t1","turn_seq":1,"ordinal":1}}}
+              ],
+              "steer":{"active_turn_id":null,"needs_sync":false,"receipts_by_turn":{
+                "t1":[{"turn_id":"t1","client_message_id":"cid-1","user_message_id":"su1",
+                       "content":[{"type":"text","text":"补充一句"}],"append_seq":2,
+                       "status":"failed","reason":"cancelled"}]}}
+            }
+        """.trimIndent()
+        val history = json.decodeFromString(
+            io.qwenpaw.node.data.model.ChatHistoryDto.serializer(),
+            raw,
+        )
+        val messages = HistoryMapper.map(history)
+        val steer = messages.single { it.inputKind == "steer" }
+        assertEquals("补充一句", steer.text)
+        assertEquals(Role.USER, steer.role)
+        assertEquals("failed", steer.steerStatus)
+        assertEquals("cancelled", steer.steerReason)
+        assertEquals("t1", steer.turnId)
+        // 同一轮内不拆回合，失败修正作为行内用户消息补在轮末。
+        assertEquals(3, messages.size)
     }
 }

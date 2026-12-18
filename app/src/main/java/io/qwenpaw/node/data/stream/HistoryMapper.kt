@@ -1,12 +1,16 @@
 package io.qwenpaw.node.data.stream
 
 import io.qwenpaw.node.R
+import io.qwenpaw.node.data.model.ChatHistoryDto
+import io.qwenpaw.node.data.model.ChatSteerReceiptDto
 import io.qwenpaw.node.data.model.ContentBlockDto
 import io.qwenpaw.node.data.model.MessageDto
 import io.qwenpaw.node.ui.i18n.Texts
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /** UI 层的消息角色。 */
 enum class Role { USER, ASSISTANT, SYSTEM }
@@ -97,12 +101,16 @@ data class ChatMessage(
     val clientMessageId: String? = null,
     /** `steer` 表示运行中追加的修正消息。 */
     val inputKind: String? = null,
-    /** 同一轮内的消息顺序（`qwenpaw_transcript_position.ordinal`）。 */
+    /** 回合顺序（`qwenpaw_transcript_position.turn_seq`），跨轮唯一。 */
+    val turnSeq: Int? = null,
+    /** 同一轮内的消息顺序（`qwenpaw_transcript_position.ordinal`），每轮从 0 开始。 */
     val ordinal: Int? = null,
     /** 修正消息所属的用户消息 id；助手分段按此归组。 */
     val afterUserMessageId: String? = null,
     /** 本地修正回执状态（submitting/accepted/applied/failed/unknown），已落库消息为空。 */
     val steerStatus: String? = null,
+    /** 修正未应用时服务端给出的原因，例如 `cancelled`。 */
+    val steerReason: String? = null,
 ) {
     enum class Kind { TEXT, REASONING, TOOL, IMAGE }
 }
@@ -117,6 +125,19 @@ data class ChatMessage(
  * - `type=plugin_call` / `plugin_call_output` → 工具卡片，按 call_id 配对
  */
 object HistoryMapper {
+
+    private val lenientJson = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+        explicitNulls = false
+    }
+
+    /** 映射完整历史，并把未写入 messages 的修正回执补回所属回合。 */
+    fun map(history: ChatHistoryDto): List<ChatMessage> {
+        val base = map(history.messages)
+        val merged = mergeSteerReceipts(base, history)
+        return uniqueIds(markTurnEnd(merged))
+    }
 
     fun map(messages: List<MessageDto>): List<ChatMessage> {
         val out = mutableListOf<ChatMessage>()
@@ -309,6 +330,7 @@ object HistoryMapper {
                         originalId = meta?.originalId,
                         stats = stats,
                         turnId = position?.turnId?.takeIf { it.isNotBlank() },
+                        turnSeq = position?.turnSeq,
                         ordinal = position?.ordinal,
                         clientMessageId = meta?.clientMessageId,
                         inputKind = meta?.inputKind,
@@ -320,19 +342,21 @@ object HistoryMapper {
         return uniqueIds(markTurnEnd(out))
     }
 
-    /** 服务端历史偶尔按落库顺序返回；有 transcript ordinal 且非单调时按 ordinal 排序。 */
+    /**
+     * 按 `(turn_seq, ordinal)` 排序。
+     *
+     * `ordinal` 只是轮内序号，每轮都会归零；拿它全局排序会把每轮的用户消息堆到最前。
+     * 位置信息不完整的老消息保持服务端原始顺序。
+     */
     private fun orderByTranscriptPosition(messages: List<MessageDto>): List<MessageDto> {
-        fun rank(dto: MessageDto): Int =
-            dto.metadata?.transcriptPosition?.ordinal ?: Int.MAX_VALUE
-
-        var outOfOrder = false
-        for (i in 1 until messages.size) {
-            if (rank(messages[i]) < rank(messages[i - 1])) {
-                outOfOrder = true
-                break
-            }
-        }
-        return if (outOfOrder) messages.sortedBy(::rank) else messages
+        val positions = messages.map { it.metadata?.transcriptPosition }
+        if (positions.any { it == null }) return messages
+        return messages.sortedWith(
+            compareBy<MessageDto>(
+                { it.metadata!!.transcriptPosition!!.turnSeq },
+                { it.metadata!!.transcriptPosition!!.ordinal },
+            ),
+        )
     }
 
     /**
@@ -349,31 +373,132 @@ object HistoryMapper {
         val out = messages.toMutableList()
         var i = 0
         while (i < out.size) {
-            if (out[i].role == Role.USER || out[i].role == Role.SYSTEM) {
+            if (isTurnBoundary(out[i])) {
                 i++
                 continue
             }
             var end = i
-            while (end < out.size && out[end].role != Role.USER && out[end].role != Role.SYSTEM) {
-                end++
-            }
+            while (end < out.size && !isTurnBoundary(out[end])) end++
             // 该轮里最后一条带统计的正文才是收尾消息。
             var closing = -1
             for (k in end - 1 downTo i) {
-                if (out[k].kind == ChatMessage.Kind.TEXT && out[k].stats != null) {
+                if (out[k].role == Role.ASSISTANT &&
+                    out[k].kind == ChatMessage.Kind.TEXT &&
+                    out[k].stats != null
+                ) {
                     closing = k
                     break
                 }
             }
             for (k in i until end) {
-                out[k] = out[k].copy(
-                    turnEnd = k == closing,
-                    stats = if (k == closing) out[k].stats else null,
-                )
+                if (out[k].role != Role.ASSISTANT) {
+                    out[k] = out[k].copy(turnEnd = false, stats = null)
+                } else {
+                    out[k] = out[k].copy(
+                        turnEnd = k == closing,
+                        stats = if (k == closing) out[k].stats else null,
+                    )
+                }
             }
             i = end
         }
         return out
+    }
+
+    /** 回合边界：普通用户消息与系统消息；steer 是同一轮内的修正，不切回合。 */
+    private fun isTurnBoundary(message: ChatMessage): Boolean =
+        message.role == Role.SYSTEM ||
+            (message.role == Role.USER && message.inputKind != "steer")
+
+    /**
+     * 把 `steer.receipts_by_turn` 中未写入 transcript 的修正补回时间线。
+     *
+     * 服务端只把 `applied` 的修正写进 messages；失败或取消的修正只在回执里，
+     * 需要客户端按回执内容重建用户气泡并附上状态与原因。
+     */
+    private fun mergeSteerReceipts(
+        messages: List<ChatMessage>,
+        history: ChatHistoryDto,
+    ): List<ChatMessage> {
+        val receiptsByTurn = history.steer?.receiptsByTurn.orEmpty()
+        if (receiptsByTurn.isEmpty()) return messages
+        val merged = messages.toMutableList()
+        val knownClientIds = messages.mapNotNull { it.clientMessageId }.toMutableSet()
+        val knownIds = messages.flatMap { listOfNotNull(it.id, it.originalId) }.toMutableSet()
+        for ((turnKey, receipts) in receiptsByTurn) {
+            for (receipt in receipts.sortedBy { it.appendSeq }) {
+                val clientId = receipt.clientMessageId
+                val userId = receipt.userMessageId
+                if (clientId.isNotBlank() && clientId in knownClientIds) continue
+                if (userId.isNotBlank() && userId in knownIds) continue
+                val restored = restoreSteer(receipt, turnKey)
+                val turnId = receipt.turnId.ifBlank { turnKey }
+                val at = merged.indexOfLast { it.turnId == turnId }.let {
+                    if (it >= 0) it + 1 else merged.size
+                }
+                merged.addAll(at, restored)
+                restored.forEach { item ->
+                    knownIds += item.id
+                    item.originalId?.let { knownIds += it }
+                    item.clientMessageId?.let { knownClientIds += it }
+                }
+            }
+        }
+        return merged
+    }
+
+    private fun restoreSteer(receipt: ChatSteerReceiptDto, turnKey: String): List<ChatMessage> {
+        val turnId = receipt.turnId.ifBlank { turnKey }.takeIf { it.isNotBlank() }
+        val status = receipt.status.ifBlank { "unknown" }
+        val reason = receipt.reason?.takeIf { it.isNotBlank() }
+        val parsed = receipt.message?.let { element ->
+            runCatching {
+                lenientJson.decodeFromJsonElement(MessageDto.serializer(), element)
+            }.getOrNull()?.let { dto ->
+                map(listOf(dto)).takeIf { it.isNotEmpty() }
+            }
+        }
+        val restored = parsed ?: listOf(
+            ChatMessage(
+                id = receipt.userMessageId.ifBlank {
+                    "steer-${receipt.clientMessageId.ifBlank { "${turnKey}-${receipt.appendSeq}" }}"
+                },
+                role = Role.USER,
+                kind = ChatMessage.Kind.TEXT,
+                text = receiptText(receipt),
+                timestamp = receipt.createdAt?.let {
+                    java.time.Instant.ofEpochMilli((it * 1000).toLong()).toString()
+                },
+            ),
+        )
+        return restored.map { message ->
+            message.copy(
+                role = Role.USER,
+                turnId = turnId ?: message.turnId,
+                clientMessageId = receipt.clientMessageId.takeIf { it.isNotBlank() }
+                    ?: message.clientMessageId,
+                inputKind = "steer",
+                steerStatus = status,
+                steerReason = reason,
+            )
+        }
+    }
+
+    private fun receiptText(receipt: ChatSteerReceiptDto): String {
+        val blocks = receipt.content.mapNotNull { element ->
+            runCatching {
+                lenientJson.decodeFromJsonElement(ContentBlockDto.serializer(), element)
+            }.getOrNull()
+        }
+        val fromBlocks = blocks
+            .filter { it.type == "text" }
+            .joinToString("") { it.text.orEmpty() }
+        if (fromBlocks.isNotBlank()) return fromBlocks
+        return receipt.content.mapNotNull { element ->
+            runCatching {
+                element.jsonObject["text"]?.jsonPrimitive?.contentOrNull
+            }.getOrNull()
+        }.joinToString("")
     }
 
     /**

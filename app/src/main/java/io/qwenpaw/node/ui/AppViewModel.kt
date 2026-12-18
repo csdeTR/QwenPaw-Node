@@ -1066,6 +1066,7 @@ class AppViewModel(
 
     fun remove(id: String) {
         repository.remove(id)
+        appContext?.let { io.qwenpaw.node.ui.agents.AgentPresentationStore(it).removeInstance(id) }
         // 仓库已清掉这次的临时选择，界面这份镜像也要一起清，
         // 否则重新添加同 id 的实例时会显示一条早已不存在的「本次使用」。
         _state.update { it.copy(sessionPicks = it.sessionPicks - id) }
@@ -2620,6 +2621,7 @@ class AppViewModel(
     private fun bind(instance: InstanceConfig) {
         // 用仓库解析出的地址：本次运行已探明能连通的优先，否则用列表第一个。
         val url = repository.resolvedBaseUrl(instance)
+        repository.reconcileTunnel(instance.id, url)
         val conn = Connection(url, instance.token, instance.agentId, instance.basicAuth)
         chatOutputMonitor?.setConnection(instance.id, instance.agentId, conn)
         // 顶栏要显示「已通过「EasyTier」连接至 QwenPaw」：优先用该地址的别名，

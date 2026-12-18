@@ -1051,7 +1051,13 @@ class InstanceRepository(
         store.setActiveId(id)
     }
 
+    /** 让隧道与当前实际使用的连接路径保持一致；直接地址或其他实例不再保留隧道。 */
+    fun reconcileTunnel(instanceId: String, expectedUrl: String?) {
+        tunnelGateway?.stopUnlessActive(instanceId, expectedUrl)
+    }
+
     fun remove(id: String) {
+        tunnelGateway?.stopForInstance(id)
         val list = _instances.value.filterNot { it.id == id }
         // 命中缓存按 `id@网络类型` 分桶，删除实例要把该实例的所有桶一起清掉。
         runtimeHit.keys.filter { it.startsWith("$id@") }.forEach { runtimeHit.remove(it) }

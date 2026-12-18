@@ -36,6 +36,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** 等待用户确认主机指纹的时限；超时视为拒绝，避免连接协程无限挂起。 */
 private const val HOSTKEY_WAIT_MS = 300_000L
 
+/** 连接路径已改变时旧隧道是否应当断开。 */
+internal fun shouldStopStaleTunnel(
+    activeInstanceId: String,
+    activeUrl: String?,
+    desiredInstanceId: String,
+    desiredUrl: String?,
+): Boolean = activeUrl.isNullOrBlank() ||
+    activeInstanceId != desiredInstanceId ||
+    desiredUrl.isNullOrBlank() ||
+    activeUrl != desiredUrl
+
 /** 隧道启动结果：已就绪、等待指纹确认、或无法启动。 */
 private sealed interface StartOutcome {
     data class Ready(val url: String) : StartOutcome
@@ -208,6 +219,33 @@ class AddressTunnelGateway(
 
     fun stop() {
         scope.launch { mutex.withLock { stopLocked() } }
+    }
+
+    /** 当前连接已不再使用这条隧道时断开，并停止后台重连。 */
+    fun stopUnlessActive(instanceId: String, expectedUrl: String?) {
+        scope.launch {
+            mutex.withLock {
+                val current = active ?: return@withLock
+                if (shouldStopStaleTunnel(
+                        current.instanceId,
+                        _state.value.localUrl,
+                        instanceId,
+                        expectedUrl,
+                    )
+                ) {
+                    stopLocked()
+                }
+            }
+        }
+    }
+
+    /** 删除实例或切换实例时停掉该实例的隧道。 */
+    fun stopForInstance(instanceId: String) {
+        scope.launch {
+            mutex.withLock {
+                if (active?.instanceId == instanceId) stopLocked()
+            }
+        }
     }
 
     private fun stopLocked() {

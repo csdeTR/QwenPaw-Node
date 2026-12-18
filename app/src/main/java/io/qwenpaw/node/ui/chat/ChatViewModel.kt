@@ -856,7 +856,7 @@ class ChatViewModel(
         for (chat in targets) {
             val text = runCatching {
                 withContext(Dispatchers.IO) { api.chat(conn, chat.id) }
-            }.getOrNull()?.let { previewOf(HistoryMapper.map(it.messages)) }
+            }.getOrNull()?.let { previewOf(HistoryMapper.map(it)) }
             if (text != null) fresh[chat.id] = text
             freshStamps[chat.id] = chat.updatedAt
         }
@@ -2134,7 +2134,7 @@ class ChatViewModel(
             }
 
             val history = runCatching { withContext(Dispatchers.IO) { api.chat(conn, chatId) } }
-            val mapped = history.getOrNull()?.let { HistoryMapper.map(it.messages) }
+            val mapped = history.getOrNull()?.let { HistoryMapper.map(it) }
             val status = history.getOrNull()?.status
             val name = known?.name.orEmpty()
             val cachedMessages = withContext(Dispatchers.IO) { db.chatDao().messagesOnce(chatId) }
@@ -2471,7 +2471,11 @@ class ChatViewModel(
                     api.sendChatSteer(conn, chatId, turnId, clientId, content)
                 }
             }.onSuccess { receipt ->
-                accumulator.updateSteerStatus(clientId, receipt.status.ifBlank { "accepted" })
+                accumulator.updateSteerStatus(
+                    clientId,
+                    receipt.status.ifBlank { "accepted" },
+                    receipt.reason,
+                )
                 _state.update { it.copy(messages = mergedMessages()) }
             }.onFailure { e ->
                 val rejected = (e as? ApiException)?.code?.let { it in 400..499 } == true
@@ -2665,6 +2669,10 @@ class ChatViewModel(
                         }
 
                         is ChatEvent.ResponseStatus -> {
+                            if (event.output.isNotEmpty()) {
+                                accumulator.seed(HistoryMapper.map(event.output))
+                                pushSnapshot()
+                            }
                             if (event.status == "completed" || event.status == "failed") {
                                 accumulator.finish()
                                 pushSnapshot()
@@ -2795,7 +2803,7 @@ class ChatViewModel(
         runCatching { withContext(Dispatchers.IO) { api.chat(conn, chatId) } }
             .onSuccess { history ->
                 restoreContextUsage(history)
-                val mapped = HistoryMapper.map(history.messages)
+                val mapped = HistoryMapper.map(history)
                 if (mapped.isNotEmpty()) {
                     accumulator = StreamAccumulator()
                     // 服务端历史成为新的前缀，本轮的流式增量已被它覆盖。
@@ -2861,7 +2869,12 @@ class ChatViewModel(
                                 contextMax = event.maxInputLength,
                             )
                         }
-                        is ChatEvent.ResponseStatus -> if (event.status == "completed") accumulator.finish()
+                        is ChatEvent.ResponseStatus -> {
+                            if (event.output.isNotEmpty()) {
+                                accumulator.seed(HistoryMapper.map(event.output))
+                            }
+                            if (event.status == "completed") accumulator.finish()
+                        }
                         is ChatEvent.ReconnectRequired -> {
                             reconnectRequired = true
                             throw StreamResyncRequired()

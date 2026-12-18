@@ -109,6 +109,7 @@ fun AgentsScreen(
     onOpenChat: (String) -> Unit = {},
     onNewChat: () -> Unit = {},
     presentationStore: AgentPresentationStore? = null,
+    instanceId: String = "",
     darkTheme: Boolean = io.qwenpaw.node.ui.theme.LocalQwenDarkTheme.current,
     onExport: (AgentDto, DownloadSink) -> Unit,
     onDismissExport: () -> Unit,
@@ -272,10 +273,11 @@ fun AgentsScreen(
                     onMoveDown = { onMove(row.agent.id, 1) },
                     darkTheme = darkTheme,
                     presentationStore = presentationStore,
+                    instanceId = instanceId,
                     presentationVersion = presentationVersion,
                     onUse = { onUseAsCurrent(row.agent.id) },
                     onEnterChat = {
-                        val saved = presentationStore?.get(row.agent.id)
+                        val saved = presentationStore?.get(instanceId, row.agent.id)
                         when {
                             saved?.enterNewChat == true -> onNewChat()
                             saved?.enterChatId != null -> onOpenChat(saved.enterChatId)
@@ -422,6 +424,7 @@ private fun AgentCard(
     portabilityReady: Boolean,
     darkTheme: Boolean,
     presentationStore: AgentPresentationStore?,
+    instanceId: String,
     presentationVersion: Long = 0L,
     onSetEnabled: (Boolean) -> Unit,
     onSetPinned: (Boolean) -> Unit,
@@ -444,14 +447,14 @@ private fun AgentCard(
     var editScopeOpen by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
     val surface = MaterialTheme.colorScheme.surface
-    val avatarFile = remember(agent.id, defaultAgentAvatarFile) {
-        presentationStore?.avatar(agent.id) ?: defaultAgentAvatarFile
+    val avatarFile = remember(agent.id, instanceId, defaultAgentAvatarFile, presentationVersion) {
+        presentationStore?.avatar(instanceId, agent.id) ?: defaultAgentAvatarFile
     }
-    val background = remember(agent.id, darkTheme, presentationVersion) {
-        presentationStore?.backgroundSelection(agent.id, darkTheme)
+    val background = remember(agent.id, instanceId, darkTheme, presentationVersion) {
+        presentationStore?.backgroundSelection(instanceId, agent.id, darkTheme)
     }
-    val presentation = remember(agent.id, presentationVersion) {
-        presentationStore?.get(agent.id) ?: AgentPresentation()
+    val presentation = remember(agent.id, instanceId, presentationVersion) {
+        presentationStore?.get(instanceId, agent.id) ?: AgentPresentation()
     }
     val status = statusText(row)
 
@@ -459,14 +462,7 @@ private fun AgentCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                        surface,
-                    ),
-                ),
-            )
+            .background(surface)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .clickable(enabled = !busy && !management) {
                 if (current) onEnterChat() else onUse()
@@ -479,17 +475,6 @@ private fun AgentCard(
                 opacity = presentation.opacity,
                 blurDp = presentation.blurDp,
                 modifier = Modifier.matchParentSize(),
-            )
-        }
-        if (background != null && presentation.backgroundScrim) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(surface.copy(alpha = 0.94f), surface.copy(alpha = 0.62f)),
-                        ),
-                    ),
             )
         }
         Column(modifier = Modifier.padding(13.dp)) {

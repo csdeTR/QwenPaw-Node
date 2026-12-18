@@ -98,6 +98,7 @@ val agentProfileCase = PreviewCase(
     AgentProfileScreen(
         agent = AgentDto(id = "main", name = "主智能体", description = "默认智能体"),
         presentationStore = store,
+        instanceId = "preview",
         onBack = { log.event("返回") },
     )
 }

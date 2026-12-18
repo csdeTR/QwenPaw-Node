@@ -32,4 +32,27 @@ class TunnelStartDecisionTest {
         assertFalse(tunnelNeedsHostKeyWait(SshTunnelState.Failed("x"), hasPending = true))
         assertFalse(tunnelNeedsHostKeyWait(SshTunnelState.Disabled, hasPending = true))
     }
+    @Test
+    fun `stale tunnel stops when instance or connection path changes`() {
+        assertFalse(
+            shouldStopStaleTunnel(
+                "inst-a", "http://127.0.0.1:18080", "inst-a", "http://127.0.0.1:18080",
+            ),
+        )
+        assertTrue(
+            shouldStopStaleTunnel(
+                "inst-a", "http://127.0.0.1:18080", "inst-b", "http://127.0.0.1:18080",
+            ),
+        )
+        assertTrue(
+            shouldStopStaleTunnel(
+                "inst-a", "http://127.0.0.1:18080", "inst-a", "http://10.10.0.211:8088",
+            ),
+        )
+        assertTrue(
+            shouldStopStaleTunnel(
+                "inst-a", "http://127.0.0.1:18080", "inst-a", null,
+            ),
+        )
+    }
 }

@@ -585,20 +585,6 @@ private fun HomeCurrentCard(
                 modifier = Modifier.matchParentSize(),
             )
         }
-        if (agent.backgroundFile != null && agent.backgroundScrim) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                surface.copy(alpha = 0.94f),
-                                surface.copy(alpha = 0.58f),
-                            ),
-                        ),
-                    ),
-            )
-        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()

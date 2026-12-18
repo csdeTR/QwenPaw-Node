@@ -1,5 +1,6 @@
 package io.qwenpaw.node.data.stream
 
+import io.qwenpaw.node.data.model.MessageDto
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -24,7 +25,12 @@ import kotlinx.serialization.json.jsonPrimitive
  * - 顶层 `error`：运行失败
  */
 sealed interface ChatEvent {
-    data class ResponseStatus(val status: String, val sequence: Int) : ChatEvent
+    data class ResponseStatus(
+        val status: String,
+        val sequence: Int,
+        /** 重连 replay 的完整消息快照；普通状态帧为空。 */
+        val output: List<MessageDto> = emptyList(),
+    ) : ChatEvent
 
     /** 一条消息的生命周期。kind 为 message / reasoning / plugin_call / plugin_call_output。 */
     data class MessageBlock(
@@ -47,6 +53,7 @@ sealed interface ChatEvent {
         val name: String,
         val arguments: String,
         val sequence: Int,
+        val msgId: String = "",
     ) : ChatEvent
 
     /** 工具输出。 */
@@ -55,6 +62,7 @@ sealed interface ChatEvent {
         val name: String,
         val output: String,
         val sequence: Int,
+        val msgId: String = "",
     ) : ChatEvent
 
     /** 上下文用量。 */
@@ -109,10 +117,7 @@ object ChatEventParser {
 
         val sequence = root.int("sequence_number") ?: 0
         return when (root.string("object")) {
-            "response" -> ChatEvent.ResponseStatus(
-                status = root.string("status").orEmpty(),
-                sequence = sequence,
-            )
+            "response" -> parseResponse(root, sequence)
 
             "message" -> parseMessage(root, sequence)
 
@@ -141,6 +146,7 @@ object ChatEventParser {
                         name = name,
                         arguments = data.stringOrJson("arguments").orEmpty(),
                         sequence = sequence,
+                        msgId = msgId,
                     )
                 } else {
                     ChatEvent.ToolOutput(
@@ -148,6 +154,7 @@ object ChatEventParser {
                         name = name,
                         output = data.string("output").orEmpty(),
                         sequence = sequence,
+                        msgId = msgId,
                     )
                 }
             }
@@ -161,7 +168,25 @@ object ChatEventParser {
         )
     }
 
+    private fun parseResponse(root: JsonObject, sequence: Int): ChatEvent.ResponseStatus {
+        val output = root["output"]?.let { element ->
+            runCatching { element.jsonArray }.getOrNull()?.mapNotNull { item ->
+                runCatching {
+                    lenientJson.decodeFromJsonElement(MessageDto.serializer(), item)
+                }.getOrNull()
+            }.orEmpty()
+        }.orEmpty()
+        return ChatEvent.ResponseStatus(
+            status = root.string("status").orEmpty(),
+            sequence = sequence,
+            output = output,
+        )
+    }
+
     private fun parseContent(root: JsonObject): ChatEvent {
+        // 2.3.1 起工具参数增量也是 object=content + delta=true，但 type=data、没有 text。
+        // 必须按 type 区分，否则会被当成空文本增量生成幽灵工具消息。
+        if (root.string("type") != "text") return ChatEvent.Ignored
         if (!root.boolean("delta", default = false)) {
             // 非增量 content 帧是整段文本的收尾快照，忽略以免重复渲染。
             return ChatEvent.Ignored

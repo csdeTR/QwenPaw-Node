@@ -20,7 +20,13 @@ class StreamAccumulator {
     /** 本轮 turn_usage 带来的统计，等 [finish] 时挂到收尾消息。 */
     private var pendingStats: TurnStats? = null
 
-    fun snapshot(): List<ChatMessage> = messages.toList()
+    fun snapshot(): List<ChatMessage> = messages.filter { message ->
+        message.role != Role.ASSISTANT ||
+            message.error != null ||
+            message.kind == ChatMessage.Kind.IMAGE ||
+            message.tool != null ||
+            message.text.isNotBlank()
+    }
 
     fun onMessageBlock(event: ChatEvent.MessageBlock) {
         if (event.msgId.isBlank()) return
@@ -32,28 +38,22 @@ class StreamAccumulator {
         kindByMsgId[event.msgId] = kind
         if (kind == ChatMessage.Kind.TOOL) return
 
-        val existing = indexByMsgId[event.msgId]
-        if (existing == null) {
-            val message = ChatMessage(
-                id = event.msgId,
-                role = Role.ASSISTANT,
-                kind = kind,
-                streaming = event.status != "completed",
-            )
-            indexByMsgId[event.msgId] = messages.size
-            messages += message
-        } else {
-            val current = messages[existing]
-            messages[existing] = current.copy(streaming = event.status != "completed")
-        }
+        // 空的 message-start 只记录类型，等真正有文本增量时再落可见消息；
+        // 否则每个工具前的 start 帧都会留下一个空白「思考」行。
+        val existing = indexByMsgId[event.msgId] ?: return
+        val current = messages[existing]
+        messages[existing] = current.copy(streaming = event.status != "completed")
     }
 
     fun onDelta(event: ChatEvent.TextDelta) {
+        if (event.text.isEmpty()) return
+        val kind = kindByMsgId[event.msgId] ?: ChatMessage.Kind.TEXT
+        if (kind == ChatMessage.Kind.TOOL) return
         val index = indexByMsgId[event.msgId] ?: run {
             val message = ChatMessage(
                 id = event.msgId,
                 role = Role.ASSISTANT,
-                kind = kindByMsgId[event.msgId] ?: ChatMessage.Kind.TEXT,
+                kind = kind,
                 streaming = true,
             )
             indexByMsgId[event.msgId] = messages.size
@@ -81,7 +81,7 @@ class StreamAccumulator {
         } else {
             toolIndexByCallId[event.callId] = messages.size
             messages += ChatMessage(
-                id = "tool-${event.callId}",
+                id = event.msgId.ifBlank { "tool-${event.callId}" },
                 role = Role.ASSISTANT,
                 kind = ChatMessage.Kind.TOOL,
                 tool = card,
@@ -106,7 +106,7 @@ class StreamAccumulator {
             toolIndexByCallId[event.callId] = messages.size
             val delivered = deliveredOf(event, arguments = "")
             messages += ChatMessage(
-                id = "tool-${event.callId}",
+                id = event.msgId.ifBlank { "tool-${event.callId}" },
                 role = Role.ASSISTANT,
                 kind = ChatMessage.Kind.TOOL,
                 tool = ToolCard(
@@ -141,7 +141,9 @@ class StreamAccumulator {
         }
         // 收尾时把「本轮最后一条 assistant 正文」标出来：统计与操作按钮只挂它一份，
         // 否则每一段中间正文下面都会重复一遍同样的数字。
-        val last = messages.indexOfLast { it.role == Role.ASSISTANT && it.kind == ChatMessage.Kind.TEXT }
+        val last = messages.indexOfLast {
+            it.role == Role.ASSISTANT && it.kind == ChatMessage.Kind.TEXT && it.text.isNotBlank()
+        }
         if (last >= 0) {
             messages[last] = messages[last].copy(turnEnd = true, stats = pendingStats)
         }
@@ -187,10 +189,25 @@ class StreamAccumulator {
         return message
     }
 
-    fun updateSteerStatus(clientMessageId: String, status: String) {
+    fun updateSteerStatus(clientMessageId: String, status: String, reason: String? = null) {
         val at = messages.indexOfFirst { it.clientMessageId == clientMessageId }
         if (at >= 0) {
-            messages[at] = messages[at].copy(steerStatus = status)
+            messages[at] = messages[at].copy(steerStatus = status, steerReason = reason)
+        }
+    }
+
+    /** replay 的完整消息快照覆盖当前累积内容并重建索引。 */
+    fun seed(snapshot: List<ChatMessage>) {
+        if (snapshot.isEmpty()) return
+        messages.clear()
+        messages.addAll(snapshot)
+        kindByMsgId.clear()
+        indexByMsgId.clear()
+        toolIndexByCallId.clear()
+        messages.forEachIndexed { index, message ->
+            indexByMsgId[message.id] = index
+            kindByMsgId[message.id] = message.kind
+            message.tool?.let { toolIndexByCallId[it.callId] = index }
         }
     }
 

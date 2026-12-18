@@ -176,7 +176,6 @@ fun HomeScrimNoImagePreview() {
                     thinkingLabel = "中",
                     avatarFile = null,
                     backgroundFile = null,
-                    backgroundScrim = true,
                     opacity = 1f,
                     blurDp = 0f,
                 ),

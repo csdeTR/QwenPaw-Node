@@ -487,4 +487,18 @@ class ChatTimelineTest {
         )
         assertTrue(items.any { it is ChatItem.Single && it.message.id == "t-fail" })
     }
+
+    @Test
+    fun `blank reasoning and toolless tool rows do not count or render`() {
+        val messages = listOf(
+            textMessage("u1", Role.USER, "问"),
+            ChatMessage("r", Role.ASSISTANT, ChatMessage.Kind.REASONING, text = ""),
+            ChatMessage("t", Role.ASSISTANT, ChatMessage.Kind.TOOL, tool = null),
+            textMessage("a1", Role.ASSISTANT, "答"),
+        )
+        val items = buildItems(messages, AssistantCollapse.RESULT_COLLAPSED)
+        assertEquals(2, items.size)
+        assertEquals("a1", (items[1] as ChatItem.Single).message.id)
+        assertEquals(0, countSteps(messages))
+    }
 }

@@ -123,6 +123,7 @@ fun AgentProfilePreview() {
         AgentProfileScreen(
             agent = AgentDto(id = "main", name = "主智能体", description = "默认智能体"),
             presentationStore = store,
+            instanceId = "preview",
             onBack = {},
         )
     }

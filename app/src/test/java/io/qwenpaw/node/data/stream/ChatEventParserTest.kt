@@ -157,4 +157,17 @@ class ChatEventParserTest {
         val event = ChatEventParser.parse(raw) as ChatEvent.ResponseStatus
         assertEquals("in_progress", event.status)
     }
+    @Test
+    fun `ignores data deltas used for tool arguments`() {
+        val raw = """{"type":"data","delta":true,"index":0,"object":"content","msg_id":"msg_1","data":{"arguments":"{\"command\":\"ls\"}"},"sequence_number":9}"""
+        assertEquals(ChatEvent.Ignored, ChatEventParser.parse(raw))
+    }
+
+    @Test
+    fun `parses replay output snapshot from response`() {
+        val raw = """{"id":"response_1","object":"response","status":"in_progress","sequence_number":2,"output":[{"id":"m1","type":"message","role":"assistant","content":[{"type":"text","text":"继续"}],"status":"completed"}]}"""
+        val event = ChatEventParser.parse(raw) as ChatEvent.ResponseStatus
+        assertEquals(1, event.output.size)
+        assertEquals("m1", event.output[0].id)
+    }
 }

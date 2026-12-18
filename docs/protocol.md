@@ -2593,9 +2593,9 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
 
 - 会话列表与历史请求统一带 `include_app_owned=false`。
 - 历史响应新增 `steer_scope`、`steer {active_turn_id, needs_sync, receipts_by_turn}`、`turn_fork_capabilities {turn_id: bool}`、`history` 与 `context_state {generation, usage:{context_usage}}`。上下文用量优先取 `context_state.usage.context_usage`，为空时回退到最后一条消息 `metadata.metadata.qwenpaw_turn_usage.context_usage`。
-- 分支：`GET /api/chats/{id}/fork-capability?turn_id=` 返回 `{can_fork, reason}`；`POST /api/chats/{id}/fork {turn_id}` 返回新 `ChatSpecDto`。消息元数据 `qwenpaw_transcript_position {turn_id, turn_seq, ordinal}` 提供 `turnId` 与排序位置。
-- 运行中修正：`GET /api/chats/{id}/steer?turn_id=` 返回 `{scope, turn_id, can_steer, needs_sync, reason, receipts}`；`POST /api/chats/{id}/steer {turn_id, client_message_id, content:[{type:"text", text}]}` 返回回执 `{turn_id, client_message_id, user_message_id, content, append_seq, revision, status, created_at, reason, message}`，`status` 取 `accepted/applied/failed/unknown` 等。消息元数据新增 `client_message_id`、`input_kind=steer`、`after_user_message_id`。4xx 视为明确失败，网络异常标为未知。
-- SSE 解析新增 `replay_end` 与 `reconnect_required`；后者按重连需重新同步处理并提示。
+- 分支：`GET /api/chats/{id}/fork-capability?turn_id=` 返回 `{can_fork, reason}`；`POST /api/chats/{id}/fork {turn_id}` 返回新 `ChatSpecDto`。消息元数据 `qwenpaw_transcript_position {turn_id, turn_seq, ordinal}` 提供 `turnId` 与排序位置；`ordinal` 为轮内序号、每轮从 0 开始，跨轮排序必须使用 `(turn_seq, ordinal)`。分支入口以「已完成的助手消息带 `turnId`」为条件，不以 `turnEnd` 为条件。
+- 运行中修正：`GET /api/chats/{id}/steer?turn_id=` 返回 `{scope, turn_id, can_steer, needs_sync, reason, receipts}`；`POST /api/chats/{id}/steer {turn_id, client_message_id, content:[{type:"text", text}]}` 返回回执 `{turn_id, client_message_id, user_message_id, content, append_seq, revision, status, created_at, reason, message}`，`status` 取 `accepted/applied/failed/unknown` 等。消息元数据新增 `client_message_id`、`input_kind=steer`、`after_user_message_id`。4xx 视为明确失败，网络异常标为未知。服务端只把 `applied` 的修正写入 `messages`；非 `applied` 回执仅存在于 `history.steer.receipts_by_turn`，客户端需按 `content`/`status`/`reason` 重建用户消息并插入对应回合末尾。steer 用户消息在同一轮内作为行内气泡，不切分助手回合。
+- SSE 解析新增 `replay_end` 与 `reconnect_required`；后者按重连需重新同步处理并提示。`object=content, delta=true` 的工具参数增量带 `type=data`，不能当作文本增量；`object=response` 的 `output` 可能是重连快照，需要导入当前轮消息。空的 message-start 帧不应生成可见的空白正文或思考行。
 
 ### 运行配置与其他
 
@@ -2603,3 +2603,18 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
 - `ApprovalDto` 新增 `approval_behavior`，取 `once`、`session_rule`、`strict`、`session_app`、`unknown`；仅用于横幅标签展示，不改变按钮行为。
 - Shell 工具 `execute_shell_command` 参数新增展示用 `title`；工具调用参数可能是 JSON 对象，客户端统一转成 JSON 文本后再解析 `title` 与 `command`，缺失时回退工具名。
 - 智能体列表项新增 `available_in_chat`；客户端在智能体页、首页快捷入口、连接默认选择与探活结果中只保留为真的条目。
+
+---
+
+## 42、配套插件智能体本地数据（Bridge 1.0.2）
+
+Bridge `1.0.2` 追加能力 `agent_data`（`protocol_version` 仍为 1），供 QwenPaw Node 按智能体保存和下发本地数据包。插件路由前缀为 `/api/plugins/qwenpaw-node-bridge/agent-data`，沿用敏感端点访问策略；请求带 `X-Agent-Id` 时校验智能体存在。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/agent-data` | 管理列表：`{version:1, agents:[{agent_id, size, sha256, updated_at}]}` |
+| PUT | `/agent-data/{agentId}` | 上传原始 zip 字节，单包上限 64 MiB；原子写入插件数据目录 `agent_data/<sha256(agentId)>/bundle.zip`（目录 0700、文件 0600），返回 `{agent_id, size, sha256, updated_at}` |
+| GET | `/agent-data/{agentId}` | 下载 zip，带 `Content-Length`、`ETag` 与 `Cache-Control: no-store`；缺失返回 404 `{code:"agent_data_not_found", message}` |
+| DELETE | `/agent-data/{agentId}` | 删除该智能体数据，返回 `{deleted}` |
+
+客户端数据包（zip）由 Node 定义：`agent-local-data.json` 保存版本、来源 `agentId`、不透明度、模糊、深浅色取景与进入对话设置；另外包含可选的 `avatar`、`light-background`、`dark-background` 图片条目。导入或下载后写入当前实例当前智能体；本地已有背景图时先弹窗确认覆盖。Bridge 设置页的「智能体数据」块读取管理列表并可刷新与确认删除；关于页新增「前往更新」（复制 zip 链接并跳转 `/settings/marketplace?tab=plugins`）与「复制下载链接」。

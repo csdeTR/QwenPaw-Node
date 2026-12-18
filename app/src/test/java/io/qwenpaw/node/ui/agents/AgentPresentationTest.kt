@@ -35,7 +35,6 @@ class AgentPresentationTest {
                 lightBackgroundFile = "default_light.jpg",
                 lightBackgroundFrame = AgentBackgroundFrame(0.2f, 0.8f, 2.5f),
                 opacity = 0.4f,
-                backgroundScrim = true,
                 enterChatId = "c1",
             ),
             "qa" to AgentPresentation(enterNewChat = true),
@@ -44,8 +43,6 @@ class AgentPresentationTest {
         assertEquals(all.keys, decoded.keys)
         assertEquals("c1", decoded.getValue("default").enterChatId)
         assertEquals(0.4f, decoded.getValue("default").opacity, 1e-6f)
-        assertTrue(decoded.getValue("default").backgroundScrim)
-        assertTrue(!decoded.getValue("qa").backgroundScrim)
         assertEquals(0.2f, decoded.getValue("default").lightBackgroundFrame!!.focusX, 1e-6f)
         assertEquals(2.5f, decoded.getValue("default").lightBackgroundFrame!!.zoom, 1e-6f)
         assertTrue(decoded.getValue("qa").enterNewChat)
@@ -55,12 +52,18 @@ class AgentPresentationTest {
     }
 
     @Test
+    fun `legacy scrim field is ignored on decode`() {
+        val raw = """{"items":{"default":{"opacity":0.5,"backgroundScrim":true}}}"""
+        val decoded = AgentPresentationCodec.decode(raw).getValue("default")
+        assertEquals(0.5f, decoded.opacity, 1e-6f)
+    }
+
+    @Test
     fun `old json without frame fields decodes with null frames`() {
         val raw = """{"items":{"default":{"avatarFile":"a.png","lightBackgroundFile":"l.jpg"}}}"""
         val decoded = AgentPresentationCodec.decode(raw).getValue("default")
         assertNull(decoded.lightBackgroundFrame)
         assertNull(decoded.darkBackgroundFrame)
-        assertTrue(!decoded.backgroundScrim)
     }
 
     @Test

@@ -80,6 +80,22 @@ class ChatContextAndStreamTest {
     }
 
     @Test
+    fun `fork entry only needs completed assistant message with turn id`() {
+        val completed = ChatMessage(
+            id = "m1",
+            role = Role.ASSISTANT,
+            kind = ChatMessage.Kind.TEXT,
+            text = "done",
+            turnId = "client:1",
+        )
+        assertTrue(canForkFromMessage(completed, isUser = false, hasForkAction = true))
+        assertTrue(!canForkFromMessage(completed.copy(streaming = true), isUser = false, hasForkAction = true))
+        assertTrue(!canForkFromMessage(completed.copy(turnId = null), isUser = false, hasForkAction = true))
+        assertTrue(!canForkFromMessage(completed, isUser = true, hasForkAction = true))
+        assertTrue(!canForkFromMessage(completed, isUser = false, hasForkAction = false))
+    }
+
+    @Test
     fun `send button steers while running with text`() {
         assertEquals(SendButtonMode.STEER, sendButtonMode(running = true, steerable = true))
         assertEquals(SendButtonMode.STOP, sendButtonMode(running = true, steerable = false))

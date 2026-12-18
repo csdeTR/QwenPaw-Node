@@ -53,6 +53,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import io.qwenpaw.node.R
+import io.qwenpaw.node.data.remote.Connection
+import io.qwenpaw.node.data.remote.DownloadClient
+import io.qwenpaw.node.data.remote.QwenPawApi
+import io.qwenpaw.node.ui.common.ChoiceDialog
 import io.qwenpaw.node.avatar.AgentBackgroundFrame
 import io.qwenpaw.node.avatar.AvatarIntake
 import io.qwenpaw.node.avatar.AvatarStore
@@ -87,15 +91,18 @@ private data class FrameCropRequest(
 fun AgentProfileScreen(
     agent: AgentDto,
     presentationStore: AgentPresentationStore,
+    instanceId: String,
     defaultAgentAvatarFile: java.io.File? = null,
     chats: List<io.qwenpaw.node.data.model.ChatSpecDto> = emptyList(),
+    connection: Connection? = null,
+    agentDataSupported: Boolean = false,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val presentationVersion by presentationStore.version.collectAsState()
-    var presentation by remember(agent.id, presentationVersion) {
-        mutableStateOf(presentationStore.get(agent.id))
+    var presentation by remember(agent.id, instanceId, presentationVersion) {
+        mutableStateOf(presentationStore.get(instanceId, agent.id))
     }
     var darkPreview by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -103,14 +110,24 @@ fun AgentProfileScreen(
     var cropRequest by remember { mutableStateOf<FrameCropRequest?>(null) }
     var enterSheet by remember { mutableStateOf(false) }
     var chatSheet by remember { mutableStateOf(false) }
+    var pendingOverwrite by remember { mutableStateOf<ByteArray?>(null) }
+    var transferBusy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
     val readFailed = stringResource(R.string.agent_profile_read_failed)
+    val invalidBundle = stringResource(R.string.agent_local_data_invalid)
+    val exportedMessage = stringResource(R.string.agent_local_data_exported)
+    val importedMessage = stringResource(R.string.agent_local_data_imported)
+    val uploadedMessage = stringResource(R.string.agent_local_data_uploaded)
+    val downloadedMessage = stringResource(R.string.agent_local_data_downloaded)
+    val api = remember { QwenPawApi() }
+    val downloadClient = remember { DownloadClient(QwenPawApi.defaultClient()) }
     androidx.activity.compose.BackHandler(enabled = cropRequest == null, onBack = onBack)
 
     fun setEnterMode(newChat: Boolean, chatId: String?) {
-        presentationStore.update(agent.id) {
+        presentationStore.update(instanceId, agent.id) {
             it.copy(enterNewChat = newChat, enterChatId = chatId)
         }
-        presentation = presentationStore.get(agent.id)
+        presentation = presentationStore.get(instanceId, agent.id)
     }
 
     suspend fun saveCrop(request: FrameCropRequest, result: FrameCropResult) {
@@ -143,6 +160,7 @@ fun AgentProfileScreen(
         val updated = bytes?.let {
             withContext(Dispatchers.IO) {
                 presentationStore.saveImage(
+                    instanceId = instanceId,
                     agentId = agent.id,
                     kind = request.kind,
                     bytes = it,
@@ -185,6 +203,7 @@ fun AgentProfileScreen(
                 bitmap = bitmap,
                 mode = FrameCropMode.BACKGROUND,
                 initialFrame = presentationStore.backgroundFrame(
+                    instanceId = instanceId,
                     agentId = agent.id,
                     darkTheme = kind == AgentPresentationStore.Kind.DARK_BACKGROUND,
                 ),
@@ -222,6 +241,61 @@ fun AgentProfileScreen(
                 },
                 initialFrame = AgentBackgroundFrame.DEFAULT,
             )
+        }
+    }
+
+    fun applyLocalBundle(bytes: ByteArray) {
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                presentationStore.importBundle(instanceId, agent.id, bytes)
+            }
+            if (ok) {
+                presentation = presentationStore.get(instanceId, agent.id)
+                error = null
+                status = importedMessage
+            } else {
+                error = invalidBundle
+            }
+        }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(presentationStore.exportBundle(instanceId, agent.id))
+                    } ?: error("no output stream")
+                }.isSuccess
+            }
+            if (ok) {
+                error = null
+                status = exportedMessage
+            } else {
+                error = readFailed
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                }.getOrNull()
+            }
+            when {
+                bytes == null -> error = readFailed
+                AgentLocalDataCodec.decode(bytes) == null -> error = invalidBundle
+                presentationStore.hasLocalBackground(instanceId, agent.id) -> pendingOverwrite = bytes
+                else -> applyLocalBundle(bytes)
+            }
         }
     }
 
@@ -271,8 +345,8 @@ fun AgentProfileScreen(
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
                 onRemove = {
-                    presentationStore.clearImage(agent.id, AgentPresentationStore.Kind.AVATAR)
-                    presentation = presentationStore.get(agent.id)
+                    presentationStore.clearImage(instanceId, agent.id, AgentPresentationStore.Kind.AVATAR)
+                    presentation = presentationStore.get(instanceId, agent.id)
                 },
             )
             if (!hasCustomAvatar) {
@@ -294,8 +368,8 @@ fun AgentProfileScreen(
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
                 onRemove = {
-                    presentationStore.clearImage(agent.id, AgentPresentationStore.Kind.LIGHT_BACKGROUND)
-                    presentation = presentationStore.get(agent.id)
+                    presentationStore.clearImage(instanceId, agent.id, AgentPresentationStore.Kind.LIGHT_BACKGROUND)
+                    presentation = presentationStore.get(instanceId, agent.id)
                 },
             )
             Spacer(Modifier.height(8.dp))
@@ -309,8 +383,8 @@ fun AgentProfileScreen(
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
                 onRemove = {
-                    presentationStore.clearImage(agent.id, AgentPresentationStore.Kind.DARK_BACKGROUND)
-                    presentation = presentationStore.get(agent.id)
+                    presentationStore.clearImage(instanceId, agent.id, AgentPresentationStore.Kind.DARK_BACKGROUND)
+                    presentation = presentationStore.get(instanceId, agent.id)
                 },
             )
 
@@ -341,8 +415,132 @@ fun AgentProfileScreen(
             }
 
             Spacer(Modifier.height(16.dp))
+            QwenSectionHeader(stringResource(R.string.agent_local_data_title))
+            QwenCard {
+                Column {
+                    QwenListRow(
+                        title = stringResource(R.string.agent_local_data_export),
+                        subtitle = stringResource(R.string.agent_local_data_export_hint),
+                        onClick = { exportLauncher.launch("agent-local-data.zip") },
+                    ) {
+                        Icon(
+                            imageVector = QwenIcons.chevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    QwenListRow(
+                        title = stringResource(R.string.agent_local_data_import),
+                        subtitle = stringResource(R.string.agent_local_data_import_hint),
+                        onClick = { importLauncher.launch(arrayOf("application/zip")) },
+                    ) {
+                        Icon(
+                            imageVector = QwenIcons.chevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    if (agentDataSupported && connection != null) {
+                        QwenListRow(
+                            title = stringResource(R.string.agent_local_data_upload),
+                            subtitle = if (transferBusy) {
+                                stringResource(R.string.agent_local_data_working)
+                            } else {
+                                stringResource(R.string.agent_local_data_upload_hint)
+                            },
+                            onClick = {
+                                if (transferBusy) return@QwenListRow
+                                scope.launch {
+                                    transferBusy = true
+                                    error = null
+                                    status = null
+                                    val ok = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            api.uploadBridgeAgentData(
+                                                connection,
+                                                agent.id,
+                                                presentationStore.exportBundle(instanceId, agent.id),
+                                            )
+                                        }.isSuccess
+                                    }
+                                    transferBusy = false
+                                    if (ok) status = uploadedMessage else error = readFailed
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = QwenIcons.chevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        QwenListRow(
+                            title = stringResource(R.string.agent_local_data_download),
+                            subtitle = if (transferBusy) {
+                                stringResource(R.string.agent_local_data_working)
+                            } else {
+                                stringResource(R.string.agent_local_data_download_hint)
+                            },
+                            onClick = {
+                                if (transferBusy) return@QwenListRow
+                                scope.launch {
+                                    transferBusy = true
+                                    error = null
+                                    status = null
+                                    val bytes = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            val out = ByteArrayOutputStream()
+                                            downloadClient.download(
+                                                api.bridgeAgentDataRequest(connection, agent.id),
+                                                out,
+                                            )
+                                            out.toByteArray()
+                                        }.getOrNull()
+                                    }
+                                    transferBusy = false
+                                    when {
+                                        bytes == null -> error = readFailed
+                                        AgentLocalDataCodec.decode(bytes) == null -> error = invalidBundle
+                                        presentationStore.hasLocalBackground(instanceId, agent.id) ->
+                                            pendingOverwrite = bytes
+                                        else -> applyLocalBundle(bytes)
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = QwenIcons.chevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            status?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+            QwenSectionHeader(stringResource(R.string.agent_profile_preview_title))
+            Text(
+                text = stringResource(R.string.agent_profile_preview_agent_card),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
             ProfilePreview(
                 agent = agent,
+                instanceId = instanceId,
                 presentation = presentation,
                 presentationStore = presentationStore,
                 defaultAgentAvatarFile = defaultAgentAvatarFile,
@@ -362,6 +560,22 @@ fun AgentProfileScreen(
                     onClick = { darkPreview = true },
                 )
             }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.agent_profile_preview_home_card),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+            HomeConnectionPreview(
+                agent = agent,
+                instanceId = instanceId,
+                presentation = presentation,
+                presentationStore = presentationStore,
+                defaultAgentAvatarFile = defaultAgentAvatarFile,
+                dark = darkPreview,
+                name = agent.name.ifBlank { agent.id },
+            )
 
             Spacer(Modifier.height(16.dp))
             QwenSectionHeader(stringResource(R.string.agent_profile_opacity))
@@ -370,21 +584,9 @@ fun AgentProfileScreen(
                 onValueChange = { value ->
                     val next = presentation.copy(opacity = value).normalized()
                     presentation = next
-                    presentationStore.update(agent.id) { current -> current.copy(opacity = value) }
+                    presentationStore.update(instanceId, agent.id) { current -> current.copy(opacity = value) }
                 },
                 valueRange = 0f..1f,
-            )
-            QwenSwitchRow(
-                title = stringResource(R.string.agent_profile_background_scrim),
-                subtitle = stringResource(R.string.agent_profile_background_scrim_hint),
-                checked = presentation.backgroundScrim,
-                onCheckedChange = { checked ->
-                    val next = presentation.copy(backgroundScrim = checked).normalized()
-                    presentation = next
-                    presentationStore.update(agent.id) { current ->
-                        current.copy(backgroundScrim = checked)
-                    }
-                },
             )
             Text(
                 text = stringResource(R.string.agent_profile_blur) + " " +
@@ -397,7 +599,7 @@ fun AgentProfileScreen(
                 onValueChange = { value ->
                     val next = presentation.copy(blurDp = value).normalized()
                     presentation = next
-                    presentationStore.update(agent.id) { current -> current.copy(blurDp = value) }
+                    presentationStore.update(instanceId, agent.id) { current -> current.copy(blurDp = value) }
                 },
                 valueRange = 0f..10f,
             )
@@ -462,18 +664,32 @@ fun AgentProfileScreen(
             onDismiss = { chatSheet = false },
         )
     }
+
+    pendingOverwrite?.let { bytes ->
+        ChoiceDialog(
+            title = stringResource(R.string.agent_local_data_overwrite_title),
+            message = stringResource(R.string.agent_local_data_overwrite_message),
+            choices = listOf(stringResource(R.string.agent_local_data_overwrite_confirm)),
+            onPick = {
+                pendingOverwrite = null
+                applyLocalBundle(bytes)
+            },
+            onDismiss = { pendingOverwrite = null },
+        )
+    }
 }
 
 @Composable
 private fun ProfilePreview(
     agent: AgentDto,
+    instanceId: String,
     presentation: AgentPresentation,
     presentationStore: AgentPresentationStore,
     defaultAgentAvatarFile: java.io.File?,
     dark: Boolean,
     name: String,
 ) {
-    val background = presentationStore.backgroundSelection(agent.id, dark)
+    val background = presentationStore.backgroundSelection(instanceId, agent.id, dark)
     val avatar = presentationStore.file(presentation.avatarFile) ?: defaultAgentAvatarFile
     val shape = RoundedCornerShape(16.dp)
     val surface = MaterialTheme.colorScheme.surface
@@ -481,11 +697,7 @@ private fun ProfilePreview(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(MaterialTheme.colorScheme.secondaryContainer, surface),
-                ),
-            )
+            .background(surface)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
     ) {
         if (background != null) {
@@ -495,17 +707,6 @@ private fun ProfilePreview(
                 opacity = presentation.opacity,
                 blurDp = presentation.blurDp,
                 modifier = Modifier.matchParentSize(),
-            )
-        }
-        if (background != null && presentation.backgroundScrim) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(surface.copy(alpha = 0.92f), surface.copy(alpha = 0.55f)),
-                        ),
-                    ),
             )
         }
         Row(
@@ -559,6 +760,109 @@ private fun ProfilePreview(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeConnectionPreview(
+    agent: AgentDto,
+    instanceId: String,
+    presentation: AgentPresentation,
+    presentationStore: AgentPresentationStore,
+    defaultAgentAvatarFile: java.io.File?,
+    dark: Boolean,
+    name: String,
+) {
+    val background = presentationStore.backgroundSelection(instanceId, agent.id, dark)
+    val avatar = presentationStore.file(presentation.avatarFile) ?: defaultAgentAvatarFile
+    val shape = RoundedCornerShape(16.dp)
+    val surface = MaterialTheme.colorScheme.surface
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+    ) {
+        if (background != null) {
+            AgentBackgroundImage(
+                file = background.file,
+                frame = background.frame,
+                opacity = presentation.opacity,
+                blurDp = presentation.blurDp,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = QwenIcons.server,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.agent_profile_preview_home_server),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.agent_profile_preview_home_connected),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (avatar != null) {
+                        AsyncImage(
+                            model = avatar,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(R.drawable.agent_default),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

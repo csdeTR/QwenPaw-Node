@@ -603,6 +603,25 @@ class QwenPawApi(
             .get()
             .build()
 
+    /** 把智能体本地数据包上传到配套插件；不存在该能力时由调用方按 404 处理。 */
+    fun uploadBridgeAgentData(conn: Connection, agentId: String, bytes: ByteArray) {
+        val request = baseBuilder(conn, bridgeAgentDataUrl(conn, agentId))
+            .put(bytes.toRequestBody(ZIP_MEDIA))
+            .build()
+        execute(request)
+    }
+
+    /** 下载智能体本地数据包的请求对象，交给 DownloadClient 流式读取。 */
+    fun bridgeAgentDataRequest(conn: Connection, agentId: String): Request =
+        baseBuilder(conn, bridgeAgentDataUrl(conn, agentId)).get().build()
+
+    private fun bridgeAgentDataUrl(conn: Connection, agentId: String): HttpUrl {
+        val url = resolve(conn.baseUrl, BRIDGE_AGENT_DATA_PATH).newBuilder()
+            .addPathSegment(agentId)
+            .build()
+        return applyToken(conn, url)
+    }
+
     /**
      * 会话全文检索，走配套插件 `GET …/qwenpaw-node-bridge/search`。
      *
@@ -5219,6 +5238,7 @@ class QwenPawApi(
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private val OCTET_MEDIA = "application/octet-stream".toMediaType()
         private val WAV_MEDIA = "audio/wav".toMediaType()
+        private val ZIP_MEDIA = "application/zip".toMediaType()
         private val EMPTY_BODY = ByteArray(0).toRequestBody(JSON_MEDIA)
 
         /** 语音转写端点。整段上传后返回全文，没有流式形态。 */
@@ -5277,6 +5297,9 @@ class QwenPawApi(
         const val BRIDGE_SSH_PATH = "/api/plugins/qwenpaw-node-bridge/ssh"
         const val BRIDGE_SSH_CONFIG_PATH = "/api/plugins/qwenpaw-node-bridge/ssh/config"
         const val BRIDGE_SSH_CREDENTIAL_PATH = "/api/plugins/qwenpaw-node-bridge/ssh/credential"
+
+        /** 插件保存智能体本地数据的端点，按 agentId 分段。 */
+        const val BRIDGE_AGENT_DATA_PATH = "/api/plugins/qwenpaw-node-bridge/agent-data"
 
         /**
          * 终端长轮询专用客户端。
