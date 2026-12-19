@@ -1143,12 +1143,12 @@ class QwenPawApi(
 
     fun chat(conn: Connection, chatId: String): ChatHistoryDto =
         decode(
-            request(conn, "GET", "/api/chats/$chatId?include_app_owned=false"),
+            request(conn, "GET", "/api/chats/${encodeSegment(chatId)}?include_app_owned=false"),
             ChatHistoryDto.serializer(),
         )
 
     fun chatStatus(conn: Connection, chatId: String): ChatStatusDto =
-        decode(request(conn, "GET", "/api/chats/$chatId/status"), ChatStatusDto.serializer())
+        decode(request(conn, "GET", "/api/chats/${encodeSegment(chatId)}/status"), ChatStatusDto.serializer())
 
     /** 运行中修正：读取当前 turn 是否能提交修正与已有回执。 */
     fun chatSteerStatus(
@@ -1160,7 +1160,7 @@ class QwenPawApi(
             conn,
             workspaceUrl(
                 conn,
-                "/api/chats/$chatId/steer",
+                "/api/chats/${encodeSegment(chatId)}/steer",
                 mapOf("turn_id" to turnId?.takeIf { it.isNotBlank() }),
             ),
         ),
@@ -1181,7 +1181,7 @@ class QwenPawApi(
             put("content", content)
         }
         return decode(
-            request(conn, "POST", "/api/chats/$chatId/steer", body),
+            request(conn, "POST", "/api/chats/${encodeSegment(chatId)}/steer", body),
             ChatSteerReceiptDto.serializer(),
         )
     }
@@ -1196,7 +1196,7 @@ class QwenPawApi(
                 conn,
                 workspaceUrl(
                     conn,
-                    "/api/chats/$chatId/fork-capability",
+                    "/api/chats/${encodeSegment(chatId)}/fork-capability",
                     mapOf("turn_id" to turnId),
                 ),
             ),
@@ -1206,7 +1206,7 @@ class QwenPawApi(
     fun forkChat(conn: Connection, chatId: String, turnId: String): ChatSpecDto {
         val body = buildJsonObject { put("turn_id", turnId) }
         return decode(
-            request(conn, "POST", "/api/chats/$chatId/fork", body),
+            request(conn, "POST", "/api/chats/${encodeSegment(chatId)}/fork", body),
             ChatSpecDto.serializer(),
         )
     }
@@ -1257,22 +1257,22 @@ class QwenPawApi(
 
     fun renameChat(conn: Connection, chatId: String, name: String): ChatSpecDto {
         val body = buildJsonObject { put("name", name) }
-        return decode(request(conn, "PUT", "/api/chats/$chatId", body), ChatSpecDto.serializer())
+        return decode(request(conn, "PUT", "/api/chats/${encodeSegment(chatId)}", body), ChatSpecDto.serializer())
     }
 
     /** 置顶 / 取消置顶。服务端接受 `pinned` 与 `name` 同处一个 PATCH/PUT 语义。 */
     fun setPinned(conn: Connection, chatId: String, pinned: Boolean): ChatSpecDto {
         val body = buildJsonObject { put("pinned", pinned) }
-        return decode(request(conn, "PUT", "/api/chats/$chatId", body), ChatSpecDto.serializer())
+        return decode(request(conn, "PUT", "/api/chats/${encodeSegment(chatId)}", body), ChatSpecDto.serializer())
     }
 
     /** 归档会话；运行中的会话服务端会拒绝（409）。 */
     fun archiveChat(conn: Connection, chatId: String): ChatSpecDto =
-        decode(request(conn, "POST", "/api/chats/$chatId/archive"), ChatSpecDto.serializer())
+        decode(request(conn, "POST", "/api/chats/${encodeSegment(chatId)}/archive"), ChatSpecDto.serializer())
 
     /** 取消归档，幂等。 */
     fun unarchiveChat(conn: Connection, chatId: String): ChatSpecDto =
-        decode(request(conn, "POST", "/api/chats/$chatId/unarchive"), ChatSpecDto.serializer())
+        decode(request(conn, "POST", "/api/chats/${encodeSegment(chatId)}/unarchive"), ChatSpecDto.serializer())
 
     /** 会话分组列表。 */
     fun chatGroups(conn: Connection): List<ChatGroupDto> =
@@ -1309,7 +1309,7 @@ class QwenPawApi(
             pinned?.let { put("pinned", it) }
         }
         return decode(
-            request(conn, "PUT", "/api/chats/groups/$groupId", body),
+            request(conn, "PUT", "/api/chats/groups/${encodeSegment(groupId)}", body),
             ChatGroupDto.serializer(),
         )
     }
@@ -1320,7 +1320,7 @@ class QwenPawApi(
      * 同样只对自定义分组有效。
      */
     fun deleteChatGroup(conn: Connection, groupId: String) {
-        request(conn, "DELETE", "/api/chats/groups/$groupId")
+        request(conn, "DELETE", "/api/chats/groups/${encodeSegment(groupId)}")
     }
 
     /**
@@ -1347,12 +1347,12 @@ class QwenPawApi(
             if (groupId == null) put("group_id", kotlinx.serialization.json.JsonNull)
             else put("group_id", groupId)
         }
-        return decode(request(conn, "PUT", "/api/chats/$chatId", body), ChatSpecDto.serializer())
+        return decode(request(conn, "PUT", "/api/chats/${encodeSegment(chatId)}", body), ChatSpecDto.serializer())
     }
 
     /** 读取会话思考模式。 */
     fun chatThinking(conn: Connection, chatId: String): ThinkingViewDto =
-        decode(request(conn, "GET", "/api/chats/$chatId/thinking"), ThinkingViewDto.serializer())
+        decode(request(conn, "GET", "/api/chats/${encodeSegment(chatId)}/thinking"), ThinkingViewDto.serializer())
 
     /**
      * 尚未创建会话时的默认思考强度。
@@ -1380,7 +1380,7 @@ class QwenPawApi(
             put("level", level)
             if (budgetTokens != null) put("budget_tokens", budgetTokens)
         }
-        return decode(request(conn, "PUT", "/api/chats/$chatId/thinking", body), ThinkingViewDto.serializer())
+        return decode(request(conn, "PUT", "/api/chats/${encodeSegment(chatId)}/thinking", body), ThinkingViewDto.serializer())
     }
 
     /** 为会话选择模型。null 不是有效入参，恢复默认要走 [activeModel] 再显式设置。 */
@@ -1389,7 +1389,7 @@ class QwenPawApi(
             put("provider_id", providerId)
             put("model", model)
         }
-        return decode(request(conn, "PUT", "/api/chats/$chatId/model", body), ThinkingViewDto.serializer())
+        return decode(request(conn, "PUT", "/api/chats/${encodeSegment(chatId)}/model", body), ThinkingViewDto.serializer())
     }
 
     /** 全局默认模型。用于「恢复默认」——服务端不接受 null，必须显式设回这个值。 */
@@ -1674,7 +1674,7 @@ class QwenPawApi(
 
     /** 某张头像的图片字节。服务端对该响应设了 `private, no-store`，不做协商缓存。 */
     fun avatarImage(conn: Connection, id: String): ByteArray =
-        requestBytes(conn, "GET", "/api/profile/avatars/$id")
+        requestBytes(conn, "GET", "/api/profile/avatars/${encodeSegment(id)}")
 
     /** 选中一张历史头像；[imageId] 为 null 表示清除当前选择。 */
     fun selectAvatar(conn: Connection, imageId: String?): AvatarProfileDto {
@@ -1703,16 +1703,16 @@ class QwenPawApi(
 
     /** 智能体配置（含审批模式）。 */
     fun agent(conn: Connection, agentId: String): AgentProfileDto =
-        decode(request(conn, "GET", "/api/agents/$agentId"), AgentProfileDto.serializer())
+        decode(request(conn, "GET", "/api/agents/${encodeSegment(agentId)}"), AgentProfileDto.serializer())
 
     /** 智能体完整配置原文；邮件页需要 `mail` 等未建模字段。 */
     fun agentRaw(conn: Connection, agentId: String): JsonObject =
-        json.parseToJsonElement(request(conn, "GET", "/api/agents/$agentId")).jsonObject
+        json.parseToJsonElement(request(conn, "GET", "/api/agents/${encodeSegment(agentId)}")).jsonObject
 
     /** 整份回写智能体配置；调用方负责在原文上只改需要的键。 */
     fun updateAgentRaw(conn: Connection, agentId: String, raw: JsonObject): JsonObject =
         json.parseToJsonElement(
-            request(conn, "PUT", "/api/agents/$agentId", raw),
+            request(conn, "PUT", "/api/agents/${encodeSegment(agentId)}", raw),
         ).jsonObject
 
     /**
@@ -1722,14 +1722,14 @@ class QwenPawApi(
      * 只替换 `approval_level`，再把其余字段原样写回，避免客户端未识别的字段被抹掉。
      */
     fun setApprovalLevel(conn: Connection, agentId: String, level: String): AgentProfileDto {
-        val current = request(conn, "GET", "/api/agents/$agentId")
+        val current = request(conn, "GET", "/api/agents/${encodeSegment(agentId)}")
         val obj = json.parseToJsonElement(current).jsonObject
         val body = buildJsonObject {
             obj.forEach { (k, v) -> if (k != "approval_level") put(k, v) }
             put("approval_level", level)
         }
         return decode(
-            request(conn, "PUT", "/api/agents/$agentId", body),
+            request(conn, "PUT", "/api/agents/${encodeSegment(agentId)}", body),
             AgentProfileDto.serializer(),
         )
     }
@@ -1849,8 +1849,8 @@ class QwenPawApi(
     /** 统计类端点的日期范围查询串。两个都为空时返回空串，不拼一个空的 `?`。 */
     private fun dateRangeQuery(startDate: String?, endDate: String?): String {
         val parts = buildList {
-            if (startDate != null) add("start_date=$startDate")
-            if (endDate != null) add("end_date=$endDate")
+            if (startDate != null) add("start_date=${encodeSegment(startDate)}")
+            if (endDate != null) add("end_date=${encodeSegment(endDate)}")
         }
         return if (parts.isEmpty()) "" else "?" + parts.joinToString("&")
     }
@@ -1927,13 +1927,13 @@ class QwenPawApi(
 
     /** 删除单条事件。事件不存在时服务端返回 404。 */
     fun deleteInboxEvent(conn: Connection, eventId: String) {
-        request(conn, "DELETE", "/api/console/inbox/events/$eventId")
+        request(conn, "DELETE", "/api/console/inbox/events/${encodeSegment(eventId)}")
     }
 
     /** 该次运行的完整轨迹。轨迹不存在时服务端返回 404。 */
     fun inboxTrace(conn: Connection, runId: String): InboxTraceDto =
         decode(
-            request(conn, "GET", "/api/console/inbox/traces/$runId"),
+            request(conn, "GET", "/api/console/inbox/traces/${encodeSegment(runId)}"),
             InboxTraceDto.serializer(),
         )
 
@@ -1981,14 +1981,14 @@ class QwenPawApi(
     /** 删除一个自定义变量。已登记的内置变量会返回 400，必须走 [resetEnvVar]。 */
     fun deleteEnvVar(conn: Connection, key: String): List<EnvVarDto> =
         decode(
-            request(conn, "DELETE", "/api/envs/$key"),
+            request(conn, "DELETE", "/api/envs/${encodeSegment(key)}"),
             kotlinx.serialization.builtins.ListSerializer(EnvVarDto.serializer()),
         )
 
     /** 把内置变量恢复为继承值。 */
     fun resetEnvVar(conn: Connection, key: String): List<EnvVarDto> =
         decode(
-            request(conn, "POST", "/api/envs/$key/reset"),
+            request(conn, "POST", "/api/envs/${encodeSegment(key)}/reset"),
             kotlinx.serialization.builtins.ListSerializer(EnvVarDto.serializer()),
         )
 
@@ -2011,7 +2011,7 @@ class QwenPawApi(
     /** 切换启用状态。**端点没有请求体**，服务端自行取反。 */
     fun toggleTool(conn: Connection, name: String): ToolDto =
         decode(
-            request(conn, "PATCH", "/api/tools/$name/toggle"),
+            request(conn, "PATCH", "/api/tools/${encodeSegment(name)}/toggle"),
             ToolDto.serializer(),
         )
 
@@ -2019,21 +2019,21 @@ class QwenPawApi(
     fun setToolAsync(conn: Connection, name: String, enabled: Boolean): ToolDto {
         val body = buildJsonObject { put("async_execution", enabled) }
         return decode(
-            request(conn, "PATCH", "/api/tools/$name/async-execution", body),
+            request(conn, "PATCH", "/api/tools/${encodeSegment(name)}/async-execution", body),
             ToolDto.serializer(),
         )
     }
 
     /** 读取某个工具的配置。返回的是裸配置字典，密码字段已被服务端打码。 */
     fun toolConfig(conn: Connection, name: String): Map<String, JsonElement> {
-        val raw = request(conn, "GET", "/api/tools/$name/config")
+        val raw = request(conn, "GET", "/api/tools/${encodeSegment(name)}/config")
         return json.parseToJsonElement(raw).jsonObject
     }
 
     /** 保存工具配置。body 是 `{"config": {...}}`，不是扁平字典。 */
     fun saveToolConfig(conn: Connection, name: String, values: Map<String, JsonElement>) {
         val body = buildJsonObject { put("config", JsonObject(values)) }
-        request(conn, "POST", "/api/tools/$name/config", body)
+        request(conn, "POST", "/api/tools/${encodeSegment(name)}/config", body)
     }
 
     // ---------- 技能 ----------
@@ -2414,7 +2414,7 @@ class QwenPawApi(
     /** 切换启用状态。**端点没有请求体**，服务端自行取反，结果以返回值为准。 */
     fun toggleMcpClient(conn: Connection, key: String): McpClientDto =
         decode(
-            request(conn, "PATCH", "/api/mcp/toggle/$key"),
+            request(conn, "PATCH", "/api/mcp/toggle/${encodeSegment(key)}"),
             McpClientDto.serializer(),
         )
 
@@ -2426,7 +2426,7 @@ class QwenPawApi(
      */
     fun mcpTools(conn: Connection, key: String): List<McpToolDto> =
         decode(
-            request(conn, "GET", "/api/mcp/tools/$key"),
+            request(conn, "GET", "/api/mcp/tools/${encodeSegment(key)}"),
             kotlinx.serialization.builtins.ListSerializer(McpToolDto.serializer()),
         )
 
@@ -2436,7 +2436,7 @@ class QwenPawApi(
             put("tools", tools?.let { list -> JsonArray(list.map { JsonPrimitive(it) }) } ?: JsonNull)
         }
         return decode(
-            request(conn, "PUT", "/api/mcp/tools/$key", body),
+            request(conn, "PUT", "/api/mcp/tools/${encodeSegment(key)}", body),
             kotlinx.serialization.builtins.ListSerializer(McpToolDto.serializer()),
         )
     }
@@ -2444,7 +2444,7 @@ class QwenPawApi(
     /** 访问策略。`GET` 不连 MCP 服务端，可以随时读。 */
     fun mcpPolicy(conn: Connection, key: String): McpPolicyDto =
         decode(
-            request(conn, "GET", "/api/mcp/policy/$key"),
+            request(conn, "GET", "/api/mcp/policy/${encodeSegment(key)}"),
             McpPolicyDto.serializer(),
         )
 
@@ -2457,14 +2457,14 @@ class QwenPawApi(
      */
     fun saveMcpPolicy(conn: Connection, key: String, policy: McpPolicyDto): McpPolicyDto =
         decode(
-            requestRaw(conn, "PUT", "/api/mcp/policy/$key", json.encodeToString(policy)),
+            requestRaw(conn, "PUT", "/api/mcp/policy/${encodeSegment(key)}", json.encodeToString(policy)),
             McpPolicyDto.serializer(),
         )
 
     /** 单个 MCP 客户端详情。key 走 `{client_key:path}`，允许包含 `/`，不能再编码一层。 */
     fun mcpClient(conn: Connection, key: String): McpClientDto =
         decode(
-            request(conn, "GET", "/api/mcp/$key"),
+            request(conn, "GET", "/api/mcp/${encodeSegment(key)}"),
             McpClientDto.serializer(),
         )
 
@@ -2491,7 +2491,7 @@ class QwenPawApi(
             requestRaw(
                 conn,
                 "PUT",
-                "/api/mcp/$key",
+                "/api/mcp/${encodeSegment(key)}",
                 json.encodeToString(McpClientWriteDto.serializer(), updates),
             ),
             McpClientDto.serializer(),
@@ -2499,7 +2499,7 @@ class QwenPawApi(
 
     /** 删除客户端，同时删除它的凭据与 OAuth 令牌。 */
     fun deleteMcpClient(conn: Connection, key: String) {
-        request(conn, "DELETE", "/api/mcp/$key")
+        request(conn, "DELETE", "/api/mcp/${encodeSegment(key)}")
     }
 
     /** 启动 MCP OAuth 2.1 PKCE 流程；`url` 必须是客户端的 MCP 服务端地址。 */
@@ -2516,7 +2516,7 @@ class QwenPawApi(
             if (requestDto.tokenEndpoint.isNotBlank()) put("token_endpoint", requestDto.tokenEndpoint)
         }
         return decode(
-            request(conn, "POST", "/api/mcp/oauth/start/$key", body),
+            request(conn, "POST", "/api/mcp/oauth/start/${encodeSegment(key)}", body),
             McpOAuthStartResultDto.serializer(),
         )
     }
@@ -2538,7 +2538,7 @@ class QwenPawApi(
             conn,
             workspaceUrl(
                 conn,
-                "/api/mcp/oauth/status/$key",
+                "/api/mcp/oauth/status/${encodeSegment(key)}",
                 mapOf("session_id" to sessionId?.takeIf { it.isNotBlank() }),
             ),
         ),
@@ -2547,7 +2547,7 @@ class QwenPawApi(
 
     /** 撤销 OAuth 授权并清掉本地令牌。 */
     fun mcpOAuthRevoke(conn: Connection, key: String) {
-        request(conn, "DELETE", "/api/mcp/oauth/$key")
+        request(conn, "DELETE", "/api/mcp/oauth/${encodeSegment(key)}")
     }
 
     // ---------- 市场与插件目录 ----------
@@ -2618,7 +2618,7 @@ class QwenPawApi(
     /** 单个插件详情；2.3.0.post1 才有独立详情路由，旧版本回 404。 */
     fun pluginDetail(conn: Connection, pluginId: String): PluginListItemDto =
         decode(
-            request(conn, "GET", "/api/plugins/$pluginId"),
+            request(conn, "GET", "/api/plugins/${encodeSegment(pluginId)}"),
             PluginListItemDto.serializer(),
         )
 
@@ -2641,7 +2641,7 @@ class QwenPawApi(
             put("confirm_legacy", confirmLegacy)
             put("interrupt_tasks", interruptTasks)
         }
-        request(conn, "PUT", "/api/plugins/$pluginId/config", body)
+        request(conn, "PUT", "/api/plugins/${encodeSegment(pluginId)}/config", body)
     }
 
     /** 启停插件。停用会卸载当前进程里的实例，但不删除文件。 */
@@ -2655,24 +2655,24 @@ class QwenPawApi(
             put("enabled", enabled)
             put("interrupt_tasks", interruptTasks)
         }
-        request(conn, "POST", "/api/plugins/$pluginId/enabled", body)
+        request(conn, "POST", "/api/plugins/${encodeSegment(pluginId)}/enabled", body)
     }
 
     /** 仅从当前进程卸载，不删除文件。 */
     fun unloadPlugin(conn: Connection, pluginId: String, interruptTasks: Boolean = false) {
         val suffix = if (interruptTasks) "?interrupt_tasks=true" else ""
-        request(conn, "POST", "/api/plugins/$pluginId/unload$suffix")
+        request(conn, "POST", "/api/plugins/${encodeSegment(pluginId)}/unload$suffix")
     }
 
     /** 修复插件依赖；需要依赖升级时服务端回 409，detail 里带 operation。 */
     fun repairPluginDependencies(conn: Connection, pluginId: String) {
-        request(conn, "POST", "/api/plugins/$pluginId/repair-dependencies")
+        request(conn, "POST", "/api/plugins/${encodeSegment(pluginId)}/repair-dependencies")
     }
 
     /** 卸载插件并删除文件。 */
     fun deletePlugin(conn: Connection, pluginId: String, interruptTasks: Boolean = false) {
         val suffix = if (interruptTasks) "?interrupt_tasks=true" else ""
-        request(conn, "DELETE", "/api/plugins/$pluginId$suffix")
+        request(conn, "DELETE", "/api/plugins/${encodeSegment(pluginId)}$suffix")
     }
 
     // ---------- 插件依赖升级 ----------
@@ -2680,17 +2680,17 @@ class QwenPawApi(
     /** 依赖升级操作状态。形状由服务端决定，界面按已知键读取，未知键忽略。 */
     fun dependencyUpgrade(conn: Connection, operationId: String): JsonObject =
         json.parseToJsonElement(
-            request(conn, "GET", "/api/plugins/dependency-upgrades/$operationId"),
+            request(conn, "GET", "/api/plugins/dependency-upgrades/${encodeSegment(operationId)}"),
         ).jsonObject
 
     fun applyDependencyUpgrade(conn: Connection, operationId: String): JsonObject =
         json.parseToJsonElement(
-            request(conn, "POST", "/api/plugins/dependency-upgrades/$operationId/apply"),
+            request(conn, "POST", "/api/plugins/dependency-upgrades/${encodeSegment(operationId)}/apply"),
         ).jsonObject
 
     fun cancelDependencyUpgrade(conn: Connection, operationId: String): JsonObject =
         json.parseToJsonElement(
-            request(conn, "DELETE", "/api/plugins/dependency-upgrades/$operationId"),
+            request(conn, "DELETE", "/api/plugins/dependency-upgrades/${encodeSegment(operationId)}"),
         ).jsonObject
 
     /** 在线插件市场。服务端代理上游，失败时回 502。 */
@@ -2739,7 +2739,7 @@ class QwenPawApi(
         )
 
     fun cronJob(conn: Connection, id: String): CronJobViewDto =
-        decode(request(conn, "GET", "/api/cron/jobs/$id"), CronJobViewDto.serializer())
+        decode(request(conn, "GET", "/api/cron/jobs/${encodeSegment(id)}"), CronJobViewDto.serializer())
 
     /** 新建。服务端忽略客户端传入的 `id`，以响应里的 id 为准。 */
     fun createCronJob(conn: Connection, spec: CronJobSpecDto): CronJobSpecDto =
@@ -2751,37 +2751,37 @@ class QwenPawApi(
     /** 整体替换。`spec.id` 必须与路径一致，否则 400。 */
     fun updateCronJob(conn: Connection, id: String, spec: CronJobSpecDto): CronJobSpecDto =
         decode(
-            request(conn, "PUT", "/api/cron/jobs/$id", cronBody(spec)),
+            request(conn, "PUT", "/api/cron/jobs/${encodeSegment(id)}", cronBody(spec)),
             CronJobSpecDto.serializer(),
         )
 
     fun deleteCronJob(conn: Connection, id: String) {
-        request(conn, "DELETE", "/api/cron/jobs/$id")
+        request(conn, "DELETE", "/api/cron/jobs/${encodeSegment(id)}")
     }
 
     fun pauseCronJob(conn: Connection, id: String) {
-        request(conn, "POST", "/api/cron/jobs/$id/pause")
+        request(conn, "POST", "/api/cron/jobs/${encodeSegment(id)}/pause")
     }
 
     fun resumeCronJob(conn: Connection, id: String) {
-        request(conn, "POST", "/api/cron/jobs/$id/resume")
+        request(conn, "POST", "/api/cron/jobs/${encodeSegment(id)}/resume")
     }
 
     /** 导入任务的审阅闸门。通过后任务仍是禁用状态，需要用户再手动启用。 */
     fun promoteCronJob(conn: Connection, id: String): CronJobSpecDto =
-        decode(request(conn, "POST", "/api/cron/jobs/$id/promote"), CronJobSpecDto.serializer())
+        decode(request(conn, "POST", "/api/cron/jobs/${encodeSegment(id)}/promote"), CronJobSpecDto.serializer())
 
     /** 立即执行一次，不检查 `enabled`。 */
     fun runCronJob(conn: Connection, id: String) {
-        request(conn, "POST", "/api/cron/jobs/$id/run")
+        request(conn, "POST", "/api/cron/jobs/${encodeSegment(id)}/run")
     }
 
     fun cronJobState(conn: Connection, id: String): CronJobStateDto =
-        decode(request(conn, "GET", "/api/cron/jobs/$id/state"), CronJobStateDto.serializer())
+        decode(request(conn, "GET", "/api/cron/jobs/${encodeSegment(id)}/state"), CronJobStateDto.serializer())
 
     fun cronJobHistory(conn: Connection, id: String): List<CronExecutionRecordDto> =
         decode(
-            request(conn, "GET", "/api/cron/jobs/$id/history"),
+            request(conn, "GET", "/api/cron/jobs/${encodeSegment(id)}/history"),
             kotlinx.serialization.builtins.ListSerializer(CronExecutionRecordDto.serializer()),
         )
 
@@ -2791,13 +2791,12 @@ class QwenPawApi(
         keyword: String? = null,
         limit: Int = 500,
     ): CronDispatchTargetsDto {
-        val query = buildList {
-            add("limit=$limit")
-            channel?.takeIf { it.isNotBlank() }?.let { add("channel=$it") }
-            keyword?.takeIf { it.isNotBlank() }?.let { add("keyword=$it") }
-        }.joinToString("&")
+        val builder = connUrl(conn, "/api/cron/dispatch-targets").newBuilder()
+            .addQueryParameter("limit", limit.toString())
+        channel?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("channel", it) }
+        keyword?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("keyword", it) }
         return decode(
-            request(conn, "GET", "/api/cron/dispatch-targets?$query"),
+            getUrl(conn, builder.build()),
             CronDispatchTargetsDto.serializer(),
         )
     }
@@ -2840,13 +2839,13 @@ class QwenPawApi(
 
     fun toolCalls(conn: Connection, sessionId: String): ToolCallListDto =
         decode(
-            request(conn, "GET", "/api/tool-calls/$sessionId"),
+            request(conn, "GET", "/api/tool-calls/${encodeSegment(sessionId)}"),
             ToolCallListDto.serializer(),
         )
 
     fun toolCall(conn: Connection, sessionId: String, toolCallId: String): ToolCallInfoDto =
         decode(
-            request(conn, "GET", "/api/tool-calls/$sessionId/$toolCallId"),
+            request(conn, "GET", "/api/tool-calls/${encodeSegment(sessionId)}/${encodeSegment(toolCallId)}"),
             ToolCallInfoDto.serializer(),
         )
 
@@ -2863,11 +2862,11 @@ class QwenPawApi(
         force: Boolean = false,
     ) {
         val body = buildJsonObject { put("force", force) }
-        request(conn, "POST", "/api/tool-calls/$sessionId/$toolCallId/cancel", body)
+        request(conn, "POST", "/api/tool-calls/${encodeSegment(sessionId)}/${encodeSegment(toolCallId)}/cancel", body)
     }
 
     fun offloadToolCall(conn: Connection, sessionId: String, toolCallId: String) {
-        request(conn, "POST", "/api/tool-calls/$sessionId/$toolCallId/offload")
+        request(conn, "POST", "/api/tool-calls/${encodeSegment(sessionId)}/${encodeSegment(toolCallId)}/offload")
     }
 
     /**
@@ -2889,23 +2888,23 @@ class QwenPawApi(
             put("no_deadline", noDeadline)
             put("target", target)
         }
-        request(conn, "POST", "/api/tool-calls/$sessionId/$toolCallId/extend-deadline", body)
+        request(conn, "POST", "/api/tool-calls/${encodeSegment(sessionId)}/${encodeSegment(toolCallId)}/extend-deadline", body)
     }
 
     fun toolCallOutput(conn: Connection, sessionId: String, toolCallId: String): ToolCallOutputDto =
         decode(
-            request(conn, "GET", "/api/tool-calls/$sessionId/$toolCallId/output"),
+            request(conn, "GET", "/api/tool-calls/${encodeSegment(sessionId)}/${encodeSegment(toolCallId)}/output"),
             ToolCallOutputDto.serializer(),
         )
 
     /** 实时输出的 SSE 请求。服务端不回放，晚订阅只能拿到结束帧。 */
     fun toolCallStreamRequest(conn: Connection, sessionId: String, toolCallId: String): Request =
-        baseBuilder(conn, connUrl(conn, "/api/tool-calls/$sessionId/$toolCallId/stream"))
+        baseBuilder(conn, connUrl(conn, "/api/tool-calls/${encodeSegment(sessionId)}/${encodeSegment(toolCallId)}/stream"))
             .header("Accept", "text/event-stream")
             .build()
 
     fun deleteChat(conn: Connection, chatId: String) {
-        request(conn, "DELETE", "/api/chats/$chatId")
+        request(conn, "DELETE", "/api/chats/${encodeSegment(chatId)}")
     }
 
     // ---------- 批量会话操作 ----------
@@ -2942,12 +2941,10 @@ class QwenPawApi(
     // ---------- 审批 ----------
 
     fun pendingApprovals(conn: Connection, sessionId: String? = null): List<ApprovalDto> {
-        val path = if (sessionId.isNullOrBlank()) {
-            "/api/approval/list"
-        } else {
-            "/api/approval/list?session_id=$sessionId"
-        }
-        return decode(request(conn, "GET", path), ApprovalListDto.serializer()).pendingApprovals
+        val builder = connUrl(conn, "/api/approval/list").newBuilder()
+        sessionId?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("session_id", it) }
+        val text = execute(baseBuilder(conn, builder.build()).get().build())
+        return decode(text, ApprovalListDto.serializer()).pendingApprovals
     }
 
     fun approve(conn: Connection, requestId: String, sessionId: String, userId: String?, scope: String = "exact") {
@@ -2970,18 +2967,19 @@ class QwenPawApi(
     }
 
     fun pushMessages(conn: Connection, sessionId: String? = null): PushMessagesDto {
-        val path = if (sessionId.isNullOrBlank()) {
-            "/api/console/push-messages"
-        } else {
-            "/api/console/push-messages?session_id=$sessionId"
-        }
-        return decode(request(conn, "GET", path), PushMessagesDto.serializer())
+        val builder = connUrl(conn, "/api/console/push-messages").newBuilder()
+        sessionId?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("session_id", it) }
+        val text = execute(baseBuilder(conn, builder.build()).get().build())
+        return decode(text, PushMessagesDto.serializer())
     }
 
     // ---------- 运行控制 ----------
 
     fun stopChat(conn: Connection, chatId: String) {
-        request(conn, "POST", "/api/console/chat/stop?chat_id=$chatId", buildJsonObject { })
+        val url = connUrl(conn, "/api/console/chat/stop").newBuilder()
+            .addQueryParameter("chat_id", chatId)
+            .build()
+        execute(baseBuilder(conn, url).post("{}".toRequestBody(JSON_MEDIA)).build())
     }
 
     /** 文件上传，返回服务端保存后的路径。 */
@@ -3747,13 +3745,13 @@ class QwenPawApi(
 
     /** `GET /api/terminals/{group}`。 */
     fun terminals(conn: Connection, group: String): List<TerminalDto> = decode(
-        request(conn, "GET", "/api/terminals/$group"),
+        request(conn, "GET", "/api/terminals/${encodeSegment(group)}"),
         ListSerializer(TerminalDto.serializer()),
     )
 
     /** `POST /api/terminals/{group}`。服务端不接受 body。 */
     fun createTerminal(conn: Connection, group: String): TerminalDto = decode(
-        request(conn, "POST", "/api/terminals/$group"),
+        request(conn, "POST", "/api/terminals/${encodeSegment(group)}"),
         TerminalDto.serializer(),
     )
 
@@ -3769,7 +3767,7 @@ class QwenPawApi(
         terminalId: String,
         after: Int,
     ): TerminalOutputDto {
-        val url = connUrl(conn, "/api/terminals/$group/$terminalId/output?after=$after")
+        val url = connUrl(conn, "/api/terminals/${encodeSegment(group)}/${encodeSegment(terminalId)}/output?after=$after")
         val request = baseBuilder(conn, url).get().build()
         return terminalClientShared.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
@@ -3791,7 +3789,7 @@ class QwenPawApi(
         request(
             conn,
             "POST",
-            "/api/terminals/$group/$terminalId/input",
+            "/api/terminals/${encodeSegment(group)}/${encodeSegment(terminalId)}/input",
             buildJsonObject { put("data", data) },
         )
     }
@@ -3807,7 +3805,7 @@ class QwenPawApi(
         request(
             conn,
             "POST",
-            "/api/terminals/$group/$terminalId/resize",
+            "/api/terminals/${encodeSegment(group)}/${encodeSegment(terminalId)}/resize",
             buildJsonObject {
                 put("rows", rows)
                 put("cols", cols)
@@ -3825,7 +3823,7 @@ class QwenPawApi(
         request(
             conn,
             "PATCH",
-            "/api/terminals/$group/$terminalId",
+            "/api/terminals/${encodeSegment(group)}/${encodeSegment(terminalId)}",
             buildJsonObject { put("title", title) },
         ),
         TerminalDto.serializer(),
@@ -3833,7 +3831,7 @@ class QwenPawApi(
 
     /** `DELETE /api/terminals/{group}/{id}`。 */
     fun closeTerminal(conn: Connection, group: String, terminalId: String) {
-        request(conn, "DELETE", "/api/terminals/$group/$terminalId")
+        request(conn, "DELETE", "/api/terminals/${encodeSegment(group)}/${encodeSegment(terminalId)}")
     }
 
     // ---------- Git ----------
@@ -4743,7 +4741,7 @@ class QwenPawApi(
     /** `GET /api/chats/{id}/project-dirs`，返回 `project_dirs` 与 `source`。 */
     fun chatProjectDirs(conn: Connection, chatId: String): JsonObject =
         json.parseToJsonElement(
-            request(conn, "GET", "/api/chats/$chatId/project-dirs"),
+            request(conn, "GET", "/api/chats/${encodeSegment(chatId)}/project-dirs"),
         ).jsonObject
 
     /** `PUT /api/chats/{id}/project-dirs`，整份列表，第一项为主目录。 */
@@ -4763,14 +4761,14 @@ class QwenPawApi(
             }
         }
         return json.parseToJsonElement(
-            request(conn, "PUT", "/api/chats/$chatId/project-dirs", body),
+            request(conn, "PUT", "/api/chats/${encodeSegment(chatId)}/project-dirs", body),
         ).jsonObject
     }
 
     /** `DELETE /api/chats/{id}/project-dirs`，恢复跟随智能体默认。 */
     fun clearChatProjectDirs(conn: Connection, chatId: String): JsonObject =
         json.parseToJsonElement(
-            request(conn, "DELETE", "/api/chats/$chatId/project-dirs"),
+            request(conn, "DELETE", "/api/chats/${encodeSegment(chatId)}/project-dirs"),
         ).jsonObject
 
     /** `GET /api/workspace/project-directory/dirs`，智能体默认项目目录。 */
@@ -5391,16 +5389,20 @@ class QwenPawApi(
 
         fun streamClient(): OkHttpClient = streamClientShared
 
-        /** 把用户填写的 baseUrl 与路径拼成完整的 HttpUrl。 */
+        /**
+         * 把用户填写的 baseUrl 与路径拼成完整的 HttpUrl。
+         *
+         * 动态路径段由调用方先经 [encodeSegment] 编码，查询参数里的自由文本也必须
+         * 先编码好；这里按已编码 URL 解析，避免 `addPathSegments` 把 `%XX` 再编码成
+         * `%25XX`（二次编码）。`HttpUrl.parse` 仍会补齐未编码的空格与非 ASCII 字符，
+         * 并保留协议允许的原始 `/`（如 `model_id:path`）。保留 baseUrl 自带的路径前缀。
+         */
         fun resolve(baseUrl: String, path: String): HttpUrl {
             val normalized = baseUrl.trim().trimEnd('/')
                 .let { if (it.contains("://")) it else "http://$it" }
-            val url = normalized.toHttpUrlOrNull()
+            val raw = normalized + "/" + path.trimStart('/')
+            return raw.toHttpUrlOrNull()
                 ?: throw IllegalArgumentException(Texts.get(R.string.api_invalid_address, baseUrl))
-            return url.newBuilder()
-                .addPathSegments(path.removePrefix("/").substringBefore('?'))
-                .query(path.substringAfter('?', "").ifBlank { null })
-                .build()
         }
     }
 }
