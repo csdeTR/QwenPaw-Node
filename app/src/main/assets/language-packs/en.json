@@ -3673,7 +3673,7 @@
     "settings_instance_remove_title": "Remove instance",
     "settings_instance_remove_message": "\"%1$s\" and its address configuration will be removed.",
     "settings_instance_remove_impact_addresses": "The instance's addresses, address preferences and agent selection",
-    "settings_instance_remove_impact_cache": "Offline messages cached on this phone are kept and visible again after re-adding the same instance",
+    "settings_instance_remove_impact_cache": "Drafts, cached offline messages, and custom chat icons saved for this instance on this phone",
     "settings_logout_title": "Sign out",
     "settings_logout_message": "Revokes the credential the server issued to this phone and clears the saved token. The instance and addresses remain; reconnecting requires the username and password again.",
     "settings_logout_impact": "Signing out requires signing in again to continue using this instance.",

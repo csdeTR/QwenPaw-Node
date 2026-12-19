@@ -45,42 +45,61 @@ class ChatIconStore(private val context: Context, private val prefs: android.con
     /** 任何一次写入或删除都会 +1，列表据此重新读取图标。 */
     val version: StateFlow<Long> = _version.asStateFlow()
 
+    init {
+        // 旧版本的根目录文件与 `icon_<chatId>` 键没有实例维度，无法判断归属，一次性清理。
+        cleanupLegacy()
+    }
+
     private fun dir(): File = File(context.filesDir, "chat-icons").apply { mkdirs() }
 
-    private fun fileForHash(hash: String): File = File(dir(), "$hash.png")
+    private fun instanceDir(instanceId: String): File =
+        File(dir(), hashOf("instance\u0000$instanceId")).apply { mkdirs() }
+
+    private fun fileForHash(instanceId: String, chatHash: String): File =
+        File(instanceDir(instanceId), "$chatHash.png")
+
+    private fun chatHash(chatId: String): String = hashOf("chat\u0000$chatId")
+
+    private fun instancePrefix(instanceId: String): String =
+        KEY_PREFIX + hashOf("instance\u0000$instanceId") + "_"
+
+    private fun keyOf(instanceId: String, chatId: String): String =
+        instancePrefix(instanceId) + chatHash(chatId)
 
     /** 会话图标图片。没有自选图片时返回 null。 */
-    fun fileFor(chatId: String): File? = fileForHash(hashOf(chatId)).takeIf { it.isFile }
+    fun fileFor(instanceId: String, chatId: String): File? =
+        fileForHash(instanceId, chatHash(chatId)).takeIf { it.isFile }
 
     /** 会话选用的预设 key。没有预设时返回 null。 */
-    fun presetFor(chatId: String): String? = prefs.getString(keyOf(chatId), null)
+    fun presetFor(instanceId: String, chatId: String): String? =
+        prefs.getString(keyOf(instanceId, chatId), null)
 
     /** 按预设 key 取图标定义；key 不在清单里时返回 null。 */
     fun presetIcon(key: String?): ImageVector? = presets.firstOrNull { it.key == key }?.icon
 
     /** 保存预设。传 null 等同于 [clear]。 */
-    fun savePreset(chatId: String, key: String?) {
+    fun savePreset(instanceId: String, chatId: String, key: String?) {
         if (key == null) {
-            clear(chatId)
+            clear(instanceId, chatId)
             return
         }
         // 预设与自选图片互斥：列表行只画一个图标，留着另一份只会让下次切换时
         // 出现「改成预设了，图还是旧的」。
-        fileForHash(hashOf(chatId)).delete()
-        prefs.edit().putString(keyOf(chatId), key).apply()
+        fileForHash(instanceId, chatHash(chatId)).delete()
+        prefs.edit().putString(keyOf(instanceId, chatId), key).apply()
         _version.value = _version.value + 1
     }
 
     /** 保存自选图片。成功后清掉预设，两者互斥。 */
-    fun saveImage(chatId: String, bitmap: Bitmap): Boolean {
-        val hash = hashOf(chatId)
+    fun saveImage(instanceId: String, chatId: String, bitmap: Bitmap): Boolean {
+        val hash = chatHash(chatId)
         return runCatching {
             Bitmap.createScaledBitmap(bitmap, MAX_SIZE, MAX_SIZE, true).let { scaled ->
-                fileForHash(hash).outputStream().use { out ->
+                fileForHash(instanceId, hash).outputStream().use { out ->
                     scaled.compress(Bitmap.CompressFormat.PNG, 100, out)
                 }
             }
-            prefs.edit().remove(keyOf(chatId)).apply()
+            prefs.edit().remove(keyOf(instanceId, chatId)).apply()
             _version.value = _version.value + 1
             true
         }.getOrDefault(false)
@@ -92,15 +111,42 @@ class ChatIconStore(private val context: Context, private val prefs: android.con
      * 删除会话时也调它：图标文件占磁盘，而会话已经不存在，
      * 留着只会在「新建了同 id 的会话」时显示上一次的图标。
      */
-    fun clear(chatId: String) {
-        fileForHash(hashOf(chatId)).delete()
-        prefs.edit().remove(keyOf(chatId)).apply()
+    fun clear(instanceId: String, chatId: String) {
+        fileForHash(instanceId, chatHash(chatId)).delete()
+        prefs.edit().remove(keyOf(instanceId, chatId)).apply()
         _version.value = _version.value + 1
     }
 
-    private fun keyOf(chatId: String): String = "icon_$chatId"
+    /** 删除实例时清理该实例的全部会话图标（文件与预设键）。 */
+    fun removeInstance(instanceId: String) {
+        runCatching { instanceDir(instanceId).deleteRecursively() }
+        val prefix = instancePrefix(instanceId)
+        runCatching {
+            val keys = prefs.all.keys.filter { it.startsWith(prefix) }
+            if (keys.isNotEmpty()) {
+                val editor = prefs.edit()
+                keys.forEach { editor.remove(it) }
+                editor.apply()
+            }
+        }
+        _version.value = _version.value + 1
+    }
+
+    private fun cleanupLegacy() {
+        runCatching { dir().listFiles()?.filter { it.isFile }?.forEach { it.delete() } }
+        runCatching {
+            val keys = prefs.all.keys.filter { it.startsWith("icon_") }
+            if (keys.isNotEmpty()) {
+                val editor = prefs.edit()
+                keys.forEach { editor.remove(it) }
+                editor.apply()
+            }
+        }
+    }
 
     companion object {
+        private const val KEY_PREFIX = "icon2_"
+
         /** 图标边长。与头像裁剪输出一致，显示时再缩到 17dp。 */
         const val MAX_SIZE = 500
 

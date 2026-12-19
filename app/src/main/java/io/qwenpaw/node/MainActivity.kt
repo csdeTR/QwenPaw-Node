@@ -384,8 +384,8 @@ private fun QwenPawNav(
     }
 
     // 对话切换后记下来，下次启动恢复到这个对话。
-    LaunchedEffect(chatVmState.currentChatId) {
-        viewModel.rememberLastChat(chatVmState.currentChatId)
+    LaunchedEffect(activeId, chatVmState.currentChatId) {
+        viewModel.rememberLastChat(activeId, chatVmState.currentChatId)
     }
 
     // 从扩展市场装完插件回到设置页时，立即重探一次，开关不必等下次前台恢复。
@@ -592,7 +592,9 @@ private fun QwenPawNav(
     // 为某个对话选图标时记下 chatId；非空表示这次裁剪的产物属于对话图标，
     // 而不是头像。两者共用裁剪页，靠这个字段决定存到哪个 store。
     var croppingChatId by remember { mutableStateOf<String?>(null) }
+    var croppingInstanceId by remember { mutableStateOf<String?>(null) }
     var pendingIconChatId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingIconInstanceId by remember { mutableStateOf<String?>(null) }
 
     // 对话图标只接受静态图：列表行是 34dp 的小方块，动图在那里看不出动画，
     // 只会让滚动时每一行都在解码。因此这条链路不走 GIF 分支。
@@ -620,6 +622,8 @@ private fun QwenPawNav(
                 return@launch
             }
             croppingChatId = chatId
+            croppingInstanceId = pendingIconInstanceId
+            pendingIconInstanceId = null
             cropping = io.qwenpaw.node.avatar.AvatarSource(
                 animated = false,
                 bitmap = decoded,
@@ -1099,17 +1103,19 @@ private fun QwenPawNav(
                 cropping = null
                 croppingKind = null
                 croppingChatId = null
+                croppingInstanceId = null
             },
             onSave = { bitmap ->
                 // 两种用途共用同一个裁剪页，落盘目标由进入时选的入口决定。
                 val saved = if (chatId != null) {
-                    app.chatIconStore.saveImage(chatId, bitmap)
+                    app.chatIconStore.saveImage(croppingInstanceId.orEmpty(), chatId, bitmap)
                 } else {
                     app.avatarStore.saveStatic(kind.orEmpty(), bitmap)
                 }
                 cropping = null
                 croppingKind = null
                 croppingChatId = null
+                croppingInstanceId = null
                 toast(
                     context,
                     if (!saved) {
@@ -1559,6 +1565,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 // 每次落到列表页拉一次，代价是一页事件（默认 30 条）。
                 LaunchedEffect(Unit) { viewModel.inbox.refresh() }
                 ChatListScreen(
+                    instanceId = activeId.orEmpty(),
                     chats = chatVmState.chats,
                     loading = chatVmState.loading,
                     compact = appState.compactList,
@@ -1626,6 +1633,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     iconVersion = iconVersion,
                     onPickIconImage = { chatId ->
                         pendingIconChatId = chatId
+                        pendingIconInstanceId = activeId
                         pickChatIcon.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                         )

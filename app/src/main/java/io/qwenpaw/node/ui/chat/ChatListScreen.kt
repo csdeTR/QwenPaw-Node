@@ -70,6 +70,7 @@ import io.qwenpaw.node.ui.theme.QwenIcons
 @OptIn(ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ChatListScreen(
+    instanceId: String,
     chats: List<ChatSpecDto>,
     loading: Boolean,
     compact: Boolean = false,
@@ -420,6 +421,7 @@ fun ChatListScreen(
                             ) {
                                 section.chats.forEachIndexed { index, chat ->
                                     ChatRow(
+                                        instanceId = instanceId,
                                         chat = chat,
                                         compact = compact,
                                         preview = previews[chat.id],
@@ -577,11 +579,12 @@ fun ChatListScreen(
     // 只在这一处渲染，行菜单只负责把目标对话塞进来。
     iconTarget?.let { chat ->
         ChatIconDialog(
+            instanceId = instanceId,
             chat = chat,
             store = iconStore,
             version = iconVersion,
             onPickPreset = { key ->
-                iconStore?.savePreset(chat.id, key)
+                iconStore?.savePreset(instanceId, chat.id, key)
                 iconTarget = null
             },
             onPickImage = {
@@ -589,7 +592,7 @@ fun ChatListScreen(
                 onPickIconImage?.invoke(chat.id)
             },
             onReset = {
-                iconStore?.clear(chat.id)
+                iconStore?.clear(instanceId, chat.id)
                 iconTarget = null
             },
             onDismiss = { iconTarget = null },
@@ -1553,6 +1556,7 @@ private fun SectionHeaderRow(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatRow(
+    instanceId: String,
     chat: ChatSpecDto,
     compact: Boolean,
     preview: String?,
@@ -1589,6 +1593,7 @@ private fun ChatRow(
             ),
     ) {
         ChatRowContent(
+            instanceId = instanceId,
             chat = chat,
             compact = compact,
             preview = preview,
@@ -1643,6 +1648,7 @@ private fun ChatRow(
  */
 @Composable
 fun ChatRowContent(
+    instanceId: String = "",
     chat: ChatSpecDto,
     compact: Boolean,
     preview: String?,
@@ -1657,11 +1663,11 @@ fun ChatRowContent(
     }
     // 图标只在非紧凑排版下显示，紧凑排版的整个左侧图标区都被去掉了。
     // 按 (chatId, version) 记忆：滚动时反复重组不应重复查磁盘。
-    val iconFile = remember(chat.id, iconVersion, compact) {
-        if (!compact) runCatching { iconStore?.fileFor(chat.id) }.getOrNull() else null
+    val iconFile = remember(instanceId, chat.id, iconVersion, compact) {
+        if (!compact) runCatching { iconStore?.fileFor(instanceId, chat.id) }.getOrNull() else null
     }
-    val presetKey = remember(chat.id, iconVersion, compact) {
-        if (!compact) iconStore?.presetFor(chat.id) else null
+    val presetKey = remember(instanceId, chat.id, iconVersion, compact) {
+        if (!compact) iconStore?.presetFor(instanceId, chat.id) else null
     }
     val iconSource = resolveChatIcon(hasImage = iconFile != null, hasPreset = presetKey != null)
     Row(
@@ -1945,6 +1951,7 @@ private fun ChatRowMenu(
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ChatIconDialog(
+    instanceId: String,
     chat: ChatSpecDto,
     store: io.qwenpaw.node.avatar.ChatIconStore?,
     version: Long,
@@ -1953,8 +1960,8 @@ private fun ChatIconDialog(
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val currentPreset = remember(chat.id, version) { store?.presetFor(chat.id) }
-    val hasImage = remember(chat.id, version) { store?.fileFor(chat.id) != null }
+    val currentPreset = remember(instanceId, chat.id, version) { store?.presetFor(instanceId, chat.id) }
+    val hasImage = remember(instanceId, chat.id, version) { store?.fileFor(instanceId, chat.id) != null }
     val displayName = chat.name.ifBlank { stringResource(R.string.chatlist_untitled) }
     AlertDialog(
         onDismissRequest = onDismiss,

@@ -1114,10 +1114,10 @@ class ChatViewModel(
                         )
                     }
                     withContext(Dispatchers.IO) {
-                        chatIds.forEach { db.chatDao().clearMessages(it) }
+                        chatIds.forEach { db.chatDao().clearMessages(instanceId, it) }
                     }
                     // 图标属于本机数据，服务端不知道它的存在，必须在这里清。
-                    runCatching { chatIds.forEach { chatIconStore?.clear(it) } }
+                    runCatching { chatIds.forEach { chatIconStore?.clear(instanceId, it) } }
                     _notifications.tryEmit(
                         Texts.quantity(R.plurals.chatvm_batch_deleted, chatIds.size, chatIds.size),
                     )
@@ -2095,6 +2095,7 @@ class ChatViewModel(
         // 「写上一个对话」与「读这一对话」会竞争，切走再回来仍可能读到旧缓存。
         val previousId = _state.value.currentChatId
         val previousMessages = _state.value.messages
+        val ownerInstanceId = instanceId
         val known = _state.value.chats.firstOrNull { it.id == chatId }
             ?: _state.value.archivedChats.firstOrNull { it.id == chatId }
         val switchingChat = previousId != chatId
@@ -2114,7 +2115,7 @@ class ChatViewModel(
 
         scope.launch {
             if (!previousId.isNullOrBlank() && previousMessages.isNotEmpty()) {
-                persistMessages(previousId, previousMessages)
+                persistMessages(ownerInstanceId, previousId, previousMessages)
             }
             if (chatId.isEmpty()) {
                 // 新对话：不请求历史，直接进入可输入状态。
@@ -2137,7 +2138,7 @@ class ChatViewModel(
             val mapped = history.getOrNull()?.let { HistoryMapper.map(it) }
             val status = history.getOrNull()?.status
             val name = known?.name.orEmpty()
-            val cachedMessages = withContext(Dispatchers.IO) { db.chatDao().messagesOnce(chatId) }
+            val cachedMessages = withContext(Dispatchers.IO) { db.chatDao().messagesOnce(instanceId, chatId) }
                 .map { entity ->
                     ChatMessage(
                         id = entity.id,
@@ -2279,8 +2280,8 @@ class ChatViewModel(
                             pendingEmptyChatId = s.pendingEmptyChatId?.takeUnless { it == chatId },
                         )
                     }
-                    withContext(Dispatchers.IO) { db.chatDao().clearMessages(chatId) }
-                    runCatching { chatIconStore?.clear(chatId) }
+                    withContext(Dispatchers.IO) { db.chatDao().clearMessages(instanceId, chatId) }
+                    runCatching { chatIconStore?.clear(instanceId, chatId) }
                     outputMonitor?.removeChat(chatId)
                     val next = _state.value.chats.firstOrNull()
                     if (next != null) openChat(next.id) else {
@@ -2309,8 +2310,8 @@ class ChatViewModel(
                             pendingEmptyChatId = null,
                         )
                     }
-                    withContext(Dispatchers.IO) { db.chatDao().clearMessages(chatId) }
-                    runCatching { chatIconStore?.clear(chatId) }
+                    withContext(Dispatchers.IO) { db.chatDao().clearMessages(instanceId, chatId) }
+                    runCatching { chatIconStore?.clear(instanceId, chatId) }
                     outputMonitor?.removeChat(chatId)
                 }
                 .onFailure { e -> _state.update { it.copy(error = friendly(e)) } }
@@ -3211,6 +3212,17 @@ class ChatViewModel(
         }
     }
 
+    /** 删除实例时清掉该实例的草稿、消息缓存与会话图标，不触碰其它实例。 */
+    fun purgeLocalData(instanceId: String) {
+        if (instanceId.isBlank()) return
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { db.chatDao().deleteInstanceData(instanceId) }
+            }
+            runCatching { chatIconStore?.removeInstance(instanceId) }
+        }
+    }
+
     fun detach() {
         streamJob?.cancel()
         pollJob?.cancel()
@@ -3224,14 +3236,21 @@ class ChatViewModel(
 
     private fun cacheMessages(chatId: String, messages: List<ChatMessage>) {
         if (chatId.isBlank()) return
-        scope.launch { persistMessages(chatId, messages) }
+        val owner = instanceId
+        if (owner.isBlank()) return
+        scope.launch { persistMessages(owner, chatId, messages) }
     }
 
     /** 把一份消息整体写入缓存。调用方需要等待写入完成时直接调它。 */
-    private suspend fun persistMessages(chatId: String, messages: List<ChatMessage>) {
-        if (chatId.isBlank()) return
+    private suspend fun persistMessages(
+        instanceId: String,
+        chatId: String,
+        messages: List<ChatMessage>,
+    ) {
+        if (chatId.isBlank() || instanceId.isBlank()) return
         withContext(Dispatchers.IO) {
             db.chatDao().replaceMessages(
+                instanceId,
                 chatId,
                 messages.mapIndexed { index, message ->
                     CachedMessageEntity(

@@ -82,7 +82,7 @@
     <string name="settings_instance_remove_title">移除实例</string>
     <string name="settings_instance_remove_message">将移除「%1$s」及其地址配置。</string>
     <string name="settings_instance_remove_impact_addresses">该实例的地址列表、地址偏好与智能体选择</string>
-    <string name="settings_instance_remove_impact_cache">本机缓存的离线消息仍会保留，重新添加同一实例后可继续查看</string>
+    <string name="settings_instance_remove_impact_cache">该实例在本机保存的草稿、离线消息缓存与自定义会话图标</string>
     <string name="settings_logout_title">退出登录</string>
     <string name="settings_logout_message">将吊销服务端签发给你这台手机的凭据，并清除本机保存的 token。实例与地址会保留，再次连接时需要重新输入账号密码。</string>
     <string name="settings_logout_impact">退出后需要重新登录才能继续使用此实例</string>

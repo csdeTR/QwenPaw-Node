@@ -561,8 +561,24 @@ class AppViewModel(
      * 主页面是聊天页，冷启动时直接恢复到上次的会话，而不是先停在会话列表。
      * 会话列表降级为「附加页面」，从聊天页的返回或菜单进入。
      */
-    private val _lastChatId = MutableStateFlow(prefs.getString(KEY_LAST_CHAT, null))
+    private val _lastChatId = MutableStateFlow(
+        repository.active()?.id?.let { prefs.getString(lastChatKey(it), null) },
+    )
     val lastChatId: StateFlow<String?> = _lastChatId.asStateFlow()
+
+    private fun lastChatKey(instanceId: String): String = "${KEY_LAST_CHAT}_$instanceId"
+
+    /** 旧版只有一个全局 `last_chat_id`，升级后归给当时的活跃实例一次。 */
+    private fun migrateLegacyLastChat(instanceId: String) {
+        if (!prefs.contains(KEY_LAST_CHAT)) return
+        val legacy = prefs.getString(KEY_LAST_CHAT, null)
+        prefs.edit().apply {
+            if (!legacy.isNullOrBlank() && !prefs.contains(lastChatKey(instanceId))) {
+                putString(lastChatKey(instanceId), legacy)
+            }
+            remove(KEY_LAST_CHAT)
+        }.apply()
+    }
 
     private val _serverAvatarFile =
         MutableStateFlow(runCatching { serverAvatarClient?.cached() }.getOrNull())
@@ -664,11 +680,24 @@ class AppViewModel(
         }
     }
 
-    fun rememberLastChat(chatId: String?) {
+    /**
+     * 记录某个实例上次打开的会话。
+     *
+     * 会话 id 只在所属实例内有意义；写入按实例分键，只有目标仍是当前活跃实例时
+     * 才同步界面状态，避免旧页面的回调覆盖新实例的显示。
+     */
+    fun rememberLastChat(instanceId: String?, chatId: String?) {
+        if (instanceId.isNullOrBlank()) return
         prefs.edit().apply {
-            if (chatId.isNullOrBlank()) remove(KEY_LAST_CHAT) else putString(KEY_LAST_CHAT, chatId)
+            if (chatId.isNullOrBlank()) {
+                remove(lastChatKey(instanceId))
+            } else {
+                putString(lastChatKey(instanceId), chatId)
+            }
         }.apply()
-        _lastChatId.value = chatId
+        if (repository.active()?.id == instanceId) {
+            _lastChatId.value = chatId
+        }
     }
 
     init {
@@ -1007,7 +1036,7 @@ class AppViewModel(
         if (hasDirect) {
             val boundUrl = repository.resolvedBaseUrl(instance)
             bind(instance)
-            chatViewModel.refreshChats()
+            chatViewModel.refreshChats(restoreChatId = _lastChatId.value)
             probeAndRebind(boundUrl)
             refreshServerLink()
         } else {
@@ -1016,7 +1045,7 @@ class AppViewModel(
             scope.launch {
                 withContext(Dispatchers.IO) { probeActive() }
                 bind(instance)
-                chatViewModel.refreshChats()
+                chatViewModel.refreshChats(restoreChatId = _lastChatId.value)
                 refreshServerLink()
             }
         }
@@ -1053,6 +1082,10 @@ class AppViewModel(
 
     fun remove(id: String) {
         repository.remove(id)
+        chatViewModel.purgeLocalData(id)
+        prefs.edit().remove(lastChatKey(id)).apply()
+        val remainingActive = repository.active()?.id
+        _lastChatId.value = remainingActive?.let { prefs.getString(lastChatKey(it), null) }
         appContext?.let { io.qwenpaw.node.ui.agents.AgentPresentationStore(it).removeInstance(id) }
         // 仓库已清掉这次的临时选择，界面这份镜像也要一起清，
         // 否则重新添加同 id 的实例时会显示一条早已不存在的「本次使用」。
@@ -2593,6 +2626,8 @@ class AppViewModel(
         ).also { marketHolder = it }
 
     private fun bind(instance: InstanceConfig) {
+        migrateLegacyLastChat(instance.id)
+        _lastChatId.value = prefs.getString(lastChatKey(instance.id), null)
         // 用仓库解析出的地址：本次运行已探明能连通的优先，否则用列表第一个。
         val url = repository.resolvedBaseUrl(instance)
         repository.reconcileTunnel(instance.id, url)
