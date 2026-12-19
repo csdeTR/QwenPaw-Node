@@ -116,13 +116,6 @@ class ChatOutputMonitor(
         if (!delta.isEmpty) {
             delta.cancelled.forEach { ChatOutputNotifier.cancel(context, it) }
             delta.started.forEach { ChatOutputNotifier.notifyRunning(context, it.chatId, it.name) }
-            delta.completed.forEach { entry ->
-                if (notifyReplyDone()) {
-                    ChatOutputNotifier.notifyDone(context, entry.chatId, entry.name)
-                } else {
-                    ChatOutputNotifier.cancel(context, entry.chatId)
-                }
-            }
         }
         _activeChats.value = tracker.activeEntries
         _monitoring.value = tracker.hasActive
@@ -133,6 +126,17 @@ class ChatOutputMonitor(
             pollJob?.cancel()
             pollJob = null
             ChatMonitorService.stop(context)
+        }
+        // 先同步当前活跃对话与前台服务，再移除完成对话的常驻通知并发布完成通知，
+        // 避免前台通知把完成通知当成同一条更新而吞掉横幅。
+        if (!delta.isEmpty) {
+            delta.completed.forEach { entry ->
+                if (notifyReplyDone()) {
+                    ChatOutputNotifier.notifyDone(context, entry.chatId, entry.name)
+                } else {
+                    ChatOutputNotifier.cancel(context, entry.chatId)
+                }
+            }
         }
     }
 

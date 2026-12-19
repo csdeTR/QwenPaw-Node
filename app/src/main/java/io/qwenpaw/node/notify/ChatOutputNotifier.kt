@@ -21,7 +21,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 object ChatOutputNotifier {
 
     private const val RUNNING_CHANNEL_ID = "qwenpaw_chat_monitor"
-    private const val DONE_CHANNEL_ID = "qwenpaw_chat_monitor_done"
+    private const val DONE_CHANNEL_ID = "qwenpaw_chat_monitor_done_v2"
+    private const val LEGACY_DONE_CHANNEL_ID = "qwenpaw_chat_monitor_done"
     private const val DONE_ID_OFFSET = 0x0100_0000
     private const val REQUEST_OPEN = 41
     private const val REQUEST_STOP = 42
@@ -106,12 +107,13 @@ object ChatOutputNotifier {
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentIntent(openIntent(context, chatId))
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
             .build()
         runCatching {
             manager.cancel(id)
+            manager.cancel(doneNotificationId(chatId))
             manager.notify(doneNotificationId(chatId), notification)
         }
     }
@@ -142,14 +144,15 @@ object ChatOutputNotifier {
     private fun ensureDoneChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.deleteNotificationChannel(LEGACY_DONE_CHANNEL_ID)
         manager.createNotificationChannel(
             NotificationChannel(
                 DONE_CHANNEL_ID,
                 Texts.get(R.string.channel_chat_monitor_done_name),
-                NotificationManager.IMPORTANCE_DEFAULT,
+                NotificationManager.IMPORTANCE_HIGH,
             ).apply {
                 description = Texts.get(R.string.channel_chat_monitor_done_desc)
-                lockscreenVisibility = Notification.VISIBILITY_SECRET
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             },
         )
     }

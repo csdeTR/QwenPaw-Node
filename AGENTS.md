@@ -14,7 +14,7 @@
 5. 目标模式中，"50轮"是Qoder的目标最大执行轮数，直到目标完成、阻塞、用量受限或用户暂停，并非"这是一个工作量极为庞大的任务，需要在/goal状态执行50轮才能完成"。
 ## 1、系统资源
 
-本机处理器为较老旧的 i5-4590，内存 16 GB、swap 8 GB，同时运行着 GNOME、Trae或QoderCN、QwenPaw 服务端与动态壁纸等。曾因「Gradle daemon + Kotlin daemon + 模拟器」同时运行且 swap 占满而整机卡死，桌面因 swap thrash 失去响应。
+本机处理器为较老旧的 i5-4590，内存 16 GB、swap 8 GB，同时运行着 GNOME、QoderCN、QwenPaw 服务端与动态壁纸等。曾因「Gradle daemon + Kotlin daemon + 模拟器」同时运行且 swap 占满而整机卡死，桌面因 swap thrash 失去响应。
 
 以下八条必须遵守。
 
@@ -56,8 +56,8 @@
 - 技术栈、常用命令与 release 构建的特殊之处见 [internal/release.md](internal/release.md) 1.1–1.4；签名密钥的位置与「构建成功不等于包可用」的判据见第 2 节。
 - **新增或升级依赖必做两件事。** 补 `app/proguard-rules.pro` 的 keep 规则；复核两个变体 × 四个 ABI 的包体积（`sherpa-onnx` 的 `.so` 每架构 14–30 MB，只进 `full`，四个 ABI 都要看）。见 release.md 1.4 与 7。
 - **涉及时间与时区的单测必须显式固定 `ZoneId`。** 本机 `Asia/Shanghai`、runner 为 UTC，写法参照 `TimeLabelsTest`；原因见 release.md 1.5。
-- **镜像仓库按环境切换。** `CI=true` 时只用 `google()` / `mavenCentral()` / `gradlePluginPortal()`；Trae 的 shell 也带 `CI=true`，复现 runner 行为用 `CI=true ./gradlew <task>`。见 release.md 1.5。
-- **本机执行 `git push` 要加 `GIT_ASKPASS=/bin/false GIT_TERMINAL_PROMPT=0`。** Trae 注入的 askpass 在无交互终端时会永久等待，表现为超时而非报错。
+- **镜像仓库按环境切换。** `CI=true` 时只用 `google()` / `mavenCentral()` / `gradlePluginPortal()`。见 release.md 1.5。
+- **本机执行 `git push` 要加 `GIT_ASKPASS=/bin/false GIT_TERMINAL_PROMPT=0`。askpass 在无交互终端时会永久等待，表现为超时而非报错。
 - **debug 与 release 用不同包名，可同机共存。** debug 为 `io.qwenpaw.node.debug` / `[debug]QP Node`，release 为 `io.qwenpaw.node` / `QwenPaw Node`；验收脚本默认按 debug 执行，可用 `ADB_PKG` 覆盖。
 - **语音有两个构建变体。** `full` 带端上识别引擎、可二选一来源，`nosherpa` 只能服务端转写；`applicationId` 相同、不能同机共存。见 release.md 7.1；改动 `voice/` 时两个变体都要编译与跑单测。
 ## 5、文档

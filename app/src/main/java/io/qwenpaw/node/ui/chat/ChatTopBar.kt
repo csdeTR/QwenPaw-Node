@@ -71,6 +71,8 @@ fun ChatTopBar(
     onArchive: () -> Unit = {},
     onExport: () -> Unit = {},
     onRefresh: () -> Unit = {},
+    onOpenChatFontPreview: (() -> Unit)? = null,
+    onOpenMessageDisplay: (() -> Unit)? = null,
     onContextClick: () -> Unit = {},
     onSetGroup: (String?) -> Unit = {},
     /** 打开「移动到分组」对话框。 */
@@ -218,6 +220,30 @@ fun ChatTopBar(
                                 ),
                             )
                             if (!readOnly) {
+                                onOpenChatFontPreview?.let { open ->
+                                    add(
+                                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                                            label = stringResource(R.string.chattop_local_chat_font),
+                                            icon = MenuIcons.of(MenuAction.CHAT_FONT),
+                                            onClick = {
+                                                menu = false
+                                                open()
+                                            },
+                                        ),
+                                    )
+                                }
+                                onOpenMessageDisplay?.let { open ->
+                                    add(
+                                        io.qwenpaw.node.ui.design.QwenSheetAction(
+                                            label = stringResource(R.string.chattop_local_message_display),
+                                            icon = MenuIcons.of(MenuAction.MESSAGE_DISPLAY),
+                                            onClick = {
+                                                menu = false
+                                                open()
+                                            },
+                                        ),
+                                    )
+                                }
                                 add(
                                     io.qwenpaw.node.ui.design.QwenSheetAction(
                                         label = stringResource(R.string.chattop_rename),

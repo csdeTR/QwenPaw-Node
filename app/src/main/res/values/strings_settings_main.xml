@@ -35,12 +35,10 @@
     <string name="settings_nav_logs">运行日志</string>
     <string name="settings_nav_logs_subtitle">记录开关、记录类型、查看与分享</string>
         <string name="settings_bridge_title">配套插件</string>
-    <string name="settings_bridge_feature_on">功能已开启</string>
-    <string name="settings_bridge_feature_off">功能已关闭</string>
     <string name="settings_bridge_unavailable">未安装，点击下方按钮前往安装</string>
     <string name="settings_bridge_unknown">暂时无法确认插件状态</string>
-    <string name="settings_bridge_enable_title">启用插件功能</string>
-    <string name="settings_bridge_ready_detail">v%1$s · %2$s</string>
+    <string name="settings_bridge_ready_detail">已检测到 v%1$s</string>
+    <string name="settings_bridge_retry">重新检测</string>
     <string name="settings_lock_portrait_title">锁定竖屏</string>
     <string name="settings_lock_portrait_subtitle">开启后界面固定在竖屏；关闭后跟随系统方向。</string>
                     <plurals name="settings_tools_enabled_summary">
@@ -190,7 +188,7 @@
     <string name="settings_render_agent_markdown_title">智能体消息渲染 Markdown</string>
     <string name="settings_render_markdown_subtitle">关闭后按原文显示，数学公式不参与排版</string>
     <string name="settings_action_row_title">消息操作行</string>
-    <string name="settings_action_row_subtitle">只影响消息下方的「复制」「复制为 Markdown」「选择文本」三项；选择图标显示时，三项的图形比较接近；长按菜单里始终显示文字</string>
+    <string name="settings_action_row_subtitle">控制消息下方操作行的显示形式，包含「复制」「复制为 Markdown」「选择文本」与「分支」；图标更省空间，长按菜单始终显示文字</string>
     <string name="settings_action_style_text">文字</string>
     <string name="settings_action_style_icon">图标</string>
 

@@ -165,14 +165,9 @@ data class AppState(
      * 本机头像优先于它，关掉这个开关不会影响本机头像。
      */
     val useServerAvatar: Boolean = true,
-    /**
-     * 消息下方操作行的呈现方式。
-     *
-     * 默认文字。「复制」与「复制为 Markdown」两项靠图形几乎无法区分，
-     * 图标档是给「不想在消息下面看到文字」的用户准备的，不是更好的默认。
-     */
+    /** 消息下方操作行的呈现方式，默认使用图标。 */
     val actionStyle: io.qwenpaw.node.ui.chat.ActionStyle =
-        io.qwenpaw.node.ui.chat.ActionStyle.TEXT,
+        io.qwenpaw.node.ui.chat.ActionStyle.ICON,
     /**
      * 用户消息是否按 Markdown / LaTeX 渲染。
      *
@@ -233,13 +228,6 @@ data class AppState(
      */
     val bridgeStatus: io.qwenpaw.node.data.plugin.BridgeStatus =
         io.qwenpaw.node.data.plugin.BridgeStatus.Unknown,
-    /**
-     * 是否启用依赖配套插件的功能。
-     *
-     * 只是客户端侧的意愿；插件未安装时界面会禁用这个开关，
-     * 因此这里的值可能为 true 但实际不生效——以 [bridgeStatus] 为准。
-     */
-    val bridgeFeaturesEnabled: Boolean = false,
     /** 是否每天首次启动时静默检查 APK 新版本。默认开启。 */
     val autoUpdateCheck: Boolean = true,
     /** 已跳过的 APK 版本；与最新版相同时静默检查不再提示。 */
@@ -478,10 +466,10 @@ class AppViewModel(
                 io.qwenpaw.node.ui.chat.ActionStyle.valueOf(
                     prefs.getString(
                         KEY_ACTION_STYLE,
-                        io.qwenpaw.node.ui.chat.ActionStyle.TEXT.name,
+                        io.qwenpaw.node.ui.chat.ActionStyle.ICON.name,
                     )!!,
                 )
-            }.getOrDefault(io.qwenpaw.node.ui.chat.ActionStyle.TEXT),
+            }.getOrDefault(io.qwenpaw.node.ui.chat.ActionStyle.ICON),
             groupMode = runCatching {
                 io.qwenpaw.node.ui.chat.GroupMode.valueOf(
                     prefs.getString(KEY_GROUP_MODE, io.qwenpaw.node.ui.chat.GroupMode.TIME.name)!!,
@@ -494,7 +482,6 @@ class AppViewModel(
             securityHintsEnabled = prefs.getBoolean(KEY_SECURITY_HINTS, true),
             trustedHosts = readTrustedHosts(),
             sshTrustedHosts = readSshTrustedHosts(),
-            bridgeFeaturesEnabled = prefs.getBoolean(KEY_BRIDGE_FEATURES, false),
             autoUpdateCheck = prefs.getBoolean(KEY_AUTO_UPDATE_CHECK, true),
             skippedUpdateVersion = prefs.getString(KEY_SKIPPED_UPDATE_VERSION, null),
             lastUpdateCheckDate = prefs.getString(KEY_LAST_UPDATE_CHECK_DATE, null),
@@ -1500,19 +1487,6 @@ class AppViewModel(
         _state.update { it.copy(keepScreenOn = enabled) }
     }
 
-    /**
-     * 记录「是否启用依赖配套插件的功能」。
-     *
-     * 插件是否真的可用由界面按 [AppState.bridgeStatus] 判定：未安装时开关不可点，
-     * 因此这里不做拦截，只负责落盘与状态同步。
-     */
-    fun setBridgeFeaturesEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_BRIDGE_FEATURES, enabled).apply()
-        _state.update { it.copy(bridgeFeaturesEnabled = enabled) }
-        // 开启时先连上事件流；关闭时立即断开，不等下一次重探。
-        if (enabled) refreshBridgeStatus() else stopBridgeEvents()
-    }
-
     /** 锁定/解锁竖屏；Activity 的方向由 MainActivity 读取该状态后设置。 */
     fun setLockPortrait(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_LOCK_PORTRAIT, enabled).apply()
@@ -1939,7 +1913,7 @@ class AppViewModel(
     }
 
     /**
-     * 按插件能力与总开关决定事件流要不要连。
+     * 服务端插件可用且声明 `sse` 时建立事件流。
      *
      * 每次重探都先取消旧连接：插件版本可能变了（比如从 0.1.1 升到 0.1.2 才有
      * `sse`），旧连接的语义不一定还成立。
@@ -1950,7 +1924,6 @@ class AppViewModel(
     ) {
         eventsJob?.cancel()
         eventsJob = null
-        if (!_state.value.bridgeFeaturesEnabled) return
         val info = (status as? io.qwenpaw.node.data.plugin.BridgeStatus.Ready)?.info ?: return
         if (!info.supports("sse")) return
         eventsJob = scope.launch {
@@ -1994,12 +1967,6 @@ class AppViewModel(
                 )
             }
         }
-    }
-
-    /** 关掉事件流。总开关关闭或退出登录时调用。 */
-    private fun stopBridgeEvents() {
-        eventsJob?.cancel()
-        eventsJob = null
     }
 
     fun setVoiceEnabled(enabled: Boolean) {
@@ -2738,8 +2705,6 @@ class AppViewModel(
         /** 受信任的主机名集合，命中后不再提示地址风险。 */
         private const val KEY_TRUSTED_HOSTS = "trusted_hosts"
         private const val KEY_SSH_TRUSTED_HOSTS = "ssh_trusted_hosts"
-        /** 是否启用依赖配套插件的功能。默认关闭。 */
-        private const val KEY_BRIDGE_FEATURES = "bridge_features_enabled"
         /** 插件更新检查所需的能力名。 */
         private const val BRIDGE_UPDATE_CAPABILITY = "update"
         /** 是否每天首次启动检查 APK 新版本。默认开启。 */

@@ -100,6 +100,10 @@ fun ChatScreen(
     onExport: () -> Unit = {},
     /** 重新载入当前对话：断网恢复后的主要入口。 */
     onRefresh: () -> Unit = {},
+    /** 直达本机设置的字号预览页；为空时不显示入口。 */
+    onOpenChatFontPreview: (() -> Unit)? = null,
+    /** 直达本机设置的消息显示页；为空时不显示入口。 */
+    onOpenMessageDisplay: (() -> Unit)? = null,
     /** 设置思考强度。离散档位只传 level，数值预算传 `level="budget"` 与实际 token 数。 */
     onSetThinking: (level: String, budgetTokens: Long?) -> Unit = { _, _ -> },
     onSetGroup: (String?) -> Unit = {},
@@ -467,6 +471,8 @@ fun ChatScreen(
                 onArchive = onArchive,
                 onExport = onExport,
                 onRefresh = onRefresh,
+                onOpenChatFontPreview = onOpenChatFontPreview,
+                onOpenMessageDisplay = onOpenMessageDisplay,
                 onContextClick = { showContext = true },
                 onSetGroup = onSetGroup,
                 onOpenGroupDialog = { showGroupDialog = true },

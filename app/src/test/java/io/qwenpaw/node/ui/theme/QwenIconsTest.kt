@@ -49,6 +49,7 @@ class QwenIconsTest {
         "fileText" to QwenIcons.fileText,
         "fileCode" to QwenIcons.fileCode,
         "alignLeft" to QwenIcons.alignLeft,
+        "gitFork" to QwenIcons.gitFork,
         "share" to QwenIcons.share,
         "refresh" to QwenIcons.refresh,
         "folder" to QwenIcons.folder,

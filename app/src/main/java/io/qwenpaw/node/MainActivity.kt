@@ -1270,6 +1270,12 @@ private fun QwenPawNav(
                     onDismissError = chatVm::clearError,
                     // 顶栏「连接中断，点击重连」走这条：重绑地址 + 重载当前对话。
                     onRefresh = { viewModel.refreshAll() },
+                    onOpenChatFontPreview = {
+                        navigator.open(AppRoutes.settings(SettingsOpen.APPEARANCE_PREVIEW))
+                    },
+                    onOpenMessageDisplay = {
+                        navigator.open(AppRoutes.settings(SettingsOpen.MESSAGES))
+                    },
                     appearance = messageAppearance,
                     renderUserMarkdown = appState.renderUserMarkdown,
                     renderAssistantMarkdown = appState.renderAssistantMarkdown,
@@ -1322,6 +1328,10 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onConsumeOpenProfileOnEnter = { settingsOpenConsumedEntry = currentEntry?.id },
                     openServerOnEnter = routeOpen == SettingsOpen.SERVER,
                     onConsumeOpenServerOnEnter = { settingsOpenConsumedEntry = currentEntry?.id },
+                    openMessagesOnEnter = routeOpen == SettingsOpen.MESSAGES,
+                    onConsumeOpenMessagesOnEnter = { settingsOpenConsumedEntry = currentEntry?.id },
+                    openAppearancePreviewOnEnter = routeOpen == SettingsOpen.APPEARANCE_PREVIEW,
+                    onConsumeOpenAppearancePreviewOnEnter = { settingsOpenConsumedEntry = currentEntry?.id },
                     pendingDisableUpdateCheck = pendingDisableUpdateCheck,
                     onConsumePendingDisableUpdateCheck = { pendingDisableUpdateCheck = false },
                     onOpenHomeSettings = { navigator.open(AppRoutes.HOME_SETTINGS) },
@@ -1428,8 +1438,6 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onConfirmSshTrust = viewModel::confirmSshTrust,
                     bridgeStatus = appState.bridgeStatus,
                     onRefreshBridge = viewModel::refreshBridgeStatus,
-                    bridgeFeaturesEnabled = appState.bridgeFeaturesEnabled,
-                    onBridgeFeaturesEnabled = viewModel::setBridgeFeaturesEnabled,
                     onInstallBridge = {
                         viewModel.market.openInstallUrlDialog(BRIDGE_ZIP_URL)
                         navigator.open(AppRoutes.CONSOLE_MARKET)
@@ -1623,11 +1631,11 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         )
                     },
                     onOpenGlobalSearch = run {
-                        // 判定标准集中在这里：既要总开关打开，也要插件在 info 里声明 search。
+                        // 判定标准集中在这里：插件在 info 里声明 search 即自动开放。
                         val supportsSearch =
                             (appState.bridgeStatus as? io.qwenpaw.node.data.plugin.BridgeStatus.Ready)
                                 ?.info?.supports("search") == true
-                        if (appState.bridgeFeaturesEnabled && supportsSearch) {
+                        if (supportsSearch) {
                             { navigator.open(AppRoutes.CHAT_SEARCH) }
                         } else {
                             null
@@ -2599,9 +2607,9 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 val createState by viewModel.agentCreate.state.collectAsState()
                 val harness by viewModel.runtime.harness.collectAsState()
                 val bridge = appState.bridgeStatus
-                val portabilityReady = appState.bridgeFeaturesEnabled &&
+                val portabilityReady =
                     bridge is io.qwenpaw.node.data.plugin.BridgeStatus.Ready &&
-                    bridge.info.supports("portability")
+                        bridge.info.supports("portability")
                 io.qwenpaw.node.ui.agents.AgentCreateScreen(
                     state = createState,
                     portabilityReady = portabilityReady,
@@ -3853,9 +3861,9 @@ private fun AgentsRoute(
         if (!state.loaded) viewModel.agents.refresh()
     }
     val bridge = appState.bridgeStatus
-    val portabilityReady = appState.bridgeFeaturesEnabled &&
+    val portabilityReady =
         bridge is io.qwenpaw.node.data.plugin.BridgeStatus.Ready &&
-        bridge.info.supports("portability")
+            bridge.info.supports("portability")
     io.qwenpaw.node.ui.agents.AgentsScreen(
         state = state,
         exportState = exportState,

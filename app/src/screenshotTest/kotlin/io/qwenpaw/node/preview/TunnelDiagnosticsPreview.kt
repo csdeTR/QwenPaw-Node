@@ -86,7 +86,7 @@ private fun AppearanceOnboardingPreviewAt(
     showReasoning: Boolean = true,
     toolDisplay: ToolDisplay = ToolDisplay.CARD,
     showStats: Boolean = true,
-    actionStyle: ActionStyle = ActionStyle.TEXT,
+    actionStyle: ActionStyle = ActionStyle.ICON,
 ) {
     PreviewTheme {
         AppearanceOnboardingScreen(

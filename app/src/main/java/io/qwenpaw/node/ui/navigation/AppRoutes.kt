@@ -205,7 +205,9 @@ object AppRoutes {
 enum class SettingsOpen(val wire: String) {
     PROFILE("profile"),
     SERVER("server"),
-    ABOUT("about");
+    ABOUT("about"),
+    MESSAGES("messages"),
+    APPEARANCE_PREVIEW("appearance_preview");
 
     companion object {
         fun fromWire(value: String?): SettingsOpen? =

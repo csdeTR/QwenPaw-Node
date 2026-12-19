@@ -131,6 +131,10 @@ internal fun SettingsScreen(
     onConsumeOpenProfileOnEnter: () -> Unit = {},
     openServerOnEnter: Boolean = false,
     onConsumeOpenServerOnEnter: () -> Unit = {},
+    openMessagesOnEnter: Boolean = false,
+    onConsumeOpenMessagesOnEnter: () -> Unit = {},
+    openAppearancePreviewOnEnter: Boolean = false,
+    onConsumeOpenAppearancePreviewOnEnter: () -> Unit = {},
     /** 在「关于」页弹一次关闭自动检查的二次确认。 */
     pendingDisableUpdateCheck: Boolean = false,
     onConsumePendingDisableUpdateCheck: () -> Unit = {},
@@ -326,7 +330,7 @@ internal fun SettingsScreen(
     onSelectServerAvatar: (String?) -> Unit = {},
     onUploadServerAvatar: () -> Unit = {},
     /** 消息底部操作行样式。 */
-    actionStyle: io.qwenpaw.node.ui.chat.ActionStyle = io.qwenpaw.node.ui.chat.ActionStyle.TEXT,
+    actionStyle: io.qwenpaw.node.ui.chat.ActionStyle = io.qwenpaw.node.ui.chat.ActionStyle.ICON,
     onActionStyle: (io.qwenpaw.node.ui.chat.ActionStyle) -> Unit = {},
     /** 用户消息是否按 Markdown / LaTeX 渲染。 */
     renderUserMarkdown: Boolean = true,
@@ -341,10 +345,7 @@ internal fun SettingsScreen(
         io.qwenpaw.node.data.plugin.BridgeStatus.Unknown,
     /** 重新探测配套插件。 */
     onRefreshBridge: () -> Unit = {},
-    /** 依赖配套插件的功能总开关。 */
-    bridgeFeaturesEnabled: Boolean = false,
-    onBridgeFeaturesEnabled: (Boolean) -> Unit = {},
-    /** 未装插件时点开关：跳扩展市场并预填安装地址。 */
+    /** 未装插件时跳扩展市场并预填安装地址。 */
     onInstallBridge: () -> Unit = {},
     /** 退出登录：吊销服务端 token 并清本地凭据。 */
     onLogout: (String) -> Unit = {},
@@ -376,7 +377,6 @@ internal fun SettingsScreen(
         editSubPageOpen = false
     }
     var languagePicker by remember { mutableStateOf(false) }
-    var askInstallBridge by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val confirmBrowser = io.qwenpaw.node.ui.common.rememberBrowserConfirm()
     val activeInstance = instances.firstOrNull { it.id == activeId }
@@ -388,9 +388,9 @@ internal fun SettingsScreen(
 
     // 一级页当前打开的分区。MAIN 是列表，其余是子页。
     var section by rememberSaveable { mutableStateOf(initialPage) }
-    // 首页头像直接进入资料页时，资料页就是这次导航的根：返回应回首页而不是设置一级。
-    // 从设置一级正常点进资料页时保持 false，返回仍回设置一级。
-    var profileIsEntryRoot by rememberSaveable { mutableStateOf(false) }
+    // 从首页头像或聊天页直达某个子页时，该页就是这次导航的根：
+    // 返回应回到来源页，而不是设置一级。正常从设置一级进入时保持 null。
+    var entryRootPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     // 待确认移除的实例。移除会连带清掉地址与智能体选择，点一下就走太危险。
     var pendingRemove by remember { mutableStateOf<InstanceConfig?>(null) }
 
@@ -405,7 +405,7 @@ internal fun SettingsScreen(
     androidx.compose.runtime.LaunchedEffect(openProfileOnEnter) {
         if (openProfileOnEnter) {
             section = SettingsPage.PROFILE
-            profileIsEntryRoot = true
+            entryRootPage = SettingsPage.PROFILE
             onConsumeOpenProfileOnEnter()
         }
     }
@@ -413,6 +413,20 @@ internal fun SettingsScreen(
         if (openServerOnEnter) {
             section = SettingsPage.SERVER
             onConsumeOpenServerOnEnter()
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(openMessagesOnEnter) {
+        if (openMessagesOnEnter) {
+            section = SettingsPage.MESSAGES
+            entryRootPage = SettingsPage.MESSAGES
+            onConsumeOpenMessagesOnEnter()
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(openAppearancePreviewOnEnter) {
+        if (openAppearancePreviewOnEnter) {
+            section = SettingsPage.APPEARANCE_PREVIEW
+            entryRootPage = SettingsPage.APPEARANCE_PREVIEW
+            onConsumeOpenAppearancePreviewOnEnter()
         }
     }
 
@@ -448,7 +462,7 @@ internal fun SettingsScreen(
     val goBack: () -> Unit = {
         if (nav.page == SettingsPage.EDIT && editing != null) {
             editExitRequest += 1
-        } else when (val target = settingsBackTarget(nav.page, profileIsEntryRoot)) {
+        } else when (val target = settingsBackTarget(nav.page, entryRootPage)) {
             null -> onBack()
             SettingsPage.ADD_MODE -> addMode = null
             SettingsPage.EDIT -> editExitRequest += 1
@@ -457,12 +471,12 @@ internal fun SettingsScreen(
                 addMode = null
                 editing = null
                 section = target
-                if (target == SettingsPage.MAIN) profileIsEntryRoot = false
+                if (target == SettingsPage.MAIN) entryRootPage = null
             }
         }
     }
     androidx.activity.compose.BackHandler(
-        enabled = nav.page != SettingsPage.MAIN || profileIsEntryRoot,
+        enabled = nav.page != SettingsPage.MAIN || entryRootPage != null,
         onBack = goBack,
     )
 
@@ -526,25 +540,6 @@ internal fun SettingsScreen(
             },
         )
     }
-    if (askInstallBridge) {
-        AlertDialog(
-            onDismissRequest = { askInstallBridge = false },
-            title = { Text(stringResource(R.string.bridge_guide_title)) },
-            text = { Text(stringResource(R.string.bridge_guide_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    askInstallBridge = false
-                    onInstallBridge()
-                }) { Text(stringResource(R.string.bridge_guide_install)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { askInstallBridge = false }) {
-                    Text(stringResource(R.string.bridge_guide_later))
-                }
-            },
-        )
-    }
-
     // 「关闭检查更新」的二次确认。关闭不影响已保存的实例与偏好，只是不再自动查新版，
     // 因此确认按钮用同一句动作文案，取消不写任何配置。
     if (pendingDisableUpdateCheck) {
@@ -1072,41 +1067,38 @@ internal fun SettingsScreen(
                     )
                 }
 
-                // 配套插件总开关：没有它，导入、浏览器诊断、全文检索等入口永远不会出现。
-                // 未安装时点开关先走安装引导，不能只把开关拨成开却没有任何能力。
+                // 配套插件状态：插件可用时相关能力自动生效，不再需要客户端总开关。
                 QwenSectionHeader(stringResource(R.string.settings_bridge_title))
                 QwenCard {
-                    val bridgeReady = bridgeStatus as? io.qwenpaw.node.data.plugin.BridgeStatus.Ready
-                    SwitchRow(
-                        title = stringResource(R.string.settings_bridge_enable_title),
-                        subtitle = when (bridgeStatus) {
-                            is io.qwenpaw.node.data.plugin.BridgeStatus.Ready -> stringResource(
-                                R.string.settings_bridge_ready_detail,
-                                bridgeStatus.info.pluginVersion,
-                                if (bridgeFeaturesEnabled) {
-                                    stringResource(R.string.settings_bridge_feature_on)
-                                } else {
-                                    stringResource(R.string.settings_bridge_feature_off)
-                                },
-                            )
-                            io.qwenpaw.node.data.plugin.BridgeStatus.Absent ->
-                                stringResource(R.string.settings_bridge_unavailable)
-                            io.qwenpaw.node.data.plugin.BridgeStatus.Unknown ->
-                                stringResource(R.string.settings_bridge_unknown)
-                        },
-                        checked = bridgeReady != null && bridgeFeaturesEnabled,
-                        enabled = bridgeReady != null,
-                        onCheckedChange = { enabled ->
-                            if (bridgeReady != null) onBridgeFeaturesEnabled(enabled)
-                        },
-                    )
-                    // 只在确认未安装时给安装入口；401 等 Unknown 状态不代表没装。
-                    if (bridgeStatus is io.qwenpaw.node.data.plugin.BridgeStatus.Absent) {
-                        Divider()
-                        ActionRow(
-                            text = stringResource(R.string.bridge_guide_install),
-                            onClick = onInstallBridge,
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        val ready = bridgeStatus as? io.qwenpaw.node.data.plugin.BridgeStatus.Ready
+                        Text(
+                            text = when {
+                                ready != null -> stringResource(
+                                    R.string.settings_bridge_ready_detail,
+                                    ready.info.pluginVersion,
+                                )
+                                bridgeStatus is io.qwenpaw.node.data.plugin.BridgeStatus.Absent ->
+                                    stringResource(R.string.settings_bridge_unavailable)
+                                else -> stringResource(R.string.settings_bridge_unknown)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                         )
+                        if (bridgeStatus is io.qwenpaw.node.data.plugin.BridgeStatus.Absent) {
+                            Divider()
+                            ActionRow(
+                                text = stringResource(R.string.bridge_guide_install),
+                                onClick = onInstallBridge,
+                            )
+                        } else if (bridgeStatus is io.qwenpaw.node.data.plugin.BridgeStatus.Unknown) {
+                            Divider()
+                            ActionRow(
+                                text = stringResource(R.string.settings_bridge_retry),
+                                onClick = onRefreshBridge,
+                            )
+                        }
                     }
                 }
                 }
@@ -1780,10 +1772,13 @@ internal fun SettingsScreen(
  * 资料页作为入口根时退出设置；其它页一律回 `settingsParent` 给出的父级。
  * 顶栏返回与系统返回共用这一份判断，避免两处分支漂移。
  */
-internal fun settingsBackTarget(page: SettingsPage, profileIsEntryRoot: Boolean): SettingsPage? =
-    when (page) {
-        SettingsPage.MAIN -> null
-        SettingsPage.PROFILE -> if (profileIsEntryRoot) null else SettingsPage.MAIN
+internal fun settingsBackTarget(
+    page: SettingsPage,
+    entryRootPage: SettingsPage? = null,
+): SettingsPage? =
+    when {
+        page == SettingsPage.MAIN -> null
+        page == entryRootPage -> null
         else -> settingsParent(page)
     }
 

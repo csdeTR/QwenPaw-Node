@@ -49,7 +49,7 @@
     <string name="chatmsg_steer_unknown">修正状态未知</string>
     <string name="chatmsg_steer_failed_reason">修正未能应用：%1$s</string>
     <string name="chatmsg_steer_stopped">任务已停止</string>
-    <string name="chatmsg_action_fork">从此轮创建分支</string>
+    <string name="chatmsg_action_fork">分支</string>
     <string name="chatmsg_fork_dialog_title">创建分支会话</string>
     <string name="chatmsg_fork_dialog_body">将在该轮回复之前的历史基础上创建新的会话，原会话保持不变。</string>
     <string name="chatmsg_fork_confirm">创建</string>

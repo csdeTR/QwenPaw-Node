@@ -173,6 +173,11 @@ object QwenIcons {
         icon("alignLeft", "M21 6L3 6", "M15 12L3 12", "M17 18L3 18")
     }
 
+    /** lucide `git-fork`，与控制台分支操作同一图形。 */
+    val gitFork: ImageVector by lazy {
+        icon("gitFork", "M15 18A3 3 0 1 0 9 18A3 3 0 1 0 15 18Z", "M9 6A3 3 0 1 0 3 6A3 3 0 1 0 9 6Z", "M21 6A3 3 0 1 0 15 6A3 3 0 1 0 21 6Z", "M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9", "M12 12v3")
+    }
+
     /** lucide `share-2`。 */
     val share: ImageVector by lazy {
         icon("share", "M15 5A3 3 0 1 0 21 5A3 3 0 1 0 15 5Z", "M3 12A3 3 0 1 0 9 12A3 3 0 1 0 3 12Z", "M15 19A3 3 0 1 0 21 19A3 3 0 1 0 15 19Z", "M8.59 13.51L15.42 17.49", "M15.41 6.51L8.59 10.49")

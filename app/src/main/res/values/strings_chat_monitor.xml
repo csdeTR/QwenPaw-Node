@@ -4,12 +4,12 @@
     <string name="channel_chat_monitor_desc">对话正在输出时在通知栏常驻，便于停止监听或回到对话</string>
     <string name="channel_chat_monitor_done_name">对话完成</string>
     <string name="channel_chat_monitor_done_desc">正在监听或后台对话完成时提醒</string>
-    <string name="chat_monitor_running_title">%1$s 对话正在输出</string>
-    <string name="chat_monitor_running_generic">对话正在输出</string>
-    <string name="chat_monitor_done_title">%1$s 对话已完成</string>
+    <string name="chat_monitor_running_title">对话「%1$s」正在回复</string>
+    <string name="chat_monitor_running_generic">对话正在回复</string>
+    <string name="chat_monitor_done_title">对话「%1$s」已完成</string>
     <string name="chat_monitor_done_generic">对话已完成</string>
     <string name="chat_monitor_done_text">点击查看对话</string>
     <string name="chat_monitor_stop_action">停止监听</string>
-    <string name="chat_monitor_public_running">对话正在输出</string>
+    <string name="chat_monitor_public_running">对话正在回复</string>
     <string name="chat_monitor_public_done">对话已完成</string>
 </resources>

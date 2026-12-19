@@ -63,7 +63,17 @@ class AppRoutesTest {
         assertEquals("settings?open=profile", AppRoutes.settings(SettingsOpen.PROFILE))
         assertEquals("settings?open=server", AppRoutes.settings(SettingsOpen.SERVER))
         assertEquals("settings?open=about", AppRoutes.settings(SettingsOpen.ABOUT))
+        assertEquals("settings?open=messages", AppRoutes.settings(SettingsOpen.MESSAGES))
+        assertEquals(
+            "settings?open=appearance_preview",
+            AppRoutes.settings(SettingsOpen.APPEARANCE_PREVIEW),
+        )
         assertEquals(SettingsOpen.PROFILE, SettingsOpen.fromWire("profile"))
+        assertEquals(SettingsOpen.MESSAGES, SettingsOpen.fromWire("messages"))
+        assertEquals(
+            SettingsOpen.APPEARANCE_PREVIEW,
+            SettingsOpen.fromWire("appearance_preview"),
+        )
         assertNull(SettingsOpen.fromWire("unknown"))
         assertNull(SettingsOpen.fromWire(null))
     }

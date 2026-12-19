@@ -106,6 +106,8 @@
     <string name="chattop_link_offline">连接中断，点击重连</string>
     <string name="chattop_link_connecting">正在连接…</string>
     <string name="chattop_more">更多</string>
+    <string name="chattop_local_chat_font">[本机设置] 调整聊天字号</string>
+    <string name="chattop_local_message_display">[本机设置] 消息显示</string>
     <string name="chattop_refresh">刷新对话</string>
     <string name="chattop_rename">重命名对话</string>
     <string name="chattop_unpin">取消置顶</string>

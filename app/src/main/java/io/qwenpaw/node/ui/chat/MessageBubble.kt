@@ -742,7 +742,7 @@ data class MessageAppearance(
     /** 服务端头像开关。关掉后回落到本机头像或首字。 */
     val useServerAvatar: Boolean = false,
     /** 底部操作行用文字还是图标。 */
-    val actionStyle: ActionStyle = ActionStyle.TEXT,
+    val actionStyle: ActionStyle = ActionStyle.ICON,
     /** 当前智能体的独立头像；为空时 ChatAvatar 会回落到资料页默认头像。 */
     val agentAvatarFile: java.io.File? = null,
     /** 工具卡片的展示方式。 */
@@ -892,6 +892,8 @@ private fun TextBubble(
             menuOpen = false
             askSource = true
         },
+        canFork = canFork,
+        onRequestFork = { askFork = true },
     ) {
         Box(
             modifier = Modifier
@@ -1057,18 +1059,6 @@ private fun TextBubble(
                             icon = MenuIcons.of(MenuAction.SELECT_TEXT),
                             onClick = { askSource = true },
                         ),
-                        if (canFork) {
-                            io.qwenpaw.node.ui.design.QwenSheetAction(
-                                label = stringResource(R.string.chatmsg_action_fork),
-                                icon = io.qwenpaw.node.ui.theme.QwenIcons.share,
-                                onClick = {
-                                    menuOpen = false
-                                    askFork = true
-                                },
-                            )
-                        } else {
-                            null
-                        },
                     ),
                     onDismiss = { menuOpen = false },
                 )
@@ -1103,6 +1093,8 @@ private fun MessageFrame(
      * 由调用方弹对话框决定，气泡本身不持有这份状态。
      */
     onRequestSelect: () -> Unit = onToggleSelection,
+    canFork: Boolean = false,
+    onRequestFork: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1205,45 +1197,56 @@ private fun MessageFrame(
                         onToggleSelection,
                     )
                 }
-            } else if (copyable) {
+            } else if (copyable || canFork) {
                 Spacer(Modifier.height(2.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
                 ) {
-                    MessageAction(
-                        stringResource(R.string.action_copy),
-                        MenuAction.COPY,
-                        appearance.actionStyle,
-                    ) {
-                        onCopy()
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.msg_copied),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                    if (copyable) {
+                        MessageAction(
+                            stringResource(R.string.action_copy),
+                            MenuAction.COPY,
+                            appearance.actionStyle,
+                        ) {
+                            onCopy()
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.msg_copied),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                        MessageAction(
+                            stringResource(R.string.msg_action_copy_markdown),
+                            MenuAction.COPY_MARKDOWN,
+                            appearance.actionStyle,
+                        ) {
+                            onCopyMarkdown()
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.msg_copied_markdown),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                        // 与长按菜单里的「选择文本」是同一个入口，两处都要先询问一次。
+                        // 进入选择态后这条消息下方的按钮会换成「完成选择」，
+                        // 用户未必知道往哪找，所以进态的就近提示由调用方在确认之后给出。
+                        MessageAction(
+                            stringResource(R.string.msg_action_select_text),
+                            MenuAction.SELECT_TEXT,
+                            appearance.actionStyle,
+                        ) {
+                            onRequestSelect()
+                        }
                     }
-                    MessageAction(
-                        stringResource(R.string.msg_action_copy_markdown),
-                        MenuAction.COPY_MARKDOWN,
-                        appearance.actionStyle,
-                    ) {
-                        onCopyMarkdown()
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.msg_copied_markdown),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                    // 与长按菜单里的「选择文本」是同一个入口，两处都要先询问一次。
-                    // 进入选择态后这条消息下方的按钮会换成「完成选择」，
-                    // 用户未必知道往哪找，所以进态的就近提示由调用方在确认之后给出。
-                    MessageAction(
-                        stringResource(R.string.msg_action_select_text),
-                        MenuAction.SELECT_TEXT,
-                        appearance.actionStyle,
-                    ) {
-                        onRequestSelect()
+                    if (canFork) {
+                        MessageAction(
+                            stringResource(R.string.chatmsg_action_fork),
+                            MenuAction.FORK,
+                            appearance.actionStyle,
+                        ) {
+                            onRequestFork()
+                        }
                     }
                 }
             }

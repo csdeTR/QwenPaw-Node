@@ -16,6 +16,7 @@ enum class MenuAction {
     COPY,
     COPY_MARKDOWN,
     SELECT_TEXT,
+    FORK,
     DONE_SELECTING,
     REFRESH,
     RENAME,
@@ -30,6 +31,8 @@ enum class MenuAction {
     GROUP,
     EXPORT,
     SET_ICON,
+    CHAT_FONT,
+    MESSAGE_DISPLAY,
 }
 
 /**
@@ -45,6 +48,7 @@ object MenuIcons {
         MenuAction.COPY -> QwenIcons.copy
         MenuAction.COPY_MARKDOWN -> QwenIcons.fileCode
         MenuAction.SELECT_TEXT -> QwenIcons.alignLeft
+        MenuAction.FORK -> QwenIcons.gitFork
         MenuAction.DONE_SELECTING -> QwenIcons.check
         MenuAction.REFRESH -> QwenIcons.refresh
         MenuAction.RENAME -> QwenIcons.pencil
@@ -59,6 +63,8 @@ object MenuIcons {
         MenuAction.GROUP -> QwenIcons.tag
         MenuAction.EXPORT -> QwenIcons.share
         MenuAction.SET_ICON -> QwenIcons.star
+        MenuAction.CHAT_FONT -> QwenIcons.palette
+        MenuAction.MESSAGE_DISPLAY -> QwenIcons.messageSquare
     }
 
     /**

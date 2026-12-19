@@ -26,27 +26,40 @@ class SettingsNavigationTest {
 
     @Test
     fun profileEntryRootExitsSettings() {
-        assertNull(settingsBackTarget(SettingsPage.PROFILE, true))
-        assertEquals(SettingsPage.MAIN, settingsBackTarget(SettingsPage.PROFILE, false))
+        assertNull(settingsBackTarget(SettingsPage.PROFILE, SettingsPage.PROFILE))
+        assertEquals(SettingsPage.MAIN, settingsBackTarget(SettingsPage.PROFILE, null))
         // 一级列表本身总是退出设置，与是否入口根无关。
-        assertNull(settingsBackTarget(SettingsPage.MAIN, true))
-        assertNull(settingsBackTarget(SettingsPage.MAIN, false))
+        assertNull(settingsBackTarget(SettingsPage.MAIN, SettingsPage.MAIN))
+        assertNull(settingsBackTarget(SettingsPage.MAIN, null))
+    }
+
+    @Test
+    fun chatSettingsEntryRootsExitToChat() {
+        assertNull(settingsBackTarget(SettingsPage.MESSAGES, SettingsPage.MESSAGES))
+        assertNull(
+            settingsBackTarget(SettingsPage.APPEARANCE_PREVIEW, SettingsPage.APPEARANCE_PREVIEW),
+        )
+        assertEquals(SettingsPage.MAIN, settingsBackTarget(SettingsPage.MESSAGES, null))
+        assertEquals(
+            SettingsPage.APPEARANCE,
+            settingsBackTarget(SettingsPage.APPEARANCE_PREVIEW, null),
+        )
     }
 
     @Test
     fun backTargetIsSharedByTopBarAndSystemBack() {
-        assertEquals(SettingsPage.SERVER, settingsBackTarget(SettingsPage.TRUSTED, false))
+        assertEquals(SettingsPage.SERVER, settingsBackTarget(SettingsPage.TRUSTED, null))
         assertEquals(
             SettingsPage.APPEARANCE,
-            settingsBackTarget(SettingsPage.APPEARANCE_PREVIEW, false),
+            settingsBackTarget(SettingsPage.APPEARANCE_PREVIEW, null),
         )
-        assertEquals(SettingsPage.MAIN, settingsBackTarget(SettingsPage.APPEARANCE, false))
-        assertEquals(SettingsPage.MAIN, settingsBackTarget(SettingsPage.SERVER, false))
-        assertEquals(SettingsPage.ADD_MODE, settingsBackTarget(SettingsPage.ADD_FORM, false))
-        assertEquals(SettingsPage.ADD_MODE, settingsBackTarget(SettingsPage.ADD_WIZARD, false))
+        assertEquals(SettingsPage.MAIN, settingsBackTarget(SettingsPage.APPEARANCE, null))
+        assertEquals(SettingsPage.MAIN, settingsBackTarget(SettingsPage.SERVER, null))
+        assertEquals(SettingsPage.ADD_MODE, settingsBackTarget(SettingsPage.ADD_FORM, null))
+        assertEquals(SettingsPage.ADD_MODE, settingsBackTarget(SettingsPage.ADD_WIZARD, null))
         // 添加与编辑的入口都在服务器页，返回必须回 SERVER 才能走 pop 转场。
-        assertEquals(SettingsPage.SERVER, settingsBackTarget(SettingsPage.ADD_MODE, false))
-        assertEquals(SettingsPage.SERVER, settingsBackTarget(SettingsPage.EDIT, false))
+        assertEquals(SettingsPage.SERVER, settingsBackTarget(SettingsPage.ADD_MODE, null))
+        assertEquals(SettingsPage.SERVER, settingsBackTarget(SettingsPage.EDIT, null))
     }
 
     @Test
