@@ -7,24 +7,63 @@ class FakeSharedPreferences : SharedPreferences {
 
     private val data = mutableMapOf<String, Any?>()
 
-    override fun getAll(): MutableMap<String, *> = data.toMutableMap()
+    /** 测试注入：模拟加密存储读取时的 AEADBadTagException / IOException 等。 */
+    var failReads: (() -> Throwable)? = null
+    var failWrites: (() -> Throwable)? = null
 
-    override fun getString(key: String, defValue: String?): String? =
-        data[key] as? String ?: defValue
+    private fun checkReads() {
+        failReads?.let { throw it.invoke() }
+    }
+
+    private fun checkWrites() {
+        failWrites?.let { throw it.invoke() }
+    }
+
+    override fun getAll(): MutableMap<String, *> {
+        checkReads()
+        return data.toMutableMap()
+    }
+
+    override fun getString(key: String, defValue: String?): String? {
+        checkReads()
+        return data[key] as? String ?: defValue
+    }
 
     @Suppress("UNCHECKED_CAST")
-    override fun getStringSet(key: String, defValues: MutableSet<String>?): MutableSet<String>? =
-        (data[key] as? MutableSet<String>) ?: defValues
+    override fun getStringSet(key: String, defValues: MutableSet<String>?): MutableSet<String>? {
+        checkReads()
+        return (data[key] as? MutableSet<String>) ?: defValues
+    }
 
-    override fun getInt(key: String, defValue: Int): Int = data[key] as? Int ?: defValue
-    override fun getLong(key: String, defValue: Long): Long = data[key] as? Long ?: defValue
-    override fun getFloat(key: String, defValue: Float): Float = data[key] as? Float ?: defValue
-    override fun getBoolean(key: String, defValue: Boolean): Boolean =
-        data[key] as? Boolean ?: defValue
+    override fun getInt(key: String, defValue: Int): Int {
+        checkReads()
+        return data[key] as? Int ?: defValue
+    }
 
-    override fun contains(key: String): Boolean = data.containsKey(key)
+    override fun getLong(key: String, defValue: Long): Long {
+        checkReads()
+        return data[key] as? Long ?: defValue
+    }
 
-    override fun edit(): SharedPreferences.Editor = Editor()
+    override fun getFloat(key: String, defValue: Float): Float {
+        checkReads()
+        return data[key] as? Float ?: defValue
+    }
+
+    override fun getBoolean(key: String, defValue: Boolean): Boolean {
+        checkReads()
+        return data[key] as? Boolean ?: defValue
+    }
+
+    override fun contains(key: String): Boolean {
+        checkReads()
+        return data.containsKey(key)
+    }
+
+    override fun edit(): SharedPreferences.Editor {
+        checkWrites()
+        return Editor()
+    }
 
     override fun registerOnSharedPreferenceChangeListener(
         listener: SharedPreferences.OnSharedPreferenceChangeListener?,
@@ -36,6 +75,7 @@ class FakeSharedPreferences : SharedPreferences {
 
     private inner class Editor : SharedPreferences.Editor {
         private val changes = mutableMapOf<String, Any?>()
+        private var clearRequested = false
 
         override fun putString(key: String, value: String?): SharedPreferences.Editor = apply {
             changes[key] = value
@@ -66,9 +106,17 @@ class FakeSharedPreferences : SharedPreferences {
             changes[key] = null
         }
 
-        override fun clear(): SharedPreferences.Editor = apply { changes.clear() }
+        override fun clear(): SharedPreferences.Editor = apply {
+            changes.clear()
+            clearRequested = true
+        }
 
         override fun commit(): Boolean {
+            checkWrites()
+            if (clearRequested) {
+                data.clear()
+                clearRequested = false
+            }
             changes.forEach { (key, value) ->
                 if (value == null) data.remove(key) else data[key] = value
             }

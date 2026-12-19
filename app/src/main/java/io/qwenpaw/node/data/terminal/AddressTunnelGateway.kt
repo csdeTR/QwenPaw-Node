@@ -159,7 +159,11 @@ class AddressTunnelGateway(
         }
         stopLocked()
         val target = buildTarget(instanceId, addressId, entry) ?: run {
-            _state.value = SshTunnelState.NeedCredential
+            _state.value = if (credentialStore.readFailed) {
+                SshTunnelState.Failed(Texts.get(R.string.tunnel_error_credential_read))
+            } else {
+                SshTunnelState.NeedCredential
+            }
             return StartOutcome.Failed
         }
         active = target
@@ -312,11 +316,11 @@ class AddressTunnelGateway(
         )
     }
 
-    /** 记住密码凭据；连接成功后由仓储调用，私钥不在此复制。 */
-    fun persistCredentials(instanceId: String, entry: AddressEntry) {
-        val spec = entry.tunnel ?: return
-        val password = spec.password?.takeIf { it.isNotBlank() } ?: return
-        credentialStore.save(
+    /** 记住密码凭据；连接成功后由仓储调用，私钥不在此复制。返回 false 表示本机安全存储写入失败。 */
+    fun persistCredentials(instanceId: String, entry: AddressEntry): Boolean {
+        val spec = entry.tunnel ?: return true
+        val password = spec.password?.takeIf { it.isNotBlank() } ?: return true
+        return credentialStore.save(
             instanceId,
             entry.id.takeIf { it.isNotBlank() } ?: tunnelAddressId(spec),
             TunnelCredential(auth = spec.auth, keyId = spec.keyId, password = password),

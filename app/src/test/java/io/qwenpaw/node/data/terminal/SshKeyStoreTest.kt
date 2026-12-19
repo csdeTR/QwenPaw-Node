@@ -49,6 +49,70 @@ class SshKeyStoreTest {
     }
 
     @Test
+    fun `read failure is reported and preserves stored keys`() {
+        val prefs = FakeSharedPreferences()
+        val store = SshKeyStore(prefs)
+        val meta = store.save("k", "KEY-BODY")!!
+        prefs.failReads = { java.io.IOException("AEAD failure") }
+
+        assertTrue(store.list().isEmpty())
+        assertTrue(store.readFailed)
+        assertNull(store.secret(meta.id))
+        assertFalse(store.delete(meta.id))
+
+        prefs.failReads = null
+        assertEquals(1, store.list().size)
+        assertEquals("KEY-BODY", store.secret(meta.id)!!.privateKey())
+    }
+
+    @Test
+    fun `explicit save recovers from unreadable index`() {
+        val prefs = FakeSharedPreferences()
+        val store = SshKeyStore(prefs)
+        val old = store.save("k", "KEY-BODY")!!
+        prefs.failReads = { java.io.IOException("AEAD failure") }
+        assertTrue(store.list().isEmpty())
+        assertTrue(store.readFailed)
+
+        val rebuilt = store.save("new", "NEW-KEY")!!
+        assertFalse(store.readFailed)
+        prefs.failReads = null
+        assertEquals(listOf(rebuilt.id), store.list().map { it.id })
+        assertEquals("NEW-KEY", store.secret(rebuilt.id)!!.privateKey())
+        assertEquals(1, store.list().size)
+    }
+
+    @Test
+    fun `malformed index reports read failure without overwriting`() {
+        val prefs = FakeSharedPreferences()
+        prefs.edit().putString("keys_json", "{not-json").apply()
+        val store = SshKeyStore(prefs)
+
+        assertTrue(store.list().isEmpty())
+        assertTrue(store.readFailed)
+        prefs.failWrites = { SecurityException("read-only") }
+        assertNull(store.save("k", "KEY-BODY"))
+        prefs.failWrites = null
+        assertEquals("{not-json", prefs.getString("keys_json", null))
+    }
+
+    @Test
+    fun `write failure returns failure and keeps existing data`() {
+        val prefs = FakeSharedPreferences()
+        val store = SshKeyStore(prefs)
+        val meta = store.save("k", "KEY-BODY")!!
+        prefs.failWrites = { SecurityException("read-only") }
+
+        assertNull(store.save("k2", "OTHER"))
+        assertFalse(store.delete(meta.id))
+        assertNull(store.save("k", "KEY-BODY"))
+
+        prefs.failWrites = null
+        assertEquals("k", store.list().single().label)
+        assertEquals("KEY-BODY", store.secret(meta.id)!!.privateKey())
+    }
+
+    @Test
     fun `fingerprint is stable and key dependent`() {
         assertEquals(sshKeyFingerprint("KEY-A"), sshKeyFingerprint("KEY-A\n"))
         assertFalse(sshKeyFingerprint("KEY-A") == sshKeyFingerprint("KEY-B"))

@@ -951,6 +951,19 @@ private fun QwenPawNav(
         }
     }
 
+    if (appState.storageDegraded) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.storage_degraded_title)) },
+            text = { Text(stringResource(R.string.storage_degraded_body)) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.resetDegradedStorage() }) {
+                    Text(stringResource(R.string.storage_degraded_reset))
+                }
+            },
+        )
+    }
+
     if (!appState.connected) {
         ConnectScreen(
             connecting = appState.connecting,

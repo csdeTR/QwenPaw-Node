@@ -34,6 +34,34 @@ class TunnelCredentialStoreTest {
     }
 
     @Test
+    fun readFailureIsReportedAndDoesNotDeleteStoredCredential() {
+        val prefs = FakeSharedPreferences()
+        val store = TunnelCredentialStore(prefs)
+        store.save("inst", "addr", TunnelCredential(password = "secret"))
+        prefs.failReads = { java.io.IOException("AEAD failure") }
+
+        assertNull(store.load("inst", "addr"))
+        assertTrue(store.readFailed)
+
+        prefs.failReads = null
+        assertEquals("secret", store.load("inst", "addr")!!.password)
+    }
+
+    @Test
+    fun writeFailureReturnsFalseAndKeepsStoredCredential() {
+        val prefs = FakeSharedPreferences()
+        val store = TunnelCredentialStore(prefs)
+        store.save("inst", "addr", TunnelCredential(password = "secret"))
+        prefs.failWrites = { SecurityException("read-only") }
+
+        assertFalse(store.save("inst", "addr", TunnelCredential(password = "new")))
+        assertFalse(store.delete("inst", "addr"))
+
+        prefs.failWrites = null
+        assertEquals("secret", store.load("inst", "addr")!!.password)
+    }
+
+    @Test
     fun unavailableStoreRefusesWrites() {
         val store = TunnelCredentialStore(null)
         assertFalse(store.available)

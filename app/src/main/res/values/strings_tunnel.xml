@@ -42,6 +42,7 @@
     <string name="tunnel_action_diagnostics">打开连接诊断</string>
 
     <string name="tunnel_error_probe_hostkey">无法读取主机指纹，请检查 SSH 地址与凭据</string>
+    <string name="tunnel_error_credential_read">读取本机隧道凭据失败，原凭据未删除；请重新填写 SSH 凭据后再连接</string>
     <string name="tunnel_error_no_free_port">端口区间内没有可用端口，请放宽区间</string>
     <string name="tunnel_error_forward_failed">SSH 已连接，但本机端口转发失败</string>
     <string name="tunnel_error_auth">SSH 认证失败</string>

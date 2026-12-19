@@ -46,14 +46,18 @@ fun SshKeysScreen(
     /** 退出动画期间为 false：不再响应返回键与顶栏返回。 */
     backEnabled: Boolean = true,
 ) {
+    val context = LocalContext.current
     var keys by remember { mutableStateOf(store.list()) }
     var pasteOpen by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<SshKeyMeta?>(null) }
     var labelInput by remember { mutableStateOf("") }
     var keyInput by remember { mutableStateOf("") }
     var passphraseInput by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
+    var error by remember {
+        mutableStateOf(
+            if (store.readFailed) context.getString(R.string.sshkeys_error_read_storage) else null,
+        )
+    }
     val scope = rememberCoroutineScope()
 
     fun add(label: String, key: String, passphrase: String?) {
@@ -253,8 +257,12 @@ fun SshKeysScreen(
             confirmLabel = stringResource(R.string.sshkeys_delete),
             undoable = false,
             onConfirm = {
-                store.delete(target.id)
-                keys = store.list()
+                if (store.delete(target.id)) {
+                    keys = store.list()
+                    error = null
+                } else {
+                    error = context.getString(R.string.sshkeys_error_delete)
+                }
                 deleteTarget = null
             },
             onDismiss = { deleteTarget = null },

@@ -20,31 +20,57 @@ class SshKeyStore internal constructor(
 
     constructor(context: Context) : this(open(context))
 
+    @Volatile
+    private var readFailedState: Boolean = false
+
     val available: Boolean get() = prefs != null
 
-    fun list(): List<SshKeyMeta> {
-        val raw = prefs?.getString(KEY_INDEX, null) ?: return emptyList()
-        return runCatching {
-            json.decodeFromString(metaListSerializer, raw)
-        }.getOrDefault(emptyList())
+    /** 读取失败后保持为 true，直到用户重新导入/重置；期间不覆盖原存储。 */
+    val readFailed: Boolean get() = readFailedState
+
+    private fun markReadFailed() {
+        readFailedState = true
     }
+
+    /** 读取失败返回 null；空存储返回空列表，两者必须分开以免写回时误删旧数据。 */
+    private fun readList(): List<SshKeyMeta>? {
+        val store = prefs ?: return null
+        val raw = runCatching { store.getString(KEY_INDEX, null) }.getOrElse {
+            markReadFailed()
+            return null
+        } ?: return emptyList()
+        return runCatching { json.decodeFromString(metaListSerializer, raw) }.getOrElse {
+            markReadFailed()
+            null
+        }
+    }
+
+    fun list(): List<SshKeyMeta> = readList().orEmpty()
 
     fun meta(id: String): SshKeyMeta? = list().firstOrNull { it.id == id }
 
     fun secret(id: String): SshKeySecret? {
         val store = prefs ?: return null
-        val key = store.getString(key(KEY_BODY, id), null)?.takeIf { it.isNotBlank() }
-            ?: return null
-        return SshKeySecret(
-            privateKey = key,
-            passphrase = store.getString(key(KEY_PASSPHRASE, id), null).takeIf { it?.isNotBlank() == true },
-        )
+        return runCatching {
+            val key = store.getString(key(KEY_BODY, id), null)?.takeIf { it.isNotBlank() }
+                ?: return@runCatching null
+            SshKeySecret(
+                privateKey = key,
+                passphrase = store.getString(key(KEY_PASSPHRASE, id), null)
+                    .takeIf { it?.isNotBlank() == true },
+            )
+        }.getOrElse {
+            markReadFailed()
+            null
+        }
     }
 
-    /** 返回写入后的元数据；存储不可用或私钥为空时返回 null。 */
+    /** 返回写入后的元数据；存储不可用、读取失败或写入失败时返回 null。 */
     fun save(label: String, privateKey: String, passphrase: String? = null): SshKeyMeta? {
         val store = prefs ?: return null
         if (privateKey.isBlank()) return null
+        // 读取失败时按空库重建：用户重新导入并保存是显式恢复动作，成功后清掉 readFailed。
+        val current = readList().orEmpty()
         val id = sshKeyId(privateKey)
         val meta = SshKeyMeta(
             id = id,
@@ -54,26 +80,34 @@ class SshKeyStore internal constructor(
             createdAt = System.currentTimeMillis(),
             needsPassphrase = !passphrase.isNullOrBlank(),
         )
-        val next = (list().filterNot { it.id == id } + meta).sortedByDescending { it.createdAt }
-        store.edit()
-            .putString(KEY_INDEX, json.encodeToString(metaListSerializer, next))
-            .putString(key(KEY_BODY, id), privateKey.trim())
-            .apply {
-                val pp = passphrase?.takeIf { it.isNotBlank() }
-                if (pp == null) remove(key(KEY_PASSPHRASE, id)) else putString(key(KEY_PASSPHRASE, id), pp)
-            }
-            .apply()
+        val next = (current.filterNot { it.id == id } + meta).sortedByDescending { it.createdAt }
+        val written = runCatching {
+            store.edit()
+                .putString(KEY_INDEX, json.encodeToString(metaListSerializer, next))
+                .putString(key(KEY_BODY, id), privateKey.trim())
+                .apply {
+                    val pp = passphrase?.takeIf { it.isNotBlank() }
+                    if (pp == null) remove(key(KEY_PASSPHRASE, id)) else putString(key(KEY_PASSPHRASE, id), pp)
+                }
+                .apply()
+        }.isSuccess
+        if (!written) return null
+        readFailedState = false
         return meta
     }
 
-    fun delete(id: String) {
-        val store = prefs ?: return
-        val next = list().filterNot { it.id == id }
-        store.edit()
-            .putString(KEY_INDEX, json.encodeToString(metaListSerializer, next))
-            .remove(key(KEY_BODY, id))
-            .remove(key(KEY_PASSPHRASE, id))
-            .apply()
+    /** 删除元数据与私钥；读取或写入失败时返回 false 且不覆盖原存储。 */
+    fun delete(id: String): Boolean {
+        val store = prefs ?: return false
+        val current = readList() ?: return false
+        val next = current.filterNot { it.id == id }
+        return runCatching {
+            store.edit()
+                .putString(KEY_INDEX, json.encodeToString(metaListSerializer, next))
+                .remove(key(KEY_BODY, id))
+                .remove(key(KEY_PASSPHRASE, id))
+                .apply()
+        }.isSuccess
     }
 
     private fun key(prefix: String, id: String): String = "$prefix|$id"

@@ -78,6 +78,8 @@ data class AppState(
     val connecting: Boolean = false,
     val connectError: String? = null,
     val connected: Boolean = false,
+    /** 本机加密实例存储读写失败，原文件保留，需用户显式重置后再添加实例。 */
+    val storageDegraded: Boolean = false,
     val serverLink: ServerLinkState = ServerLinkState.UNKNOWN,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** 应用界面语言标签（`zh-CN` 或语言包 tag）；null 表示用户尚未选择（仅全新安装）。 */
@@ -371,6 +373,7 @@ class AppViewModel(
     private val _state = MutableStateFlow(
         AppState(
             connected = repository.active() != null,
+            storageDegraded = repository.storageDegraded.value,
             // 已有实例的老用户静默迁移为简体中文；全新安装保持 null，由首屏要求选择。
             // 偏好指向的语言包已不存在（被删除或文件损坏）时同样回退简体中文并回写修复。
             appLanguage = run {
@@ -503,6 +506,11 @@ class AppViewModel(
         io.qwenpaw.node.log.RunLog.entries
 
     init {
+        scope.launch {
+            repository.storageDegraded.collect { degraded ->
+                _state.update { it.copy(storageDegraded = degraded) }
+            }
+        }
         // 冷启动时恢复上次的日志开关；进程重启后缓冲自然是空的，
         // 因此这里不需要 clear，打开即等于「从这次运行开始记录」。
         if (prefs.getBoolean(KEY_LOG_ENABLED, false)) {
@@ -563,6 +571,12 @@ class AppViewModel(
 
     val instances: StateFlow<List<InstanceConfig>> = repository.instances
     val activeId: StateFlow<String?> = repository.activeId
+
+    /** 仅在用户确认后清空损坏的本机实例存储，随后进入添加实例流程。 */
+    fun resetDegradedStorage() {
+        repository.resetStorage()
+        _state.update { it.copy(connected = false, storageDegraded = repository.storageDegraded.value) }
+    }
 
     /**
      * 上次打开的会话 id。

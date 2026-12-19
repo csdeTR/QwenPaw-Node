@@ -77,6 +77,55 @@ class SshProfileStoreTest {
     }
 
     @Test
+    fun `read failure reports unreadable and preserves profile and secret`() {
+        val prefs = FakeSharedPreferences()
+        val store = SshProfileStore(prefs)
+        store.save("inst", profile(), SshSecret("KEY", "pass"))
+        prefs.failReads = { java.io.IOException("AEAD failure") }
+
+        assertNull(store.load("inst"))
+        assertTrue(store.readFailed)
+        assertFalse(store.hasCredentials("inst", SshAuthType.KEY))
+        assertNull(store.secret("inst").privateKey())
+
+        prefs.failReads = null
+        assertEquals("10.0.0.2", store.load("inst")!!.addresses.single().host)
+        assertEquals("KEY", store.secret("inst").privateKey())
+    }
+
+    @Test
+    fun `explicit save after read failure replaces unreadable profile`() {
+        val prefs = FakeSharedPreferences()
+        val store = SshProfileStore(prefs)
+        store.save("inst", profile(), SshSecret("KEY", "pass"))
+        prefs.failReads = { java.io.IOException("AEAD failure") }
+
+        assertNull(store.load("inst"))
+        assertTrue(store.readFailed)
+        assertTrue(store.save("inst", profile().copy(shell = TerminalShell.DASH), SshSecret("NEW", null)))
+        assertFalse(store.readFailed)
+
+        prefs.failReads = null
+        assertEquals(TerminalShell.DASH, store.load("inst")!!.shell)
+        assertEquals("NEW", store.secret("inst").privateKey())
+    }
+
+    @Test
+    fun `write failure returns false and keeps existing profile`() {
+        val prefs = FakeSharedPreferences()
+        val store = SshProfileStore(prefs)
+        store.save("inst", profile(), SshSecret("KEY", null))
+        prefs.failWrites = { SecurityException("read-only") }
+
+        assertFalse(store.save("inst", profile().copy(shell = TerminalShell.DASH)))
+        assertFalse(store.save("inst", profile(), SshSecret("NEW", null)))
+
+        prefs.failWrites = null
+        assertEquals(TerminalShell.BASH, store.load("inst")!!.shell)
+        assertEquals("KEY", store.secret("inst").privateKey())
+    }
+
+    @Test
     fun `unavailable store refuses writes`() {
         val store = SshProfileStore(null)
         assertFalse(store.available)

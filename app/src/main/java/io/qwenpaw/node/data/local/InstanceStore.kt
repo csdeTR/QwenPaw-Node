@@ -285,10 +285,18 @@ interface InstanceStorage {
     /** false 表示 Keystore 不可用、已降级为普通存储；此时不得持久化任何凭据。 */
     val secureStorage: Boolean get() = true
 
+    /**
+     * 加密存储读写失败后进入降级态：此时不覆盖原文件，等用户显式 [reset]。
+     */
+    val degraded: Boolean get() = false
+
     fun load(): List<InstanceConfig>
     fun save(instances: List<InstanceConfig>)
     fun activeId(): String?
     fun setActiveId(id: String?)
+
+    /** 用户确认重置损坏的本机实例存储；未降级的实现无需处理。 */
+    fun reset() {}
 }
 
 /**
@@ -297,36 +305,50 @@ interface InstanceStorage {
  * token 写入 EncryptedSharedPreferences（由 Android Keystore 派生主密钥），
  * 明文只存在于内存中的 [InstanceConfig]。
  */
-class InstanceStore(context: Context) : InstanceStorage {
+class InstanceStore internal constructor(
+    initialPrefs: SharedPreferences?,
+    secure: Boolean,
+    private val appContext: Context? = null,
+) : InstanceStorage {
 
-    private val storage: Pair<SharedPreferences, Boolean> = runCatching {
-        val masterKey = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        val prefs = EncryptedSharedPreferences.create(
-            context,
-            "qwenpaw_instances",
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        ) as SharedPreferences
-        prefs to true
-    }.getOrElse {
-        // 极少数机型 Keystore 异常时降级到普通存储，保证应用可用。
-        // 但凭据不能跟着降级：明文落盘的 token/反代密码等于把实例交出去。
-        context.getSharedPreferences("qwenpaw_instances_fallback", Context.MODE_PRIVATE) to false
-    }
+    @Volatile
+    private var prefs: SharedPreferences? = initialPrefs
 
-    private val prefs: SharedPreferences = storage.first
+    @Volatile
+    private var secureStorageState: Boolean = secure
 
-    override val secureStorage: Boolean = storage.second
+    private constructor(opened: Pair<SharedPreferences?, Boolean>, context: Context) :
+        this(opened.first, opened.second, context)
+
+    constructor(context: Context) : this(openWithFallback(context), context.applicationContext)
+
+    @Volatile
+    private var degradedState: Boolean = false
+
+    override val secureStorage: Boolean get() = secureStorageState
+
+    override val degraded: Boolean get() = degradedState
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
+    private fun markDegraded() {
+        degradedState = true
+    }
+
     override fun load(): List<InstanceConfig> {
-        val raw = prefs.getString(KEY_INSTANCES, null) ?: return emptyList()
-        val parsed = runCatching { json.decodeFromString<List<InstanceConfig>>(raw) }
-            .getOrDefault(emptyList())
+        val store = prefs ?: run {
+            markDegraded()
+            return emptyList()
+        }
+        if (degradedState) return emptyList()
+        val raw = runCatching { store.getString(KEY_INSTANCES, null) }.getOrElse {
+            markDegraded()
+            return emptyList()
+        } ?: return emptyList()
+        val parsed = runCatching { json.decodeFromString<List<InstanceConfig>>(raw) }.getOrElse {
+            markDegraded()
+            return emptyList()
+        }
         // 读出后立刻迁移旧字段，之后内存与磁盘都只有 baseUrls 一种形态。
         val migrated = parsed.map { it.migrated() }
         val safe = if (secureStorage) migrated else stripSecrets(migrated)
@@ -335,21 +357,88 @@ class InstanceStore(context: Context) : InstanceStorage {
     }
 
     override fun save(instances: List<InstanceConfig>) {
+        val store = prefs ?: run {
+            markDegraded()
+            return
+        }
+        if (degradedState) return
         // 落盘前统一清掉旧字段：新版本只写 baseUrls。
         val clean = instances.map { it.migrated() }
         val safe = if (secureStorage) clean else stripSecrets(clean)
-        prefs.edit().putString(KEY_INSTANCES, json.encodeToString(safe)).apply()
+        runCatching {
+            store.edit().putString(KEY_INSTANCES, json.encodeToString(safe)).apply()
+        }.onFailure { markDegraded() }
     }
 
-    override fun activeId(): String? = prefs.getString(KEY_ACTIVE, null)
+    override fun activeId(): String? {
+        val store = prefs ?: run {
+            markDegraded()
+            return null
+        }
+        if (degradedState) return null
+        return runCatching { store.getString(KEY_ACTIVE, null) }.getOrElse {
+            markDegraded()
+            null
+        }
+    }
 
     override fun setActiveId(id: String?) {
-        prefs.edit().apply { if (id == null) remove(KEY_ACTIVE) else putString(KEY_ACTIVE, id) }.apply()
+        val store = prefs ?: run {
+            markDegraded()
+            return
+        }
+        if (degradedState) return
+        runCatching {
+            store.edit().apply {
+                if (id == null) remove(KEY_ACTIVE) else putString(KEY_ACTIVE, id)
+            }.apply()
+        }.onFailure { markDegraded() }
+    }
+
+    override fun reset() {
+        val cleared = runCatching {
+            val context = appContext
+            if (context != null) {
+                // 加密偏好的 clear() 在密文损坏时可能仍尝试解密；直接删文件后重新建空库。
+                context.deleteSharedPreferences(PREFS_ENCRYPTED)
+                context.deleteSharedPreferences(PREFS_FALLBACK)
+                val opened = openWithFallback(context)
+                prefs = opened.first
+                secureStorageState = opened.second
+            } else {
+                prefs?.edit()?.clear()?.apply()
+            }
+        }.isSuccess
+        if (cleared) degradedState = false else markDegraded()
     }
 
     companion object {
         private const val KEY_INSTANCES = "instances_json"
         private const val KEY_ACTIVE = "active_instance"
+        private const val PREFS_ENCRYPTED = "qwenpaw_instances"
+        private const val PREFS_FALLBACK = "qwenpaw_instances_fallback"
+
+        private fun openWithFallback(context: Context): Pair<SharedPreferences?, Boolean> {
+            val encrypted = runCatching {
+                val masterKey = MasterKey.Builder(context)
+                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                    .build()
+                val prefs = EncryptedSharedPreferences.create(
+                    context,
+                    PREFS_ENCRYPTED,
+                    masterKey,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+                ) as SharedPreferences
+                prefs to true
+            }.getOrNull()
+            if (encrypted != null) return encrypted
+            // 极少数机型 Keystore 异常时降级到普通存储，保证应用可用。
+            // 但凭据不能跟着降级：明文落盘的 token/反代密码等于把实例交出去。
+            return runCatching {
+                context.getSharedPreferences(PREFS_FALLBACK, Context.MODE_PRIVATE) to false
+            }.getOrNull() ?: (null to false)
+        }
 
         /**
          * 普通存储只保留非敏感字段。

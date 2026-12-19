@@ -29,25 +29,48 @@ class TunnelCredentialStore internal constructor(
 
     constructor(context: Context) : this(open(context))
 
+    @Volatile
+    private var readFailedState: Boolean = false
+
     val available: Boolean get() = prefs != null
 
+    /** 读取失败后为 true；隧道需要重新填写凭据，原配置不删除。 */
+    val readFailed: Boolean get() = readFailedState
+
+    private fun markReadFailed() {
+        readFailedState = true
+    }
+
     fun load(instanceId: String, addressId: String): TunnelCredential? {
-        val raw = prefs?.getString(key(instanceId, addressId), null) ?: return null
+        val store = prefs ?: return null
+        val raw = runCatching { store.getString(key(instanceId, addressId), null) }.getOrElse {
+            markReadFailed()
+            return null
+        } ?: return null
         return runCatching {
             json.decodeFromString<TunnelCredential>(raw)
-        }.getOrNull()
+        }.getOrElse {
+            markReadFailed()
+            null
+        }
     }
 
     fun save(instanceId: String, addressId: String, credential: TunnelCredential): Boolean {
         val store = prefs ?: return false
-        store.edit()
-            .putString(key(instanceId, addressId), json.encodeToString(TunnelCredential.serializer(), credential))
-            .apply()
-        return true
+        val written = runCatching {
+            store.edit()
+                .putString(key(instanceId, addressId), json.encodeToString(TunnelCredential.serializer(), credential))
+                .apply()
+        }.isSuccess
+        if (written) readFailedState = false
+        return written
     }
 
-    fun delete(instanceId: String, addressId: String) {
-        prefs?.edit()?.remove(key(instanceId, addressId))?.apply()
+    fun delete(instanceId: String, addressId: String): Boolean {
+        val store = prefs ?: return false
+        return runCatching {
+            store.edit().remove(key(instanceId, addressId)).apply()
+        }.isSuccess
     }
 
     private fun key(instanceId: String, addressId: String): String = "cred|$instanceId|$addressId"

@@ -164,6 +164,22 @@ class InstanceRepository(
     private val _activeId = MutableStateFlow(store.activeId())
     val activeId: StateFlow<String?> = _activeId.asStateFlow()
 
+    /**
+     * 加密实例存储是否已降级（创建、读取或写入失败）。
+     *
+     * 降级期间不把空列表写回磁盘，原文件保留；用户需在提示中确认重置后再重新添加实例。
+     */
+    private val _storageDegraded = MutableStateFlow(store.degraded)
+    val storageDegraded: StateFlow<Boolean> = _storageDegraded.asStateFlow()
+
+    /** 重置损坏的本机实例存储，并重新读取为空列表。仅在用户显式确认后调用。 */
+    fun resetStorage() {
+        store.reset()
+        _instances.value = store.load()
+        _activeId.value = store.activeId()
+        _storageDegraded.value = store.degraded
+    }
+
     fun active(): InstanceConfig? =
         _instances.value.firstOrNull { it.id == _activeId.value } ?: _instances.value.firstOrNull()
 
@@ -1050,6 +1066,7 @@ class InstanceRepository(
     fun setActive(id: String) {
         _activeId.value = id
         store.setActiveId(id)
+        _storageDegraded.value = store.degraded
     }
 
     /** 让隧道与当前实际使用的连接路径保持一致；直接地址或其他实例不再保留隧道。 */
@@ -1129,6 +1146,7 @@ class InstanceRepository(
     private fun persist(list: List<InstanceConfig>) {
         _instances.value = list
         store.save(list)
+        _storageDegraded.value = store.degraded
     }
 
     companion object {

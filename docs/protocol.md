@@ -73,7 +73,9 @@ nginx / openresty 的 `auth_basic` 从 `Authorization: Basic …` 取值，QwenP
 
 ### 客户端存储
 
-token 与实例凭据存放在 `EncryptedSharedPreferences` 中，密钥由 Android Keystore 托管。部分设备在 Keystore 初始化时会抛出异常（常见于系统刚恢复出厂或生物识别凭据被重置），因此实现上保留了降级路径：捕获该异常后改用普通 `SharedPreferences` 存储。降级意味着凭据以明文落盘，这是可用性优先于机密性的取舍，只在此类设备上发生。
+token 与实例凭据存放在 `EncryptedSharedPreferences` 中，密钥由 Android Keystore 托管。部分设备在 Keystore 初始化时会抛出异常（常见于系统刚恢复出厂或生物识别凭据被重置），此时实例存储降级为普通 `SharedPreferences`：只保留地址与账号名等非敏感字段，`token` 与 `basicPassword` 一律剥离不落盘，界面提示用户重新输入凭据。
+
+**加密存储读取或写入失败不使应用崩溃。** 实例存储创建、读取或写入异常时进入降级态并保留原文件，启动时弹窗提示，只有用户显式重置后才删除并重建空库，期间不自动写回默认实例。SSH 私钥库、SSH 直连配置与地址级隧道凭据的读取失败按「未配置 / 需重新填写」处理并提示，读取与写入异常不抛出，原内容在显式保存前不删除；用户重新填写并保存后可恢复，写入失败由界面提示。除上述 Keystore 初始化失败后的实例普通存储降级外，SSH 凭据不降级到明文。
 
 反向代理的 Basic 账号与密码同样存在这份加密偏好里（`basicUser` / `basicPassword`），与 QwenPaw 的 `username` / `token` 是两套独立字段。**两个都非空才生效**：只填一项视为未配置，让请求直接打到服务端，而不是拿半组凭据反复撞 401。
 

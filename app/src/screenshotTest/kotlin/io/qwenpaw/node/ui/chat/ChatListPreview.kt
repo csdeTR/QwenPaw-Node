@@ -30,6 +30,7 @@ private val previewChats = listOf(
 fun ChatListPreview() {
     PreviewShell {
         ChatListScreen(
+            instanceId = "preview",
             chats = previewChats,
             loading = false,
             onOpen = {},
@@ -47,6 +48,7 @@ fun ChatListPreview() {
 fun ChatListEmptyPreview() {
     PreviewShell {
         ChatListScreen(
+            instanceId = "preview",
             chats = emptyList(),
             loading = false,
             onOpen = {},

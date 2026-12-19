@@ -67,6 +67,7 @@ fun SshProfileScreen(
     instanceId: String,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
     var profile by remember(instanceId) { mutableStateOf(store.load(instanceId) ?: SshProfile()) }
     var keyInput by remember { mutableStateOf("") }
     var passphraseInput by remember { mutableStateOf("") }
@@ -85,14 +86,20 @@ fun SshProfileScreen(
     }
     var editing by remember { mutableStateOf<SshAddress?>(null) }
     var adding by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var messageError by remember { mutableStateOf(false) }
+    var message by remember {
+        val failedOnRead = store.readFailed || keyStore.readFailed
+        mutableStateOf(
+            if (failedOnRead) context.getString(R.string.sshprofile_storage_read_failed) else null,
+        )
+    }
+    var messageError by remember {
+        mutableStateOf(store.readFailed || keyStore.readFailed)
+    }
     var testing by remember { mutableStateOf(false) }
     var testNote by remember { mutableStateOf<String?>(null) }
     val testScope = rememberCoroutineScope()
     val passphraseVisibility = rememberSecretVisibility()
     val passwordVisibility = rememberSecretVisibility()
-    val context = LocalContext.current
 
     /**
      * 本次可用的凭据：新输入优先，留空时回落到已保存的那一项。
@@ -152,7 +159,12 @@ fun SshProfileScreen(
                 privateKey = keyInput,
                 passphrase = passphraseInput.takeIf { it.isNotBlank() },
             )
-            if (imported != null) profile = profile.copy(keyId = imported.id)
+            if (imported == null) {
+                message = context.getString(R.string.sshprofile_key_save_failed)
+                messageError = true
+                return
+            }
+            profile = profile.copy(keyId = imported.id)
         }
         val secret = draftSecret()
         if (secret == null) {
@@ -324,6 +336,9 @@ fun SshProfileScreen(
                             profile = profile.copy(keyId = saved.id)
                             message = context.getString(R.string.sshprofile_key_store_imported)
                             messageError = false
+                        } else {
+                            message = context.getString(R.string.sshprofile_key_save_failed)
+                            messageError = true
                         }
                     },
                 )

@@ -19,61 +19,95 @@ class SshProfileStore internal constructor(
 
     constructor(context: Context) : this(open(context))
 
+    @Volatile
+    private var readFailedState: Boolean = false
+
     val available: Boolean get() = prefs != null
 
-    fun load(instanceId: String): SshProfile? {
-        val raw = prefs?.getString(key("profile", instanceId), null) ?: return null
-        return runCatching { json.decodeFromString<SshProfile>(raw) }.getOrNull()
+    /** 读取失败后为 true；界面据此提示重新填写，原配置不删除。 */
+    val readFailed: Boolean get() = readFailedState
+
+    private fun markReadFailed() {
+        readFailedState = true
     }
 
-    /** 返回 false 表示本机安全存储不可用，调用方应禁用直连。 */
+    fun load(instanceId: String): SshProfile? {
+        val store = prefs ?: return null
+        val raw = runCatching { store.getString(key("profile", instanceId), null) }.getOrElse {
+            markReadFailed()
+            return null
+        } ?: return null
+        return runCatching { json.decodeFromString<SshProfile>(raw) }.getOrElse {
+            markReadFailed()
+            null
+        }
+    }
+
+    /** 返回 false 表示本机安全存储不可用或写入失败，调用方应禁用直连。 */
     fun save(instanceId: String, profile: SshProfile, secret: SshSecret? = null): Boolean {
         val store = prefs ?: return false
-        val editor = store.edit()
-        editor.putString(
-            key("profile", instanceId),
-            json.encodeToString(SshProfile.serializer(), profile),
-        )
-        if (secret != null) {
-            when (profile.auth) {
-                SshAuthType.KEY -> {
-                    putOrRemove(editor, key("key", instanceId), secret.privateKey())
-                    putOrRemove(editor, key("passphrase", instanceId), secret.passphrase())
-                    editor.remove(key("password", instanceId))
-                }
-                SshAuthType.PASSWORD -> {
-                    putOrRemove(editor, key("password", instanceId), secret.password())
-                    editor.remove(key("key", instanceId))
-                    editor.remove(key("passphrase", instanceId))
+        return runCatching {
+            val editor = store.edit()
+            editor.putString(
+                key("profile", instanceId),
+                json.encodeToString(SshProfile.serializer(), profile),
+            )
+            if (secret != null) {
+                when (profile.auth) {
+                    SshAuthType.KEY -> {
+                        putOrRemove(editor, key("key", instanceId), secret.privateKey())
+                        putOrRemove(editor, key("passphrase", instanceId), secret.passphrase())
+                        editor.remove(key("password", instanceId))
+                    }
+                    SshAuthType.PASSWORD -> {
+                        putOrRemove(editor, key("password", instanceId), secret.password())
+                        editor.remove(key("key", instanceId))
+                        editor.remove(key("passphrase", instanceId))
+                    }
                 }
             }
-        }
-        editor.apply()
-        return true
+            editor.apply()
+        }.isSuccess.also { if (it) readFailedState = false }
     }
 
-    fun secret(instanceId: String): SshSecret = SshSecret(
-        privateKey = prefs?.getString(key("key", instanceId), null),
-        passphrase = prefs?.getString(key("passphrase", instanceId), null),
-        password = prefs?.getString(key("password", instanceId), null),
-    )
+    fun secret(instanceId: String): SshSecret {
+        val store = prefs ?: return SshSecret(privateKey = null, passphrase = null, password = null)
+        return runCatching {
+            SshSecret(
+                privateKey = store.getString(key("key", instanceId), null),
+                passphrase = store.getString(key("passphrase", instanceId), null),
+                password = store.getString(key("password", instanceId), null),
+            )
+        }.getOrElse {
+            markReadFailed()
+            SshSecret(privateKey = null, passphrase = null, password = null)
+        }
+    }
 
     fun hasCredentials(instanceId: String, auth: SshAuthType): Boolean {
         val store = prefs ?: return false
-        return when (auth) {
-            SshAuthType.KEY -> !store.getString(key("key", instanceId), null).isNullOrBlank()
-            SshAuthType.PASSWORD ->
-                !store.getString(key("password", instanceId), null).isNullOrBlank()
+        return runCatching {
+            when (auth) {
+                SshAuthType.KEY -> !store.getString(key("key", instanceId), null).isNullOrBlank()
+                SshAuthType.PASSWORD ->
+                    !store.getString(key("password", instanceId), null).isNullOrBlank()
+            }
+        }.getOrElse {
+            markReadFailed()
+            false
         }
     }
 
     fun delete(instanceId: String) {
-        prefs?.edit()
-            ?.remove(key("profile", instanceId))
-            ?.remove(key("key", instanceId))
-            ?.remove(key("passphrase", instanceId))
-            ?.remove(key("password", instanceId))
-            ?.apply()
+        val store = prefs ?: return
+        runCatching {
+            store.edit()
+                .remove(key("profile", instanceId))
+                .remove(key("key", instanceId))
+                .remove(key("passphrase", instanceId))
+                .remove(key("password", instanceId))
+                .apply()
+        }
     }
 
     private fun putOrRemove(editor: SharedPreferences.Editor, key: String, value: String?) {
