@@ -6,8 +6,6 @@ import io.qwenpaw.node.data.remote.QwenPawApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -23,19 +21,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.Collections
+import io.qwenpaw.node.MainDispatcherRule
+import org.junit.Rule
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class SecurityScannerTest {
 
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
     @Before
     fun setUp() {
         TestTexts.install()
-        Dispatchers.setMain(Dispatchers.Unconfined)
-    }
-
-    @After
-    fun tearDown() {
-        Dispatchers.resetMain()
     }
 
     @Test
@@ -109,9 +106,12 @@ class SecurityScannerTest {
             }
         }
         server.start()
+        var viewModel: SettingsConfigViewModel? = null
         try {
             val conn = Connection(server.url("/").toString().trimEnd('/'), null, "agent-1")
-            val viewModel = SettingsConfigViewModel(QwenPawApi(), { conn })
+            val vm = SettingsConfigViewModel(QwenPawApi(), { conn })
+            viewModel = vm
+            val viewModel = vm
             viewModel.addSkillWhitelist(
                 SkillScanRecord(
                     index = 0,
@@ -140,7 +140,8 @@ class SecurityScannerTest {
             assertTrue(viewModel.security.value.scanRecords.isEmpty())
             assertFalse(viewModel.security.value.saving)
         } finally {
-            server.shutdown()
+            viewModel?.close()
+            mainDispatcherRule.onReset { server.shutdown() }
         }
     }
 }

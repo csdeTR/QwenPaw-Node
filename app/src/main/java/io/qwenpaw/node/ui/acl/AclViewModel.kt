@@ -9,6 +9,7 @@ import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.isMcpPluginUnavailable
 import io.qwenpaw.node.data.remote.QwenPawApi
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.cancel
 
 enum class AclTab { CHAT, MAIL }
 
@@ -60,7 +62,7 @@ data class AclUiState(
 class AclViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
-) {
+) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(AclUiState())
     val state: StateFlow<AclUiState> = _state.asStateFlow()
@@ -449,5 +451,10 @@ class AclViewModel(
     /** 切实例或智能体时清空：待审批与名单都按实例/智能体隔离。 */
     fun clear() {
         _state.value = AclUiState()
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 }

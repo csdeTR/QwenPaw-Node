@@ -6,8 +6,6 @@ import io.qwenpaw.node.data.remote.QwenPawApi
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -19,10 +17,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import io.qwenpaw.node.MainDispatcherRule
+import org.junit.Rule
+import io.qwenpaw.node.awaitCondition
 
 /** 缺插件时的安装面板与 console 强制启用。 */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChannelConfigLoadTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     private lateinit var server: MockWebServer
     private lateinit var viewModel: ChannelConfigViewModel
@@ -35,7 +39,6 @@ class ChannelConfigLoadTest {
     @Before
     fun setUp() {
         TestTexts.install()
-        Dispatchers.setMain(Dispatchers.Unconfined)
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -93,17 +96,12 @@ class ChannelConfigLoadTest {
 
     @After
     fun tearDown() {
-        viewModel.clear()
-        server.shutdown()
-        Dispatchers.resetMain()
+        mainDispatcherRule.onReset { server.shutdown() }
+        viewModel.close()
     }
 
     private fun waitUntil(name: String, timeoutMs: Long = 5_000, condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (!condition() && System.currentTimeMillis() < deadline) {
-            Thread.sleep(20)
-        }
-        assertTrue("$name not met in time", condition())
+        awaitCondition(timeoutMs, "$name not met in time", condition)
     }
 
     @Test

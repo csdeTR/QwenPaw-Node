@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -165,6 +166,21 @@ class VoiceInput(private val context: Context) {
     /** 录音已交出、开始上传。由调用方在拿到文件后立刻置位。 */
     fun markTranscribing() {
         _state.value = VoiceState.Transcribing
+    }
+
+    /**
+     * 宿主销毁时最终关闭：取消采集任务并终结内部作用域。
+     *
+     * 普通停止仍走 [stop]，让采集协程完成收尾。
+     */
+    fun close() {
+        cancelled = true
+        job?.cancel()
+        job = null
+        runCatching { record?.release() }
+        record = null
+        resetToIdle()
+        scope.cancel()
     }
 
     /** 回到空闲。上传结束（无论成败）或弹窗关闭后调用。 */

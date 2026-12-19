@@ -16,6 +16,7 @@ import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.chat.ModelChoice
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.cancel
 
 /** 两个可切换的作用域。`effective` 只读，不设切换入口。 */
 enum class ModelScope(val wire: String, @StringRes val titleRes: Int) {
@@ -203,7 +205,7 @@ data class ModelsUiState(
 class ModelsViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
-) {
+) : ScopedComponent {
     // 名字避开 `scope`：`setDefault` 的入参也叫 scope（模型作用域），同名会遮蔽这个字段。
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -348,6 +350,11 @@ class ModelsViewModel(
 
     fun clear() {
         _state.value = ModelsUiState()
+    }
+
+    override fun close() {
+        clear()
+        uiScope.cancel()
     }
 
     private data class Fetched(

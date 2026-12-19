@@ -11,8 +11,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -25,6 +23,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import io.qwenpaw.node.MainDispatcherRule
+import org.junit.Rule
 
 /**
  * 检查点页面的状态流转。
@@ -35,10 +35,11 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class CheckpointViewModelTest {
 
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
     private lateinit var server: MockWebServer
     private lateinit var vm: CheckpointViewModel
-    /** 承载 VM 协程的作用域；teardown 先取消它，避免残留协程与下一用例的 setMain 竞态。 */
-    private lateinit var vmScope: CoroutineScope
     private val routes = mutableMapOf<String, () -> MockResponse>()
 
     /**
@@ -55,7 +56,6 @@ class CheckpointViewModelTest {
     @Before
     fun setUp() {
         TestTexts.install()
-        Dispatchers.setMain(Dispatchers.Unconfined)
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -66,18 +66,13 @@ class CheckpointViewModelTest {
         }
         server.start()
         val conn = Connection(server.url("/").toString().trimEnd('/'), null, "agent-1")
-        vmScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        vm = CheckpointViewModel(api = QwenPawApi(), connection = { conn }, scope = vmScope)
+        vm = CheckpointViewModel(api = QwenPawApi(), connection = { conn })
     }
 
     @After
     fun tearDown() {
-        // 顺序要紧：先停 VM 协程与服务器，再重置 Main。
-        // 反过来会让残留协程在下一次 setMain 时仍访问 Dispatchers.Main，
-        // 触发「Dispatchers.Main is used concurrently with setting it」。
-        vmScope.cancel()
-        server.shutdown()
-        Dispatchers.resetMain()
+        mainDispatcherRule.onReset { server.shutdown() }
+        vm.close()
     }
 
     private suspend fun await(predicate: (CheckpointUiState) -> Boolean): CheckpointUiState =

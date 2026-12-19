@@ -13,6 +13,7 @@ import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -33,6 +34,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.coroutines.cancel
 
 /** 工具页状态。 */
 data class ToolsUiState(
@@ -325,7 +327,7 @@ internal val SHELL_EVASION_CHECKS = listOf(
 class SettingsConfigViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
-) {
+) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _tools = MutableStateFlow(ToolsUiState())
@@ -1394,6 +1396,11 @@ class SettingsConfigViewModel(
         _security.value = SecurityUiState()
         _serverSettings.value = ServerSettingsUiState()
         _voice.value = VoiceServerUiState()
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 }
 

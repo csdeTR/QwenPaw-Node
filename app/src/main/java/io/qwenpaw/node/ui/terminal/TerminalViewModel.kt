@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import kotlinx.coroutines.cancel
 
 data class TerminalTab(
     val id: String,
@@ -117,7 +118,7 @@ class TerminalViewModel(
     private val scope: CoroutineScope,
     /** 会话数量变化；用于前台服务与常驻通知。 */
     private val onSessionCountChanged: (Int) -> Unit = {},
-) {
+) : io.qwenpaw.node.ui.common.ScopedComponent {
     /**
      * Activity 重建后把环境指向新的 AppViewModel。
      *
@@ -413,6 +414,8 @@ class TerminalViewModel(
         }
         onSessionCountChanged(0)
     }
+
+    override fun close() = shutdown()
 
     private fun closeServerTerminal(tab: TerminalTab) {
         if (tab.source != TerminalSource.LOCAL || tab.terminalId == null) return

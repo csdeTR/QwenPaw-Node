@@ -22,6 +22,7 @@ import io.qwenpaw.node.ui.common.formatJsonObject
 import io.qwenpaw.node.ui.common.parseJsonObjectOrNull
 import io.qwenpaw.node.ui.common.secretWireValue
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +39,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.cancel
 
 enum class ModelsAdminTab { CONFIG, MODELS, POOL }
 
@@ -170,7 +172,7 @@ data class ModelsAdminUiState(
 class ModelsAdminViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
-) {
+) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(ModelsAdminUiState())
     val state: StateFlow<ModelsAdminUiState> = _state.asStateFlow()
@@ -743,6 +745,11 @@ class ModelsAdminViewModel(
     fun clear() {
         oauthJob?.cancel()
         _state.value = ModelsAdminUiState()
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 
     private fun headersToJson(headers: Map<String, String>?): JsonObject =

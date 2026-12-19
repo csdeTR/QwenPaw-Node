@@ -23,6 +23,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -547,6 +548,9 @@ private fun QwenPawNav(
     // 「Activity 被重建后文本丢失」的问题。
 
     val speech = remember(context) { io.qwenpaw.node.voice.VoiceInput(context) }
+    DisposableEffect(speech) {
+        onDispose { speech.close() }
+    }
     val transcriber = remember { io.qwenpaw.node.voice.ServerTranscriber(app.api) }
     // 端上识别能力由变体决定：full 有 sherpa，_no-sherpa 恒为不可用。
     val localAsr = app.localAsr

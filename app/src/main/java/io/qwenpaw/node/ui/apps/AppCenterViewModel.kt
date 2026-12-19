@@ -6,6 +6,7 @@ import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.cancel
 
 data class AppCenterUiState(
     val apps: List<PawAppDto> = emptyList(),
@@ -27,7 +29,7 @@ data class AppCenterUiState(
 class AppCenterViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
-) {
+) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(AppCenterUiState())
     val state: StateFlow<AppCenterUiState> = _state.asStateFlow()
@@ -60,5 +62,10 @@ class AppCenterViewModel(
 
     fun clear() {
         _state.value = AppCenterUiState()
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 }

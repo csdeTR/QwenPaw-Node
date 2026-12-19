@@ -3,6 +3,7 @@ package io.qwenpaw.node.ui.agents
 import io.qwenpaw.node.data.model.AgentBackendDto
 import io.qwenpaw.node.data.model.PoolSkillDto
 import io.qwenpaw.node.data.remote.ErrorText
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.cancel
 
 data class AgentCreateUiState(
     val draft: AgentCreateDraft = AgentCreateDraft(),
@@ -70,8 +72,12 @@ class AgentCreateViewModel(
     private val openSkills: suspend () -> List<PoolSkillDto>,
     private val openBackends: suspend () -> List<AgentBackendDto>,
     private val openAgentRaw: suspend (String) -> JsonObject = { error("Agent edit: not configured") },
-) {
+) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    override fun close() {
+        scope.cancel()
+    }
     private val _state = MutableStateFlow(AgentCreateUiState())
     val state: StateFlow<AgentCreateUiState> = _state.asStateFlow()
 

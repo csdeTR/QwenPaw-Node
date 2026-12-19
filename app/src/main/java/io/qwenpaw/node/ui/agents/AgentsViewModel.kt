@@ -8,6 +8,7 @@ import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.coroutines.cancel
 
 /** 列表里的一行：智能体本身加上它的运行时状态。 */
 data class AgentRow(
@@ -57,7 +59,7 @@ class AgentsViewModel(
     private val connection: () -> Connection?,
     private val onAgentDeleted: (String) -> Unit,
     private val onUseAgent: (String) -> Unit,
-) {
+) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow(AgentsUiState())
@@ -389,6 +391,11 @@ class AgentsViewModel(
 
     fun clear() {
         _state.value = AgentsUiState()
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 }
 

@@ -9,6 +9,7 @@ import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.cancel
 
 /**
  * 浏览器控制诊断页的状态。
@@ -61,7 +63,7 @@ class BrowserDiagnosticsViewModel(
     private val connection: () -> Connection?,
     /** 受信任地址与私网一样直接放行敏感修复；未受信任的公网地址要先过闸门。 */
     private val trustedHosts: () -> Set<String> = { emptySet() },
-) {
+) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(BrowserDiagnosticsUiState())
     val state: StateFlow<BrowserDiagnosticsUiState> = _state.asStateFlow()
@@ -268,6 +270,11 @@ class BrowserDiagnosticsViewModel(
     /** 切换实例/智能体时清空，避免旧实例的诊断结论留在页面上。 */
     fun clear() {
         _state.value = BrowserDiagnosticsUiState()
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 
     /**

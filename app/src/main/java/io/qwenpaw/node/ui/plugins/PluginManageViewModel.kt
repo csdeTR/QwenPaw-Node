@@ -8,6 +8,7 @@ import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.cancel
 
 private const val EMPTY_CONFIG = "{}"
 
@@ -88,7 +90,7 @@ data class PluginManageUiState(
 class PluginManageViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
-) {
+) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow(PluginManageUiState())
@@ -461,6 +463,11 @@ class PluginManageViewModel(
 
     fun clear() {
         _state.value = PluginManageUiState()
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 
     companion object {

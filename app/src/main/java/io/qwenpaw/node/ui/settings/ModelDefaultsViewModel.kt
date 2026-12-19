@@ -11,6 +11,7 @@ import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.chat.ModelChoice
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +31,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import kotlinx.coroutines.cancel
 
 /** 默认模型页的两个页签，与 Web 控制台一致。 */
 enum class DefaultsTab {
@@ -198,7 +200,7 @@ data class ModelDefaultsUiState(
 class ModelDefaultsViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
-) {
+) : ScopedComponent {
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow(ModelDefaultsUiState())
@@ -227,6 +229,11 @@ class ModelDefaultsViewModel(
 
     fun clear() {
         _state.value = ModelDefaultsUiState()
+    }
+
+    override fun close() {
+        clear()
+        uiScope.cancel()
     }
 
     fun refresh() {

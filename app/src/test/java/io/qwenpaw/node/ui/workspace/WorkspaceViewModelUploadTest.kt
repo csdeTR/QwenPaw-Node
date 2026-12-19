@@ -8,8 +8,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -25,12 +23,17 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.util.Collections
+import io.qwenpaw.node.MainDispatcherRule
+import org.junit.Rule
 
 /**
  * 上传编排：逐文件请求、部分失败、同名冲突暂停与重试、上限跳过、取消与清理。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorkspaceViewModelUploadTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     private lateinit var server: MockWebServer
     private lateinit var vm: WorkspaceViewModel
@@ -39,7 +42,6 @@ class WorkspaceViewModelUploadTest {
     @Before
     fun setUp() {
         TestTexts.install()
-        Dispatchers.setMain(Dispatchers.Unconfined)
         server = MockWebServer()
         server.start()
         val conn = Connection(server.url("/").toString().trimEnd('/'), null, "default")
@@ -54,8 +56,8 @@ class WorkspaceViewModelUploadTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
-        server.shutdown()
+        mainDispatcherRule.onReset { server.shutdown() }
+        vm.close()
         tempFiles.forEach { it.delete() }
     }
 

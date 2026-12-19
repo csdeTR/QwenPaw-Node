@@ -17,6 +17,7 @@ import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.data.stream.BackupJobStreamClient
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.workspace.DownloadSink
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.RequestBody
+import kotlinx.coroutines.cancel
 
 /** 导出进度。`total` 来自响应的 `Content-Length`，未知时为 null。 */
 data class BackupTransfer(val read: Long = 0, val total: Long? = null)
@@ -145,7 +147,7 @@ class BackupViewModel(
     private val downloadClient: DownloadClient,
     private val jobStream: BackupJobStreamClient = BackupJobStreamClient(api, QwenPawApi.streamClient()),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-) {
+) : ScopedComponent {
     private val _state = MutableStateFlow(BackupUiState())
     val state: StateFlow<BackupUiState> = _state.asStateFlow()
 
@@ -828,6 +830,11 @@ class BackupViewModel(
         importJob = null
         pendingImportBody = null
         _state.value = BackupUiState()
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 
     private fun backupError(e: Throwable): String = when {

@@ -8,6 +8,7 @@ import io.qwenpaw.node.data.remote.OffsetPage
 import io.qwenpaw.node.data.remote.PageLoad
 import io.qwenpaw.node.data.remote.PagedList
 import io.qwenpaw.node.data.remote.QwenPawApi
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.cancel
 
 /** 收件箱页的状态。 */
 data class InboxUiState(
@@ -60,7 +62,7 @@ class InboxViewModel(
     private val connection: () -> Connection?,
     /** 智能体筛选项的来源。失败时返回空列表，筛选项退化为「全部智能体」。 */
     private val loadAgents: suspend () -> List<AgentDto> = { emptyList() },
-) {
+) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow(InboxUiState())
@@ -284,6 +286,11 @@ class InboxViewModel(
         fetchedUnread = 0
         fetchedTotal = 0
         _state.value = InboxUiState()
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 
     private companion object {

@@ -6,8 +6,6 @@ import io.qwenpaw.node.data.remote.QwenPawApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -20,10 +18,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.Collections
+import io.qwenpaw.node.MainDispatcherRule
+import org.junit.Rule
 
 /** 语音页本地 Whisper 插件的启用、安装与状态回写。 */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class SettingsLocalWhisperViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     private lateinit var server: MockWebServer
     private lateinit var viewModel: SettingsConfigViewModel
@@ -34,7 +37,6 @@ class SettingsLocalWhisperViewModelTest {
     @Before
     fun setUp() {
         TestTexts.install()
-        Dispatchers.setMain(Dispatchers.Unconfined)
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -71,8 +73,8 @@ class SettingsLocalWhisperViewModelTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
-        server.shutdown()
+        mainDispatcherRule.onReset { server.shutdown() }
+        viewModel.close()
     }
 
     @Test

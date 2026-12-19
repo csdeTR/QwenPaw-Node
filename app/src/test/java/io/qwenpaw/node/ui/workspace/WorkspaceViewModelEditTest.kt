@@ -8,8 +8,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -28,6 +26,8 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.util.concurrent.TimeUnit
+import io.qwenpaw.node.MainDispatcherRule
+import org.junit.Rule
 
 /**
  * 编辑态与保存。重点是乐观锁：第一次保存必须带打开文件时的 etag，
@@ -36,13 +36,15 @@ import java.util.concurrent.TimeUnit
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorkspaceViewModelEditTest {
 
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
     private lateinit var server: MockWebServer
     private lateinit var vm: WorkspaceViewModel
 
     @Before
     fun setUp() {
         TestTexts.install()
-        Dispatchers.setMain(Dispatchers.Unconfined)
         server = MockWebServer()
         server.start()
         val conn = Connection(server.url("/").toString().trimEnd('/'), null, "default")
@@ -57,8 +59,8 @@ class WorkspaceViewModelEditTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
-        server.shutdown()
+        mainDispatcherRule.onReset { server.shutdown() }
+        vm.close()
     }
 
     private fun tree(entries: String): MockResponse = MockResponse().setBody(

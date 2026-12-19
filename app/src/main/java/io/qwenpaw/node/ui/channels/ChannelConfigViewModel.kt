@@ -22,6 +22,7 @@ import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.common.SecretDraft
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.cancel
 
 data class ChannelConfigUiState(
     val channelKey: String = "",
@@ -84,7 +86,7 @@ data class ChannelConfigUiState(
 class ChannelConfigViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
-) {
+) : ScopedComponent {
     private var scopeJob = SupervisorJob()
     private var scope = CoroutineScope(scopeJob + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(ChannelConfigUiState())
@@ -655,10 +657,7 @@ class ChannelConfigViewModel(
         _state.update { it.copy(error = null, notice = null) }
     }
 
-    fun clear() {
-        scopeJob.cancel()
-        scopeJob = SupervisorJob()
-        scope = CoroutineScope(scopeJob + Dispatchers.Main.immediate)
+    private fun resetState() {
         pollJob?.cancel()
         reloadJob?.cancel()
         repairJob?.cancel()
@@ -667,5 +666,17 @@ class ChannelConfigViewModel(
         repairJob = null
         _state.value = ChannelConfigUiState()
         pendingSave = null
+    }
+
+    fun clear() {
+        scopeJob.cancel()
+        scopeJob = SupervisorJob()
+        scope = CoroutineScope(scopeJob + Dispatchers.Main.immediate)
+        resetState()
+    }
+
+    override fun close() {
+        scopeJob.cancel()
+        resetState()
     }
 }

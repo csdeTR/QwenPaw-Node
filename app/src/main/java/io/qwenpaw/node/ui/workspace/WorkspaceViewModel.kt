@@ -17,6 +17,7 @@ import io.qwenpaw.node.data.remote.UploadConflictException
 import io.qwenpaw.node.data.remote.UploadConflictPolicy
 import io.qwenpaw.node.data.remote.WorkspaceRequestScope
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -36,6 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.io.OutputStream
+import kotlinx.coroutines.cancel
 
 /** 工作区的三个根。`param` 直接作为 `root` 查询参数。 */
 enum class WorkspaceRoot(val param: String, @StringRes val titleRes: Int) {
@@ -322,7 +324,7 @@ class WorkspaceViewModel(
     private val downloadClient: DownloadClient,
     private val network: NetworkMonitor? = null,
     private val decodeImage: (ByteArray) -> Bitmap? = ::decodeWorkspaceImage,
-) {
+) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow(WorkspaceUiState())
@@ -2240,6 +2242,11 @@ class WorkspaceViewModel(
         pendingConflicts = emptyList()
         uploadTarget = null
         _state.value = WorkspaceUiState()
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 
     private companion object {

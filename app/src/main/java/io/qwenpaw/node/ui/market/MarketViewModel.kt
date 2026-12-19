@@ -9,6 +9,7 @@ import io.qwenpaw.node.data.model.PluginCatalogDto
 import io.qwenpaw.node.data.model.PluginListItemDto
 import io.qwenpaw.node.data.model.PluginMarketEntryDto
 import io.qwenpaw.node.data.remote.Connection
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import io.qwenpaw.node.data.remote.ErrorText
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.cancel
 
 /** 市场页的两段。 */
 enum class MarketTab { SKILLS, PLUGINS }
@@ -123,7 +125,7 @@ class MarketViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
     private val linkResolver: MarketLinkResolver = MarketLinkResolver(),
-) {
+) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow(MarketUiState())
@@ -623,6 +625,11 @@ class MarketViewModel(
         pendingPluginSource = null
         pendingPluginUrl = null
         _state.value = MarketUiState()
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 
     /** 地址两侧的空白会让 `Uri.parse` 得出一个打不开的 URL。 */

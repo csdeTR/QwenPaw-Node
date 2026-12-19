@@ -9,8 +9,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -25,9 +23,14 @@ import org.junit.Before
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
+import io.qwenpaw.node.MainDispatcherRule
+import org.junit.Rule
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorkspaceViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     private lateinit var server: MockWebServer
     private lateinit var vm: WorkspaceViewModel
@@ -35,7 +38,6 @@ class WorkspaceViewModelTest {
     @Before
     fun setUp() {
         TestTexts.install()
-        Dispatchers.setMain(Dispatchers.Unconfined)
         server = MockWebServer()
         server.start()
         val conn = Connection(server.url("/").toString().trimEnd('/'), null, "default")
@@ -50,8 +52,8 @@ class WorkspaceViewModelTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
-        server.shutdown()
+        mainDispatcherRule.onReset { server.shutdown() }
+        vm.close()
     }
 
     private fun tree(

@@ -16,8 +16,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -39,11 +37,16 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.util.Collections
+import io.qwenpaw.node.MainDispatcherRule
+import org.junit.Rule
 
 /** 2.3.1 的 fork / steer / context_state 在 ViewModel 层的落点。 */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class ChatSteerForkViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     private lateinit var server: MockWebServer
     private lateinit var db: AppDatabase
@@ -72,7 +75,6 @@ class ChatSteerForkViewModelTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(Dispatchers.Unconfined)
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -139,14 +141,9 @@ class ChatSteerForkViewModelTest {
     @After
     fun tearDown() {
         collectJob.cancel()
-        runCatching {
-            val field = ChatViewModel::class.java.getDeclaredField("scope")
-            field.isAccessible = true
-            (field.get(viewModel) as CoroutineScope).cancel()
-        }
+        mainDispatcherRule.onReset { server.shutdown() }
+        viewModel.close()
         db.close()
-        Dispatchers.resetMain()
-        server.shutdown()
     }
 
     private fun connection() = Connection(server.url("/").toString().trimEnd('/'), token = null)

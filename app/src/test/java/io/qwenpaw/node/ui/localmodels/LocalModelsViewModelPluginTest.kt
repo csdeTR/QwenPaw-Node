@@ -5,8 +5,6 @@ import io.qwenpaw.node.data.remote.QwenPawApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -18,10 +16,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import io.qwenpaw.node.MainDispatcherRule
+import org.junit.Rule
 
 /** 本地模型页在 2.3.1 插件化后的门禁与安装引导。 */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class LocalModelsViewModelPluginTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     private lateinit var server: MockWebServer
     private lateinit var viewModel: LocalModelsViewModel
@@ -32,7 +35,6 @@ class LocalModelsViewModelPluginTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(Dispatchers.Unconfined)
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -81,9 +83,8 @@ class LocalModelsViewModelPluginTest {
 
     @After
     fun tearDown() {
-        viewModel.clear()
-        Dispatchers.resetMain()
-        server.shutdown()
+        mainDispatcherRule.onReset { server.shutdown() }
+        viewModel.close()
     }
 
     @Test

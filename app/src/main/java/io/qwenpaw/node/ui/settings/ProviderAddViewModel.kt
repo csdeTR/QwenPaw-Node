@@ -8,6 +8,7 @@ import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +21,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.cancel
 
 /**
  * 自定义提供商的协议。
@@ -114,7 +116,7 @@ data class ProviderAddUiState(
 class ProviderAddViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
-) {
+) : ScopedComponent {
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow(ProviderAddUiState())
@@ -139,6 +141,11 @@ class ProviderAddViewModel(
 
     fun clear() {
         _state.value = ProviderAddUiState()
+    }
+
+    override fun close() {
+        clear()
+        uiScope.cancel()
     }
 
     fun save() {

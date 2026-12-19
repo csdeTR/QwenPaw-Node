@@ -7,6 +7,7 @@ import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.workspace.EDIT_MAX_CHARS
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +28,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.cancel
 
 /** 活跃时段；两端均为 `HH:MM`，允许跨零点。 */
 data class HeartbeatActiveHours(val start: String, val end: String)
@@ -157,8 +159,12 @@ data class HeartbeatUiState(
 class HeartbeatViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
-) {
+) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    override fun close() {
+        scope.cancel()
+    }
 
     private val _state = MutableStateFlow(HeartbeatUiState())
     val state: StateFlow<HeartbeatUiState> = _state.asStateFlow()

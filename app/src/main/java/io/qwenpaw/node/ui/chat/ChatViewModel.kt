@@ -53,6 +53,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.util.UUID
+import kotlinx.coroutines.cancel
 
 private class StreamResyncRequired : Exception()
 
@@ -525,7 +526,7 @@ class ChatViewModel(
     private val chatIconStore: io.qwenpaw.node.avatar.ChatIconStore? = null,
     /** 应用级对话输出监控；测试与预览可为 null。 */
     private val outputMonitor: io.qwenpaw.node.notify.ChatOutputMonitor? = null,
-) {
+) : io.qwenpaw.node.ui.common.ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var streamJob: Job? = null
     private var pollJob: Job? = null
@@ -3228,6 +3229,20 @@ class ChatViewModel(
         pollJob?.cancel()
         pollJob = null
         closeToolStream()
+    }
+
+    /** 宿主销毁：取消全部长任务与作用域，不再重绑。 */
+    override fun close() {
+        streamJob?.cancel()
+        streamJob = null
+        pollJob?.cancel()
+        pollJob = null
+        saveDebounce?.cancel()
+        saveDebounce = null
+        searchJob?.cancel()
+        searchJob = null
+        closeToolStream()
+        scope.cancel()
     }
 
     private fun pushSnapshot() {

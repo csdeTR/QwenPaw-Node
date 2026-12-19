@@ -14,6 +14,7 @@ import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.cancel
 
 /** 检查点页面状态。工作区不是 git 仓库时 [writesDisabled] 为真，页面只读。 */
 data class CheckpointUiState(
@@ -80,7 +82,7 @@ class CheckpointViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-) {
+) : ScopedComponent {
     private val _state = MutableStateFlow(CheckpointUiState())
     val state: StateFlow<CheckpointUiState> = _state.asStateFlow()
 
@@ -529,6 +531,11 @@ class CheckpointViewModel(
         loadJob = null
         previewJob = null
         _state.value = CheckpointUiState()
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 
     private fun updateRestore(block: (CheckpointRestoreDraft) -> CheckpointRestoreDraft) {

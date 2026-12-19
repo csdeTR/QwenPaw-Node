@@ -10,6 +10,7 @@ import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.cancel
 
 enum class ImportStep { SOURCES, SCANNING, INVENTORY, REVIEW, RUNNING, RESULT }
 
@@ -59,7 +61,7 @@ class PortabilityViewModel(
     private val connection: () -> Connection?,
     /** 导入目标；空表示当前实例绑定的智能体。 */
     private var targetAgentId: String? = null,
-) {
+) : ScopedComponent {
     /** 连接同服务器同凭据，只把 agentId 换成导入目标。 */
     private fun conn(): Connection? {
         val base = connection() ?: return null
@@ -347,6 +349,11 @@ class PortabilityViewModel(
     }
 
     fun clear() = reset()
+
+    override fun close() {
+        clear()
+        scope.cancel()
+    }
 
     fun dismissNotice() {
         _state.update { it.copy(notice = null, error = null) }

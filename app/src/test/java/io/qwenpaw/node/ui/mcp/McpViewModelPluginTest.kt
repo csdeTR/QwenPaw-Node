@@ -6,8 +6,6 @@ import io.qwenpaw.node.data.remote.QwenPawApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -22,10 +20,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.Collections
+import io.qwenpaw.node.MainDispatcherRule
+import org.junit.Rule
 
 /** MCP 插件状态读取、安装、启用与更新。 */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class McpViewModelPluginTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     private lateinit var server: MockWebServer
     private lateinit var viewModel: McpViewModel
@@ -38,7 +41,6 @@ class McpViewModelPluginTest {
     @Before
     fun setUp() {
         TestTexts.install()
-        Dispatchers.setMain(Dispatchers.Unconfined)
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -79,8 +81,8 @@ class McpViewModelPluginTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
-        server.shutdown()
+        mainDispatcherRule.onReset { server.shutdown() }
+        viewModel.close()
     }
 
     @Test

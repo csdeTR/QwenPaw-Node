@@ -9,6 +9,7 @@ import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import kotlinx.coroutines.cancel
 
 /**
  * 用量统计页的状态。
@@ -62,7 +64,7 @@ class UsageViewModel(
     private val connection: () -> Connection?,
     /** 「今天」由外部给，便于单测固定日期。 */
     private val today: () -> LocalDate = { LocalDate.now() },
-) {
+) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow(UsageUiState())
@@ -162,5 +164,10 @@ class UsageViewModel(
     fun clear() {
         generation++
         _state.value = UsageUiState()
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 }

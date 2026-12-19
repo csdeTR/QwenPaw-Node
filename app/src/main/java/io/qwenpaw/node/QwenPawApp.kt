@@ -12,6 +12,7 @@ import io.qwenpaw.node.font.FontManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 
 /** 简单的手工依赖装配（项目规模不需要 DI 框架）。 */
 class QwenPawApp : Application() {
@@ -139,5 +140,13 @@ class QwenPawApp : Application() {
             },
         )
         io.qwenpaw.node.notify.TerminalSessionNotifier.stopAll = { terminal.shutdown() }
+    }
+
+    override fun onTerminate() {
+        // 应用进程销毁时结束应用级协程与终端会话。
+        if (::terminal.isInitialized) runCatching { terminal.close() }
+        io.qwenpaw.node.notify.TerminalSessionNotifier.stopAll = null
+        terminalScope.cancel()
+        super.onTerminate()
     }
 }

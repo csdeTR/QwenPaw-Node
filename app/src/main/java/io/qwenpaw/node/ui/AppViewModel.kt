@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.cancel
 
 /** 语音输入的触发方式。 */
 enum class VoiceTrigger {
@@ -342,6 +343,14 @@ class AppViewModel(
 ) : ViewModel() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** 本 ViewModel 创建的页面级组件；销毁时集中关闭，避免遗漏。 */
+    private val scopedChildren = mutableListOf<io.qwenpaw.node.ui.common.ScopedComponent>(chatViewModel)
+
+    private fun <T : io.qwenpaw.node.ui.common.ScopedComponent> own(child: T): T {
+        scopedChildren += child
+        return child
+    }
 
     private val bridgeGuideStore =
         appContext?.let { io.qwenpaw.node.data.plugin.BridgeGuideStore(it) }
@@ -2222,7 +2231,7 @@ class AppViewModel(
             loadAgents = {
                 repository.active()?.let { repository.agentsFor(it) } ?: emptyList()
             },
-        ).also { inboxHolder = it }
+        ).also { inboxHolder = it; own(it) }
 
     /** 工具、环境变量与后台策略共用同一个连接来源。 */
     private var configHolder: io.qwenpaw.node.ui.settings.SettingsConfigViewModel? = null
@@ -2231,7 +2240,7 @@ class AppViewModel(
         get() = configHolder ?: io.qwenpaw.node.ui.settings.SettingsConfigViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { configHolder = it }
+        ).also { configHolder = it; own(it) }
 
     /** 智能体管理。列表属于整个服务端，不随当前智能体变化。 */
     private var agentsHolder: io.qwenpaw.node.ui.agents.AgentsViewModel? = null
@@ -2242,7 +2251,7 @@ class AppViewModel(
             connection = ::activeConnection,
             onAgentDeleted = ::handleAgentDeleted,
             onUseAgent = ::useAgentForActiveInstance,
-        ).also { agentsHolder = it }
+        ).also { agentsHolder = it; own(it) }
 
     /**
      * 删除智能体后的本地回退。
@@ -2276,7 +2285,7 @@ class AppViewModel(
         get() = runtimeHolder ?: io.qwenpaw.node.ui.settings.RuntimeConfigViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { runtimeHolder = it }
+        ).also { runtimeHolder = it; own(it) }
 
     /** App 中心。 */
     private var appCenterHolder: io.qwenpaw.node.ui.apps.AppCenterViewModel? = null
@@ -2285,7 +2294,7 @@ class AppViewModel(
         get() = appCenterHolder ?: io.qwenpaw.node.ui.apps.AppCenterViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { appCenterHolder = it }
+        ).also { appCenterHolder = it; own(it) }
 
     /** 当前实例的根地址，用于打开 Web 控制台或 PawApp 页面。 */
     fun activeBaseUrl(): String? =
@@ -2302,7 +2311,7 @@ class AppViewModel(
         get() = channelHolder ?: io.qwenpaw.node.ui.channels.ChannelViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { channelHolder = it }
+        ).also { channelHolder = it; own(it) }
 
     /** 单频道配置。按频道键区分，换绑时清空。 */
     private var channelConfigHolder: io.qwenpaw.node.ui.channels.ChannelConfigViewModel? = null
@@ -2311,7 +2320,7 @@ class AppViewModel(
         get() = channelConfigHolder ?: io.qwenpaw.node.ui.channels.ChannelConfigViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { channelConfigHolder = it }
+        ).also { channelConfigHolder = it; own(it) }
 
     /** 本地模型：运行时状态、清单与下载进度。 */
     private var localModelsHolder: io.qwenpaw.node.ui.localmodels.LocalModelsViewModel? = null
@@ -2320,7 +2329,7 @@ class AppViewModel(
         get() = localModelsHolder ?: io.qwenpaw.node.ui.localmodels.LocalModelsViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { localModelsHolder = it }
+        ).also { localModelsHolder = it; own(it) }
 
     /** 浏览器控制链路诊断。 */
     private var browserDiagnosticsHolder: io.qwenpaw.node.ui.browser.BrowserDiagnosticsViewModel? = null
@@ -2330,7 +2339,7 @@ class AppViewModel(
             api = api,
             connection = ::activeConnection,
             trustedHosts = { _state.value.trustedHosts },
-        ).also { browserDiagnosticsHolder = it }
+        ).also { browserDiagnosticsHolder = it; own(it) }
 
     /** 单个插件的配置、启停与卸载。 */
     private var pluginManageHolder: io.qwenpaw.node.ui.plugins.PluginManageViewModel? = null
@@ -2339,7 +2348,7 @@ class AppViewModel(
         get() = pluginManageHolder ?: io.qwenpaw.node.ui.plugins.PluginManageViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { pluginManageHolder = it }
+        ).also { pluginManageHolder = it; own(it) }
 
     /** 插件依赖升级。 */
     private var dependencyUpgradeHolder: io.qwenpaw.node.ui.plugins.DependencyUpgradeViewModel? = null
@@ -2348,7 +2357,7 @@ class AppViewModel(
         get() = dependencyUpgradeHolder ?: io.qwenpaw.node.ui.plugins.DependencyUpgradeViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { dependencyUpgradeHolder = it }
+        ).also { dependencyUpgradeHolder = it; own(it) }
 
     /** 免鉴权地址名单。 */
     private var allowNoAuthHostsHolder: io.qwenpaw.node.ui.settings.AllowNoAuthHostsViewModel? = null
@@ -2357,7 +2366,7 @@ class AppViewModel(
         get() = allowNoAuthHostsHolder ?: io.qwenpaw.node.ui.settings.AllowNoAuthHostsViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { allowNoAuthHostsHolder = it }
+        ).also { allowNoAuthHostsHolder = it; own(it) }
 
     /** 从其他客户端导入。 */
     /** 新建智能体页的草稿与技能池；Activity 重建后仍保留。 */
@@ -2377,7 +2386,7 @@ class AppViewModel(
                 val conn = activeConnection() ?: error("Agent edit: not connected")
                 api.agentRaw(conn, agentId)
             },
-        ).also { agentCreateHolder = it }
+        ).also { agentCreateHolder = it; own(it) }
 
     private var portabilityHolder: io.qwenpaw.node.ui.agents.PortabilityViewModel? = null
 
@@ -2385,7 +2394,7 @@ class AppViewModel(
         get() = portabilityHolder ?: io.qwenpaw.node.ui.agents.PortabilityViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { portabilityHolder = it }
+        ).also { portabilityHolder = it; own(it) }
 
     /** 定时任务。任务归属当前智能体，切换实例或智能体时一并清空。 */
     private var cronHolder: io.qwenpaw.node.ui.settings.CronViewModel? = null
@@ -2394,7 +2403,7 @@ class AppViewModel(
         get() = cronHolder ?: io.qwenpaw.node.ui.settings.CronViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { cronHolder = it }
+        ).also { cronHolder = it; own(it) }
 
     /** 调试：服务端后端日志查看器。 */
     private var debugHolder: io.qwenpaw.node.ui.console.DebugViewModel? = null
@@ -2403,7 +2412,7 @@ class AppViewModel(
         get() = debugHolder ?: io.qwenpaw.node.ui.console.DebugViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { debugHolder = it }
+        ).also { debugHolder = it; own(it) }
 
     /** 心跳同样归属当前智能体，独立页面维护自己的加载与保存状态。 */
     private var heartbeatHolder: io.qwenpaw.node.ui.settings.HeartbeatViewModel? = null
@@ -2412,7 +2421,7 @@ class AppViewModel(
         get() = heartbeatHolder ?: io.qwenpaw.node.ui.settings.HeartbeatViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { heartbeatHolder = it }
+        ).also { heartbeatHolder = it; own(it) }
 
     /** 工作区文件浏览与下载。连接在调用时现取，切换实例后重新绑定。 */
     private var workspaceHolder: io.qwenpaw.node.ui.workspace.WorkspaceViewModel? = null
@@ -2426,7 +2435,7 @@ class AppViewModel(
                     io.qwenpaw.node.data.remote.QwenPawApi.defaultClient(),
                 ),
             network = network,
-        ).also { workspaceHolder = it }
+        ).also { workspaceHolder = it; own(it) }
 
     private var communityHolder: io.qwenpaw.node.ui.community.CommunityViewModel? = null
 
@@ -2435,7 +2444,7 @@ class AppViewModel(
         get() = communityHolder ?: io.qwenpaw.node.ui.community.CommunityViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { communityHolder = it }
+        ).also { communityHolder = it; own(it) }
 
     /** 终端。分组按实例 + 智能体持久化；页面离开停轮询，不删服务端终端。 */
     private var terminalHolder: io.qwenpaw.node.ui.terminal.TerminalViewModel? = null
@@ -2476,6 +2485,7 @@ class AppViewModel(
             },
         ).also {
             terminalHolder = it
+            own(it)
             io.qwenpaw.node.notify.TerminalSessionNotifier.stopAll = { it.shutdown() }
         }
 
@@ -2490,7 +2500,7 @@ class AppViewModel(
             store = io.qwenpaw.node.data.terminal.TerminalStore(
                 requireNotNull(appContext) { "git requires appContext" },
             ),
-        ).also { gitHolder = it }
+        ).also { gitHolder = it; own(it) }
 
     /** 备份归档。按实例区分，与当前智能体无关。 */
     private var backupHolder: io.qwenpaw.node.ui.backup.BackupViewModel? = null
@@ -2503,7 +2513,7 @@ class AppViewModel(
                 ?: io.qwenpaw.node.data.remote.DownloadClient(
                     io.qwenpaw.node.data.remote.QwenPawApi.defaultClient(),
                 ),
-        ).also { backupHolder = it }
+        ).also { backupHolder = it; own(it) }
 
     /** 工作区检查点。端点按智能体隔离，切换实例或智能体时必须清空。 */
     private var checkpointHolder: io.qwenpaw.node.ui.checkpoint.CheckpointViewModel? = null
@@ -2512,7 +2522,7 @@ class AppViewModel(
         get() = checkpointHolder ?: io.qwenpaw.node.ui.checkpoint.CheckpointViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { checkpointHolder = it }
+        ).also { checkpointHolder = it; own(it) }
 
     private fun activeConnection(): io.qwenpaw.node.data.remote.Connection? =
         repository.active()?.let { instance ->
@@ -2533,7 +2543,7 @@ class AppViewModel(
         get() = usageHolder ?: io.qwenpaw.node.ui.stats.UsageViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { usageHolder = it }
+        ).also { usageHolder = it; own(it) }
 
     /** 模型与提供商。默认模型按智能体区分，换绑时清空。 */
     private var modelsHolder: io.qwenpaw.node.ui.settings.ModelsViewModel? = null
@@ -2542,7 +2552,7 @@ class AppViewModel(
         get() = modelsHolder ?: io.qwenpaw.node.ui.settings.ModelsViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { modelsHolder = it }
+        ).also { modelsHolder = it; own(it) }
 
     /** 供应商详情与模型/模型池/OAuth 管理。 */
     private var modelsAdminHolder: io.qwenpaw.node.ui.settings.ModelsAdminViewModel? = null
@@ -2551,7 +2561,7 @@ class AppViewModel(
         get() = modelsAdminHolder ?: io.qwenpaw.node.ui.settings.ModelsAdminViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { modelsAdminHolder = it }
+        ).also { modelsAdminHolder = it; own(it) }
 
     /** 添加自定义提供商。 */
     private var providerAddHolder: io.qwenpaw.node.ui.settings.ProviderAddViewModel? = null
@@ -2560,7 +2570,7 @@ class AppViewModel(
         get() = providerAddHolder ?: io.qwenpaw.node.ui.settings.ProviderAddViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { providerAddHolder = it }
+        ).also { providerAddHolder = it; own(it) }
 
     /** 全局与当前智能体的默认模型。 */
     private var modelDefaultsHolder: io.qwenpaw.node.ui.settings.ModelDefaultsViewModel? = null
@@ -2569,7 +2579,7 @@ class AppViewModel(
         get() = modelDefaultsHolder ?: io.qwenpaw.node.ui.settings.ModelDefaultsViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { modelDefaultsHolder = it }
+        ).also { modelDefaultsHolder = it; own(it) }
 
     /** 技能。技能归属当前智能体，切换实例或智能体时清空。 */
     private var skillsHolder: io.qwenpaw.node.ui.skills.SkillsViewModel? = null
@@ -2578,7 +2588,7 @@ class AppViewModel(
         get() = skillsHolder ?: io.qwenpaw.node.ui.skills.SkillsViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { skillsHolder = it }
+        ).also { skillsHolder = it; own(it) }
 
     /** 工作区技能的配置表单。 */
     private var skillConfigHolder: io.qwenpaw.node.ui.skills.SkillConfigViewModel? = null
@@ -2587,7 +2597,7 @@ class AppViewModel(
         get() = skillConfigHolder ?: io.qwenpaw.node.ui.skills.SkillConfigViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { skillConfigHolder = it }
+        ).also { skillConfigHolder = it; own(it) }
 
     /** 技能池管理与自动化。 */
     private var skillPoolHolder: io.qwenpaw.node.ui.skills.SkillPoolViewModel? = null
@@ -2596,7 +2606,7 @@ class AppViewModel(
         get() = skillPoolHolder ?: io.qwenpaw.node.ui.skills.SkillPoolViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { skillPoolHolder = it }
+        ).also { skillPoolHolder = it; own(it) }
 
     /** MCP。客户端卡片按智能体区分，切换时清空。 */
     private var mcpHolder: io.qwenpaw.node.ui.mcp.McpViewModel? = null
@@ -2605,7 +2615,7 @@ class AppViewModel(
         get() = mcpHolder ?: io.qwenpaw.node.ui.mcp.McpViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { mcpHolder = it }
+        ).also { mcpHolder = it; own(it) }
 
     /** 访问控制。聊天渠道按智能体隔离，邮件跨智能体聚合，仍随绑定清空。 */
     private var aclHolder: io.qwenpaw.node.ui.acl.AclViewModel? = null
@@ -2614,7 +2624,7 @@ class AppViewModel(
         get() = aclHolder ?: io.qwenpaw.node.ui.acl.AclViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { aclHolder = it }
+        ).also { aclHolder = it; own(it) }
 
     /** 扩展市场。市场数据与智能体无关，但换实例后来源配置可能不同，仍然清空。 */
     private var marketHolder: io.qwenpaw.node.ui.market.MarketViewModel? = null
@@ -2623,7 +2633,7 @@ class AppViewModel(
         get() = marketHolder ?: io.qwenpaw.node.ui.market.MarketViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { marketHolder = it }
+        ).also { marketHolder = it; own(it) }
 
     private fun bind(instance: InstanceConfig) {
         migrateLegacyLastChat(instance.id)
@@ -2712,9 +2722,12 @@ class AppViewModel(
     }
 
     override fun onCleared() {
-        chatViewModel.detach()
-        // 应用级终端由 QwenPawApp 持有；Activity 被回收时不能连带关掉前台终端。
+        // 先关子组件取消页面任务，再取消自身作用域；应用级终端由 QwenPawApp 持有，
+        // Activity 被回收时不能连带关掉前台终端。
+        scopedChildren.toList().forEach { runCatching { it.close() } }
+        scopedChildren.clear()
         if (terminalHost == null) shutdownTerminalSessions()
+        scope.cancel()
     }
 
     companion object {

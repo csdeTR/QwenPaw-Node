@@ -8,6 +8,7 @@ import io.qwenpaw.node.ui.common.formatJsonObject
 import io.qwenpaw.node.ui.common.normalizeTags
 import io.qwenpaw.node.ui.common.parseJsonObjectOrNull
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.cancel
 
 data class SkillConfigUiState(
     val skillName: String = "",
@@ -52,7 +54,7 @@ data class SkillConfigUiState(
 class SkillConfigViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
-) {
+) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(SkillConfigUiState())
     val state: StateFlow<SkillConfigUiState> = _state.asStateFlow()
@@ -225,5 +227,10 @@ class SkillConfigViewModel(
 
     fun clear() {
         _state.value = SkillConfigUiState()
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 }

@@ -13,6 +13,7 @@ import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.data.terminal.TerminalStore
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.cancel
 
 enum class GitTab { CHANGES, HISTORY }
 
@@ -88,7 +90,7 @@ class GitViewModel(
     private val connection: () -> Connection?,
     private val instanceId: () -> String?,
     private val store: TerminalStore,
-) {
+) : ScopedComponent {
     private val _state = MutableStateFlow(GitUiState())
     val state = _state.asStateFlow()
 
@@ -503,6 +505,11 @@ class GitViewModel(
     fun clear() {
         loadJob?.cancel()
         _state.value = GitUiState(loading = false)
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 
     private fun diffView(

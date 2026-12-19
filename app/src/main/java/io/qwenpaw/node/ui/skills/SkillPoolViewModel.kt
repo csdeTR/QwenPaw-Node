@@ -18,6 +18,7 @@ import io.qwenpaw.node.ui.common.formatJsonObject
 import io.qwenpaw.node.ui.common.normalizeTags
 import io.qwenpaw.node.ui.common.parseJsonObjectOrNull
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,6 +36,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.coroutines.cancel
 
 /** 池技能编辑器：新建与编辑共用；`renameFrom` 非空表示编辑态。 */
 data class PoolEditState(
@@ -147,7 +149,7 @@ internal fun SkillPoolUiState.uploadSkillCandidates(): List<String> =
 class SkillPoolViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
-) {
+) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(SkillPoolUiState())
     val state: StateFlow<SkillPoolUiState> = _state.asStateFlow()
@@ -947,6 +949,11 @@ class SkillPoolViewModel(
     fun clear() {
         pollJob?.cancel()
         _state.value = SkillPoolUiState()
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 
     private fun builtinConflictsOf(e: Throwable): List<BuiltinImportConflictDto> {

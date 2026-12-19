@@ -12,6 +12,7 @@ import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.cancel
 
 data class LocalModelsUiState(
     val server: LocalModelServerDto? = null,
@@ -93,7 +95,7 @@ class LocalModelsViewModel(
     private val connection: () -> Connection?,
     private val pollIntervalMs: Long = 1_000L,
     private val maxPolls: Int = 1_800,
-) {
+) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(LocalModelsUiState())
     val state: StateFlow<LocalModelsUiState> = _state.asStateFlow()
@@ -715,6 +717,11 @@ class LocalModelsViewModel(
     fun clear() {
         stopPolling()
         _state.value = LocalModelsUiState()
+    }
+
+    override fun close() {
+        clear()
+        scope.cancel()
     }
 
     private companion object {

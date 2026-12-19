@@ -7,8 +7,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -19,10 +17,16 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import io.qwenpaw.node.MainDispatcherRule
+import org.junit.Rule
+import io.qwenpaw.node.awaitCondition
 
 /** 频道排序与插件修复三态的分派。 */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChannelRepairTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     private lateinit var server: MockWebServer
     private lateinit var viewModel: ChannelViewModel
@@ -30,7 +34,6 @@ class ChannelRepairTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(Dispatchers.Unconfined)
         server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -69,22 +72,12 @@ class ChannelRepairTest {
 
     @After
     fun tearDown() {
-        viewModel.clear()
-        runCatching {
-            val field = ChannelViewModel::class.java.getDeclaredField("scope")
-            field.isAccessible = true
-            (field.get(viewModel) as CoroutineScope).cancel()
-        }
-        server.shutdown()
-        Dispatchers.resetMain()
+        mainDispatcherRule.onReset { server.shutdown() }
+        viewModel.close()
     }
 
     private fun waitUntil(condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (!condition() && System.currentTimeMillis() < deadline) {
-            Thread.sleep(20)
-        }
-        assertTrue("condition not met in time", condition())
+        awaitCondition(message = "condition not met in time", condition = condition)
     }
 
     @Test
