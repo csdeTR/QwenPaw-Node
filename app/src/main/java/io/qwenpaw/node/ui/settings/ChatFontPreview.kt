@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.stream.ChatMessage
 import io.qwenpaw.node.data.stream.Role
+import io.qwenpaw.node.ui.chat.MessageAppearance
 import io.qwenpaw.node.ui.chat.MessageBubble
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.theme.ChatFontScale
@@ -46,6 +47,7 @@ internal fun ChatFontPreview(
     chatScale: Float,
     onChatScale: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    appearance: MessageAppearance = MessageAppearance(),
 ) {
     val samples = remember { previewMessages() }
     Column(modifier = modifier.fillMaxSize()) {
@@ -58,7 +60,7 @@ internal fun ChatFontPreview(
         ) {
             ChatFontScale {
                 samples.forEach { message ->
-                    MessageBubble(message = message)
+                    MessageBubble(message = message, appearance = appearance)
                 }
             }
         }

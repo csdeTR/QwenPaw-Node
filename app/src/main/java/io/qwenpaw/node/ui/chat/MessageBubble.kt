@@ -1279,13 +1279,14 @@ private fun MessageAction(
         .clip(RoundedCornerShape(8.dp))
         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
         .clickable(onClick = onClick)
-        .padding(horizontal = 9.dp, vertical = 4.dp)
     if (style == ActionStyle.ICON) {
         Icon(
             imageVector = MenuIcons.of(action) ?: QwenIcons.moreVertical,
             contentDescription = text,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = modifier.size(26.dp),
+            modifier = modifier
+                .padding(horizontal = 9.dp, vertical = 7.dp)
+                .size(18.dp),
         )
     } else {
         Text(
@@ -1293,7 +1294,7 @@ private fun MessageAction(
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = modifier,
+            modifier = modifier.padding(horizontal = 9.dp, vertical = 4.dp),
         )
     }
 }

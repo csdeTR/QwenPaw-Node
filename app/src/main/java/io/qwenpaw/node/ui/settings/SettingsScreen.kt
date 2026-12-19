@@ -1247,6 +1247,16 @@ internal fun SettingsScreen(
                     ChatFontPreview(
                         chatScale = chatScale,
                         onChatScale = onChatScale,
+                        appearance = io.qwenpaw.node.ui.chat.MessageAppearance(
+                            avatarStore = avatarStore,
+                            avatarVersion = avatarVersion,
+                            userName = userName,
+                            showStats = showMessageStats,
+                            serverUserAvatar = serverAvatarFile,
+                            useServerAvatar = useServerAvatar,
+                            actionStyle = actionStyle,
+                            toolDisplay = toolDisplay,
+                        ),
                         modifier = Modifier.weight(1f),
                     )
                 }
