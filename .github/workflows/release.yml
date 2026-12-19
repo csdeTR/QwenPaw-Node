@@ -1,16 +1,19 @@
 name: Release
 
-# 推一个 v* 的 tag 就会编译两个变体 × 四个架构的 release 包，并挂到对应的 GitHub Release：
+# 推一个 v* 的 tag 就会编译两个变体 × 四个架构的 release 包，挂到对应的 GitHub Release，
+# 并同步创建 Gitee 发行版、上传同一批产物：
 #   full      支持本地识别（sherpa-onnx）与服务端转写二选一，默认本地
 #   nosherpa  只支持服务端转写，包体小约 22MB，文件名带 -no-sherpa
-# 需要在仓库 Settings → Secrets and variables → Actions 里配置四项：
+# 需要在仓库 Settings → Secrets and variables → Actions 里配置五项：
 #   ANDROID_KEYSTORE_BASE64   release.jks 的 base64（单行，不含换行）
 #   ANDROID_KEYSTORE_PASSWORD  storePassword
 #   ANDROID_KEY_ALIAS          keyAlias
 #   ANDROID_KEY_PASSWORD       keyPassword
+#   GITEE_TOKEN                Gitee 个人访问令牌（projects 权限），用于同步发行版与附件
 # 签名密钥不进仓库，这里只做一次性解码，构建结束后删除。
 # 另需 Repository variable EXPECTED_CERT_SHA256（正式证书 SHA-256），
 # 用于比对 apksigner 输出；发布资产附带 SHA256SUMS。
+# Gitee 仓库默认 csdetr/QwenPaw-Node，可用 Repository variable GITEE_REPO 覆盖。
 
 on:
   push:
@@ -185,7 +188,6 @@ jobs:
             exit 1
           fi
           {
-            echo 'RELEASE_BODY<<RELEASE_BODY_EOF'
             cat /tmp/release-notes.md
             echo
             echo '## 安装包'
@@ -208,7 +210,17 @@ jobs:
             echo
             echo '未实测的两个包只确认可以编译产出，不保证安装或运行。遇到问题请改用 `arm64-v8a`。'
             echo '每个包都已校验签名有效。两个变体的包名相同，可以互相覆盖升级。'
+          } > /tmp/release-body.md
+          # GitHub 正文末尾提示网络受限时改用 Gitee 同版本页；Gitee 正文不含这一句。
+          cp /tmp/release-body.md /tmp/github-release-body.md
+          printf '\n若遇到网络问题，可前往 [码云（Gitee）仓库](https://gitee.com/csdetr/QwenPaw-Node/releases/tag/%s) 。\n' "$TAG" >> /tmp/github-release-body.md
+          {
+            echo 'RELEASE_BODY<<RELEASE_BODY_EOF'
+            cat /tmp/release-body.md
             echo 'RELEASE_BODY_EOF'
+            echo 'GITHUB_RELEASE_BODY<<GITHUB_RELEASE_BODY_EOF'
+            cat /tmp/github-release-body.md
+            echo 'GITHUB_RELEASE_BODY_EOF'
           } >> "$GITHUB_ENV"
 
       - name: 创建 Release 并上传
@@ -221,10 +233,55 @@ jobs:
           # 不能用 append_body：它是为「多步往同一 Release 追加」设计的，
           # 重跑时会叠在上一版正文后面，安装包表格出现两次。
           append_body: false
-          body: ${{ env.RELEASE_BODY }}
+          body: ${{ env.GITHUB_RELEASE_BODY }}
           files: |
             dist/*.apk
             dist/SHA256SUMS
+
+      # Gitee 只同步本次已校验过的同一批产物，不重新编译。
+      - name: 同步发布到 Gitee
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITEE_REPO: ${{ vars.GITEE_REPO }}
+        run: |
+          set -euo pipefail
+          REPO="${GITEE_REPO:-csdetr/QwenPaw-Node}"
+          if [ -z "$GITEE_TOKEN" ]; then
+            echo "::error::缺少 GITEE_TOKEN，无法同步发布到 Gitee ${REPO}"
+            exit 1
+          fi
+          API="https://gitee.com/api/v5/repos/${REPO}"
+          RELEASE_ID=$(curl -fsS -G "${API}/releases" \
+            --data-urlencode "access_token=${GITEE_TOKEN}" \
+            --data-urlencode "per_page=100" \
+            | jq -r --arg tag "$TAG" '.[]? | select(.tag_name == $tag) | .id' | head -1)
+          if [ -n "$RELEASE_ID" ]; then
+            curl -fsS -X PATCH "${API}/releases/${RELEASE_ID}" \
+              --data-urlencode "access_token=${GITEE_TOKEN}" \
+              --data-urlencode "tag_name=${TAG}" \
+              --data-urlencode "name=${TAG}" \
+              --data-urlencode "body@/tmp/release-body.md" > /dev/null
+            echo "复用 Gitee 发行版 ${RELEASE_ID}"
+          else
+            RESP=$(curl -fsS -X POST "${API}/releases" \
+              --data-urlencode "access_token=${GITEE_TOKEN}" \
+              --data-urlencode "tag_name=${TAG}" \
+              --data-urlencode "name=${TAG}" \
+              --data-urlencode "body@/tmp/release-body.md" \
+              --data-urlencode "target_commitish=$(git rev-parse HEAD)")
+            RELEASE_ID=$(printf '%s' "$RESP" | jq -r '.id')
+            echo "创建 Gitee 发行版 ${RELEASE_ID}"
+          fi
+          if [ -z "$RELEASE_ID" ] || [ "$RELEASE_ID" = "null" ]; then
+            echo "::error::创建 Gitee 发行版失败"
+            exit 1
+          fi
+          for f in dist/*.apk dist/SHA256SUMS; do
+            echo "上传 $(basename "$f") 到 Gitee"
+            curl -fsS -X POST "${API}/releases/${RELEASE_ID}/attach_files" \
+              -F "access_token=${GITEE_TOKEN}" \
+              -F "file=@${f}" > /dev/null
+          done
 
       - name: 清理签名密钥
         if: always()

@@ -1,5 +1,7 @@
 # QwenPaw Node
 
+[![GitHub](https://img.shields.io/badge/GitHub-csdeTR%2FQwenPaw--Node-181717?style=flat-square&logo=github&logoColor=white)](https://github.com/csdeTR/QwenPaw-Node) [![Gitee](https://img.shields.io/badge/Gitee-csdetr%2FQwenPaw--Node-C71D23?style=flat-square&logo=gitee&logoColor=white)](https://gitee.com/csdetr/QwenPaw-Node)
+
 **简体中文** | [English](README.en.md)
 
 > 因为菜狗csdeTR近乎完全没有开发经验，整个仓库都由dsv4.1 flash编码与维护，对于收到的议题和合并请求，我也只能交给llm处理，如果你有优化或修改的想法，相比改好后提交合并请求，更推荐直接提交议题，简单阐述你的思路，我会~~去压力大肥鱼~~转交给qoder
@@ -30,7 +32,7 @@ QwenPaw 官方曾在[issue #7519](https://github.com/agentscope-ai/QwenPaw/issue
 
 **前提**：一台已经运行 QwenPaw 的机器，且手机能够访问它。服务端要监听手机可达的地址（`--host 0.0.0.0` 或某个局域网 IP）；也可以只监听 `127.0.0.1`，再经由反向代理或内网穿透暴露出来。监听回环地址又没有做转发时，手机无法连接。
 
-**下载**：安装包在 [Releases](https://github.com/csdeTR/QwenPaw-Node/releases)。每版有两种语音变体，各自按 CPU 架构分四个，共八个包：
+**下载**：安装包在 [GitHub Releases](https://github.com/csdeTR/QwenPaw-Node/releases) 与 [Gitee 发行版](https://gitee.com/csdetr/QwenPaw-Node/releases)。每版有两种语音变体，各自按 CPU 架构分四个，共八个包：
 
 - **标准包**：本地识别与服务端转写二选一，默认本地识别（模型约 150MB，按需下载）。
 - **`-no-sherpa` 包**：只有服务端转写，安装包约 7–8MB。

@@ -1,5 +1,7 @@
 # QwenPaw Node
 
+[![GitHub](https://img.shields.io/badge/GitHub-csdeTR%2FQwenPaw--Node-181717?style=flat-square&logo=github&logoColor=white)](https://github.com/csdeTR/QwenPaw-Node) [![Gitee](https://img.shields.io/badge/Gitee-csdetr%2FQwenPaw--Node-C71D23?style=flat-square&logo=gitee&logoColor=white)](https://gitee.com/csdetr/QwenPaw-Node)
+
 [简体中文](README.md) | **English**
 
 English translation. If anything differs, the Chinese [README.md](README.md) is authoritative.
@@ -32,7 +34,7 @@ This project continues to be maintained normally. The original condition for end
 
 **Prerequisites**: a machine already running QwenPaw that your phone can reach. The server must listen on an address reachable from the phone (`--host 0.0.0.0` or a LAN IP); alternatively, it can listen on `127.0.0.1` and be exposed through a reverse proxy or tunnel. If it only listens on loopback and no forwarding is configured, the phone cannot connect.
 
-**Download**: installers are on [Releases](https://github.com/csdeTR/QwenPaw-Node/releases). Each release has two voice variants, each split into four CPU architectures, for eight APKs in total:
+**Download**: installers are on [GitHub Releases](https://github.com/csdeTR/QwenPaw-Node/releases) and [Gitee Releases](https://gitee.com/csdetr/QwenPaw-Node/releases). Each release has two voice variants, each split into four CPU architectures, for eight APKs in total:
 
 - **Standard**: choose between on-device recognition and server-side transcription; on-device recognition is the default (the model is about 150 MB and downloaded on demand).
 - **`-no-sherpa`**: server-side transcription only, about 7–8 MB.
