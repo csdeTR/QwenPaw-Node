@@ -56,6 +56,9 @@ sealed interface CredentialPlan {
  * 2. **只改用户名不足以重新登录**，必须同时填密码，否则无法验证新账号。
  * 3. **换登录方式本身就是一次重新认证**：从密码改成令牌而令牌留空，不能静默保留
  *    密码换来的旧令牌——那样用户以为换了方式，实际什么都没变。
+ *
+ * [authRequired] 为 false 表示目标服务端明确未启用登录认证，此时登录凭据可为空；
+ * 反代凭据仍按上面的规则校验。
  */
 internal fun planCredentials(
     typedUsername: String,
@@ -70,6 +73,8 @@ internal fun planCredentials(
     typedToken: String = "",
     /** 已保存凭据原本属于哪种方式。切换方式时必须重新输入，不能静默沿用。 */
     storedMode: CredentialMode = CredentialMode.PASSWORD,
+    /** 目标服务端是否要求登录；false 表示未启用认证，登录凭据可为空。 */
+    authRequired: Boolean = true,
 ): CredentialPlan {
     val basicUser = typedBasicUser.trim()
 
@@ -81,6 +86,18 @@ internal fun planCredentials(
             return CredentialPlan.Invalid(R.string.connect_cred_proxy_password_required)
         typedBasicPassword.isBlank() -> basicUser to stored.basicPassword
         else -> basicUser to typedBasicPassword
+    }
+
+    val storedHasAuth = !stored.username.isNullOrBlank() ||
+        !stored.token.isNullOrBlank() ||
+        !storedToken.isNullOrBlank()
+    val typedLoginBlank = typedToken.isBlank() &&
+        typedUsername.isBlank() &&
+        typedPassword.isBlank()
+    // 未启用登录认证的服务端允许不带登录凭据建立实例；这类实例编辑时
+    // 表单同样为空，不能按「缺少凭据」拒绝保存。
+    if (!storedHasAuth && typedLoginBlank) {
+        return CredentialPlan.UseExisting(resolvedBasic.first, resolvedBasic.second)
     }
 
     if (mode == CredentialMode.TOKEN) {
@@ -96,13 +113,18 @@ internal fun planCredentials(
             storedMode == CredentialMode.TOKEN && !storedToken.isNullOrBlank() ->
                 CredentialPlan.UseExisting(resolvedBasic.first, resolvedBasic.second)
 
+            // 服务端明确未启用认证时，空令牌可以直接保存。
+            !authRequired ->
+                CredentialPlan.UseExisting(resolvedBasic.first, resolvedBasic.second)
+
             else -> CredentialPlan.Invalid(R.string.connect_cred_token_required)
         }
     }
 
     val username = typedUsername.trim()
     return when {
-        username.isBlank() && typedPassword.isBlank() && storedMode == CredentialMode.PASSWORD ->
+        username.isBlank() && typedPassword.isBlank() &&
+            (storedMode == CredentialMode.PASSWORD || !authRequired) ->
             CredentialPlan.UseExisting(resolvedBasic.first, resolvedBasic.second)
 
         username.isBlank() ->
@@ -111,6 +133,10 @@ internal fun planCredentials(
         // 从令牌切回密码时，用户名可能还留在表单里；必须重新填密码。
         typedPassword.isBlank() && username == stored.username &&
             storedMode == CredentialMode.PASSWORD ->
+            CredentialPlan.UseExisting(resolvedBasic.first, resolvedBasic.second)
+
+        // 服务端未启用认证时，改了用户名但没填密码也不需要重新登录。
+        typedPassword.isBlank() && !authRequired ->
             CredentialPlan.UseExisting(resolvedBasic.first, resolvedBasic.second)
 
         typedPassword.isBlank() ->

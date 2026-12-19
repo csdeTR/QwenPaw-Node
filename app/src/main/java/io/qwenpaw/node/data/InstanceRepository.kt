@@ -268,6 +268,29 @@ class InstanceRepository(
     }
 
     /**
+     * 目标服务端是否要求登录；所有候选地址都无法给出结论时返回 null。
+     *
+     * 与 [authRequired] 不同，这里不把「探测失败」当成「不需要登录」：
+     * 编辑保存据此决定能否跳过登录凭据校验，只有服务端明确答复未启用认证才放宽。
+     */
+    suspend fun authRequiredOrNull(
+        instance: InstanceConfig,
+        basicAuth: BasicAuth? = null,
+    ): Boolean? {
+        val urls = resolveOrder(instance).ifEmpty { listOf(instance.primaryBaseUrl) }
+        for (raw in urls) {
+            val normalized = runCatching { normalizeBaseUrl(raw) }.getOrNull() ?: continue
+            val status = withContext(Dispatchers.IO) {
+                runCatching {
+                    api.authStatus(normalized, basicAuth, QwenPawApi.probeClient())
+                }.getOrNull()
+            } ?: continue
+            return loginRequired(status)
+        }
+        return null
+    }
+
+    /**
      * 用这组账号试登录一次，只回答「能不能登录」。
      *
      * 返回 null 表示通过，非 null 是给界面显示的原因。

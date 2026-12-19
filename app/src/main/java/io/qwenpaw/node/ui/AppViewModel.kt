@@ -1140,49 +1140,74 @@ class AppViewModel(
         instance: InstanceConfig,
         draft: InstanceDraft,
     ): String? {
-        val plan = planCredentials(
+        val stored = StoredCredentials(
+            username = instance.username,
+            basicUser = instance.basicUser,
+            basicPassword = instance.basicPassword,
+            token = instance.token,
+        )
+        val storedMode = if (instance.usesTokenCredential) {
+            CredentialMode.TOKEN
+        } else {
+            CredentialMode.PASSWORD
+        }
+        fun plan(authRequired: Boolean = true) = planCredentials(
             typedUsername = draft.username,
             typedPassword = draft.password,
             typedBasicUser = draft.basicUser,
             typedBasicPassword = draft.basicPassword,
-            stored = StoredCredentials(
-                username = instance.username,
-                basicUser = instance.basicUser,
-                basicPassword = instance.basicPassword,
-                token = instance.token,
-            ),
+            stored = stored,
             mode = draft.mode,
             storedToken = instance.token,
             typedToken = draft.token,
-            storedMode = if (instance.usesTokenCredential) {
-                CredentialMode.TOKEN
-            } else {
-                CredentialMode.PASSWORD
-            },
+            storedMode = storedMode,
+            authRequired = authRequired,
         )
+
         val base = instance.copy(
             name = draft.resolvedName(),
             addresses = draft.addresses,
             agentId = draft.agentId,
         )
-        return when (plan) {
-            is CredentialPlan.Invalid -> Texts.get(plan.messageRes)
+        var credentialPlan = plan()
+        if (credentialPlan is CredentialPlan.Invalid &&
+            credentialPlan.messageRes in setOf(
+                R.string.connect_cred_token_required,
+                R.string.connect_cred_username_password_required,
+            )
+        ) {
+            // 只有服务端明确未启用登录认证才放宽必填校验；探测失败仍按原规则提示。
+            val typedBasicUser = draft.basicUser.trim()
+            val basicAuth = typedBasicUser.takeIf { it.isNotBlank() }?.let { user ->
+                draft.basicPassword.ifBlank { instance.basicPassword.orEmpty() }
+                    .takeIf { it.isNotBlank() }
+                    ?.let { password -> BasicAuth(user, password) }
+            }
+            val authRequired = withContext(Dispatchers.IO) {
+                runCatching { repository.authRequiredOrNull(base, basicAuth) }.getOrNull()
+            }
+            if (authRequired == false) {
+                credentialPlan = plan(authRequired = false)
+            }
+        }
+        return when (credentialPlan) {
+            is CredentialPlan.Invalid -> Texts.get(credentialPlan.messageRes)
 
             is CredentialPlan.UseExisting -> {
                 editInstance(
                     base.copy(
-                        basicUser = plan.basicUser,
-                        basicPassword = plan.basicPassword,
+                        basicUser = credentialPlan.basicUser,
+                        basicPassword = credentialPlan.basicPassword,
                     ),
                 )
                 null
             }
 
             is CredentialPlan.Login -> {
-                val basic = plan.basicUser?.let { BasicAuth(it, plan.basicPassword.orEmpty()) }
+                val basic = credentialPlan.basicUser?.let { BasicAuth(it, credentialPlan.basicPassword.orEmpty()) }
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        repository.loginAndUpdate(base, plan.username, plan.password, basic)
+                        repository.loginAndUpdate(base, credentialPlan.username, credentialPlan.password, basic)
                     }
                 }
                 result.fold(
@@ -1192,8 +1217,8 @@ class AppViewModel(
                                 name = base.name,
                                 addresses = base.addresses,
                                 agentId = base.agentId,
-                                basicUser = plan.basicUser,
-                                basicPassword = plan.basicPassword,
+                                basicUser = credentialPlan.basicUser,
+                                basicPassword = credentialPlan.basicPassword,
                             ),
                         )
                         if (!login.authRequired) {
@@ -1206,13 +1231,13 @@ class AppViewModel(
             }
 
             is CredentialPlan.UseToken -> {
-                val basic = plan.basicUser?.let { BasicAuth(it, plan.basicPassword.orEmpty()) }
+                val basic = credentialPlan.basicUser?.let { BasicAuth(it, credentialPlan.basicPassword.orEmpty()) }
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         repository.connectWithToken(
                             name = base.name,
                             addresses = base.addresses,
-                            token = plan.token,
+                            token = credentialPlan.token,
                             agentId = base.agentId,
                             existingId = base.id,
                             basicAuth = basic,
@@ -1223,8 +1248,8 @@ class AppViewModel(
                     onSuccess = { connected ->
                         editInstance(
                             connected.instance.copy(
-                                basicUser = plan.basicUser,
-                                basicPassword = plan.basicPassword,
+                                basicUser = credentialPlan.basicUser,
+                                basicPassword = credentialPlan.basicPassword,
                             ),
                         )
                         if (connected.authDisabled) {

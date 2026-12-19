@@ -178,4 +178,50 @@ class CredentialPlanTest {
         assertEquals("new-proxy", plan.basicUser)
         assertEquals("new-pass", plan.basicPassword)
     }
+
+    // ---- 未启用登录认证的服务端 ----
+
+    @Test
+    fun `token mode accepts blank token when auth is disabled`() {
+        val plan = planCredentials(
+            "", "", "", "", stored,
+            mode = CredentialMode.TOKEN,
+            storedToken = "old",
+            storedMode = CredentialMode.TOKEN,
+            authRequired = false,
+        )
+        assertTrue(plan is CredentialPlan.UseExisting)
+    }
+
+    @Test
+    fun `changed username without password is accepted when auth is disabled`() {
+        val plan = planCredentials(
+            "bob", "", "", "", stored,
+            authRequired = false,
+        )
+        assertTrue(plan is CredentialPlan.UseExisting)
+    }
+
+    @Test
+    fun `instance without saved login can be saved blank`() {
+        val plan = planCredentials(
+            "", "", "", "",
+            StoredCredentials(username = null, basicUser = null, basicPassword = null),
+            mode = CredentialMode.TOKEN,
+            storedToken = "",
+            storedMode = CredentialMode.TOKEN,
+        )
+        assertTrue(plan is CredentialPlan.UseExisting)
+    }
+
+    @Test
+    fun `auth disabled still validates proxy credentials`() {
+        val plan = planCredentials(
+            "", "", "proxy", "",
+            StoredCredentials(username = null, basicUser = null, basicPassword = null),
+            authRequired = false,
+        )
+        plan as CredentialPlan.Invalid
+        assertEquals(R.string.connect_cred_proxy_password_required, plan.messageRes)
+    }
 }

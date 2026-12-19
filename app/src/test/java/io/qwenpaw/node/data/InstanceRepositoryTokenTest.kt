@@ -188,6 +188,26 @@ class InstanceRepositoryTokenTest {
     }
 
     @Test
+    fun `authRequiredOrNull reports server state and null when unreachable`() {
+        val instance = InstanceConfig(
+            id = "a",
+            name = "a",
+            agentId = "default",
+            addresses = listOf(AddressEntry(url())),
+        )
+        authEnabled = false
+        hasUsers = false
+        assertEquals(false, runBlockingSuspend { repository.authRequiredOrNull(instance) })
+        authEnabled = true
+        hasUsers = true
+        assertEquals(true, runBlockingSuspend { repository.authRequiredOrNull(instance) })
+        val unreachable = instance.copy(
+            addresses = listOf(AddressEntry("http://127.0.0.1:1")),
+        )
+        assertNull(runBlockingSuspend { repository.authRequiredOrNull(unreachable) })
+    }
+
+    @Test
     fun `old instance without credential mode reads as password`() {
         val legacy = InstanceConfig(id = "a", name = "a", agentId = "default")
         assertFalse(legacy.usesTokenCredential)
