@@ -81,47 +81,62 @@ class ChatImageLoader {
     suspend fun load(conn: Connection, url: String): Bitmap? {
         val key = resolve(conn, url)
         cache.get(key)?.let { return it }
-        val bytes = withContext(Dispatchers.IO) {
-            runCatching {
-                when {
-                    key.startsWith("data:") -> decodeDataUri(key)
-                    else -> {
-                        // 只有图片与实例同源才带凭据。消息内容里的外链图片由服务端
-                        // 或第三方控制，跨源带 Bearer/`?token=` 等于把实例令牌交给对方。
-                        val sameOrigin = isSameOrigin(conn.baseUrl, key)
-                        // 与 QwenPawApi.baseBuilder 同一套规则：反代 Basic 与
-                        // QwenPaw token 争用 Authorization，有 Basic 时 token 走 query。
-                        // 这里漏改的表现很具体：文字能出来、图片一直转圈。
-                        val imageUrl = if (sameOrigin &&
-                            conn.basicAuth != null &&
-                            !conn.token.isNullOrBlank()
-                        ) {
-                            (key.toHttpUrlOrNull() ?: return@runCatching null)
-                                .newBuilder()
-                                .addQueryParameter("token", conn.token)
-                                .build()
-                                .toString()
-                        } else {
-                            key
-                        }
-                        val builder = Request.Builder().url(imageUrl)
-                        if (sameOrigin) {
-                            conn.basicAuth?.let { builder.header("Authorization", it.headerValue) }
-                                ?: conn.token?.takeIf { it.isNotBlank() }
-                                    ?.let { builder.header("Authorization", "Bearer $it") }
-                            builder.header("X-Agent-Id", conn.agentId)
-                        }
-                        client.newCall(builder.build()).execute().use { response ->
-                            if (!response.isSuccessful) null
-                            else response.body?.bytes()
-                        }
-                    }
-                }
-            }.getOrNull()
-        }
-        val bitmap = bytes?.let { decodeSampled(it) } ?: return null
+        val bytes = fetchBytes(conn, url) ?: return null
+        val bitmap = decodeSampled(bytes) ?: return null
         cache.put(key, bitmap)
         return bitmap
+    }
+
+    /**
+     * 构造附件请求。只有与实例同源才带凭据，跨源外链不外泄令牌。
+     *
+     * 下载与文本/PDF 预览共用这一份规则，避免预览能读、下载却 401。
+     */
+    fun request(conn: Connection, url: String): Request {
+        val key = resolve(conn, url)
+        val sameOrigin = isSameOrigin(conn.baseUrl, key)
+        val imageUrl = if (sameOrigin &&
+            conn.basicAuth != null &&
+            !conn.token.isNullOrBlank()
+        ) {
+            (key.toHttpUrlOrNull() ?: return Request.Builder().url(key).build())
+                .newBuilder()
+                .addQueryParameter("token", conn.token)
+                .build()
+                .toString()
+        } else {
+            key
+        }
+        val builder = Request.Builder().url(imageUrl)
+        if (sameOrigin) {
+            conn.basicAuth?.let { builder.header("Authorization", it.headerValue) }
+                ?: conn.token?.takeIf { it.isNotBlank() }
+                    ?.let { builder.header("Authorization", "Bearer $it") }
+            builder.header("X-Agent-Id", conn.agentId)
+        }
+        return builder.build()
+    }
+
+    /** 读取附件原始字节；支持 data URI、同源路径与外链。 */
+    suspend fun fetchBytes(conn: Connection, url: String): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            val key = resolve(conn, url)
+            if (key.startsWith("data:")) {
+                decodeDataUri(key)
+            } else {
+                client.newCall(request(conn, url)).execute().use { response ->
+                    if (!response.isSuccessful) null
+                    else response.body?.bytes()
+                }
+            }
+        }.getOrNull()
+    }
+
+    /** 以 UTF-8 读取文本附件；截断上限按字符计，避免超大日志拖垮界面。 */
+    suspend fun fetchText(conn: Connection, url: String, maxChars: Int): String? {
+        val bytes = fetchBytes(conn, url) ?: return null
+        val text = String(bytes, Charsets.UTF_8)
+        return if (text.length > maxChars) text.take(maxChars) else text
     }
 
     private fun decodeDataUri(uri: String): ByteArray? {

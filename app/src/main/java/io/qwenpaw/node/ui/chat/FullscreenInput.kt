@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.input.TextFieldValue
 import io.qwenpaw.node.R
+import io.qwenpaw.node.data.stream.ChatAttachment
 import io.qwenpaw.node.ui.theme.QwenIcons
 
 /**
@@ -54,10 +55,14 @@ import io.qwenpaw.node.ui.theme.QwenIcons
 @Composable
 fun FullscreenInput(
     draftValue: TextFieldValue,
-    attachments: List<String>,
+    attachments: List<ChatAttachment>,
     onDraftValueChange: (TextFieldValue) -> Unit,
     onSend: () -> Unit,
     onDismiss: () -> Unit,
+    imageLoader: ChatImageLoader? = null,
+    connection: io.qwenpaw.node.data.remote.Connection? = null,
+    onAttachmentPreview: (ChatAttachment) -> Unit = {},
+    onRemoveAttachment: (String) -> Unit = {},
 ) {
     val draft = draftValue.text
     val focus = remember { FocusRequester() }
@@ -136,14 +141,12 @@ fun FullscreenInput(
             }
 
             if (attachments.isNotEmpty()) {
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.chatfull_attachments,
-                        attachments.size,
-                        attachments.size,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                AttachmentComposerChips(
+                    attachments = attachments,
+                    imageLoader = imageLoader,
+                    connection = connection,
+                    onPreview = onAttachmentPreview,
+                    onRemove = onRemoveAttachment,
                     modifier = Modifier.padding(bottom = 6.dp),
                 )
             }

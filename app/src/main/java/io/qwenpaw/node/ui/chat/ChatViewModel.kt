@@ -18,7 +18,9 @@ import io.qwenpaw.node.data.remote.ChatStreamClient
 import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
+import io.qwenpaw.node.data.stream.ChatAttachment
 import io.qwenpaw.node.data.stream.ChatEvent
+import io.qwenpaw.node.data.stream.inferImageAttachment
 import io.qwenpaw.node.data.stream.ChatMessage
 import io.qwenpaw.node.data.stream.HistoryMapper
 import io.qwenpaw.node.data.stream.Role
@@ -85,7 +87,7 @@ data class ChatUiState(
     val draftSelection: TextRange = TextRange.Zero,
     /** 本次会话中刚创建、还没有任何内容的对话 id；退出时据此提示删除。 */
     val pendingEmptyChatId: String? = null,
-    val attachments: List<String> = emptyList(),
+    val attachments: List<ChatAttachment> = emptyList(),
     val contextUsage: Double = 0.0,
     /** 本轮上下文的已用 token 估算值，来自 `turn_usage`。 */
     val contextTokens: Long = 0,
@@ -2142,6 +2144,23 @@ class ChatViewModel(
             val name = known?.name.orEmpty()
             val cachedMessages = withContext(Dispatchers.IO) { db.chatDao().messagesOnce(instanceId, chatId) }
                 .map { entity ->
+                    val cachedAttachments = entity.payload
+                        ?.takeIf { it.startsWith(ATTACHMENT_CACHE_PREFIX) }
+                        ?.let { raw ->
+                            runCatching {
+                                Json.parseToJsonElement(raw.removePrefix(ATTACHMENT_CACHE_PREFIX)).jsonArray.map { item ->
+                                    val obj = item.jsonObject
+                                    ChatAttachment(
+                                        id = obj["id"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                        url = obj["url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                        fileName = obj["fileName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                        sizeBytes = obj["sizeBytes"]?.jsonPrimitive?.contentOrNull?.toLongOrNull(),
+                                        mimeType = obj["mimeType"]?.jsonPrimitive?.contentOrNull,
+                                        isImage = obj["isImage"]?.jsonPrimitive?.booleanOrNull == true,
+                                    )
+                                }
+                            }.getOrDefault(emptyList())
+                        }.orEmpty()
                     val cachedError = entity.payload
                         ?.takeIf { it.startsWith(ERROR_CACHE_PREFIX) }
                         ?.let { raw ->
@@ -2149,14 +2168,32 @@ class ChatViewModel(
                                 Json.parseToJsonElement(raw.removePrefix(ERROR_CACHE_PREFIX)).jsonObject
                             }.getOrNull()
                         }
+                    val cachedRetryAttachments = cachedError?.get("retryAttachments")
+                        ?.let { element -> runCatching { element.jsonArray }.getOrNull() }
+                        ?.mapNotNull { item ->
+                            runCatching {
+                                val obj = item.jsonObject
+                                ChatAttachment(
+                                    id = obj["id"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                    url = obj["url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                    fileName = obj["fileName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                    sizeBytes = obj["sizeBytes"]?.jsonPrimitive?.contentOrNull?.toLongOrNull(),
+                                    mimeType = obj["mimeType"]?.jsonPrimitive?.contentOrNull,
+                                    isImage = obj["isImage"]?.jsonPrimitive?.booleanOrNull == true,
+                                )
+                            }.getOrNull()
+                        }
+                        .orEmpty()
                     ChatMessage(
                         id = entity.id,
                         role = io.qwenpaw.node.data.stream.Role.valueOf(entity.role),
                         kind = ChatMessage.Kind.valueOf(entity.kind),
                         text = entity.text,
+                        attachments = cachedAttachments,
                         error = cachedError?.get("message")?.jsonPrimitive?.contentOrNull,
                         errorCode = cachedError?.get("code")?.jsonPrimitive?.contentOrNull,
                         retryText = cachedError?.get("retryText")?.jsonPrimitive?.contentOrNull,
+                        retryAttachments = cachedRetryAttachments,
                         imageUrl = entity.payload?.takeIf {
                             ChatMessage.Kind.valueOf(entity.kind) == ChatMessage.Kind.IMAGE
                         },
@@ -2378,12 +2415,12 @@ class ChatViewModel(
 
     // ---------------- 发送 ----------------
 
-    fun addAttachment(url: String) {
-        _state.update { it.copy(attachments = it.attachments + url) }
+    fun addAttachment(attachment: ChatAttachment) {
+        _state.update { it.copy(attachments = it.attachments + attachment) }
     }
 
     fun removeAttachment(url: String) {
-        _state.update { it.copy(attachments = it.attachments - url) }
+        _state.update { it.copy(attachments = it.attachments.filterNot { item -> item.url == url }) }
     }
 
     fun send(text: String = _state.value.draft) {
@@ -2407,7 +2444,10 @@ class ChatViewModel(
         scope.launch {
             if (chatId.isNullOrBlank()) {
                 val sessionId = "mobile-" + UUID.randomUUID().toString().take(8)
-                val placeholder = trimmed.take(20)
+                val placeholder = trimmed.take(20).ifBlank {
+                    attachments.firstOrNull()?.displayName?.take(20)?.takeIf { it.isNotBlank() }
+                        ?: Texts.get(R.string.chat_attachment_placeholder)
+                }
                 val created = runCatching {
                     // placeholder = true 才会让服务端在首轮结束后生成标题，
                     // 详见 QwenPawApi.createChat 的注释。
@@ -2418,7 +2458,7 @@ class ChatViewModel(
                     // 建对话失败：请求从未离开设备，撤回刚才的回显，改用错误气泡承载原文，
                     // 由它提供「重试」。留着回显会让用户以为消息已送达。
                     accumulator.rollback(echoed)
-                    accumulator.appendError(friendly(e), retryText = trimmed)
+                    accumulator.appendError(friendly(e), retryText = trimmed, retryAttachments = attachments)
                     _state.update {
                         it.copy(messages = mergedMessages(), error = friendly(e), running = false)
                     }
@@ -2551,13 +2591,20 @@ class ChatViewModel(
      * 前者是全新一轮，后者会作为新一轮继续对话。
      */
     fun retry(message: ChatMessage) {
-        val text = message.retryText ?: return
+        val text = message.retryText.orEmpty()
+        if (text.isBlank() && message.retryAttachments.isEmpty()) return
         if (_state.value.running) {
             _state.update { it.copy(error = Texts.get(R.string.chatvm_busy)) }
             return
         }
         accumulator.removeError(message.id)
-        _state.update { it.copy(messages = mergedMessages(), error = null) }
+        _state.update {
+            it.copy(
+                messages = mergedMessages(),
+                error = null,
+                attachments = message.retryAttachments,
+            )
+        }
         send(text)
     }
 
@@ -2570,21 +2617,8 @@ class ChatViewModel(
      *
      * 返回这次回显产生的 id，建对话失败时按它们撤回。
      */
-    private fun echoUser(text: String, attachments: List<String>): List<String> {
-        val ids = mutableListOf<String>()
-        if (text.isNotBlank()) ids += accumulator.appendUser(text).id
-        // 图片附件发送后立即回显，服务端历史里也会带回来，但重连前用户能先看到。
-        val imageAttachments = attachments.filter { isImageName(it.substringAfterLast('/')) }
-        imageAttachments.forEach { url ->
-            ids += accumulator.appendUserImage(url, url.substringAfterLast('/')).id
-        }
-        // 非图片附件没有可渲染的缩略图，补一行文字说明。
-        // 判据是「没有任何用户侧内容」而不是「文本与附件都为空」：
-        // 后者在 send() 里已被提前 return，写在这里等于这段永远不执行，
-        // 只发附件时界面顶部会直接是「处理中」，用户会以为没发出去。
-        filePlaceholders(attachments, text, ::isImageName).forEach {
-            ids += accumulator.appendUser(it).id
-        }
+    private fun echoUser(text: String, attachments: List<ChatAttachment>): List<String> {
+        val message = accumulator.appendUserMessage(text, attachments)
         _state.update {
             it.copy(
                 messages = mergedMessages(),
@@ -2599,16 +2633,15 @@ class ChatViewModel(
                 error = null,
             )
         }
-        return ids
+        return listOf(message.id)
     }
 
-    private fun startRun(conn: Connection, chatId: String, text: String, attachments: List<String>) {
+    private fun startRun(conn: Connection, chatId: String, text: String, attachments: List<ChatAttachment>) {
         val parts = buildList {
             if (text.isNotBlank()) add(api.textPart(text))
-            attachments.forEach { url ->
-                val name = url.substringAfterLast('/')
-                val kind = if (isImageName(name)) "image" else "file"
-                add(api.mediaPart(kind, url, name))
+            attachments.forEach { attachment ->
+                val kind = if (attachment.isImage) "image" else "file"
+                add(api.mediaPart(kind, attachment.url, attachment.displayName))
             }
         }
         val identity = _sendIdentityOf(chatId)
@@ -2743,7 +2776,7 @@ class ChatViewModel(
             val hasFailure = failureMessage != null || failureCode != null
             val reason: String? = failureMessage ?: failureCode
             if (hasFailure) {
-                accumulator.appendError(failureMessage, retryText = text, code = failureCode)
+                accumulator.appendError(failureMessage, retryText = text, code = failureCode, retryAttachments = attachments)
                 // 这里是「请求真的失败了」的第一现场。此前只写错误文案，
                 // 顶栏的链路状态不变，于是断网时错误条与「已连接」同时出现。
                 updateLink(LinkState.OFFLINE)
@@ -3291,10 +3324,36 @@ class ChatViewModel(
                         text = message.text,
                         // 错误与图片共用 payload；错误使用带前缀的 JSON，旧行保持可读。
                         payload = when {
+                            message.attachments.isNotEmpty() -> ATTACHMENT_CACHE_PREFIX + buildJsonArray {
+                                message.attachments.forEach { attachment ->
+                                    addJsonObject {
+                                        put("id", attachment.id)
+                                        put("url", attachment.url)
+                                        put("fileName", attachment.fileName)
+                                        attachment.sizeBytes?.let { put("sizeBytes", it) }
+                                        attachment.mimeType?.let { put("mimeType", it) }
+                                        put("isImage", attachment.isImage)
+                                    }
+                                }
+                            }.toString()
                             message.hasError -> ERROR_CACHE_PREFIX + buildJsonObject {
                                 put("code", message.errorCode)
                                 put("message", message.error)
                                 put("retryText", message.retryText)
+                                if (message.retryAttachments.isNotEmpty()) {
+                                    put("retryAttachments", buildJsonArray {
+                                        message.retryAttachments.forEach { attachment ->
+                                            addJsonObject {
+                                                put("id", attachment.id)
+                                                put("url", attachment.url)
+                                                put("fileName", attachment.fileName)
+                                                attachment.sizeBytes?.let { put("sizeBytes", it) }
+                                                attachment.mimeType?.let { put("mimeType", it) }
+                                                put("isImage", attachment.isImage)
+                                            }
+                                        }
+                                    })
+                                }
                             }.toString()
                             message.kind == ChatMessage.Kind.IMAGE -> message.imageUrl
                             else -> message.tool?.let {
@@ -3321,6 +3380,7 @@ class ChatViewModel(
 
     companion object {
         private const val ERROR_CACHE_PREFIX = "err1:"
+        private const val ATTACHMENT_CACHE_PREFIX = "att1:"
         private const val POLL_INTERVAL_MS = 2500L
 
         /** 一页检索结果的条数。插件侧上限 50，这里取 20 配合「加载更多」。 */

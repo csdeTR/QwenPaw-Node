@@ -2941,7 +2941,7 @@ private suspend fun uploadAttachment(
     context: android.content.Context,
     app: QwenPawApp,
     uri: Uri,
-): String? = withContext(Dispatchers.IO) {
+): io.qwenpaw.node.data.stream.ChatAttachment? = withContext(Dispatchers.IO) {
     val instance = app.instanceRepository.active() ?: return@withContext null
     val conn = io.qwenpaw.node.data.remote.Connection(
         app.instanceRepository.resolvedBaseUrl(instance),
@@ -2957,7 +2957,16 @@ private suspend fun uploadAttachment(
         context.contentResolver.openInputStream(uri)?.use { input ->
             FileOutputStream(temp).use { output -> input.copyTo(output) }
         }
-        app.api.upload(conn, temp, mime).url
+        val uploaded = app.api.upload(conn, temp, mime)
+        val fileName = uploaded.fileName.ifBlank { name }
+        io.qwenpaw.node.data.stream.ChatAttachment(
+            id = java.util.UUID.randomUUID().toString(),
+            url = uploaded.url,
+            fileName = fileName,
+            sizeBytes = uploaded.size.takeIf { it > 0 } ?: temp.length(),
+            mimeType = mime,
+            isImage = io.qwenpaw.node.data.stream.inferImageAttachment(fileName, mime),
+        )
     }.getOrNull().also { temp.delete() }
 }
 

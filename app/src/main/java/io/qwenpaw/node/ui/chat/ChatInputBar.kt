@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import io.qwenpaw.node.R
+import io.qwenpaw.node.data.stream.ChatAttachment
 import io.qwenpaw.node.ui.CommandCopy
 import io.qwenpaw.node.ui.theme.QwenIcons
 
@@ -79,7 +80,7 @@ import io.qwenpaw.node.ui.theme.QwenIcons
 @Composable
 fun ChatInputBar(
     draftValue: TextFieldValue,
-    attachments: List<String>,
+    attachments: List<ChatAttachment>,
     running: Boolean,
     modelName: String?,
     /**
@@ -134,6 +135,9 @@ fun ChatInputBar(
     /** 「+」菜单里工作区一项右侧的当前目录名；null 表示尚未读取。 */
     workspaceLabel: String? = null,
     onRemoveAttachment: (String) -> Unit,
+    imageLoader: ChatImageLoader? = null,
+    connection: io.qwenpaw.node.data.remote.Connection? = null,
+    onAttachmentPreview: (ChatAttachment) -> Unit = {},
     /**
      * 可补全的斜杠命令。
      *
@@ -228,17 +232,14 @@ fun ChatInputBar(
             ) {
                 Column(modifier = Modifier.animateContentSize()) {
                     if (attachments.isNotEmpty()) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        AttachmentComposerChips(
+                            attachments = attachments,
+                            imageLoader = imageLoader,
+                            connection = connection,
+                            onPreview = onAttachmentPreview,
+                            onRemove = onRemoveAttachment,
                             modifier = Modifier.padding(bottom = 4.dp),
-                        ) {
-                            attachments.forEach { url ->
-                                AttachmentChip(
-                                    name = url.substringAfterLast('/'),
-                                    onRemove = { onRemoveAttachment(url) },
-                                )
-                            }
-                        }
+                        )
                     }
 
                     if (expanded) {

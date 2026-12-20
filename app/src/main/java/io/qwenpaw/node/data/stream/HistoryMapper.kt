@@ -76,6 +76,10 @@ data class ChatMessage(
     val imageUrl: String? = null,
     /** 图片附件的原始文件名，仅用于展示。 */
     val imageName: String? = null,
+    /** 用户消息携带的附件（图片缩略图与非图片文件卡片）。 */
+    val attachments: List<ChatAttachment> = emptyList(),
+    /** 发送失败时保留的附件，用于「重试」。 */
+    val retryAttachments: List<ChatAttachment> = emptyList(),
     /** 消息创建时间，ISO 8601（UTC）。用户侧的时间标签用它。 */
     val timestamp: String? = null,
     /** 消息完成时间，ISO 8601（UTC）。智能体侧优先用它。 */
@@ -251,6 +255,34 @@ object HistoryMapper {
                 }
 
                 else -> {
+                    if (role == Role.USER) {
+                        val text = dto.content.filter { it.type == "text" }
+                            .joinToString("") { it.text.orEmpty() }
+                        val base = dto.id ?: "msg-$index"
+                        val attachments = dto.content.mapIndexedNotNull { blockIndex, block ->
+                            if (block.type !in setOf("image", "file", "video")) return@mapIndexedNotNull null
+                            val url = mediaUrlOf(block)?.takeIf { it.isNotBlank() }
+                                ?: return@mapIndexedNotNull null
+                            val name = block.filename?.takeIf { it.isNotBlank() }
+                                ?: url.substringAfterLast('/')
+                            ChatAttachment(
+                                id = "$base-att$blockIndex",
+                                url = url,
+                                fileName = name,
+                                mimeType = block.source?.mediaType,
+                                isImage = block.type == "image" || inferImageAttachment(name),
+                            )
+                        }
+                        if (text.isNotBlank() || attachments.isNotEmpty()) {
+                            out += ChatMessage(
+                                id = base,
+                                role = role,
+                                kind = ChatMessage.Kind.TEXT,
+                                text = text,
+                                attachments = attachments,
+                            )
+                        }
+                    } else {
                     // 一条 message 里可能同时有文字和图片，按内容块顺序拆成多个渲染单元，
                     // 这样用户发的「文字 + 图片」能保持原始顺序。
                     var textBuffer = StringBuilder()
@@ -329,6 +361,7 @@ object HistoryMapper {
                         }
                     }
                     flushText()
+                    }
                 }
             }
 

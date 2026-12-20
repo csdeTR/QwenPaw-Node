@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.data.stream.ChatAttachment
 import io.qwenpaw.node.data.stream.ChatMessage
 import io.qwenpaw.node.voice.VoiceState
 import kotlinx.coroutines.launch
@@ -151,6 +152,8 @@ fun ChatScreen(
     var deleting by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     var viewingImage by remember { mutableStateOf<String?>(null) }
+    var composerImage by remember { mutableStateOf<ChatAttachment?>(null) }
+    var viewingAttachment by remember { mutableStateOf<ChatAttachment?>(null) }
     var showContext by remember { mutableStateOf(false) }
     var showProjectDir by remember { mutableStateOf(false) }
     // 四处二级选择统一放在这里，避免继续膨胀 ChatTopBar 的菜单 flag。
@@ -422,16 +425,46 @@ fun ChatScreen(
 
     // 全屏输入整页接管聊天页：比包成 Dialog 可靠，键盘让位跟随宿主 Activity。
     if (showFullscreenInput) {
-        FullscreenInput(
-            draftValue = draftValue,
-            attachments = state.attachments,
-            onDraftValueChange = onDraftValueChange,
-            onSend = {
-                showFullscreenInput = false
-                onSend()
-            },
-            onDismiss = { showFullscreenInput = false },
-        )
+        Box(modifier = Modifier.fillMaxSize()) {
+            FullscreenInput(
+                draftValue = draftValue,
+                attachments = state.attachments,
+                onDraftValueChange = onDraftValueChange,
+                onSend = {
+                    showFullscreenInput = false
+                    onSend()
+                },
+                onDismiss = { showFullscreenInput = false },
+                imageLoader = imageLoader,
+                connection = connection,
+                onAttachmentPreview = { attachment ->
+                    if (attachment.isImage) composerImage = attachment
+                    else viewingAttachment = attachment
+                },
+                onRemoveAttachment = onRemoveAttachment,
+            )
+            composerImage?.let { attachment ->
+                ImageViewerDialog(
+                    url = attachment.url,
+                    loader = imageLoader,
+                    connection = connection,
+                    onDismiss = { composerImage = null },
+                    title = attachment.displayName,
+                    onRemove = {
+                        onRemoveAttachment(attachment.url)
+                        composerImage = null
+                    },
+                )
+            }
+            viewingAttachment?.let { attachment ->
+                AttachmentPreviewPage(
+                    attachment = attachment,
+                    imageLoader = imageLoader,
+                    connection = connection,
+                    onDismiss = { viewingAttachment = null },
+                )
+            }
+        }
         return
     }
 
@@ -522,6 +555,12 @@ fun ChatScreen(
                     voiceHoldMode = voiceHoldMode,
                     voiceListening = voiceState == VoiceState.Recording,
                     onRemoveAttachment = onRemoveAttachment,
+                    imageLoader = imageLoader,
+                    connection = connection,
+                    onAttachmentPreview = { attachment ->
+                        if (attachment.isImage) composerImage = attachment
+                        else viewingAttachment = attachment
+                    },
                     // 胶囊本身就是「当前模型」的显示，点它是改模型的自然入口，
                     // 比让用户去右上角「...」里翻更直接。
                     onModelClick = { showModelDialog = true },
@@ -590,6 +629,10 @@ fun ChatScreen(
                             awaitingReply = awaitingReply,
                             hasMore = hasMore,
                             onImageClick = { viewingImage = it },
+                            onAttachmentClick = { attachment ->
+                                if (attachment.isImage) viewingImage = attachment.url
+                                else viewingAttachment = attachment
+                            },
                             onRetry = onRetry,
                             onOpenSource = onOpenSource,
                             onFork = onForkTurn,
@@ -708,6 +751,29 @@ fun ChatScreen(
             loader = imageLoader,
             connection = connection,
             onDismiss = { viewingImage = null },
+        )
+    }
+
+    composerImage?.let { attachment ->
+        ImageViewerDialog(
+            url = attachment.url,
+            loader = imageLoader,
+            connection = connection,
+            onDismiss = { composerImage = null },
+            title = attachment.displayName,
+            onRemove = {
+                onRemoveAttachment(attachment.url)
+                composerImage = null
+            },
+        )
+    }
+
+    viewingAttachment?.let { attachment ->
+        AttachmentPreviewPage(
+            attachment = attachment,
+            imageLoader = imageLoader,
+            connection = connection,
+            onDismiss = { viewingAttachment = null },
         )
     }
 
@@ -963,6 +1029,7 @@ fun ChatMessageList(
     awaitingReply: Boolean = false,
     hasMore: Boolean = false,
     onImageClick: (String) -> Unit = {},
+    onAttachmentClick: (ChatAttachment) -> Unit = {},
     onRetry: ((ChatMessage) -> Unit)? = null,
     onOpenSource: (String) -> Unit = {},
     onFork: ((ChatMessage) -> Unit)? = null,
@@ -999,6 +1066,7 @@ fun ChatMessageList(
                 imageLoader = imageLoader,
                 connection = connection,
                 onImageClick = onImageClick,
+                onAttachmentClick = onAttachmentClick,
                 onRetry = onRetry,
                 onOpenSource = onOpenSource,
                 onFork = onFork,
@@ -1029,6 +1097,7 @@ internal fun ChatTimelineItem(
     imageLoader: ChatImageLoader? = null,
     connection: io.qwenpaw.node.data.remote.Connection? = null,
     onImageClick: (String) -> Unit = {},
+    onAttachmentClick: (ChatAttachment) -> Unit = {},
     onRetry: ((ChatMessage) -> Unit)? = null,
     onOpenSource: (String) -> Unit = {},
     onFork: ((ChatMessage) -> Unit)? = null,
@@ -1048,6 +1117,7 @@ internal fun ChatTimelineItem(
             imageLoader = imageLoader,
             connection = connection,
             onImageClick = onImageClick,
+            onAttachmentClick = onAttachmentClick,
             onRetry = onRetry,
             appearance = appearance,
             renderMarkdown = if (message.role == io.qwenpaw.node.data.stream.Role.USER) {

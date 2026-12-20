@@ -61,6 +61,8 @@ fun ImageViewerDialog(
     loader: ChatImageLoader?,
     connection: Connection?,
     onDismiss: () -> Unit,
+    title: String? = null,
+    onRemove: (() -> Unit)? = null,
 ) {
     var bitmap by remember(url) { mutableStateOf<android.graphics.Bitmap?>(null) }
     var failed by remember(url) { mutableStateOf(false) }
@@ -138,6 +140,38 @@ fun ImageViewerDialog(
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
                 )
+            }
+
+            if (title != null) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 16.dp, top = 24.dp, end = 64.dp),
+                )
+            }
+
+            if (onRemove != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 32.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White.copy(alpha = 0.18f))
+                        .clickable(onClick = onRemove)
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.chatinput_remove_attachment),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                    )
+                }
             }
         }
     }

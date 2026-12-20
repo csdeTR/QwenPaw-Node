@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 附件占位与预览 -->
+    <string name="chat_attachment_placeholder">附件</string>
+    <string name="chat_attachment_preview_title">附件预览</string>
+    <string name="chat_attachment_preview_metadata">文件信息</string>
+    <string name="chat_attachment_preview_type">类型：%1$s</string>
+    <string name="chat_attachment_preview_size">大小：%1$s</string>
+    <string name="chat_attachment_preview_download">下载</string>
+    <string name="chat_attachment_preview_download_failed">下载失败</string>
+    <string name="chat_attachment_preview_failed">预览加载失败</string>
+    <string name="chat_attachment_preview_unsupported">暂不支持预览，仍可查看元数据并下载。</string>
+    <string name="chat_attachment_preview_pdf_failed">无法预览此 PDF</string>
+    <string name="chat_attachment_preview_pdf_page">第 %1$d / %2$d 页</string>
+    <string name="chat_attachment_preview_truncated">内容较长，仅显示前 %1$d 个字符。</string>
+    <string name="chat_attachment_preview_download_metered">当前网络可能按流量计费，仍要下载吗？</string>
+</resources>

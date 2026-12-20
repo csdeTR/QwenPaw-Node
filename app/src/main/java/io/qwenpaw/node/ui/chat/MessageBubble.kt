@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import android.os.SystemClock
 import android.widget.Toast
 import io.qwenpaw.node.R
+import io.qwenpaw.node.data.stream.ChatAttachment
 import io.qwenpaw.node.data.stream.ChatMessage
 import io.qwenpaw.node.data.stream.Role
 import io.qwenpaw.node.ui.i18n.Texts
@@ -663,6 +664,8 @@ fun MessageBubble(
     imageLoader: ChatImageLoader? = null,
     connection: io.qwenpaw.node.data.remote.Connection? = null,
     onImageClick: (String) -> Unit = {},
+    /** 点击非图片附件卡片：打开附件预览子页。 */
+    onAttachmentClick: (ChatAttachment) -> Unit = {},
     /** 重试入口。为 null 时不渲染「重试」按钮，供只读页面复用。 */
     onRetry: ((ChatMessage) -> Unit)? = null,
     /** 消息外观参数：头像、显示名、时间与统计开关。 */
@@ -700,6 +703,10 @@ fun MessageBubble(
             renderMarkdown = renderMarkdown,
             onOpenSource = onOpenSource,
             onFork = onFork,
+            imageLoader = imageLoader,
+            connection = connection,
+            onImageClick = onImageClick,
+            onAttachmentClick = onAttachmentClick,
         )
     }
 }
@@ -796,6 +803,10 @@ private fun TextBubble(
     renderMarkdown: Boolean = true,
     onOpenSource: (String) -> Unit = {},
     onFork: ((ChatMessage) -> Unit)? = null,
+    imageLoader: ChatImageLoader? = null,
+    connection: io.qwenpaw.node.data.remote.Connection? = null,
+    onImageClick: (String) -> Unit = {},
+    onAttachmentClick: (ChatAttachment) -> Unit = {},
 ) {
     val isUser = message.role == Role.USER
     val container = when {
@@ -984,10 +995,24 @@ private fun TextBubble(
                             )
                         }
                     }
-                    if (selectionMode) {
-                        SelectionContainer { body() }
-                    } else {
-                        body()
+                    if (message.text.isNotBlank() || message.streaming || message.attachments.isEmpty()) {
+                        if (selectionMode) {
+                            SelectionContainer { body() }
+                        } else {
+                            body()
+                        }
+                    }
+                    if (message.attachments.isNotEmpty()) {
+                        if (message.text.isNotBlank() || message.streaming) {
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        UserMessageAttachments(
+                            attachments = message.attachments,
+                            imageLoader = imageLoader,
+                            connection = connection,
+                            onImageClick = onImageClick,
+                            onAttachmentClick = onAttachmentClick,
+                        )
                     }
                 }
                 if (message.steerStatus != null) {

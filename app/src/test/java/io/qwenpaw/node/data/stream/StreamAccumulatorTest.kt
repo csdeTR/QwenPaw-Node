@@ -186,4 +186,31 @@ class StreamAccumulatorTest {
         acc.seed(listOf(ChatMessage("m1", Role.ASSISTANT, ChatMessage.Kind.TEXT, "快照")))
         assertEquals(listOf("快照"), acc.snapshot().map { it.text })
     }
+
+    @Test
+    fun `appendUserMessage keeps all attachments in one message`() {
+        val acc = StreamAccumulator()
+        val attachments = listOf(
+            ChatAttachment("a1", "/tmp/a.png", "a.png", isImage = true),
+            ChatAttachment("a2", "/tmp/b.pdf", "b.pdf", isImage = false),
+        )
+        val message = acc.appendUserMessage("看看附件", attachments)
+
+        val snapshot = acc.snapshot()
+        assertEquals(1, snapshot.size)
+        assertEquals(message.id, snapshot.single().id)
+        assertEquals("看看附件", snapshot.single().text)
+        assertEquals(listOf("a1", "a2"), snapshot.single().attachments.map { it.id })
+    }
+
+    @Test
+    fun `appendError retains retry attachments`() {
+        val acc = StreamAccumulator()
+        val attachments = listOf(ChatAttachment("a1", "/tmp/a.png", "a.png", isImage = true))
+        acc.appendError("网络异常", retryText = "", retryAttachments = attachments)
+
+        val error = acc.snapshot().single()
+        assertTrue(error.hasError)
+        assertEquals(attachments, error.retryAttachments)
+    }
 }

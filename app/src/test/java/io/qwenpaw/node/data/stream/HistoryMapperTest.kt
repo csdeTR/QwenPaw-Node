@@ -3,6 +3,7 @@ package io.qwenpaw.node.data.stream
 import io.qwenpaw.node.data.model.MessageDto
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -117,11 +118,14 @@ class HistoryMapperTest {
         """.trimIndent()
         val messages = HistoryMapper.map(parse(raw))
 
-        assertEquals(2, messages.size)
-        assertEquals(ChatMessage.Kind.TEXT, messages[0].kind)
-        assertEquals(ChatMessage.Kind.IMAGE, messages[1].kind)
-        assertEquals("data:image/png;base64,iVBORw0KGgo=", messages[1].imageUrl)
-        assertEquals(Role.USER, messages[1].role)
+        assertEquals(1, messages.size)
+        val message = messages.single()
+        assertEquals(ChatMessage.Kind.TEXT, message.kind)
+        assertEquals(Role.USER, message.role)
+        assertEquals("这张图什么颜色", message.text)
+        val attachment = message.attachments.single()
+        assertEquals("data:image/png;base64,iVBORw0KGgo=", attachment.url)
+        assertTrue(attachment.isImage)
     }
 
     // 老协议把本地路径放在 source.url，也要能取到。
@@ -179,8 +183,32 @@ class HistoryMapperTest {
         val messages = HistoryMapper.map(parse(raw))
 
         assertEquals(1, messages.size)
-        assertEquals(ChatMessage.Kind.TEXT, messages[0].kind)
-        assertTrue(messages[0].text.contains("report.pdf"))
+        val message = messages.single()
+        assertEquals(ChatMessage.Kind.TEXT, message.kind)
+        assertEquals("", message.text)
+        val attachment = message.attachments.single()
+        assertEquals("report.pdf", attachment.fileName)
+        assertEquals("http://host/report.pdf", attachment.url)
+        assertFalse(attachment.isImage)
+    }
+
+    @Test
+    fun `merges multiple user attachments into one message in original order`() {
+        val raw = """
+            [{"id":"m4","type":"message","role":"user","content":[
+              {"type":"text","text":"请看这些附件"},
+              {"type":"image","image_url":"http://host/a.png","filename":"a.png"},
+              {"type":"image","image_url":"http://host/b.jpg"},
+              {"type":"file","file_url":"http://host/report.pdf","filename":"report.pdf"}
+            ],"status":"completed"}]
+        """.trimIndent()
+        val messages = HistoryMapper.map(parse(raw))
+
+        assertEquals(1, messages.size)
+        val message = messages.single()
+        assertEquals("请看这些附件", message.text)
+        assertEquals(listOf("a.png", "b.jpg", "report.pdf"), message.attachments.map { it.fileName })
+        assertEquals(listOf(true, true, false), message.attachments.map { it.isImage })
     }
 
     @Test

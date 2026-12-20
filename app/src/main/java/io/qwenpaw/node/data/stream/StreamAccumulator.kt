@@ -160,12 +160,16 @@ class StreamAccumulator {
         pendingStats = stats
     }
 
-    fun appendUser(text: String): ChatMessage {
+    fun appendUser(text: String): ChatMessage = appendUserMessage(text, emptyList())
+
+    /** 本地回显一条用户消息：文本与附件合并在同一个气泡里。 */
+    fun appendUserMessage(text: String, attachments: List<ChatAttachment>): ChatMessage {
         val message = ChatMessage(
             id = "local-user-${seq.incrementAndGet()}",
             role = Role.USER,
             kind = ChatMessage.Kind.TEXT,
             text = text,
+            attachments = attachments,
             // 本地发出的消息没有服务端时间戳，自己盖一个，否则气泡上方的时间会缺一格。
             timestamp = java.time.Instant.now().toString(),
         )
@@ -225,7 +229,12 @@ class StreamAccumulator {
         return message
     }
 
-    fun appendError(message: String? = null, retryText: String? = null, code: String? = null) {
+    fun appendError(
+        message: String? = null,
+        retryText: String? = null,
+        code: String? = null,
+        retryAttachments: List<ChatAttachment> = emptyList(),
+    ) {
         messages += ChatMessage(
             id = "error-${seq.incrementAndGet()}",
             role = Role.ASSISTANT,
@@ -233,6 +242,7 @@ class StreamAccumulator {
             error = message?.takeIf { it.isNotBlank() },
             errorCode = code?.takeIf { it.isNotBlank() } ?: if (code != null) "" else null,
             retryText = retryText,
+            retryAttachments = retryAttachments,
         )
     }
 
