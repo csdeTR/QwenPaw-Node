@@ -47,6 +47,23 @@ data class CachedMessageEntity(
     val position: Int,
 )
 
+/**
+ * 等待网络恢复后确认发送的纯文本消息。
+ *
+ * `chatId` 为空串表示尚未创建会话的新对话；附件不进入离线队列。
+ */
+@Entity(
+    tableName = "pending_sends",
+    primaryKeys = ["instanceId", "agentId", "chatId"],
+)
+data class PendingSendEntity(
+    val instanceId: String,
+    val agentId: String,
+    val chatId: String,
+    val text: String,
+    val createdAt: Long,
+)
+
 @Dao
 interface ChatDao {
     @Query("SELECT * FROM drafts WHERE chatId = :chatId AND instanceId = :instanceId LIMIT 1")
@@ -91,17 +108,36 @@ interface ChatDao {
     @Query("DELETE FROM cached_messages WHERE instanceId = :instanceId")
     suspend fun clearMessagesForInstance(instanceId: String)
 
-    /** 删除实例时清理该实例的全部本地草稿与消息缓存，不触碰其它实例。 */
+    @Query(
+        "SELECT * FROM pending_sends WHERE instanceId = :instanceId AND agentId = :agentId " +
+            "AND chatId = :chatId LIMIT 1",
+    )
+    suspend fun pendingSend(instanceId: String, agentId: String, chatId: String): PendingSendEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun savePendingSend(pending: PendingSendEntity)
+
+    @Query(
+        "DELETE FROM pending_sends WHERE instanceId = :instanceId AND agentId = :agentId " +
+            "AND chatId = :chatId",
+    )
+    suspend fun deletePendingSend(instanceId: String, agentId: String, chatId: String)
+
+    @Query("DELETE FROM pending_sends WHERE instanceId = :instanceId")
+    suspend fun clearPendingSendsForInstance(instanceId: String)
+
+    /** 删除实例时清理该实例的全部本地草稿、消息缓存与待发记录，不触碰其它实例。 */
     @Transaction
     suspend fun deleteInstanceData(instanceId: String) {
         clearDraftsForInstance(instanceId)
         clearMessagesForInstance(instanceId)
+        clearPendingSendsForInstance(instanceId)
     }
 }
 
 @Database(
-    entities = [DraftEntity::class, CachedMessageEntity::class],
-    version = 2,
+    entities = [DraftEntity::class, CachedMessageEntity::class, PendingSendEntity::class],
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -140,9 +176,23 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `pending_sends` (" +
+                        "`instanceId` TEXT NOT NULL, " +
+                        "`agentId` TEXT NOT NULL, " +
+                        "`chatId` TEXT NOT NULL, " +
+                        "`text` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`instanceId`, `agentId`, `chatId`))",
+                )
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "qwenpaw-node.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

@@ -55,7 +55,7 @@ import io.qwenpaw.node.ui.theme.QwenIcons
  * 运行日志页。
  *
  * 这里展示的是**本机客户端**的日志，不是 QwenPaw 服务端的日志。
- * 服务端日志需要在 Web 控制台查看，客户端不提供。
+ * 服务端后端日志在「控制台 → 调试」中查看。
  */
 @Composable
 fun RunLogScreen(

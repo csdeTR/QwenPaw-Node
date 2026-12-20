@@ -119,6 +119,8 @@ data class ChatMessage(
     val steerStatus: String? = null,
     /** 修正未应用时服务端给出的原因，例如 `cancelled`。 */
     val steerReason: String? = null,
+    /** 明确未离开设备、等待网络恢复后确认发送的本地气泡。 */
+    val offlinePending: Boolean = false,
 ) {
     val hasError: Boolean get() = error != null || errorCode != null
 

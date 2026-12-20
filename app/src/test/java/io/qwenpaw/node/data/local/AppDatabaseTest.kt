@@ -95,6 +95,26 @@ class AppDatabaseTest {
     }
 
     @Test
+    fun `pending send round trip is isolated and cleared with instance`() = runBlocking {
+        val pending = PendingSendEntity("i1", "agent-a", "chat-1", "稍后发送", 123L)
+        dao.savePendingSend(pending)
+        dao.savePendingSend(PendingSendEntity("i1", "agent-a", "", "新对话待发", 456L))
+        dao.savePendingSend(PendingSendEntity("i2", "agent-a", "chat-1", "另一实例", 789L))
+
+        assertEquals(pending, dao.pendingSend("i1", "agent-a", "chat-1"))
+        assertEquals("新对话待发", dao.pendingSend("i1", "agent-a", "")?.text)
+        assertNull(dao.pendingSend("i1", "agent-b", "chat-1"))
+
+        dao.deletePendingSend("i1", "agent-a", "chat-1")
+        assertNull(dao.pendingSend("i1", "agent-a", "chat-1"))
+        assertEquals("另一实例", dao.pendingSend("i2", "agent-a", "chat-1")?.text)
+
+        dao.deleteInstanceData("i1")
+        assertNull(dao.pendingSend("i1", "agent-a", ""))
+        assertEquals("另一实例", dao.pendingSend("i2", "agent-a", "chat-1")?.text)
+    }
+
+    @Test
     fun `migration 1 to 2 preserves drafts and copies cached messages`() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val name = "migration-test.db"
@@ -123,7 +143,7 @@ class AppDatabaseTest {
         }
 
         val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_1_2)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
         try {

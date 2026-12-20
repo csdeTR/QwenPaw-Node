@@ -28,7 +28,9 @@ class ChatStreamClient(
 ) {
 
     fun open(conn: Connection, body: String): Flow<ChatEvent> = callbackFlow {
-        val call = client.newCall(api.chatRequest(conn, body))
+        val tracker = SendPhaseTracker()
+        val call = client.newBuilder().eventListener(tracker).build()
+            .newCall(api.chatRequest(conn, body))
         // 重连与首次发送走同一个入口，靠 body 里是否带 reconnect 区分。
         val reconnecting = body.contains("\"reconnect\":true")
         io.qwenpaw.node.log.RunLog.d(
@@ -68,7 +70,7 @@ class ChatStreamClient(
                     "SSE",
                     Texts.get(R.string.stream_empty_body),
                 )
-                close(IOException(Texts.get(R.string.stream_empty_body)))
+                close(IOException(Texts.get(R.string.stream_empty_body)).withPhase(SendPhase.AMBIGUOUS))
                 awaitClose { }
                 return@callbackFlow
             }
@@ -80,7 +82,7 @@ class ChatStreamClient(
                 e,
                 Texts.get(R.string.stream_log_open_failed),
             )
-            close(e)
+            close(e.withPhase(tracker.phase()))
             awaitClose { }
             return@callbackFlow
         }
@@ -112,7 +114,7 @@ class ChatStreamClient(
                     e,
                     Texts.get(R.string.stream_log_broken, frames),
                 )
-                close(e)
+                close(e.withPhase(SendPhase.AMBIGUOUS))
             } finally {
                 runCatching { reader.close() }
             }

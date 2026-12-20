@@ -49,24 +49,12 @@ fun DebugScreen(
     val clipboard = LocalClipboardManager.current
 
     LaunchedEffect(autoRefresh) {
-        while (autoRefresh) {
-            delay(5_000)
-            onRefresh()
-        }
+        if (autoRefresh) debugAutoRefreshLoop { onRefresh() }
     }
     LaunchedEffect(Unit) { onRefresh() }
 
     val filtered = remember(state.lines, query, level, latestFirst) {
-        val base = state.lines.filter { line ->
-            (query.isBlank() || line.contains(query, ignoreCase = true)) &&
-                when (level) {
-                    "info" -> line.contains(" INFO ", ignoreCase = true)
-                    "warn" -> line.contains(" WARN ", ignoreCase = true)
-                    "error" -> line.contains(" ERROR ", ignoreCase = true)
-                    else -> true
-                }
-        }
-        if (latestFirst) base.asReversed() else base
+        filterDebugLines(state.lines, query, level, latestFirst)
     }
 
     Scaffold(

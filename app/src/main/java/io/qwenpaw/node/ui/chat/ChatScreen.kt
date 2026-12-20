@@ -92,6 +92,12 @@ fun ChatScreen(
     onApprove: (io.qwenpaw.node.data.model.ApprovalDto) -> Unit,
     onDeny: (io.qwenpaw.node.data.model.ApprovalDto) -> Unit,
     onRetry: (ChatMessage) -> Unit = {},
+    /** 确认发送等待网络的纯文本消息。 */
+    onSendOfflinePending: () -> Unit = {},
+    /** 丢弃等待网络的纯文本消息。 */
+    onDiscardOfflinePending: () -> Unit = {},
+    /** 关闭网络恢复提示但保留待发送文本。 */
+    onDismissOfflinePrompt: () -> Unit = {},
     onRename: (String) -> Unit = {},
     onDelete: () -> Unit = {},
     /** 退出时确认删除本次创建的空对话。 */
@@ -466,6 +472,29 @@ fun ChatScreen(
             }
         }
         return
+    }
+
+    if (state.offlineRecoveryPrompt && state.pendingOffline != null) {
+        AlertDialog(
+            onDismissRequest = onDismissOfflinePrompt,
+            title = { Text(stringResource(R.string.chat_offline_restored_title)) },
+            text = {
+                Text(stringResource(R.string.chat_offline_restored_message))
+            },
+            confirmButton = {
+                TextButton(onClick = onSendOfflinePending) {
+                    Text(stringResource(R.string.chat_offline_restored_send))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDiscardOfflinePending) {
+                    Text(
+                        text = stringResource(R.string.chat_offline_restored_discard),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+        )
     }
 
     var emptyExitPrompt by remember { mutableStateOf(false) }

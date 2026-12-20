@@ -1015,6 +1015,14 @@ private fun TextBubble(
                         )
                     }
                 }
+                if (message.offlinePending) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.chat_offline_waiting),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentColor.copy(alpha = 0.8f),
+                    )
+                }
                 if (message.steerStatus != null) {
                     Spacer(Modifier.height(4.dp))
                     val labelRes = when (message.steerStatus) {

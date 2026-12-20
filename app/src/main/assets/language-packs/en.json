@@ -5094,7 +5094,13 @@
     "voice_local_action_install": "Install plugin",
     "voice_local_action_retry": "Retry",
     "voice_local_action_enable": "Enable plugin",
-    "voice_local_action_refresh": "Refresh"
+    "voice_local_action_refresh": "Refresh",
+    "chat_offline_waiting": "Waiting for network",
+    "chat_offline_pending_block": "A message is waiting for network. Send or discard it first.",
+    "chat_offline_restored_title": "Network restored",
+    "chat_offline_restored_message": "The pending message has not been sent. Send it now or discard it?",
+    "chat_offline_restored_send": "Send",
+    "chat_offline_restored_discard": "Discard"
   },
   "plurals": {
     "notification_approval_count": {

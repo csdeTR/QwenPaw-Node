@@ -847,6 +847,12 @@ class AppViewModel(
                 }
             }
         }
+        // 回到在线前台时，提示当前对话里等待网络的待发文本。
+        scope.launch {
+            AppVisibility.inForeground.drop(1).collect { foreground ->
+                if (foreground) chatViewModel.onAppForeground()
+            }
+        }
     }
 
     /**

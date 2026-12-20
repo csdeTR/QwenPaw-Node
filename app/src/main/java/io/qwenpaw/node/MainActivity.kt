@@ -1255,6 +1255,9 @@ private fun QwenPawNav(
                     onApprove = chatVm::approve,
                     onDeny = chatVm::deny,
                     onRetry = chatVm::retry,
+                    onSendOfflinePending = chatVm::confirmPendingOfflineSend,
+                    onDiscardOfflinePending = chatVm::discardPendingOfflineSend,
+                    onDismissOfflinePrompt = chatVm::dismissOfflineRecoveryPrompt,
                     onRename = { name ->
                         chatVmState.currentChatId?.let { chatVm.renameChat(it, name) }
                     },

@@ -14,4 +14,11 @@
     <string name="chat_attachment_preview_pdf_page">第 %1$d / %2$d 页</string>
     <string name="chat_attachment_preview_truncated">内容较长，仅显示前 %1$d 个字符。</string>
     <string name="chat_attachment_preview_download_metered">当前网络可能按流量计费，仍要下载吗？</string>
+    <!-- 离线待发送 -->
+    <string name="chat_offline_waiting">等待网络</string>
+    <string name="chat_offline_pending_block">有一条消息正在等待网络，请先发送或丢弃</string>
+    <string name="chat_offline_restored_title">网络已恢复</string>
+    <string name="chat_offline_restored_message">待发送的消息尚未发出，现在发送还是丢弃？</string>
+    <string name="chat_offline_restored_send">发送</string>
+    <string name="chat_offline_restored_discard">丢弃</string>
 </resources>

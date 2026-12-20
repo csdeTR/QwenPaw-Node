@@ -15,6 +15,38 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.cancel
 
+const val DEBUG_AUTO_REFRESH_MS = 5_000L
+
+/** 服务端日志的搜索、级别过滤与正序/倒序，供界面与单测共用。 */
+fun filterDebugLines(
+    lines: List<String>,
+    query: String,
+    level: String,
+    latestFirst: Boolean,
+): List<String> {
+    val filtered = lines.filter { line ->
+        (query.isBlank() || line.contains(query, ignoreCase = true)) &&
+            when (level) {
+                "info" -> line.contains(" INFO ", ignoreCase = true)
+                "warn" -> line.contains(" WARN ", ignoreCase = true)
+                "error" -> line.contains(" ERROR ", ignoreCase = true)
+                else -> true
+            }
+    }
+    return if (latestFirst) filtered.asReversed() else filtered
+}
+
+/** 自动刷新循环；周期可注入，便于单测不用等待 5 秒。 */
+suspend fun debugAutoRefreshLoop(
+    periodMs: Long = DEBUG_AUTO_REFRESH_MS,
+    onRefresh: () -> Unit,
+) {
+    while (true) {
+        kotlinx.coroutines.delay(periodMs)
+        onRefresh()
+    }
+}
+
 data class DebugUiState(
     val lines: List<String> = emptyList(),
     val loading: Boolean = false,
@@ -45,7 +77,7 @@ class DebugViewModel(
             }.onSuccess { raw ->
                 _state.update {
                     it.copy(
-                        lines = raw.lineSequence().toList(),
+                        lines = if (raw.isEmpty()) emptyList() else raw.lineSequence().toList(),
                         loading = false,
                         loaded = true,
                     )

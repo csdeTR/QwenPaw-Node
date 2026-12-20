@@ -6,6 +6,9 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.local.AppDatabase
 import io.qwenpaw.node.data.local.CachedMessageEntity
 import io.qwenpaw.node.data.local.DraftEntity
+import io.qwenpaw.node.data.local.PendingSendEntity
+import io.qwenpaw.node.data.remote.SendPhase
+import io.qwenpaw.node.data.remote.classifySendFailure
 import io.qwenpaw.node.data.model.ApprovalDto
 import io.qwenpaw.node.data.model.ChatGroupDto
 import io.qwenpaw.node.data.model.ChatHistoryDto
@@ -61,6 +64,7 @@ import kotlinx.coroutines.cancel
 private class StreamResyncRequired : Exception()
 
 private const val WORKSPACE_DIR_LIMIT = 10
+private const val OFFLINE_PENDING_MESSAGE_ID = "offline-pending"
 
 /** 工作区选择弹层里的一个目录。 */
 data class ChatWorkspaceDir(
@@ -74,6 +78,13 @@ data class ChatWorkspaceDir(
 data class ChatWorkspaceProject(
     val name: String,
     val path: String,
+)
+
+/** 当前对话里等待网络恢复后确认发送的纯文本消息。 */
+data class PendingOfflineSend(
+    val chatId: String,
+    val text: String,
+    val createdAt: Long,
 )
 
 /** 聊天页的可变状态。 */
@@ -175,6 +186,10 @@ data class ChatUiState(
      * 用 `original_id` 而不是消息 `id`：后者每次请求历史都会变。
      */
     val pendingScrollMessageId: String? = null,
+    /** 当前对话等待网络的待发文本；仅纯文本进入，附件不入队。 */
+    val pendingOffline: PendingOfflineSend? = null,
+    /** 网络恢复或回到在线前台时提示确认发送/丢弃。 */
+    val offlineRecoveryPrompt: Boolean = false,
 ) {
     /**
      * 当前对话的 session_id，工具调用控制按它定位。
@@ -534,6 +549,11 @@ class ChatViewModel(
     private var streamJob: Job? = null
     private var pollJob: Job? = null
     private var currentConnection: Connection? = null
+    private var networkOnline: Boolean = true
+    /** 发送失败的阶段，由流/建会话异常写入；用于判断能否安全入待发队列。 */
+    private var lastSendFailurePhase: SendPhase? = null
+    /** 待发状态每次由用户发送/确认/丢弃改变时递增，避免旧读库结果回写。 */
+    private var pendingOfflineRevision = 0
     private var instanceId: String = ""
     /** 当前绑定的智能体 id，用于判断同一实例内是否换了智能体。 */
     private var agentId: String = ""
@@ -578,7 +598,19 @@ class ChatViewModel(
             }.orEmpty()
 
     /** 历史前缀与本轮流式内容拼成界面上要显示的全部消息。 */
-    private fun mergedMessages(): List<ChatMessage> = mergeHistory(historyPrefix, accumulator.snapshot())
+    private fun mergedMessages(): List<ChatMessage> {
+        val base = mergeHistory(historyPrefix, accumulator.snapshot())
+        val pending = _state.value.pendingOffline ?: return base
+        if (pending.chatId != _state.value.currentChatId.orEmpty()) return base
+        return base + ChatMessage(
+            id = OFFLINE_PENDING_MESSAGE_ID,
+            role = Role.USER,
+            kind = ChatMessage.Kind.TEXT,
+            text = pending.text,
+            timestamp = java.time.Instant.ofEpochMilli(pending.createdAt).toString(),
+            offlinePending = true,
+        )
+    }
 
     private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
@@ -635,12 +667,24 @@ class ChatViewModel(
      * 真正是否通要由随后的请求来证明，因此置 UNKNOWN（显示「正在连接…」）。
      */
     fun setNetworkState(online: Boolean) {
+        val recovered = online && !networkOnline
+        networkOnline = online
         if (!online) {
             updateLink(LinkState.OFFLINE)
             return
         }
         if (_state.value.link == LinkState.OFFLINE && !_state.value.running) {
             updateLink(LinkState.UNKNOWN)
+        }
+        if (recovered && _state.value.pendingOffline != null && !_state.value.running) {
+            _state.update { it.copy(offlineRecoveryPrompt = true) }
+        }
+    }
+
+    /** 回到应用前台时，如果在线且有待发文本，给出恢复提示。 */
+    fun onAppForeground() {
+        if (networkOnline && _state.value.pendingOffline != null && !_state.value.running) {
+            _state.update { it.copy(offlineRecoveryPrompt = true) }
         }
     }
 
@@ -755,6 +799,8 @@ class ChatViewModel(
                     contextMax = 0,
                     pendingScrollMessageId = null,
                     error = null,
+                    pendingOffline = null,
+                    offlineRecoveryPrompt = false,
                 )
             }
         }
@@ -2114,6 +2160,8 @@ class ChatViewModel(
                 contextUsage = if (switchingChat) 0.0 else it.contextUsage,
                 contextTokens = if (switchingChat) 0L else it.contextTokens,
                 contextMax = if (switchingChat) 0L else it.contextMax,
+                pendingOffline = if (switchingChat) null else it.pendingOffline,
+                offlineRecoveryPrompt = if (switchingChat) false else it.offlineRecoveryPrompt,
             )
         }
 
@@ -2134,6 +2182,7 @@ class ChatViewModel(
                         pendingApprovals = emptyList(),
                     )
                 }
+                restorePendingSend(chatId)
                 startPolling()
                 return@launch
             }
@@ -2267,6 +2316,7 @@ class ChatViewModel(
                 }
                 loadDraft(chatId)
             }
+            restorePendingSend(chatId)
             refreshProjectDir()
             refreshThinking()
             refreshModels()
@@ -2329,7 +2379,10 @@ class ChatViewModel(
                             pendingEmptyChatId = s.pendingEmptyChatId?.takeUnless { it == chatId },
                         )
                     }
-                    withContext(Dispatchers.IO) { db.chatDao().clearMessages(instanceId, chatId) }
+                    withContext(Dispatchers.IO) {
+                        db.chatDao().clearMessages(instanceId, chatId)
+                        db.chatDao().deletePendingSend(instanceId, agentId, chatId)
+                    }
                     runCatching { chatIconStore?.clear(instanceId, chatId) }
                     outputMonitor?.removeChat(chatId)
                     val next = _state.value.chats.firstOrNull()
@@ -2359,7 +2412,10 @@ class ChatViewModel(
                             pendingEmptyChatId = null,
                         )
                     }
-                    withContext(Dispatchers.IO) { db.chatDao().clearMessages(instanceId, chatId) }
+                    withContext(Dispatchers.IO) {
+                        db.chatDao().clearMessages(instanceId, chatId)
+                        db.chatDao().deletePendingSend(instanceId, agentId, chatId)
+                    }
                     runCatching { chatIconStore?.clear(instanceId, chatId) }
                     outputMonitor?.removeChat(chatId)
                 }
@@ -2427,13 +2483,24 @@ class ChatViewModel(
         val trimmed = text.trim()
         val attachments = _state.value.attachments
         if (trimmed.isEmpty() && attachments.isEmpty()) return
+        if (_state.value.pendingOffline != null) {
+            _notifications.tryEmit(Texts.get(R.string.chat_offline_pending_block))
+            return
+        }
         if (_state.value.running) {
             sendSteer(trimmed)
             return
         }
         val conn = currentConnection ?: return
-        var chatId = _state.value.currentChatId
+        if (!networkOnline && attachments.isEmpty() && trimmed.isNotBlank()) {
+            queueOfflineSend(_state.value.currentChatId.orEmpty(), trimmed)
+            return
+        }
+        beginSend(conn, trimmed, attachments)
+    }
 
+    private fun beginSend(conn: Connection, trimmed: String, attachments: List<ChatAttachment>) {
+        var chatId = _state.value.currentChatId
         // 先把用户自己要发的内容画到界面上，再去请求网络。
         //
         // 此前这一步发生在 `startRun` 内部，而 `startRun` 之前还要先等 `createChat`
@@ -2455,6 +2522,15 @@ class ChatViewModel(
                         api.createChat(conn, placeholder, sessionId, userId, placeholder = true)
                     }
                 }.getOrElse { e ->
+                    // 纯文本且请求明确未写出（DNS/连接拒绝等）：撤下回显，改为待发送气泡，
+                    // 网络恢复后再确认发送，不产生服务端重复消息。
+                    if (attachments.isEmpty() && trimmed.isNotBlank() &&
+                        classifySendFailure(e) == SendPhase.NEVER_SENT
+                    ) {
+                        accumulator.rollback(echoed)
+                        queueOfflineSend(chatId.orEmpty(), trimmed)
+                        return@launch
+                    }
                     // 建对话失败：请求从未离开设备，撤回刚才的回显，改用错误气泡承载原文，
                     // 由它提供「重试」。留着回显会让用户以为消息已送达。
                     accumulator.rollback(echoed)
@@ -2482,8 +2558,119 @@ class ChatViewModel(
                     Texts.get(R.string.chattail_log_reuse_chat, chatId),
                 )
             }
-            startRun(conn, chatId, trimmed, attachments)
+            startRun(conn, chatId, trimmed, attachments, echoed)
         }
+    }
+
+    /** 保存一条纯文本待发记录并显示唯一「等待网络」用户气泡。 */
+    private fun queueOfflineSend(chatIdKey: String, text: String) {
+        if (text.isBlank() || _state.value.pendingOffline != null) return
+        val ownerInstance = instanceId
+        val ownerAgent = agentId
+        val generation = bindGeneration
+        val now = System.currentTimeMillis()
+        val pending = PendingOfflineSend(chatId = chatIdKey, text = text, createdAt = now)
+        pendingOfflineRevision++
+        _state.update {
+            it.copy(
+                pendingOffline = pending,
+                offlineRecoveryPrompt = false,
+                draft = "",
+                draftSelection = TextRange.Zero,
+                attachments = emptyList(),
+                pendingEmptyChatId = null,
+                running = false,
+                error = null,
+            )
+        }
+        _state.update { it.copy(messages = mergedMessages()) }
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                db.chatDao().savePendingSend(
+                    PendingSendEntity(
+                        instanceId = ownerInstance,
+                        agentId = ownerAgent,
+                        chatId = chatIdKey,
+                        text = text,
+                        createdAt = now,
+                    ),
+                )
+                if (chatIdKey.isNotBlank()) {
+                    db.chatDao().deleteDraft(ownerInstance, chatIdKey)
+                }
+            }
+            if (generation != bindGeneration) return@launch
+        }
+    }
+
+    private suspend fun restorePendingSend(chatIdKey: String) {
+        val ownerInstance = instanceId
+        val ownerAgent = agentId
+        val generation = bindGeneration
+        val revision = pendingOfflineRevision
+        val entity = withContext(Dispatchers.IO) {
+            db.chatDao().pendingSend(ownerInstance, ownerAgent, chatIdKey)
+        }
+        if (generation != bindGeneration || revision != pendingOfflineRevision) return
+        if (_state.value.currentChatId.orEmpty() != chatIdKey) return
+        // 读库期间用户可能已经发了新的待发消息；不能用旧查询结果覆盖它。
+        if (_state.value.pendingOffline != null) return
+        val pending = entity?.let {
+            PendingOfflineSend(chatId = it.chatId, text = it.text, createdAt = it.createdAt)
+        }
+        _state.update {
+            it.copy(
+                pendingOffline = pending,
+                offlineRecoveryPrompt = pending != null && networkOnline && !it.running,
+            )
+        }
+        _state.update { it.copy(messages = mergedMessages()) }
+    }
+
+    /** 网络恢复提示里确认发送：删除待发记录，复用同一个气泡只发送一次。 */
+    fun confirmPendingOfflineSend() {
+        val pending = _state.value.pendingOffline ?: return
+        if (_state.value.running) {
+            _state.update { it.copy(error = Texts.get(R.string.chatvm_busy)) }
+            return
+        }
+        if (!networkOnline) return
+        val conn = currentConnection ?: return
+        if (pending.chatId != _state.value.currentChatId.orEmpty()) return
+        pendingOfflineRevision++
+        _state.update { it.copy(pendingOffline = null, offlineRecoveryPrompt = false) }
+        _state.update { it.copy(messages = mergedMessages()) }
+        val ownerInstance = instanceId
+        val ownerAgent = agentId
+        val generation = bindGeneration
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                db.chatDao().deletePendingSend(ownerInstance, ownerAgent, pending.chatId)
+            }
+            if (generation != bindGeneration) return@launch
+            if (_state.value.currentChatId.orEmpty() != pending.chatId) return@launch
+            beginSend(conn, pending.text, emptyList())
+        }
+    }
+
+    /** 丢弃待发送文本，清理气泡与持久化记录。 */
+    fun discardPendingOfflineSend() {
+        val pending = _state.value.pendingOffline ?: return
+        pendingOfflineRevision++
+        _state.update { it.copy(pendingOffline = null, offlineRecoveryPrompt = false) }
+        _state.update { it.copy(messages = mergedMessages()) }
+        val ownerInstance = instanceId
+        val ownerAgent = agentId
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                db.chatDao().deletePendingSend(ownerInstance, ownerAgent, pending.chatId)
+            }
+        }
+    }
+
+    /** 关闭提示但保留待发记录；下次恢复网络或回到应用前台会再次提示。 */
+    fun dismissOfflineRecoveryPrompt() {
+        _state.update { it.copy(offlineRecoveryPrompt = false) }
     }
 
     /** 运行中发送：向当前 turn 追加一条修正消息（steer）。 */
@@ -2636,7 +2823,13 @@ class ChatViewModel(
         return listOf(message.id)
     }
 
-    private fun startRun(conn: Connection, chatId: String, text: String, attachments: List<ChatAttachment>) {
+    private fun startRun(
+        conn: Connection,
+        chatId: String,
+        text: String,
+        attachments: List<ChatAttachment>,
+        echoed: List<String>,
+    ) {
         val parts = buildList {
             if (text.isNotBlank()) add(api.textPart(text))
             attachments.forEach { attachment ->
@@ -2681,6 +2874,7 @@ class ChatViewModel(
         streamJob = scope.launch {
             var failureMessage: String? = null
             var failureCode: String? = null
+            var failurePhase: SendPhase? = null
             try {
                 streamClient.open(conn, body).collect { event ->
                     when (event) {
@@ -2762,6 +2956,7 @@ class ChatViewModel(
                     e,
                     Texts.get(R.string.chattail_log_send_failed, chatId),
                 )
+                failurePhase = SendPhase.AMBIGUOUS
                 failureMessage = friendly(e)
             } catch (e: Exception) {
                 io.qwenpaw.node.log.RunLog.e(
@@ -2770,11 +2965,24 @@ class ChatViewModel(
                     e,
                     Texts.get(R.string.chattail_log_send_error, chatId),
                 )
+                failurePhase = classifySendFailure(e)
                 failureMessage = friendly(e)
             }
 
             val hasFailure = failureMessage != null || failureCode != null
+            val queueOffline = hasFailure &&
+                failurePhase == SendPhase.NEVER_SENT &&
+                failureCode == null &&
+                attachments.isEmpty() &&
+                text.isNotBlank()
             val reason: String? = failureMessage ?: failureCode
+            if (queueOffline) {
+                // 请求明确未离开设备：撤掉普通回显，改成一个等待网络的气泡。
+                accumulator.rollback(echoed)
+                queueOfflineSend(chatId, text)
+                updateLink(LinkState.OFFLINE)
+                return@launch
+            }
             if (hasFailure) {
                 accumulator.appendError(failureMessage, retryText = text, code = failureCode, retryAttachments = attachments)
                 // 这里是「请求真的失败了」的第一现场。此前只写错误文案，
