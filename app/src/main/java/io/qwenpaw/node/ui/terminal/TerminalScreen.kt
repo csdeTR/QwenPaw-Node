@@ -108,6 +108,7 @@ fun TerminalScreen(
     val density = LocalDensity.current
     // 键盘动画期间冻结 termlib 的行列重排，稳定后一次提交，避免逐行隐藏/显示。
     val imeSettle = rememberImeSettleState()
+    val reflowController = remember(activeTab?.id) { TerminalReflowController() }
     // Scaffold 的 padding 已经包含导航栏；IME 高度也含导航栏，这里减掉避免重复留白。
     // 键盘位置必须跟实时 inset 走：此前的防抖值会在键盘收起时把这排按键
     // 多顶住一百多毫秒，中间就露出一条空白。
@@ -123,6 +124,9 @@ fun TerminalScreen(
     LaunchedEffect(state.activeTabId) {
         sticky.clearAll()
         runCatching { focusRequester.requestFocus() }
+    }
+    LaunchedEffect(reflowController, emulator, state.fontSizeSp) {
+        if (emulator != null) reflowController.applyPending(emulator)
     }
 
     val bottomInsetPx = when {
@@ -304,8 +308,14 @@ fun TerminalScreen(
                     modifiers = sticky,
                     emulator = emulator,
                     canChangeFont = state.fontSizeSp in FONT_MIN..FONT_MAX,
-                    onFontDecrease = { actions.setFontSize(state.fontSizeSp - 1) },
-                    onFontIncrease = { actions.setFontSize(state.fontSizeSp + 1) },
+                    onFontDecrease = {
+                        reflowController.capture(emulator)
+                        actions.setFontSize(state.fontSizeSp - 1)
+                    },
+                    onFontIncrease = {
+                        reflowController.capture(emulator)
+                        actions.setFontSize(state.fontSizeSp + 1)
+                    },
                     onPaste = {
                         clipboard.getText()?.text?.let(emulator::pasteText)
                     },
