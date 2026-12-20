@@ -195,4 +195,5 @@
 
     <!-- OptionDialog -->
     <string name="option_empty">没有可选项</string>
+    <string name="chat_error_stopped">回答已停止</string>
 </resources>

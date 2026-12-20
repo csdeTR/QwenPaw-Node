@@ -125,6 +125,8 @@ data class MessageMetadataDto(
     @SerialName("client_message_id") val clientMessageId: String? = null,
     @SerialName("input_kind") val inputKind: String? = null,
     @SerialName("after_user_message_id") val afterUserMessageId: String? = null,
+    /** 未启用嵌套 metadata 时，轮次状态挂在顶层。 */
+    @SerialName("qwenpaw_turn_state") val turnState: TurnStateDto? = null,
 )
 
 @Serializable
@@ -138,6 +140,22 @@ data class TranscriptPositionDto(
 @Serializable
 data class TurnUsageMetaDto(
     @SerialName("qwenpaw_turn_usage") val turnUsage: TurnUsageWrapperDto? = null,
+    @SerialName("qwenpaw_turn_state") val turnState: TurnStateDto? = null,
+)
+
+/** 一轮的执行状态。失败轮次即使 `MessageDto.status=completed`，也由这里判定。 */
+@Serializable
+data class TurnStateDto(
+    val status: String = "",
+    @SerialName("finished_at") val finishedAt: String? = null,
+    val error: TurnErrorDto? = null,
+)
+
+/** 失败原因；持久化记录常把 message 归一为空串，只保留 code。 */
+@Serializable
+data class TurnErrorDto(
+    val code: String? = null,
+    val message: String? = null,
 )
 
 /**

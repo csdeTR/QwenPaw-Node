@@ -501,4 +501,20 @@ class ChatTimelineTest {
         assertEquals("a1", (items[1] as ChatItem.Single).message.id)
         assertEquals(0, countSteps(messages))
     }
+
+
+    @Test
+    fun `只有错误码的历史失败消息仍然可见`() {
+        val failure = ChatMessage(
+            id = "e-code",
+            role = Role.ASSISTANT,
+            kind = ChatMessage.Kind.TEXT,
+            errorCode = "MODEL_EXECUTION_ERROR",
+        )
+        val items = buildItems(
+            listOf(textMessage("u1", Role.USER, "你好"), failure),
+            AssistantCollapse.RESULT_COLLAPSED,
+        )
+        assertEquals(listOf("u1", "e-code"), items.map { it.key })
+    }
 }

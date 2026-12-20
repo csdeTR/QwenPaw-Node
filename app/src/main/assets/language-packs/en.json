@@ -1429,6 +1429,7 @@
     "action_delete": "Delete",
     "action_close": "Close",
     "action_retry": "Retry",
+    "chat_error_stopped": "Answers have stopped",
     "action_done": "Done",
     "action_add": "Add",
     "action_remove": "Remove",

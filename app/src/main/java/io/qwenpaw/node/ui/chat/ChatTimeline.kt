@@ -82,7 +82,7 @@ private fun ChatMessage.isStep(): Boolean = when (kind) {
 
 /** 正文类消息：文本或图片，也就是用户想看的「回复」。 */
 private fun ChatMessage.isResult(): Boolean = when (kind) {
-    ChatMessage.Kind.TEXT -> text.isNotBlank() || error != null
+    ChatMessage.Kind.TEXT -> text.isNotBlank() || hasError
     ChatMessage.Kind.IMAGE -> !imageUrl.isNullOrBlank()
     else -> false
 }
@@ -130,16 +130,16 @@ private fun buildTurn(
 ): List<ChatItem> {
     // 思考按用户开关过滤；出错的消息始终保留，否则问题会无声消失。
     val visible = turn.filter { msg ->
-        val hasBody = msg.error != null || msg.kind == ChatMessage.Kind.IMAGE ||
+        val hasBody = msg.hasError || msg.kind == ChatMessage.Kind.IMAGE ||
             msg.tool != null || msg.text.isNotBlank()
-        hasBody && (msg.error != null || msg.kind != ChatMessage.Kind.REASONING || showReasoning)
+        hasBody && (msg.hasError || msg.kind != ChatMessage.Kind.REASONING || showReasoning)
     }
-    val hasError = visible.any { it.error != null }
+    val hasError = visible.any { it.hasError }
     val body = if (mode == AssistantCollapse.EXPANDED) {
         // 全部展开：处理过程收进一个默认摊开的组，最终回复始终留在组外。
         // 组标题按组内条目数计；纯正文回合与含错误回合保持逐条显示。
         if (!hasError && visible.any { it.isStep() }) {
-            val lastResult = visible.indexOfLast { it.isResult() && it.error == null }
+            val lastResult = visible.indexOfLast { it.isResult() && !it.hasError }
             val steps = visible.filterIndexed { index, _ -> index != lastResult }
             val out = mutableListOf<ChatItem>()
             if (steps.isNotEmpty()) {
@@ -182,7 +182,7 @@ private fun deliveredFilesOf(turn: List<ChatMessage>): Pair<String, List<Deliver
 private fun buildFolded(turn: List<ChatMessage>, mode: AssistantCollapse): List<ChatItem> {
     // 出错时退回过程折叠：错误消息与失败原因必须露出来，不能被并进一个组里。
     val effective = if (mode == AssistantCollapse.RESULT_COLLAPSED &&
-        turn.any { it.error != null }
+        turn.any { it.hasError }
     ) {
         AssistantCollapse.PROCESS_COLLAPSED
     } else {
@@ -191,7 +191,7 @@ private fun buildFolded(turn: List<ChatMessage>, mode: AssistantCollapse): List<
 
     // 折叠结果模式下，只有该回合最后一条正文留在外面。
     val lastResult = if (effective == AssistantCollapse.RESULT_COLLAPSED) {
-        turn.indexOfLast { it.isResult() && it.error == null }
+        turn.indexOfLast { it.isResult() && !it.hasError }
     } else {
         -1
     }
@@ -207,7 +207,7 @@ private fun buildFolded(turn: List<ChatMessage>, mode: AssistantCollapse): List<
     }
 
     turn.forEachIndexed { index, message ->
-        val standalone = message.error != null ||
+        val standalone = message.hasError ||
             (effective == AssistantCollapse.PROCESS_COLLAPSED && message.isResult()) ||
             index == lastResult
         if (standalone) {

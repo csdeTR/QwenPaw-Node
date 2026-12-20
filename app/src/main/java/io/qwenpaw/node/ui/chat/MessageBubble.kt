@@ -799,12 +799,12 @@ private fun TextBubble(
 ) {
     val isUser = message.role == Role.USER
     val container = when {
-        message.error != null -> MaterialTheme.colorScheme.errorContainer
+        message.hasError -> MaterialTheme.colorScheme.errorContainer
         isUser -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.surface
     }
     val contentColor = when {
-        message.error != null -> MaterialTheme.colorScheme.onErrorContainer
+        message.hasError -> MaterialTheme.colorScheme.onErrorContainer
         isUser -> MaterialTheme.colorScheme.onPrimary
         else -> MaterialTheme.colorScheme.onSurface
     }
@@ -934,13 +934,31 @@ private fun TextBubble(
                 .padding(horizontal = 13.dp, vertical = 10.dp),
         ) {
             Column {
-                if (message.error != null) {
+                if (message.hasError) {
                     // 错误文案是纯文本，不经过 Markdown 解析，避免异常内容被当作标记吞掉。
-                    Text(
-                        text = message.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = contentColor,
-                    )
+                    // 与 Web 控制台一致：有 code 时以 code 作标题，message 非空才显示说明行。
+                    val code = message.errorCode?.trim().orEmpty()
+                    val detail = message.error?.trim().orEmpty()
+                    val title = when {
+                        code.isNotEmpty() -> code
+                        detail.isEmpty() -> stringResource(R.string.chat_error_stopped)
+                        else -> null
+                    }
+                    if (title != null) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = contentColor,
+                        )
+                    }
+                    if (detail.isNotEmpty() && detail != title) {
+                        if (title != null) Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = detail,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = contentColor,
+                        )
+                    }
                 } else {
                     val body: @Composable () -> Unit = {
                         // 关掉渲染时按原文显示：LaTeX 与 Markdown 标记原样露出，
@@ -999,7 +1017,7 @@ private fun TextBubble(
                     )
                 }
                 // 长消息折叠时的展开/收起入口。
-                if (collapsible && message.error == null) {
+                if (collapsible && !message.hasError) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = if (expanded) {
@@ -1016,7 +1034,7 @@ private fun TextBubble(
                     )
                 }
                 // 发送失败的提示只做「重试」入口，不做自动补发。
-                if (message.error != null && message.retryText != null && onRetry != null) {
+                if (message.hasError && message.retryText != null && onRetry != null) {
                     Spacer(Modifier.height(6.dp))
                     TextButton(
                         onClick = { onRetry?.invoke(message) },

@@ -126,9 +126,18 @@ class ChatEventParserTest {
 
     @Test
     fun `parses error object`() {
-        val raw = """{"error":{"message":"MODEL_EXECUTION_FAILED"}}"""
+        val raw = """{"error":{"code":"MODEL_EXECUTION_ERROR","message":"模型不存在"}}"""
         val event = ChatEventParser.parse(raw) as ChatEvent.Failure
-        assertEquals("MODEL_EXECUTION_FAILED", event.message)
+        assertEquals("MODEL_EXECUTION_ERROR", event.code)
+        assertEquals("模型不存在", event.message)
+    }
+
+    @Test
+    fun `parses error object with blank message keeps code`() {
+        val raw = """{"error":{"code":"MODEL_EXECUTION_ERROR","message":""}}"""
+        val event = ChatEventParser.parse(raw) as ChatEvent.Failure
+        assertEquals("MODEL_EXECUTION_ERROR", event.code)
+        assertEquals("", event.message)
     }
 
     @Test

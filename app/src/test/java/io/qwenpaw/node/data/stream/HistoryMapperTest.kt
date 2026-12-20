@@ -233,4 +233,73 @@ class HistoryMapperTest {
         // 同一轮内不拆回合，失败修正作为行内用户消息补在轮末。
         assertEquals(3, messages.size)
     }
+
+    @Test
+    fun `failed turn without assistant output synthesizes error from top-level turn state`() {
+        val raw = """
+            [
+              {"id":"u1","type":"message","role":"user","content":[{"type":"text","text":"你好"}],"status":"completed",
+               "metadata":{"qwenpaw_transcript_position":{"turn_id":"t1","turn_seq":1,"ordinal":0},
+                 "qwenpaw_turn_state":{"status":"failed","finished_at":"2026-12-21T01:00:00Z",
+                   "error":{"code":"MODEL_EXECUTION_ERROR","message":""}}}},
+              {"id":"a1","type":"message","role":"assistant","content":[],"status":"completed",
+               "metadata":{"qwenpaw_transcript_position":{"turn_id":"t1","turn_seq":1,"ordinal":1},
+                 "qwenpaw_turn_state":{"status":"failed","finished_at":"2026-12-21T01:00:00Z",
+                   "error":{"code":"MODEL_EXECUTION_ERROR","message":""}}}}
+            ]
+        """.trimIndent()
+        val messages = HistoryMapper.map(parse(raw))
+        assertEquals(2, messages.size)
+        assertEquals(Role.USER, messages[0].role)
+        assertEquals(Role.ASSISTANT, messages[1].role)
+        assertTrue(messages[1].hasError)
+        assertEquals("MODEL_EXECUTION_ERROR", messages[1].errorCode)
+        assertEquals(null, messages[1].error)
+        assertEquals("2026-12-21T01:00:00Z", messages[1].finishedAt)
+    }
+
+    @Test
+    fun `failed turn reads nested metadata turn state and message`() {
+        val raw = """
+            [{"id":"u1","type":"message","role":"user","content":[{"type":"text","text":"问题"}],"status":"completed",
+              "metadata":{"qwenpaw_transcript_position":{"turn_id":"t2","turn_seq":1,"ordinal":0},
+                "metadata":{"qwenpaw_turn_state":{"status":"failed","error":{"code":"RATE_LIMITED","message":"配额不足"}}}}}]
+        """.trimIndent()
+        val messages = HistoryMapper.map(parse(raw))
+        assertEquals(2, messages.size)
+        assertEquals("RATE_LIMITED", messages[1].errorCode)
+        assertEquals("配额不足", messages[1].error)
+    }
+
+    @Test
+    fun `failed partial assistant keeps one error on final assistant text`() {
+        val raw = """
+            [
+              {"id":"u1","type":"message","role":"user","content":[{"type":"text","text":"问题"}],"status":"completed",
+               "metadata":{"qwenpaw_transcript_position":{"turn_id":"t3","turn_seq":1,"ordinal":0},
+                 "qwenpaw_turn_state":{"status":"failed","error":{"code":"MODEL_EXECUTION_ERROR"}}}},
+              {"id":"a1","type":"message","role":"assistant","content":[{"type":"text","text":"半截回答"}],"status":"completed",
+               "metadata":{"qwenpaw_transcript_position":{"turn_id":"t3","turn_seq":1,"ordinal":1},
+                 "qwenpaw_turn_state":{"status":"failed","error":{"code":"MODEL_EXECUTION_ERROR"}}}}
+            ]
+        """.trimIndent()
+        val messages = HistoryMapper.map(parse(raw))
+        assertEquals(2, messages.size)
+        assertTrue(messages[1].hasError)
+        assertEquals("MODEL_EXECUTION_ERROR", messages[1].errorCode)
+        assertEquals("半截回答", messages[1].text)
+    }
+
+    @Test
+    fun `failed turn without code or message still marks error fallback`() {
+        val raw = """
+            [{"id":"u1","type":"message","role":"user","content":[{"type":"text","text":"问题"}],"status":"completed",
+              "metadata":{"qwenpaw_turn_state":{"status":"failed","error":{}}}}]
+        """.trimIndent()
+        val messages = HistoryMapper.map(parse(raw))
+        assertEquals(2, messages.size)
+        assertTrue(messages[1].hasError)
+        assertEquals("", messages[1].errorCode)
+        assertEquals(null, messages[1].error)
+    }
 }

@@ -22,7 +22,7 @@ class StreamAccumulator {
 
     fun snapshot(): List<ChatMessage> = messages.filter { message ->
         message.role != Role.ASSISTANT ||
-            message.error != null ||
+            message.hasError ||
             message.kind == ChatMessage.Kind.IMAGE ||
             message.tool != null ||
             message.text.isNotBlank()
@@ -225,12 +225,13 @@ class StreamAccumulator {
         return message
     }
 
-    fun appendError(message: String, retryText: String? = null) {
+    fun appendError(message: String? = null, retryText: String? = null, code: String? = null) {
         messages += ChatMessage(
             id = "error-${seq.incrementAndGet()}",
             role = Role.ASSISTANT,
             kind = ChatMessage.Kind.TEXT,
-            error = message,
+            error = message?.takeIf { it.isNotBlank() },
+            errorCode = code?.takeIf { it.isNotBlank() } ?: if (code != null) "" else null,
             retryText = retryText,
         )
     }

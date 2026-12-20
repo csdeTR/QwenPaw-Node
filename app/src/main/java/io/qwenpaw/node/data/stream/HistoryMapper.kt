@@ -5,6 +5,7 @@ import io.qwenpaw.node.data.model.ChatHistoryDto
 import io.qwenpaw.node.data.model.ChatSteerReceiptDto
 import io.qwenpaw.node.data.model.ContentBlockDto
 import io.qwenpaw.node.data.model.MessageDto
+import io.qwenpaw.node.data.model.TurnStateDto
 import io.qwenpaw.node.ui.i18n.Texts
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -61,7 +62,10 @@ data class ChatMessage(
     val text: String = "",
     val tool: ToolCard? = null,
     val streaming: Boolean = false,
+    /** 错误说明；历史持久化常为空，只保留 [errorCode]。 */
     val error: String? = null,
+    /** 服务端错误码（如 MODEL_EXECUTION_ERROR）；缺失时回退到本地化标题。 */
+    val errorCode: String? = null,
     /** 发送失败时保留的原始输入，用于「重试」；非失败消息为 null。 */
     val retryText: String? = null,
     /**
@@ -112,8 +116,20 @@ data class ChatMessage(
     /** 修正未应用时服务端给出的原因，例如 `cancelled`。 */
     val steerReason: String? = null,
 ) {
+    val hasError: Boolean get() = error != null || errorCode != null
+
     enum class Kind { TEXT, REASONING, TOOL, IMAGE }
 }
+
+private data class FailedTurn(
+    val turnId: String?,
+    val finishedAt: String?,
+    val timestamp: String?,
+    val senderName: String?,
+    val originalId: String?,
+    val errorCode: String,
+    val errorMessage: String?,
+)
 
 /**
  * 把服务端返回的消息列表（历史接口）转换成渲染单元。
@@ -145,6 +161,8 @@ object HistoryMapper {
         // 交付文件的路径在 plugin_call 的 arguments 里，输出帧只有字节，
         // 因此要记住每个 call_id 的参数，配对时才取得到文件名。
         val argsByCallId = mutableMapOf<String, String>()
+        val outputIdsByKey = mutableMapOf<String, MutableList<String>>()
+        val failedTurns = LinkedHashMap<String, FailedTurn>()
 
         val ordered = orderByTranscriptPosition(messages)
         ordered.forEachIndexed { index, dto ->
@@ -319,9 +337,29 @@ object HistoryMapper {
             // 为什么不只盖第一个：同一条消息拆成文字与图片后，图片块的时间与发送者
             // 同样需要显示；漏掉会让图片气泡上方缺一行。
             val meta = dto.metadata
+            val position = meta?.transcriptPosition
+            val turnId = position?.turnId?.takeIf { it.isNotBlank() }
+            val turnKey = turnId?.let { "turn:$it" } ?: "dto:$index"
+            val producedIds = out.subList(firstOfDto, out.size).map { it.id }
+            if (producedIds.isNotEmpty()) {
+                outputIdsByKey.getOrPut(turnKey) { mutableListOf() }.addAll(producedIds)
+            }
+            val turnState = turnStateOf(dto)
+            if (turnState?.status.equals("failed", ignoreCase = true)) {
+                failedTurns.getOrPut(turnKey) {
+                    FailedTurn(
+                        turnId = turnId,
+                        finishedAt = turnState?.finishedAt ?: meta?.finishedAt,
+                        timestamp = meta?.timestamp,
+                        senderName = meta?.originalName,
+                        originalId = meta?.originalId,
+                        errorCode = turnState?.error?.code?.trim().orEmpty(),
+                        errorMessage = turnState?.error?.message?.trim()?.takeIf { it.isNotEmpty() },
+                    )
+                }
+            }
             if (out.size > firstOfDto) {
                 val stats = turnStatsOf(dto)
-                val position = meta?.transcriptPosition
                 for (i in firstOfDto until out.size) {
                     out[i] = out[i].copy(
                         timestamp = meta?.timestamp,
@@ -329,7 +367,7 @@ object HistoryMapper {
                         senderName = meta?.originalName,
                         originalId = meta?.originalId,
                         stats = stats,
-                        turnId = position?.turnId?.takeIf { it.isNotBlank() },
+                        turnId = turnId,
                         turnSeq = position?.turnSeq,
                         ordinal = position?.ordinal,
                         clientMessageId = meta?.clientMessageId,
@@ -339,7 +377,53 @@ object HistoryMapper {
                 }
             }
         }
+        applyTurnFailures(out, outputIdsByKey, failedTurns)
         return uniqueIds(markTurnEnd(out))
+    }
+
+    private fun turnStateOf(dto: MessageDto): TurnStateDto? =
+        dto.metadata?.metadata?.turnState ?: dto.metadata?.turnState
+
+    /** 失败轮次没有正文时合成错误气泡；已有正文则把错误挂到最后一条正文上。 */
+    private fun applyTurnFailures(
+        out: MutableList<ChatMessage>,
+        outputIdsByKey: Map<String, List<String>>,
+        failedTurns: Map<String, FailedTurn>,
+    ) {
+        for ((key, failed) in failedTurns) {
+            val ids = outputIdsByKey[key]?.toSet() ?: continue
+            val indices = out.indices.filter { out[it].id in ids }
+            if (indices.isEmpty()) continue
+            val target = indices.lastOrNull {
+                val message = out[it]
+                message.role == Role.ASSISTANT &&
+                    message.kind == ChatMessage.Kind.TEXT &&
+                    !message.hasError
+            }
+            if (target != null) {
+                out[target] = out[target].copy(
+                    error = failed.errorMessage,
+                    errorCode = failed.errorCode,
+                )
+            } else {
+                val at = (indices.maxOrNull() ?: continue) + 1
+                out.add(
+                    at,
+                    ChatMessage(
+                        id = "turn-error-${failed.turnId ?: key.removePrefix("dto:")}",
+                        role = Role.ASSISTANT,
+                        kind = ChatMessage.Kind.TEXT,
+                        error = failed.errorMessage,
+                        errorCode = failed.errorCode,
+                        timestamp = failed.finishedAt ?: failed.timestamp,
+                        finishedAt = failed.finishedAt,
+                        senderName = failed.senderName,
+                        originalId = failed.originalId,
+                        turnId = failed.turnId,
+                    ),
+                )
+            }
+        }
     }
 
     /**

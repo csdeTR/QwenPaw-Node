@@ -82,7 +82,7 @@ sealed interface ChatEvent {
     /** 服务端流缓冲溢出，需要重新拉取历史对齐。 */
     data class ReconnectRequired(val reason: String) : ChatEvent
 
-    data class Failure(val message: String) : ChatEvent
+    data class Failure(val message: String, val code: String? = null) : ChatEvent
 
     /** 无法识别但可以安全忽略的帧。 */
     data object Ignored : ChatEvent
@@ -113,7 +113,7 @@ object ChatEventParser {
             )
         }
 
-        errorOf(root)?.let { return ChatEvent.Failure(it) }
+        errorOf(root)?.let { return ChatEvent.Failure(it.message, it.code) }
 
         val sequence = root.int("sequence_number") ?: 0
         return when (root.string("object")) {
@@ -246,10 +246,17 @@ object ChatEventParser {
         )
     }
 
-    private fun errorOf(root: JsonObject): String? {
+    private data class ParsedError(val message: String, val code: String?)
+
+    private fun errorOf(root: JsonObject): ParsedError? {
         val error: JsonElement = root["error"] ?: return null
-        if (error is JsonObject) return error.string("message") ?: error.toString()
-        return runCatching { error.jsonPrimitive.contentOrNull }.getOrNull()
+        if (error is JsonObject) {
+            val code = error.string("code")?.trim()?.takeIf { it.isNotEmpty() }
+            val message = error.string("message")?.trim().orEmpty()
+            return ParsedError(message, code)
+        }
+        val text = runCatching { error.jsonPrimitive.contentOrNull }.getOrNull() ?: return null
+        return ParsedError(text, null)
     }
 
     private fun JsonObject.string(key: String): String? =

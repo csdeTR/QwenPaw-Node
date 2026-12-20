@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
@@ -2141,11 +2142,21 @@ class ChatViewModel(
             val name = known?.name.orEmpty()
             val cachedMessages = withContext(Dispatchers.IO) { db.chatDao().messagesOnce(instanceId, chatId) }
                 .map { entity ->
+                    val cachedError = entity.payload
+                        ?.takeIf { it.startsWith(ERROR_CACHE_PREFIX) }
+                        ?.let { raw ->
+                            runCatching {
+                                Json.parseToJsonElement(raw.removePrefix(ERROR_CACHE_PREFIX)).jsonObject
+                            }.getOrNull()
+                        }
                     ChatMessage(
                         id = entity.id,
                         role = io.qwenpaw.node.data.stream.Role.valueOf(entity.role),
                         kind = ChatMessage.Kind.valueOf(entity.kind),
                         text = entity.text,
+                        error = cachedError?.get("message")?.jsonPrimitive?.contentOrNull,
+                        errorCode = cachedError?.get("code")?.jsonPrimitive?.contentOrNull,
+                        retryText = cachedError?.get("retryText")?.jsonPrimitive?.contentOrNull,
                         imageUrl = entity.payload?.takeIf {
                             ChatMessage.Kind.valueOf(entity.kind) == ChatMessage.Kind.IMAGE
                         },
@@ -2635,7 +2646,8 @@ class ChatViewModel(
 
         streamJob?.cancel()
         streamJob = scope.launch {
-            var failure: String? = null
+            var failureMessage: String? = null
+            var failureCode: String? = null
             try {
                 streamClient.open(conn, body).collect { event ->
                     when (event) {
@@ -2682,7 +2694,7 @@ class ChatViewModel(
                         }
 
                         is ChatEvent.RateLimited -> {
-                            failure = if (event.alternatives.isEmpty()) {
+                            failureMessage = if (event.alternatives.isEmpty()) {
                                 Texts.get(R.string.chatvm_rate_limited, event.message)
                             } else {
                                 Texts.get(
@@ -2694,13 +2706,14 @@ class ChatViewModel(
                         }
 
                         is ChatEvent.Failure -> {
-                            failure = event.message
+                            failureMessage = event.message.takeIf { it.isNotBlank() }
+                            failureCode = event.code?.takeIf { it.isNotBlank() }
                         }
 
                         ChatEvent.ReplayEnd -> Unit
 
                         is ChatEvent.ReconnectRequired -> {
-                            failure = Texts.get(R.string.chatvm_reconnect_resync)
+                            failureMessage = Texts.get(R.string.chatvm_reconnect_resync)
                         }
 
                         ChatEvent.Ignored -> Unit
@@ -2716,7 +2729,7 @@ class ChatViewModel(
                     e,
                     Texts.get(R.string.chattail_log_send_failed, chatId),
                 )
-                failure = friendly(e)
+                failureMessage = friendly(e)
             } catch (e: Exception) {
                 io.qwenpaw.node.log.RunLog.e(
                     io.qwenpaw.node.log.LogKind.STREAM,
@@ -2724,12 +2737,13 @@ class ChatViewModel(
                     e,
                     Texts.get(R.string.chattail_log_send_error, chatId),
                 )
-                failure = friendly(e)
+                failureMessage = friendly(e)
             }
 
-            val reason: String? = failure
-            if (reason != null) {
-                accumulator.appendError(reason, retryText = text)
+            val hasFailure = failureMessage != null || failureCode != null
+            val reason: String? = failureMessage ?: failureCode
+            if (hasFailure) {
+                accumulator.appendError(failureMessage, retryText = text, code = failureCode)
                 // 这里是「请求真的失败了」的第一现场。此前只写错误文案，
                 // 顶栏的链路状态不变，于是断网时错误条与「已连接」同时出现。
                 updateLink(LinkState.OFFLINE)
@@ -2740,7 +2754,7 @@ class ChatViewModel(
             // 流结束（含断流）后都与服务端对齐一次，避免界面残留未落库的内容。
             reconcileWithServer(conn, chatId)
             finishRun(conn, chatId)
-            if (failure == null) {
+            if (!hasFailure) {
                 outputMonitor?.onRunCompleted(chatId)
             } else {
                 outputMonitor?.onRunFailed(chatId)
@@ -3275,8 +3289,13 @@ class ChatViewModel(
                         role = message.role.name,
                         kind = message.kind.name,
                         text = message.text,
-                        // 图片消息的 url 存在 payload 里，工具卡片沿用旧格式。
+                        // 错误与图片共用 payload；错误使用带前缀的 JSON，旧行保持可读。
                         payload = when {
+                            message.hasError -> ERROR_CACHE_PREFIX + buildJsonObject {
+                                put("code", message.errorCode)
+                                put("message", message.error)
+                                put("retryText", message.retryText)
+                            }.toString()
                             message.kind == ChatMessage.Kind.IMAGE -> message.imageUrl
                             else -> message.tool?.let {
                                 "${it.name}\u0000${it.arguments}\u0000${it.output.orEmpty()}"
@@ -3301,6 +3320,7 @@ class ChatViewModel(
     private fun friendly(e: Throwable): String = ErrorText.of(e)
 
     companion object {
+        private const val ERROR_CACHE_PREFIX = "err1:"
         private const val POLL_INTERVAL_MS = 2500L
 
         /** 一页检索结果的条数。插件侧上限 50，这里取 20 配合「加载更多」。 */
