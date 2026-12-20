@@ -182,6 +182,21 @@ class ChatOfflineSendViewModelTest {
     }
 
     @Test
+    fun `reopening chat keeps pending bubble visible`() = runBlocking {
+        openNewChat()
+        viewModel.setNetworkState(false)
+        viewModel.updateDraft("重开仍在")
+        viewModel.send()
+        viewModel.openChat("")
+        awaitCondition { !viewModel.state.value.loading }
+        awaitCondition {
+            viewModel.state.value.pendingOffline?.text == "重开仍在" &&
+                viewModel.state.value.messages.count { it.offlinePending } == 1
+        }
+        assertEquals(1, viewModel.state.value.messages.count { it.role == Role.USER })
+    }
+
+    @Test
     fun `process recreation restores pending from room`() = runBlocking {
         openNewChat()
         viewModel.setNetworkState(false)

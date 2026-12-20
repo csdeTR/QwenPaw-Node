@@ -550,8 +550,6 @@ class ChatViewModel(
     private var pollJob: Job? = null
     private var currentConnection: Connection? = null
     private var networkOnline: Boolean = true
-    /** 发送失败的阶段，由流/建会话异常写入；用于判断能否安全入待发队列。 */
-    private var lastSendFailurePhase: SendPhase? = null
     /** 待发状态每次由用户发送/确认/丢弃改变时递增，避免旧读库结果回写。 */
     private var pendingOfflineRevision = 0
     private var instanceId: String = ""
@@ -2613,8 +2611,12 @@ class ChatViewModel(
         }
         if (generation != bindGeneration || revision != pendingOfflineRevision) return
         if (_state.value.currentChatId.orEmpty() != chatIdKey) return
-        // 读库期间用户可能已经发了新的待发消息；不能用旧查询结果覆盖它。
-        if (_state.value.pendingOffline != null) return
+        // 读库期间用户可能已经发了新的待发消息；不能用旧查询结果覆盖它，
+        // 但重开对话已替换 messages，需要把待发气泡重新拼回视图。
+        if (_state.value.pendingOffline != null) {
+            _state.update { it.copy(messages = mergedMessages()) }
+            return
+        }
         val pending = entity?.let {
             PendingOfflineSend(chatId = it.chatId, text = it.text, createdAt = it.createdAt)
         }
@@ -3518,11 +3520,12 @@ class ChatViewModel(
         messages: List<ChatMessage>,
     ) {
         if (chatId.isBlank() || instanceId.isBlank()) return
+        val cacheable = messages.filterNot { it.offlinePending }
         withContext(Dispatchers.IO) {
             db.chatDao().replaceMessages(
                 instanceId,
                 chatId,
-                messages.mapIndexed { index, message ->
+                cacheable.mapIndexed { index, message ->
                     CachedMessageEntity(
                         id = message.id,
                         chatId = chatId,
