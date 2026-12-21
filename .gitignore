@@ -43,3 +43,8 @@ app/src/screenshotTestFullDebug/reference
 *.log
 *.hprof
 hs_err_pid*.log
+
+# 文档站（docs/）依赖与构建产物
+docs/node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/

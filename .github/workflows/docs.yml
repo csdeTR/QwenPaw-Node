@@ -1,0 +1,64 @@
+name: Docs
+
+# 构建 docs/ 下的 VitePress 文档站并发布到 GitHub Pages：
+#   https://csdetr.github.io/QwenPaw-Node/
+# 首次发布前需要一次性设置：仓库 Settings → Pages → Source 选 GitHub Actions；
+# 也可以执行 gh api --method POST repos/csdeTR/QwenPaw-Node/pages -f build_type=workflow
+# 站点只提供简体中文；protocol.md 与 ui-guidelines.md 不在站点内（config 的 srcExclude），
+# 导航以 GitHub 链接指向。
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - 'docs/**'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # lastUpdated 需要完整历史
+
+      - name: 设置 Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+
+      - name: 安装文档站依赖
+        run: npm ci
+        working-directory: docs
+
+      - name: 构建文档站
+        run: npm run docs:build
+        working-directory: docs
+
+      - name: 上传站点产物
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/.vitepress/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 发布到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

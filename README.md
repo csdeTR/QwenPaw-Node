@@ -2,7 +2,7 @@
 
 [![GitHub](https://img.shields.io/badge/GitHub-csdeTR%2FQwenPaw--Node-181717?style=flat-square&logo=github&logoColor=white)](https://github.com/csdeTR/QwenPaw-Node) [![Gitee](https://img.shields.io/badge/Gitee-csdetr%2FQwenPaw--Node-C71D23?style=flat-square&logo=gitee&logoColor=white)](https://gitee.com/csdetr/QwenPaw-Node)
 
-**简体中文** | [English](README.en.md)
+**简体中文** | [English](README.en.md) | [在线文档](https://csdetr.github.io/QwenPaw-Node/)
 
 > 因为菜狗csdeTR近乎完全没有开发经验，整个仓库都由dsv4.1 flash编码与维护，对于收到的议题和合并请求，我也只能交给llm处理，如果你有优化或修改的想法，相比改好后提交合并请求，更推荐直接提交议题，简单阐述你的思路，我会~~去压力大肥鱼~~转交给qoder
 
@@ -114,6 +114,8 @@ APK 内置简体中文与 English：简体中文编译进资源，English 以随
 改动代码前建议先读 [AGENTS.md](AGENTS.md)，其中记录了本机的资源硬约束、服务端与设备的使用判据与提交门禁。
 
 ### 文档
+
+在线文档站（简体中文，托管在 GitHub Pages）：[https://csdetr.github.io/QwenPaw-Node/](https://csdetr.github.io/QwenPaw-Node/)，收录使用手册、架构说明与语言包格式。
 
 - [使用手册](docs/guide.md)：面向使用者，说明各项功能如何使用。
 - [架构说明](docs/architecture.md)：分层结构、目录职责、状态流转。

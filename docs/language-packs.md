@@ -1,6 +1,6 @@
 # 语言包格式
 
-QwenPaw Node 的界面语言分两层：简体中文编译进 APK 资源，其余语言以语言包形式提供。English 随 APK 内置，其他语言从仓库的 [language-packs/](../language-packs/) 目录下载，或在应用内从文件导入。
+QwenPaw Node 的界面语言分两层：简体中文编译进 APK 资源，其余语言以语言包形式提供。English 随 APK 内置，其他语言从仓库的 [language-packs/](https://github.com/csdeTR/QwenPaw-Node/tree/master/language-packs) 目录下载，或在应用内从文件导入。
 
 语言包是 JSON 文件，按资源名（与 `app/src/main/res/values/strings_*.xml` 中的 `name` 一致）映射到译文。应用在 Context 层拦截资源解析：命中包内词条时使用译文，未命中时回退简体中文。
 

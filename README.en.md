@@ -113,6 +113,8 @@ Read [AGENTS.md](AGENTS.md) before changing code; it documents the machine's har
 
 ### Documentation
 
+Online documentation site (Simplified Chinese, hosted on GitHub Pages): [https://csdetr.github.io/QwenPaw-Node/](https://csdetr.github.io/QwenPaw-Node/). It covers the user guide, architecture and language pack format.
+
 - [User guide](docs/guide.md): for users; how each feature works.
 - [Architecture](docs/architecture.md): layers, directory responsibilities, state flow.
 - [Protocol and known pitfalls](docs/protocol.md): measured notes on server APIs.

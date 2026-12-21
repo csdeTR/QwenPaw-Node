@@ -3,8 +3,8 @@
 本文面向需要修改本仓库代码的开发者，说明分层结构、目录职责、状态如何在各层之间流动，
 以及若干不直观的工程决定的理由。
 
-如果想先把项目跑起来，请见 [README](../README.md)；服务端接口形状与已知失败模式见
-[protocol.md](protocol.md)；界面层的约定与性能测量口径见 [ui-guidelines.md](ui-guidelines.md)。
+如果想先把项目跑起来，请见 [README](https://github.com/csdeTR/QwenPaw-Node/blob/master/README.md)；服务端接口形状与已知失败模式见
+[protocol.md](https://github.com/csdeTR/QwenPaw-Node/blob/master/docs/protocol.md)；界面层的约定与性能测量口径见 [ui-guidelines.md](https://github.com/csdeTR/QwenPaw-Node/blob/master/docs/ui-guidelines.md)。
 
 ---
 
@@ -63,7 +63,7 @@ MainActivity ──> AppViewModel ──> InstanceRepository ──> InstanceSto
 sherpa 的实现与 `fullImplementation` 的 AAR 都只在 `app/src/full`；
 `app/src/nosherpa` 提供同名 `LocalAsrProvider` 但返回不可用实现。
 因此 `nosherpa` 编译期就不含端上引擎，四个 ABI 的包都不带 `libsherpa-onnx-jni.so`，
-详见 [protocol.md](protocol.md) 第 14 节与 发版记录 7.1。
+详见 [protocol.md](https://github.com/csdeTR/QwenPaw-Node/blob/master/docs/protocol.md) 第 14 节与 发版记录 7.1。
 
 ---
 
@@ -390,7 +390,7 @@ Compose 不会重组，界面停在「自动选择」。`AppViewModel.chooseSess
 设备端测试的取舍有明确理由：启动成本高，一次运行要经历安装、启动、等待界面稳定；
 失败信息也差，报错往往只给出 instrumentation 层面的笼统结论。
 因此能覆盖的逻辑一律写成 JVM 单测，设备端只保留最小集的冒烟验证。
-这条约定在本仓库是硬性的，详见 [AGENTS.md](../AGENTS.md)。
+这条约定在本仓库是硬性的，详见 [AGENTS.md](https://github.com/csdeTR/QwenPaw-Node/blob/master/AGENTS.md)。
 
 界面测试有两条实测得到的写法约束：
 
@@ -403,7 +403,7 @@ Compose 不会重组，界面停在「自动选择」。`AppViewModel.chooseSess
 
 ## 8、UI 层约定
 
-以下三条是跨页面通用的约束，详细说明与反例见 [ui-guidelines.md](ui-guidelines.md)。
+以下三条是跨页面通用的约束，详细说明与反例见 [ui-guidelines.md](https://github.com/csdeTR/QwenPaw-Node/blob/master/docs/ui-guidelines.md)。
 
 - **边到边适配。** `targetSdk = 35` 起，Android 15 对应用强制全屏，
   系统栏透明浮在内容之上。自定义顶栏与底栏必须自行处理系统栏 inset。

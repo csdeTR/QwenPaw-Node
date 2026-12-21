@@ -1,6 +1,6 @@
 # 使用手册
 
-本手册说明安装完成之后如何使用。关于安装本身，请参考 [README](../README.md)。
+本手册说明安装完成之后如何使用。关于安装本身，请参考 [README](https://github.com/csdeTR/QwenPaw-Node/blob/master/README.md)。
 
 内容按实际使用顺序编排：先连接服务端，再认识界面，随后依次说明消息显示、语音输入、字体外观、头像与运行日志，以及用量。
 
@@ -543,7 +543,7 @@ QwenPaw Local 的运行时状态、上下文与端口配置、模型下载与删
 - **实时推送**：审批状态依靠每 2.5 秒一次的轮询获取，因此存在最多两秒多的延迟。
 - **首字耗时**：QwenPaw 服务端不提供该指标。
 
-这些取舍的原因记录在 [protocol.md](protocol.md) 的「已知取舍」一节。
+这些取舍的原因记录在 [protocol.md](https://github.com/csdeTR/QwenPaw-Node/blob/master/docs/protocol.md) 的「已知取舍」一节。
 
 ---
 
