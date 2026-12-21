@@ -44,10 +44,59 @@ export default defineConfig({
     sidebar: [
       { text: '使用手册', link: '/guide' },
       {
+        text: '入门',
+        items: [
+          { text: '第一次连接', link: '/guide/connect' },
+          { text: '界面结构', link: '/guide/interface' },
+        ],
+      },
+      {
+        text: '对话与输入',
+        items: [
+          { text: '消息显示', link: '/guide/messages' },
+          { text: '语音输入', link: '/guide/voice' },
+          { text: '字体与外观', link: '/guide/appearance' },
+        ],
+      },
+      {
+        text: '功能',
+        items: [
+          { text: '用量', link: '/guide/usage' },
+          { text: '定时任务', link: '/guide/scheduled-tasks' },
+          { text: '工作区文件', link: '/guide/workspace' },
+          { text: '技能、MCP 与扩展市场', link: '/guide/skills-mcp' },
+          { text: '配置、智能体与运行时', link: '/guide/config-agents' },
+          { text: '终端与 Git', link: '/guide/terminal-git' },
+          { text: '管理面功能', link: '/guide/admin' },
+        ],
+      },
+      {
+        text: '参考',
+        items: [
+          { text: '常见问题', link: '/guide/faq' },
+          { text: '功能边界', link: '/guide/limits' },
+        ],
+      },
+      {
         text: '开发文档',
         items: [
-          { text: '架构说明', link: '/architecture' },
+          {
+            text: '架构说明',
+            link: '/architecture',
+            items: [
+              { text: '整体分层', link: '/architecture/layers' },
+              { text: '目录职责', link: '/architecture/directories' },
+              { text: '状态如何流动', link: '/architecture/state-flow' },
+              { text: '本地持久化', link: '/architecture/persistence' },
+              { text: '若干不直观的工程决定', link: '/architecture/decisions' },
+              { text: '地址解析与网络感知', link: '/architecture/address-resolution' },
+              { text: '测试', link: '/architecture/testing' },
+              { text: 'UI 层约定', link: '/architecture/ui-conventions' },
+            ],
+          },
           { text: '语言包格式', link: '/language-packs' },
+          { text: '协议与已知坑', link: `${repo}/blob/master/docs/protocol.md` },
+          { text: 'UI 约定', link: `${repo}/blob/master/docs/ui-guidelines.md` },
         ],
       },
     ],
