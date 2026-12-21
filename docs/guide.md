@@ -9,6 +9,15 @@
 - [第一次连接](guide/connect.md)
 - [界面结构](guide/interface.md)
 
+## 底栏页面
+
+- [首页](guide/home.md)
+- [智能体](guide/agents.md)
+- [对话](guide/chats.md)
+- [控制台](guide/console.md)
+- [终端](guide/terminal.md)
+- [收件箱](guide/inbox.md)
+
 ## 对话与输入
 
 - [消息显示](guide/messages.md)

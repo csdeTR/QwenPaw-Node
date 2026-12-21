@@ -51,6 +51,17 @@ export default defineConfig({
         ],
       },
       {
+        text: '底栏页面',
+        items: [
+          { text: '首页', link: '/guide/home' },
+          { text: '智能体', link: '/guide/agents' },
+          { text: '对话', link: '/guide/chats' },
+          { text: '控制台', link: '/guide/console' },
+          { text: '终端', link: '/guide/terminal' },
+          { text: '收件箱', link: '/guide/inbox' },
+        ],
+      },
+      {
         text: '对话与输入',
         items: [
           { text: '消息显示', link: '/guide/messages' },
