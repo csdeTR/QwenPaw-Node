@@ -1,11 +1,21 @@
 package io.qwenpaw.node.ui.navigation
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import io.qwenpaw.node.ui.shell.AppTab
 
 /**
@@ -51,6 +61,60 @@ object AppTransitions {
             animationSpec = tween(PAGE_DURATION_MS, easing = FastOutSlowInEasing),
         ) { it }
 
+    /** 页内覆盖层的单层进入：只移动上层，下层保持可见。 */
+    fun overlayEnter(): ContentTransform =
+        pushEnter() togetherWith ExitTransition.None
+
+    /** 页内覆盖层的单层退出：只移动上层，下层保持可见。 */
+    fun overlayExit(): ContentTransform =
+        EnterTransition.None togetherWith popExit()
+}
+
+/**
+ * 不进入 NavHost 的页内子页面覆盖层。
+ *
+ * 必须叠在宿主根 `Box` 的最后一个子节点：底层页面保持组合，只有上层页横向进出；
+ * 退出动画期间仍拿到旧目标快照，不会因源状态置空而闪白。覆盖层自己消费触摸，
+ * 防止滑动/退出途中点到底层控件。嵌套子页必须各自使用独立的 PageOverlay。
+ */
+@Composable
+fun <T : Any> PageOverlay(
+    targetState: T?,
+    modifier: Modifier = Modifier,
+    contentKey: (T) -> Any? = { it },
+    label: String = "page-overlay",
+    content: @Composable (T) -> Unit,
+) {
+    AnimatedContent(
+        targetState = targetState,
+        modifier = modifier.fillMaxSize(),
+        transitionSpec = {
+            if (targetState != null) {
+                AppTransitions.overlayEnter().using(null)
+            } else {
+                AppTransitions.overlayExit().using(null)
+            }
+        },
+        contentKey = { state -> state?.let(contentKey) },
+        label = label,
+    ) { page ->
+        if (page != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent()
+                            }
+                        }
+                    },
+            ) {
+                content(page)
+            }
+        }
+    }
 }
 
 /** 导航方向只由底栏顺序与页面层级决定，不接受按枚举编号猜测。 */

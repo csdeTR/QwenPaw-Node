@@ -32,6 +32,7 @@ import io.qwenpaw.node.ui.common.FullScreenTextEditor
 internal fun WorkspaceEditor(
     edit: EditState,
     actions: WorkspaceWriteActions,
+    backEnabled: Boolean = true,
 ) {
     FullScreenTextEditor(
         title = edit.title,
@@ -43,6 +44,7 @@ internal fun WorkspaceEditor(
         onDraftChange = actions.updateDraft,
         onSave = actions.saveEdit,
         onExit = actions.cancelEdit,
+        backEnabled = backEnabled,
     )
 
     if (edit.conflict) {

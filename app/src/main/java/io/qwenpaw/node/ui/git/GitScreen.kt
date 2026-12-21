@@ -58,7 +58,10 @@ import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.design.QwenTopBar
+import io.qwenpaw.node.ui.navigation.AppTransitions
+import io.qwenpaw.node.ui.navigation.PageOverlay
 import io.qwenpaw.node.ui.theme.QwenIcons
+import kotlinx.coroutines.delay
 
 data class GitActions(
     val open: () -> Unit,
@@ -101,7 +104,18 @@ fun GitScreen(
     val historyListState = rememberLazyListState()
 
     LaunchedEffect(Unit) { actions.open() }
-    BackHandler(enabled = state.diff != null) { actions.dismissDiff() }
+    var diffOverlayActive by remember { mutableStateOf(false) }
+    LaunchedEffect(state.diff) {
+        if (state.diff != null) {
+            diffOverlayActive = true
+        } else if (diffOverlayActive) {
+            delay(AppTransitions.PAGE_DURATION_MS.toLong())
+            diffOverlayActive = false
+        }
+    }
+    BackHandler(enabled = state.diff != null || diffOverlayActive) {
+        if (state.diff != null) actions.dismissDiff()
+    }
 
     val context = LocalContext.current
     LaunchedEffect(state.notice) {
@@ -110,53 +124,27 @@ fun GitScreen(
         actions.dismissNotice()
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            val diff = state.diff
-            if (diff != null) {
-                val change = diff.change
-                val commit = diff.commit
-                val title = when {
-                    change != null -> splitGitPath(change.path).name.ifBlank { change.path }
-                    commit != null -> stringResource(
-                        R.string.git_diff_commit_title,
-                        commit.hash.take(8),
-                    )
-                    else -> diff.title
-                }
-                val subtitle = when {
-                    change != null -> change.path
-                    commit != null -> commit.message.ifBlank {
-                        stringResource(R.string.git_no_commit_message)
+            QwenTopBar(
+                title = "Git",
+                subtitle = serverName?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.git_workspace),
+                onBack = { if (!diffOverlayActive) onBack() },
+                action = stringResource(R.string.action_refresh),
+                busy = state.busy || state.loading,
+                onAction = actions.refresh,
+                actions = {
+                    if (state.status != null) {
+                        GitBranchChip(
+                            branch = state.status.branch.ifBlank { "HEAD" },
+                            onClick = { showBranches = true },
+                        )
                     }
-                    else -> null
-                }
-                QwenTopBar(
-                    title = title,
-                    subtitle = subtitle,
-                    onBack = actions.dismissDiff,
-                    busy = state.busy,
-                )
-            } else {
-                QwenTopBar(
-                    title = "Git",
-                    subtitle = serverName?.takeIf { it.isNotBlank() }
-                        ?: stringResource(R.string.git_workspace),
-                    onBack = onBack,
-                    action = stringResource(R.string.action_refresh),
-                    busy = state.busy || state.loading,
-                    onAction = actions.refresh,
-                    actions = {
-                        if (state.status != null) {
-                            GitBranchChip(
-                                branch = state.status.branch.ifBlank { "HEAD" },
-                                onClick = { showBranches = true },
-                            )
-                        }
-                    },
-                )
-            }
+                },
+            )
         },
     ) { padding ->
         Box(
@@ -164,21 +152,7 @@ fun GitScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            val diff = state.diff
             when {
-                diff != null -> QwenPage(horizontalPadding = 0.dp) {
-                    GitDiffScreen(
-                        diff = diff,
-                        busy = state.busy,
-                        error = state.error,
-                        onDismissError = actions.dismissError,
-                        onStage = { change -> actions.stage(listOf(change.path)) },
-                        onUnstage = { change -> actions.unstage(listOf(change.path)) },
-                        onDiscard = { change -> actions.requestDiscard(listOf(change.path)) },
-                        onRevert = actions.requestRevert,
-                    )
-                }
-
                 !state.acknowledged -> GitIntro(
                     dismissed = noticeDismissed,
                     onAcknowledge = actions.acknowledge,
@@ -238,6 +212,58 @@ fun GitScreen(
                 }
             }
         }
+    }
+
+    PageOverlay(
+        targetState = state.diff,
+        contentKey = { diff -> diff.change?.path ?: diff.commit?.hash ?: diff.title },
+        label = "git-diff",
+    ) { diff ->
+        val change = diff.change
+        val commit = diff.commit
+        val title = when {
+            change != null -> splitGitPath(change.path).name.ifBlank { change.path }
+            commit != null -> stringResource(
+                R.string.git_diff_commit_title,
+                commit.hash.take(8),
+            )
+            else -> diff.title
+        }
+        val subtitle = when {
+            change != null -> change.path
+            commit != null -> commit.message.ifBlank {
+                stringResource(R.string.git_no_commit_message)
+            }
+            else -> null
+        }
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                QwenTopBar(
+                    title = title,
+                    subtitle = subtitle,
+                    onBack = { if (state.diff == diff) actions.dismissDiff() },
+                    busy = state.busy,
+                )
+            },
+        ) { padding ->
+            QwenPage(
+                modifier = Modifier.padding(padding),
+                horizontalPadding = 0.dp,
+            ) {
+                GitDiffScreen(
+                    diff = diff,
+                    busy = state.busy,
+                    error = state.error,
+                    onDismissError = actions.dismissError,
+                    onStage = { change -> actions.stage(listOf(change.path)) },
+                    onUnstage = { change -> actions.unstage(listOf(change.path)) },
+                    onDiscard = { change -> actions.requestDiscard(listOf(change.path)) },
+                    onRevert = actions.requestRevert,
+                )
+            }
+        }
+    }
     }
 
     if (state.commitOpen) {

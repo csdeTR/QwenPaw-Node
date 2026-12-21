@@ -24,6 +24,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import io.qwenpaw.node.ui.navigation.AppTransitions
+import io.qwenpaw.node.ui.navigation.PageOverlay
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -56,48 +63,102 @@ fun CommunityScreen(
     onClosePost: () -> Unit,
 ) {
     LaunchedEffect(Unit) { onEnsureLoaded() }
+    val detailOpen = state.detail != null || state.detailLoading || state.detailError != null
+    val snapshot = CommunityDetailSnapshot(
+        detail = state.detail,
+        loading = state.detailLoading,
+        error = state.detailError,
+        comments = state.comments,
+        commentsLoading = state.commentsLoading,
+        commentsError = state.commentsError,
+    )
+    var lastDetail by remember { mutableStateOf<CommunityDetailSnapshot?>(null) }
+    LaunchedEffect(snapshot, detailOpen) {
+        if (detailOpen) lastDetail = snapshot
+    }
+    var detailOverlayActive by remember { mutableStateOf(false) }
+    LaunchedEffect(detailOpen) {
+        if (detailOpen) {
+            detailOverlayActive = true
+        } else if (detailOverlayActive) {
+            delay(AppTransitions.PAGE_DURATION_MS.toLong())
+            detailOverlayActive = false
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = pageContentInsets(),
         topBar = {
             QwenTopBar(
                 title = stringResource(R.string.community_title),
-                onBack = if (state.detail != null || state.detailLoading) onClosePost else onBack,
+                onBack = { if (!detailOverlayActive) onBack() },
             )
         },
     ) { padding ->
         QwenPage(modifier = Modifier.fillMaxSize().padding(padding)) {
-            when {
-                state.detailLoading -> Center { CircularProgressIndicator() }
+            ListContent(
+                state = state,
+                onRefresh = onRefresh,
+                onLoadMore = onLoadMore,
+                onKeyword = onKeyword,
+                onPostType = onPostType,
+                onSort = onSort,
+                onOpenPost = onOpenPost,
+            )
+        }
+    }
 
-                state.detail != null -> DetailContent(
-                    detail = state.detail,
-                    comments = state.comments,
-                    commentsLoading = state.commentsLoading,
-                    commentsError = state.commentsError,
+    PageOverlay(
+        targetState = if (detailOpen) Unit else null,
+        contentKey = { Unit },
+        label = "community-detail",
+    ) {
+        val view = if (detailOpen) snapshot else lastDetail ?: return@PageOverlay
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = pageContentInsets(),
+            topBar = {
+                QwenTopBar(
+                    title = stringResource(R.string.community_title),
+                    onBack = { if (detailOpen) onClosePost() },
                 )
+            },
+        ) { padding ->
+            QwenPage(modifier = Modifier.fillMaxSize().padding(padding)) {
+                when {
+                    view.loading -> Center { CircularProgressIndicator() }
 
-                state.detailError != null -> Center {
-                    Text(
-                        text = state.detailError,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
+                    view.detail != null -> DetailContent(
+                        detail = view.detail,
+                        comments = view.comments,
+                        commentsLoading = view.commentsLoading,
+                        commentsError = view.commentsError,
                     )
-                }
 
-                else -> ListContent(
-                    state = state,
-                    onRefresh = onRefresh,
-                    onLoadMore = onLoadMore,
-                    onKeyword = onKeyword,
-                    onPostType = onPostType,
-                    onSort = onSort,
-                    onOpenPost = onOpenPost,
-                )
+                    view.error != null -> Center {
+                        Text(
+                            text = view.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
             }
         }
     }
+    }
 }
+
+private data class CommunityDetailSnapshot(
+    val detail: JsonObject?,
+    val loading: Boolean,
+    val error: String?,
+    val comments: JsonArray,
+    val commentsLoading: Boolean,
+    val commentsError: String?,
+)
 
 @Composable
 private fun Center(content: @Composable () -> Unit) {

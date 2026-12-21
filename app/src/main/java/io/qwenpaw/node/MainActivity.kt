@@ -15,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -53,6 +54,7 @@ import io.qwenpaw.node.ui.navigation.AppNavigator
 import io.qwenpaw.node.ui.navigation.AppPage
 import io.qwenpaw.node.ui.navigation.AppPageRoutes
 import io.qwenpaw.node.ui.navigation.AppRoutes
+import io.qwenpaw.node.ui.navigation.PageOverlay
 import io.qwenpaw.node.ui.navigation.SettingsOpen
 import io.qwenpaw.node.ui.navigation.TabHistory
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -1107,47 +1109,13 @@ private fun QwenPawNav(
         )
     }
 
-    // 头像裁剪是一个全屏模态层：放在页面切换之前，盖住任何页面。
-    // 用早返回而不是塞进页面枚举，是因为裁剪属于「选图的后续」，
-    // 不该出现在页面栈里，也不该被 AnimatedContent 的滑动动画带动。
+    // 头像裁剪是一个全屏模态层：放在页面切换之前，盖住任何页面，底层页面保持组合。
     val pendingCrop = cropping
-    if (pendingCrop?.bitmap != null) {
-        val kind = croppingKind
-        val chatId = croppingChatId
-        io.qwenpaw.node.avatar.AvatarCropScreen(
-            bitmap = pendingCrop.bitmap!!,
-            onCancel = {
-                cropping = null
-                croppingKind = null
-                croppingChatId = null
-                croppingInstanceId = null
-            },
-            onSave = { bitmap ->
-                // 两种用途共用同一个裁剪页，落盘目标由进入时选的入口决定。
-                val saved = if (chatId != null) {
-                    app.chatIconStore.saveImage(croppingInstanceId.orEmpty(), chatId, bitmap)
-                } else {
-                    app.avatarStore.saveStatic(kind.orEmpty(), bitmap)
-                }
-                cropping = null
-                croppingKind = null
-                croppingChatId = null
-                croppingInstanceId = null
-                toast(
-                    context,
-                    if (!saved) {
-                        context.getString(R.string.action_save_failed)
-                    } else if (chatId != null) {
-                        context.getString(R.string.main_icon_saved)
-                    } else {
-                        context.getString(R.string.main_avatar_saved)
-                    },
-                )
-            },
-        )
-        return
+    val cropSession = pendingCrop?.bitmap?.let { bitmap ->
+        AvatarCropSession(bitmap, croppingKind, croppingChatId, croppingInstanceId)
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     // 页面切换：淡入 + 轻推。方向分三种情况：
     //
     // 1. 进出对话列表（LIST）：它是「抽屉」，从左侧滑入、向左侧退出。
@@ -2927,7 +2895,57 @@ settingsStateHolder.SaveableStateProvider("settings") {
             onKeep = { showHideVoiceButton = false },
         )
     }
+
+    PageOverlay(
+        targetState = cropSession,
+        contentKey = { it.bitmap.hashCode() },
+        label = "avatar-crop",
+    ) { session ->
+        io.qwenpaw.node.avatar.AvatarCropScreen(
+            bitmap = session.bitmap,
+            onCancel = {
+                cropping = null
+                croppingKind = null
+                croppingChatId = null
+                croppingInstanceId = null
+            },
+            onSave = { bitmap ->
+                // 两种用途共用同一个裁剪页，落盘目标由进入时选的入口决定。
+                val saved = if (session.chatId != null) {
+                    app.chatIconStore.saveImage(
+                        session.instanceId.orEmpty(),
+                        session.chatId,
+                        bitmap,
+                    )
+                } else {
+                    app.avatarStore.saveStatic(session.kind.orEmpty(), bitmap)
+                }
+                cropping = null
+                croppingKind = null
+                croppingChatId = null
+                croppingInstanceId = null
+                toast(
+                    context,
+                    if (!saved) {
+                        context.getString(R.string.action_save_failed)
+                    } else if (session.chatId != null) {
+                        context.getString(R.string.main_icon_saved)
+                    } else {
+                        context.getString(R.string.main_avatar_saved)
+                    },
+                )
+            },
+        )
+    }
+    }
 }
+
+private data class AvatarCropSession(
+    val bitmap: android.graphics.Bitmap,
+    val kind: String?,
+    val chatId: String?,
+    val instanceId: String?,
+)
 
 /**
  * 把选中的媒体复制到缓存目录并上传到服务端，返回服务端保存的路径。

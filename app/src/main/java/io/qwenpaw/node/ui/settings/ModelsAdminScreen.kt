@@ -36,10 +36,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import io.qwenpaw.node.ui.navigation.AppTransitions
+import io.qwenpaw.node.ui.navigation.PageOverlay
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -116,8 +120,19 @@ fun ModelsAdminScreen(
     val detailDraft = state.detailDraft
 
     LaunchedEffect(Unit) { if (!state.loading && state.provider == null && detail == null) onRetry() }
+    var detailOverlayActive by remember { mutableStateOf(false) }
+    LaunchedEffect(detail) {
+        if (detail != null) {
+            detailOverlayActive = true
+        } else if (detailOverlayActive) {
+            delay(AppTransitions.PAGE_DURATION_MS.toLong())
+            detailOverlayActive = false
+        }
+    }
     // 模型详情是页内二级页，不是独立导航页；系统返回必须先回到提供商页。
-    BackHandler(enabled = detail != null) { onCloseModelDetail() }
+    BackHandler(enabled = detail != null || detailOverlayActive) {
+        if (detail != null) onCloseModelDetail()
+    }
 
     val header: @Composable () -> Unit = {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -145,20 +160,17 @@ fun ModelsAdminScreen(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = io.qwenpaw.node.ui.common.pageContentInsets(),
         topBar = {
             QwenTopBar(
-                title = if (detail != null) {
-                    detail.name.ifBlank { detail.id }
-                } else {
-                    state.providerName
-                },
-                onBack = if (detail != null) onCloseModelDetail else onBack,
+                title = state.providerName,
+                onBack = { if (!detailOverlayActive) onBack() },
                 action = stringResource(R.string.models_admin_save),
                 busy = state.saving || state.busy,
-                onAction = if (detail != null) onSaveModelDetail else onSave,
+                onAction = onSave,
             )
         },
     ) { padding ->
@@ -167,15 +179,6 @@ fun ModelsAdminScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            if (detail != null && detailDraft != null) {
-                ModelDetailScreen(
-                    state = state,
-                    model = detail,
-                    draft = detailDraft,
-                    onChange = onModelDetailChange,
-                )
-                return@Box
-            }
             Column(modifier = Modifier.fillMaxSize()) {
                 state.notice?.let { NoticeRow(it, false, onDismissNotice) }
                 state.error?.let { NoticeRow(it, true, onDismissNotice) }
@@ -253,6 +256,47 @@ fun ModelsAdminScreen(
                 }
             }
         }
+    }
+
+    PageOverlay(
+        targetState = detail,
+        contentKey = { it.id },
+        label = "models-admin-detail",
+    ) { model ->
+        val liveDraft = if (state.detail?.id == model.id) detailDraft else null
+        // 退出期间 state.detail 已清空，保留上一帧草稿供滑出页继续渲染。
+        val heldDraft = remember(model.id) { mutableStateOf<ModelDetailDraft?>(null) }
+        if (liveDraft != null) {
+            SideEffect { heldDraft.value = liveDraft }
+        }
+        val draft = liveDraft ?: heldDraft.value ?: return@PageOverlay
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = io.qwenpaw.node.ui.common.pageContentInsets(),
+            topBar = {
+                QwenTopBar(
+                    title = model.name.ifBlank { model.id },
+                    onBack = { if (state.detail == model) onCloseModelDetail() },
+                    action = stringResource(R.string.models_admin_save),
+                    busy = state.saving || state.busy,
+                    onAction = onSaveModelDetail,
+                )
+            },
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
+                ModelDetailScreen(
+                    state = state,
+                    model = model,
+                    draft = draft,
+                    onChange = onModelDetailChange,
+                )
+            }
+        }
+    }
     }
 
     state.editing?.let { editing ->

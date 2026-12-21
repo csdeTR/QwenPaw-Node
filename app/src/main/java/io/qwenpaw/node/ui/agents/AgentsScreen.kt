@@ -268,6 +268,8 @@ fun AgentsScreen(
             state.rows.forEach { row ->
                 AgentCard(
                     row = row,
+                    description = state.descriptions[row.agent.id]
+                        ?: pureAgentDescription(row.agent.description),
                     current = row.agent.id == state.currentAgentId,
                     busy = state.busy,
                     management = onBack != null,
@@ -426,6 +428,7 @@ fun AgentsScreen(
 @Composable
 private fun AgentCard(
     row: AgentRow,
+    description: String,
     current: Boolean,
     busy: Boolean,
     management: Boolean,
@@ -494,7 +497,7 @@ private fun AgentCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = agent.name.ifBlank { agent.id },
+                            text = agent.name,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -523,23 +526,10 @@ private fun AgentCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    val meta = listOfNotNull(
-                        agent.backend.takeIf { it.isNotBlank() && it != "qwenpaw" },
-                        agent.activeModel?.model?.takeIf { it.isNotBlank() },
-                    ).joinToString("，")
-                    if (meta.isNotBlank()) {
-                        Text(
-                            text = meta,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (agent.description.isNotBlank()) {
+                    if (description.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = agentSummary(agent.description),
+                            text = agentSummary(description),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -560,7 +550,7 @@ private fun AgentCard(
                     }
                     if (menuOpen) {
                         io.qwenpaw.node.ui.design.QwenActionSheet(
-                            title = agent.name.ifBlank { agent.id },
+                            title = agent.name,
                             actions = buildList {
                                 if (!current) {
                                     add(

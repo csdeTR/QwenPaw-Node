@@ -34,6 +34,29 @@ class ChatAttachmentTest {
     }
 
     @Test
+    fun `stored name keeps random prefix while display name drops it`() {
+        val attachment = ChatAttachment(
+            id = "a4",
+            url = "/media/2d929fe22fd6484ea8164d979d3df321_QQMusic.exe?download=1#frag",
+            fileName = "QQMusic.exe",
+        )
+        assertEquals("QQMusic.exe", attachment.displayName)
+        assertEquals("2d929fe22fd6484ea8164d979d3df321_QQMusic.exe", attachment.storedName)
+    }
+
+    @Test
+    fun `stored name falls back to display name for data uri and bare name`() {
+        val dataUri = ChatAttachment(
+            id = "a5",
+            url = "data:text/plain;base64,AAAA",
+            fileName = "notes.txt",
+        )
+        assertEquals("notes.txt", dataUri.storedName)
+        val bare = ChatAttachment(id = "a6", url = "/media/archive.zip", fileName = "archive.zip")
+        assertEquals("archive.zip", bare.storedName)
+    }
+
+    @Test
     fun `data uri does not leak into display name when file name exists`() {
         val attachment = ChatAttachment(
             id = "a3",

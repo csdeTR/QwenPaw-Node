@@ -69,6 +69,7 @@ import io.qwenpaw.node.ui.design.QwenFieldHeader
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.ui.navigation.PageOverlay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -1168,7 +1169,11 @@ fun InstanceForm(
             )
         }
 
-        if (proxyAuthOpen) {
+        PageOverlay(
+            targetState = proxyAuthOpen.takeIf { it },
+            contentKey = { Unit },
+            label = "settings-proxy-auth",
+        ) {
             ProxyAuthScreen(
                 initialUser = basicUser,
                 onBack = { onProxyAuthOpenChange(false) },
@@ -1181,6 +1186,7 @@ fun InstanceForm(
                     versionWarning = null
                     onProxyAuthOpenChange(false)
                 },
+                backEnabled = proxyAuthOpen,
             )
         }
 

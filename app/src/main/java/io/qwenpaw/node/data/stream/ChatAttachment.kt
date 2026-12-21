@@ -16,6 +16,10 @@ data class ChatAttachment(
 ) {
     val displayName: String
         get() = normalizeAttachmentName(fileName, url).ifBlank { url }
+
+    /** 文件信息卡展示的完整存储名：保留服务端 `uuid_` 前缀，不可用于保存名。 */
+    val storedName: String
+        get() = storedAttachmentName(url).ifBlank { displayName }
 }
 
 /**

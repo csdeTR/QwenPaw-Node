@@ -48,6 +48,7 @@ import io.qwenpaw.node.ui.design.QwenSwitchRow
 import io.qwenpaw.node.ui.design.QwenTokens
 import io.qwenpaw.node.ui.theme.LocalPagePadding
 import io.qwenpaw.node.ui.design.QwenTopBar
+import io.qwenpaw.node.ui.navigation.PageOverlay
 import io.qwenpaw.node.ui.theme.QwenIcons
 import java.time.LocalDateTime
 import kotlin.math.roundToInt
@@ -63,20 +64,10 @@ fun HomeSettingsScreen(
     nowProvider: () -> LocalDateTime = { LocalDateTime.now() },
 ) {
     var editingSubtitles by rememberSaveable { mutableStateOf(false) }
-    if (editingSubtitles) {
-        HomeSubtitlesEditorScreen(
-            initialText = HomeSubtitlesText.format(subtitles),
-            onSave = { raw ->
-                onSubtitlesChange(HomeSubtitlesText.parse(raw))
-                editingSubtitles = false
-            },
-            onExit = { editingSubtitles = false },
-        )
-        return
-    }
 
     fun apply(next: HomePreferences) = onPreferencesChange(next.normalized())
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -330,6 +321,23 @@ fun HomeSettingsScreen(
                 Text(stringResource(R.string.home_settings_reset))
             }
         }
+    }
+
+    PageOverlay(
+        targetState = if (editingSubtitles) HomeSubtitlesText.format(subtitles) else null,
+        contentKey = { it },
+        label = "home-subtitles-editor",
+    ) { initialText ->
+        HomeSubtitlesEditorScreen(
+            initialText = initialText,
+            onSave = { raw ->
+                onSubtitlesChange(HomeSubtitlesText.parse(raw))
+                editingSubtitles = false
+            },
+            onExit = { editingSubtitles = false },
+            backEnabled = editingSubtitles,
+        )
+    }
     }
 }
 

@@ -61,6 +61,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.navigation.AppTransitions
+import io.qwenpaw.node.ui.navigation.PageOverlay
+import kotlinx.coroutines.delay
 import io.qwenpaw.node.data.remote.UploadConflictPolicy
 import io.qwenpaw.node.ui.chat.OptionDialog
 import io.qwenpaw.node.ui.chat.OptionItem
@@ -192,68 +195,55 @@ fun WorkspaceScreen(
 
     // 先注册目录级返回，再注册预览级：Compose 中后注册者优先，
     // 预览打开时返回键先关预览，而不是退回上一级目录。编辑态的返回由编辑器自己处理。
-    BackHandler(enabled = state.path.isNotEmpty() && state.preview == null && state.edit == null) { onUp() }
-    BackHandler(enabled = state.preview != null && state.edit == null) {
+    var previewOverlayActive by remember { mutableStateOf(false) }
+    var lastPreview by remember { mutableStateOf<WorkspacePreview?>(null) }
+    var lastPreviewEntry by remember { mutableStateOf<WorkspaceEntry?>(null) }
+    LaunchedEffect(state.preview, openedEntry) {
+        if (state.preview != null) {
+            previewOverlayActive = true
+            lastPreview = state.preview
+            openedEntry?.let { lastPreviewEntry = it }
+        } else if (previewOverlayActive) {
+            delay(AppTransitions.PAGE_DURATION_MS.toLong())
+            previewOverlayActive = false
+        }
+    }
+    var editorOverlayActive by remember { mutableStateOf(false) }
+    var lastEditing by remember { mutableStateOf(state.edit) }
+    LaunchedEffect(state.edit) {
+        if (state.edit != null) {
+            editorOverlayActive = true
+            lastEditing = state.edit
+        } else if (editorOverlayActive) {
+            delay(AppTransitions.PAGE_DURATION_MS.toLong())
+            editorOverlayActive = false
+        }
+    }
+    BackHandler(enabled = state.edit != null || editorOverlayActive) {
+        if (state.edit == null) Unit
+    }
+    BackHandler(
+        enabled = state.edit == null && !editorOverlayActive &&
+            state.preview != null,
+    ) {
         openedEntry = null
         onClosePreview()
     }
+    BackHandler(
+        enabled = state.edit == null && !editorOverlayActive &&
+            state.preview == null && previewOverlayActive,
+    ) { }
+    BackHandler(
+        enabled = state.edit == null && !editorOverlayActive && state.preview == null &&
+            !previewOverlayActive && state.path.isNotEmpty(),
+    ) { onUp() }
 
     val openUpload = {
         write.beginUpload()
         uploadLauncher.launch(Unit)
     }
 
-    val editing = state.edit
-    if (editing != null) {
-        WorkspaceEditor(edit = editing, actions = write)
-        return
-    }
-    val previewing = state.preview
-    if (previewing != null) {
-        PreviewContent(
-            preview = previewing,
-            entry = openedEntry,
-            canEdit = state.canEdit,
-            editBlockedReason = state.editBlockedReason,
-            onBack = {
-                openedEntry = null
-                onClosePreview()
-            },
-            onLoadMore = onLoadMoreContent,
-            onDownload = { entry -> entry?.let(onRequestDownload) },
-            onEdit = write.beginEdit,
-            onOpenExternal = openedEntry?.let { entry ->
-                {
-                    scope.launch {
-                        val bytes = onBinaryFile(entry) ?: return@launch
-                        val mime = android.webkit.MimeTypeMap.getSingleton()
-                            .getMimeTypeFromExtension(
-                                entry.name.substringAfterLast('.', "").lowercase(),
-                            )
-                            ?: "application/octet-stream"
-                        val file = kotlinx.coroutines.withContext(
-                            kotlinx.coroutines.Dispatchers.IO,
-                        ) {
-                            val dir = java.io.File(context.cacheDir, "external")
-                                .apply { mkdirs() }
-                            java.io.File(dir, entry.name).also { it.writeBytes(bytes) }
-                        }
-                        val uri = androidx.core.content.FileProvider.getUriForFile(
-                            context,
-                            context.packageName + ".fileprovider",
-                            file,
-                        )
-                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
-                            .setDataAndType(uri, mime)
-                            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        runCatching { context.startActivity(intent) }
-                    }
-                }
-            },
-        )
-        return
-    }
-
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -341,6 +331,72 @@ fun WorkspaceScreen(
                 ErrorStrip(message = message, onRetry = onRefresh)
             }
         }
+    }
+
+    PageOverlay(
+        targetState = if (state.preview != null) Unit else null,
+        contentKey = { Unit },
+        label = "workspace-preview",
+    ) {
+        val previewing = (if (state.preview != null) state.preview else lastPreview)
+            ?: return@PageOverlay
+        val entry = openedEntry ?: lastPreviewEntry
+        PreviewContent(
+            preview = previewing,
+            entry = entry,
+            canEdit = state.canEdit,
+            editBlockedReason = state.editBlockedReason,
+            onBack = {
+                openedEntry = null
+                onClosePreview()
+            },
+            onLoadMore = onLoadMoreContent,
+            onDownload = { selected -> selected?.let(onRequestDownload) },
+            onEdit = write.beginEdit,
+            onOpenExternal = entry?.let { selected ->
+                {
+                    scope.launch {
+                        val bytes = onBinaryFile(selected) ?: return@launch
+                        val mime = android.webkit.MimeTypeMap.getSingleton()
+                            .getMimeTypeFromExtension(
+                                selected.name.substringAfterLast('.', "").lowercase(),
+                            )
+                            ?: "application/octet-stream"
+                        val file = kotlinx.coroutines.withContext(
+                            kotlinx.coroutines.Dispatchers.IO,
+                        ) {
+                            val dir = java.io.File(context.cacheDir, "external")
+                                .apply { mkdirs() }
+                            java.io.File(dir, selected.name).also { it.writeBytes(bytes) }
+                        }
+                        val uri = androidx.core.content.FileProvider.getUriForFile(
+                            context,
+                            context.packageName + ".fileprovider",
+                            file,
+                        )
+                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                            .setDataAndType(uri, mime)
+                            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        runCatching { context.startActivity(intent) }
+                    }
+                }
+            },
+        )
+    }
+
+    PageOverlay(
+        targetState = if (state.edit != null) Unit else null,
+        contentKey = { Unit },
+        label = "workspace-editor",
+    ) {
+        val editing = (if (state.edit != null) state.edit else lastEditing)
+            ?: return@PageOverlay
+        WorkspaceEditor(
+            edit = editing,
+            actions = write,
+            backEnabled = state.edit != null,
+        )
+    }
     }
 
     if (staging) {

@@ -28,6 +28,13 @@ data class AgentRow(
     val status: AgentStatusDto? = null,
 )
 
+/**
+ * 列表接口的 `description` 用 `" | "` 拼接用户描述与 profile.md；
+ * 卡片只允许显示用户描述，不能把 profile.md 当成描述展示。
+ */
+internal fun pureAgentDescription(listed: String): String =
+    if (" | " in listed) listed.substringBefore(" | ") else listed
+
 data class AgentsUiState(
     val rows: List<AgentRow> = emptyList(),
     val loading: Boolean = false,
@@ -107,7 +114,7 @@ class AgentsViewModel(
                         error = null,
                     )
                 }
-                _state.value.currentAgentId?.let { loadDescription(it, force = true) }
+                rows.forEach { row -> loadDescription(row.agent.id) }
             } catch (e: Exception) {
                 _state.update {
                     it.copy(loading = false, loaded = true, error = ErrorText.of(e))
@@ -119,8 +126,8 @@ class AgentsViewModel(
     /**
      * 读取完整配置里的纯描述。
      *
-     * 列表接口把描述与 profile.md 拼在一起，首页不能直接用。请求失败时只取
-     * 列表字段第一个 `" | "` 之前的部分；没有分隔符说明拿不到纯描述，宁可留空。
+     * 列表接口把描述与 profile.md 拼在一起，首页和卡片不能直接用。请求失败时只取
+     * 列表字段第一个 `" | "` 之前的部分，不把 profile.md 展示给用户。
      */
     fun loadDescription(agentId: String?, force: Boolean = false) {
         if (agentId.isNullOrBlank()) return
@@ -140,7 +147,7 @@ class AgentsViewModel(
                     val listed = _state.value.rows
                         .firstOrNull { it.agent.id == agentId }
                         ?.agent?.description.orEmpty()
-                    if (" | " in listed) listed.substringBefore(" | ") else ""
+                    pureAgentDescription(listed)
                 }
                 _state.update { it.copy(descriptions = it.descriptions + (agentId to description)) }
             } finally {

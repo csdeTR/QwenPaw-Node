@@ -66,6 +66,7 @@ fun SshProfileScreen(
     keyStore: SshKeyStore,
     instanceId: String,
     onBack: () -> Unit,
+    backEnabled: Boolean = true,
 ) {
     val context = LocalContext.current
     var profile by remember(instanceId) { mutableStateOf(store.load(instanceId) ?: SshProfile()) }
@@ -196,6 +197,7 @@ fun SshProfileScreen(
     InstanceSubPage(
         subtitle = stringResource(R.string.sshprofile_title),
         onBack = onBack,
+        backEnabled = backEnabled,
     ) {
         Text(
             stringResource(R.string.sshprofile_intro),

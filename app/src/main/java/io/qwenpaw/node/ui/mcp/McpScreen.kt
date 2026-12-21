@@ -51,8 +51,11 @@ import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSearchField
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
+import io.qwenpaw.node.ui.navigation.AppTransitions
+import io.qwenpaw.node.ui.navigation.PageOverlay
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
+import kotlinx.coroutines.delay
 
 /** 页内层级：列表 → 详情（白名单 / 策略），以及编辑页与 JSON 导入页。 */
 private enum class McpPage { LIST, DETAIL, EDIT, IMPORT }
@@ -128,104 +131,145 @@ fun McpScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmRevoke by remember { mutableStateOf(false) }
 
-    // 客户端被删除或列表刷新后选中项会消失，此时按列表渲染。
-    // 派生判定而不是组合期写状态，理由同技能页。
     val selected = state.selected
-    val page = when {
-        // 编辑态由 ViewModel 持有草稿：保存成功或取消后置空，页面自然回到出发处。
-        state.editor != null -> McpPage.EDIT
-        // 导入页同理：关闭后置空，回到列表。
-        state.importing != null -> McpPage.IMPORT
-        nav == McpPage.DETAIL && selected != null -> McpPage.DETAIL
-        else -> McpPage.LIST
+    val detailOpen = nav == McpPage.DETAIL && selected != null
+    val editorOpen = state.editor != null
+    val importingOpen = state.importing != null
+    var detailOverlayActive by remember { mutableStateOf(false) }
+    var lastDetailState by remember { mutableStateOf<McpUiState?>(null) }
+    LaunchedEffect(state, detailOpen) {
+        if (detailOpen) {
+            detailOverlayActive = true
+            lastDetailState = state
+        } else if (detailOverlayActive) {
+            delay(AppTransitions.PAGE_DURATION_MS.toLong())
+            detailOverlayActive = false
+        }
     }
-    val showDetail = page == McpPage.DETAIL
-
-    BackHandler {
-        when (page) {
-            McpPage.EDIT -> actions.onCancelEdit()
-            // 导入进行中不退出：请求已在发，半途关掉会让结果无处可看。
-            McpPage.IMPORT -> if (state.importing?.running != true) actions.onCloseImport()
-            McpPage.DETAIL -> {
-                nav = McpPage.LIST
-                actions.onCloseDetail()
-            }
-
-            McpPage.LIST -> onBack()
+    var editorOverlayActive by remember { mutableStateOf(false) }
+    var lastEditor by remember { mutableStateOf(state.editor) }
+    LaunchedEffect(state.editor) {
+        if (state.editor != null) {
+            editorOverlayActive = true
+            lastEditor = state.editor
+        } else if (editorOverlayActive) {
+            delay(AppTransitions.PAGE_DURATION_MS.toLong())
+            editorOverlayActive = false
+        }
+    }
+    var importOverlayActive by remember { mutableStateOf(false) }
+    var lastImporting by remember { mutableStateOf(state.importing) }
+    LaunchedEffect(state.importing) {
+        if (state.importing != null) {
+            importOverlayActive = true
+            lastImporting = state.importing
+        } else if (importOverlayActive) {
+            delay(AppTransitions.PAGE_DURATION_MS.toLong())
+            importOverlayActive = false
         }
     }
 
-    // 编辑页有自己的顶栏与未保存确认，整页替换而不是套在列表外壳里。
-    if (page == McpPage.EDIT) {
-        val editor = state.editor ?: return
-        McpEditorScreen(
-            editor = editor,
-            onDraftChange = actions.onUpdateDraft,
-            onSave = actions.onSaveDraft,
-            onExit = actions.onCancelEdit,
-        )
-        return
+    fun requestExit() {
+        when {
+            editorOpen || editorOverlayActive || importOverlayActive -> Unit
+            importingOpen -> if (state.importing?.running != true) actions.onCloseImport()
+            detailOpen -> {
+                nav = McpPage.LIST
+                actions.onCloseDetail()
+            }
+            detailOverlayActive -> Unit
+            else -> onBack()
+        }
     }
+    BackHandler { requestExit() }
 
-    // 导入页同样整页替换：输入框要尽可能高，弹窗里塞不下格式说明与逐条结果。
-    if (page == McpPage.IMPORT) {
-        val importing = state.importing ?: return
-        McpImportScreen(
-            importing = importing,
-            onTextChange = actions.onUpdateImportText,
-            onRun = actions.onRunImport,
-            onExit = actions.onCloseImport,
-        )
-        return
-    }
-
-
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             io.qwenpaw.node.ui.design.QwenTopBar(
-                title = if (page == McpPage.LIST) "MCP" else (selected?.name ?: "MCP"),
-                onBack = {
-                    when (page) {
-                        McpPage.EDIT -> actions.onCancelEdit()
-                        // 编辑页与导入页在上方已整页替换，这两个分支到不了，补齐全是为了穷尽枚举。
-                        McpPage.IMPORT -> Unit
-                        McpPage.DETAIL -> {
-                            nav = McpPage.LIST
-                            actions.onCloseDetail()
-                        }
-
-                        McpPage.LIST -> onBack()
-                    }
-                },
+                title = "MCP",
+                onBack = ::requestExit,
             )
         },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            when {
-                !showDetail -> McpList(
-                    state = state,
-                    actions = actions,
-                    onSelect = { key ->
-                        actions.onSelect(key)
-                        tab = McpTab.TOOLS
-                        nav = McpPage.DETAIL
-                    },
-                    onOpenConsole = onOpenConsole,
-                )
+            McpList(
+                state = state,
+                actions = actions,
+                onSelect = { key ->
+                    actions.onSelect(key)
+                    tab = McpTab.TOOLS
+                    nav = McpPage.DETAIL
+                },
+                onOpenConsole = onOpenConsole,
+            )
+        }
+    }
 
-                selected == null -> CenterBox { CircularProgressIndicator() }
-
-                else -> McpDetail(
-                    state = state,
-                    tab = tab,
-                    onTab = { tab = it },
-                    actions = actions,
-                    onRequestDelete = { confirmDelete = true },
-                    onRequestRevoke = { confirmRevoke = true },
+    PageOverlay(
+        targetState = if (detailOpen) Unit else null,
+        contentKey = { Unit },
+        label = "mcp-detail",
+    ) {
+        val viewState = if (detailOpen) state else lastDetailState ?: return@PageOverlay
+        val viewSelected = viewState.selected
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                io.qwenpaw.node.ui.design.QwenTopBar(
+                    title = viewSelected?.name?.ifBlank { viewSelected.key } ?: "MCP",
+                    onBack = { if (detailOpen) requestExit() },
                 )
+            },
+        ) { padding ->
+            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                if (viewSelected == null) {
+                    CenterBox { CircularProgressIndicator() }
+                } else {
+                    McpDetail(
+                        state = viewState,
+                        tab = tab,
+                        onTab = { tab = it },
+                        actions = actions,
+                        onRequestDelete = { confirmDelete = true },
+                        onRequestRevoke = { confirmRevoke = true },
+                    )
+                }
             }
         }
+    }
+
+    PageOverlay(
+        targetState = if (editorOpen) Unit else null,
+        contentKey = { Unit },
+        label = "mcp-editor",
+    ) {
+        val editor = (if (state.editor != null) state.editor else lastEditor)
+            ?: return@PageOverlay
+        McpEditorScreen(
+            editor = editor,
+            onDraftChange = actions.onUpdateDraft,
+            onSave = actions.onSaveDraft,
+            onExit = { if (state.editor != null) actions.onCancelEdit() },
+            backEnabled = state.editor != null,
+        )
+    }
+
+    PageOverlay(
+        targetState = if (importingOpen) Unit else null,
+        contentKey = { Unit },
+        label = "mcp-import",
+    ) {
+        val importing = (if (state.importing != null) state.importing else lastImporting)
+            ?: return@PageOverlay
+        McpImportScreen(
+            importing = importing,
+            onTextChange = actions.onUpdateImportText,
+            onRun = actions.onRunImport,
+            onExit = { if (state.importing != null) actions.onCloseImport() },
+        )
+    }
     }
 
     state.notice?.let { text ->

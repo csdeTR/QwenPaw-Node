@@ -46,6 +46,7 @@ fun HomeSubtitlesEditorScreen(
     initialText: String,
     onSave: (String) -> Unit,
     onExit: () -> Unit,
+    backEnabled: Boolean = true,
 ) {
     var draft by rememberSaveable(initialText) { mutableStateOf(initialText) }
     var confirmDiscard by remember { mutableStateOf(false) }
@@ -55,7 +56,7 @@ fun HomeSubtitlesEditorScreen(
         if (dirty) confirmDiscard = true else onExit()
     }
 
-    BackHandler { requestExit() }
+    BackHandler(enabled = backEnabled) { requestExit() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,

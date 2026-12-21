@@ -83,8 +83,10 @@ fun AttachmentPreviewPage(
     imageLoader: ChatImageLoader?,
     connection: Connection?,
     onDismiss: () -> Unit,
+    /** 退场动画期间由覆盖层禁用，避免重复返回。 */
+    backEnabled: Boolean = true,
 ) {
-    BackHandler(onBack = onDismiss)
+    BackHandler(enabled = backEnabled, onBack = onDismiss)
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { keyboard?.hide() }
@@ -486,7 +488,7 @@ internal fun AttachmentMetadataCard(attachment: ChatAttachment) {
             )
             Spacer(Modifier.width(10.dp))
             Text(
-                text = attachment.displayName,
+                text = attachment.storedName,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )

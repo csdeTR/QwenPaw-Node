@@ -59,8 +59,11 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.stream.ChatAttachment
 import io.qwenpaw.node.data.stream.ChatMessage
 import io.qwenpaw.node.voice.VoiceState
-import kotlinx.coroutines.launch
+import io.qwenpaw.node.ui.navigation.AppTransitions
+import io.qwenpaw.node.ui.navigation.PageOverlay
 import io.qwenpaw.node.ui.theme.QwenIcons
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** 聊天页。 */
 @Composable
@@ -429,51 +432,30 @@ fun ChatScreen(
         },
     )
 
-    // 全屏输入整页接管聊天页：比包成 Dialog 可靠，键盘让位跟随宿主 Activity。
-    if (showFullscreenInput) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            FullscreenInput(
-                draftValue = draftValue,
-                attachments = state.attachments,
-                onDraftValueChange = onDraftValueChange,
-                onSend = {
-                    showFullscreenInput = false
-                    onSend()
-                },
-                onDismiss = { showFullscreenInput = false },
-                imageLoader = imageLoader,
-                connection = connection,
-                onAttachmentPreview = { attachment ->
-                    if (attachment.isImage) composerImage = attachment
-                    else viewingAttachment = attachment
-                },
-                onRemoveAttachment = onRemoveAttachment,
-            )
-            composerImage?.let { attachment ->
-                ImageViewerDialog(
-                    url = attachment.url,
-                    loader = imageLoader,
-                    connection = connection,
-                    onDismiss = { composerImage = null },
-                    title = attachment.displayName,
-                    onRemove = {
-                        onRemoveAttachment(attachment.url)
-                        composerImage = null
-                    },
-                )
-            }
-            viewingAttachment?.let { attachment ->
-                AttachmentPreviewPage(
-                    attachment = attachment,
-                    imageLoader = imageLoader,
-                    connection = connection,
-                    onDismiss = { viewingAttachment = null },
-                )
-            }
+    // 全屏输入与附件预览都是聊天页的页内子页：底层聊天页保持组合，只有上层横向进出。
+    // 退出动画期间继续占住返回事件，不让页面还没滑出就先退回上一页。
+    var fullscreenOverlayActive by remember { mutableStateOf(false) }
+    LaunchedEffect(showFullscreenInput) {
+        if (showFullscreenInput) {
+            fullscreenOverlayActive = true
+        } else if (fullscreenOverlayActive) {
+            delay(AppTransitions.PAGE_DURATION_MS.toLong())
+            fullscreenOverlayActive = false
         }
-        return
     }
+    var attachmentOverlayActive by remember { mutableStateOf(false) }
+    LaunchedEffect(viewingAttachment) {
+        if (viewingAttachment != null) {
+            attachmentOverlayActive = true
+        } else if (attachmentOverlayActive) {
+            delay(AppTransitions.PAGE_DURATION_MS.toLong())
+            attachmentOverlayActive = false
+        }
+    }
+    val overlayBackActive = viewingAttachment != null || attachmentOverlayActive ||
+        showFullscreenInput || fullscreenOverlayActive
 
+    Box(modifier = Modifier.fillMaxSize()) {
     if (state.offlineRecoveryPrompt && state.pendingOffline != null) {
         AlertDialog(
             onDismissRequest = onDismissOfflinePrompt,
@@ -508,7 +490,15 @@ fun ChatScreen(
             !state.running
         if (isEmptyNew) emptyExitPrompt = true else onBack()
     }
-    androidx.activity.compose.BackHandler { requestExit() }
+    androidx.activity.compose.BackHandler(enabled = overlayBackActive) {
+        when {
+            viewingAttachment != null -> viewingAttachment = null
+            attachmentOverlayActive -> Unit
+            showFullscreenInput -> showFullscreenInput = false
+            else -> Unit
+        }
+    }
+    androidx.activity.compose.BackHandler(enabled = !overlayBackActive) { requestExit() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -797,15 +787,6 @@ fun ChatScreen(
         )
     }
 
-    viewingAttachment?.let { attachment ->
-        AttachmentPreviewPage(
-            attachment = attachment,
-            imageLoader = imageLoader,
-            connection = connection,
-            onDismiss = { viewingAttachment = null },
-        )
-    }
-
     if (showContext) {
         ContextDetailSheet(
             state = state,
@@ -962,6 +943,45 @@ fun ChatScreen(
             },
             onDismiss = { showThinkingDialog = false },
         )
+    }
+
+    PageOverlay(
+        targetState = showFullscreenInput.takeIf { it },
+        contentKey = { Unit },
+        label = "chat-fullscreen-input",
+    ) {
+        FullscreenInput(
+            draftValue = draftValue,
+            attachments = state.attachments,
+            onDraftValueChange = onDraftValueChange,
+            onSend = {
+                showFullscreenInput = false
+                onSend()
+            },
+            onDismiss = { showFullscreenInput = false },
+            imageLoader = imageLoader,
+            connection = connection,
+            onAttachmentPreview = { attachment ->
+                if (attachment.isImage) composerImage = attachment
+                else viewingAttachment = attachment
+            },
+            onRemoveAttachment = onRemoveAttachment,
+        )
+    }
+
+    PageOverlay(
+        targetState = viewingAttachment,
+        contentKey = { attachment -> attachment.id to attachment.url },
+        label = "chat-attachment-preview",
+    ) { attachment ->
+        AttachmentPreviewPage(
+            attachment = attachment,
+            imageLoader = imageLoader,
+            connection = connection,
+            onDismiss = { viewingAttachment = null },
+            backEnabled = false,
+        )
+    }
     }
 }
 

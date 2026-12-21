@@ -62,6 +62,7 @@ internal fun McpEditorScreen(
     onDraftChange: (McpDraftState) -> Unit,
     onSave: () -> Unit,
     onExit: () -> Unit,
+    backEnabled: Boolean = true,
 ) {
     val draft = editor.draft
     var confirmDiscard by remember { mutableStateOf(false) }
@@ -71,7 +72,7 @@ internal fun McpEditorScreen(
         if (editor.dirty) confirmDiscard = true else onExit()
     }
 
-    BackHandler { requestExit() }
+    BackHandler(enabled = backEnabled) { requestExit() }
 
     Column(modifier = Modifier.fillMaxSize()) {
         QwenTopBar(

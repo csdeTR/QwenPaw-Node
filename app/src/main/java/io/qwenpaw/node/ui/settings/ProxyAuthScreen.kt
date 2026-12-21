@@ -34,6 +34,7 @@ fun ProxyAuthScreen(
     initialUser: String,
     onBack: () -> Unit,
     applyWindowInsets: Boolean = true,
+    backEnabled: Boolean = true,
     onSave: (user: String, password: String) -> Unit,
 ) {
     var user by remember { mutableStateOf(initialUser) }
@@ -46,6 +47,7 @@ fun ProxyAuthScreen(
         subtitle = stringResource(R.string.connect_proxy_title),
         onBack = onBack,
         applyWindowInsets = applyWindowInsets,
+        backEnabled = backEnabled,
     ) {
         Text(
             text = stringResource(R.string.connect_proxy_hint),

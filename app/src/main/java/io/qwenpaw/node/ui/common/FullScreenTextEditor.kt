@@ -38,6 +38,7 @@ internal fun FullScreenTextEditor(
     onSave: () -> Unit,
     onExit: () -> Unit,
     hint: String? = null,
+    backEnabled: Boolean = true,
 ) {
     var confirmDiscard by remember { mutableStateOf(false) }
 
@@ -46,7 +47,7 @@ internal fun FullScreenTextEditor(
         if (dirty) confirmDiscard = true else onExit()
     }
 
-    BackHandler { requestExit() }
+    BackHandler(enabled = backEnabled) { requestExit() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,

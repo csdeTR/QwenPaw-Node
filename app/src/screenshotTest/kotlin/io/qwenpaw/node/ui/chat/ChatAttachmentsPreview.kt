@@ -96,7 +96,7 @@ fun AttachmentPreviewUnsupportedPreview() {
         AttachmentPreviewPage(
             attachment = ChatAttachment(
                 id = "a9",
-                url = "/tmp/archive.zip",
+                url = "/media/2d929fe22fd6484ea8164d979d3df321_archive.zip",
                 fileName = "archive.zip",
                 sizeBytes = 3_400_000,
                 mimeType = "application/zip",
@@ -116,7 +116,7 @@ fun AttachmentPreviewSupportedPreview() {
     AttachmentPreviewShell {
         val attachment = ChatAttachment(
             id = "a10",
-            url = "/tmp/2026-plan.md",
+            url = "/media/2d929fe22fd6484ea8164d979d3df321_2026-plan.md",
             fileName = "2026-plan.md",
             sizeBytes = 18_600,
             mimeType = "text/markdown",

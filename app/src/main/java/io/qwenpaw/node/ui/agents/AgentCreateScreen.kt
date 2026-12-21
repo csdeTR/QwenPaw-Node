@@ -70,6 +70,9 @@ import io.qwenpaw.node.ui.design.QwenDivider
 import io.qwenpaw.node.ui.design.QwenGroupCard
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
+import io.qwenpaw.node.ui.navigation.AppTransitions
+import io.qwenpaw.node.ui.navigation.PageOverlay
+import kotlinx.coroutines.delay
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.design.QwenTokens
 
@@ -121,8 +124,24 @@ fun AgentCreateScreen(
             subPage = AgentCreateSubPage.MAIN
         }
     }
+    var subPageOverlayActive by remember { mutableStateOf(false) }
+    LaunchedEffect(subPage) {
+        if (subPage != AgentCreateSubPage.MAIN) {
+            subPageOverlayActive = true
+        } else if (subPageOverlayActive) {
+            delay(AppTransitions.PAGE_DURATION_MS.toLong())
+            subPageOverlayActive = false
+        }
+    }
+    fun closeSubPage() {
+        if (subPage != AgentCreateSubPage.MAIN) subPage = AgentCreateSubPage.MAIN
+    }
     BackHandler {
-        if (subPage == AgentCreateSubPage.MAIN) onBack() else subPage = AgentCreateSubPage.MAIN
+        when {
+            subPage != AgentCreateSubPage.MAIN -> subPage = AgentCreateSubPage.MAIN
+            subPageOverlayActive -> Unit
+            else -> onBack()
+        }
     }
 
     fun invalid(text: String?): Boolean = state.fieldTouched && text != null
@@ -413,39 +432,29 @@ fun AgentCreateScreen(
                     }
                 }
                 }
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = io.qwenpaw.node.ui.common.pageContentInsets(),
         topBar = {
             QwenTopBar(
-                title = if (subPage == AgentCreateSubPage.MAIN && editing) {
+                title = if (editing) {
                     stringResource(
                         R.string.agent_edit_title,
                         draft.name.ifBlank { state.editingAgentId.orEmpty() },
                     )
                 } else {
-                    stringResource(
-                        when (subPage) {
-                            AgentCreateSubPage.MAIN -> R.string.agent_create_title
-                            AgentCreateSubPage.MAIL -> R.string.agent_create_section_mail
-                            AgentCreateSubPage.SKILLS -> R.string.agent_create_section_skills
-                        },
-                    )
+                    stringResource(R.string.agent_create_title)
                 },
                 subtitle = stringResource(
-                    if (subPage == AgentCreateSubPage.MAIN && editing) {
+                    if (editing) {
                         R.string.agent_edit_subtitle
                     } else {
-                        when (subPage) {
-                            AgentCreateSubPage.MAIN -> R.string.agent_create_subtitle
-                            AgentCreateSubPage.MAIL -> R.string.agent_create_mail_subtitle
-                            AgentCreateSubPage.SKILLS -> R.string.agent_create_skills_subtitle
-                        }
+                        R.string.agent_create_subtitle
                     },
                 ),
                 onBack = {
-                    if (subPage == AgentCreateSubPage.MAIN) onBack()
-                    else subPage = AgentCreateSubPage.MAIN
+                    if (subPage == AgentCreateSubPage.MAIN && !subPageOverlayActive) onBack() else closeSubPage()
                 },
                 action = stringResource(
                     if (saving) R.string.agent_create_action_saving
@@ -456,7 +465,6 @@ fun AgentCreateScreen(
             )
         },
     ) { padding ->
-        if (subPage == AgentCreateSubPage.MAIN) {
         QwenPage(
             modifier = Modifier
                 .padding(padding)
@@ -817,21 +825,59 @@ fun AgentCreateScreen(
 
             Spacer(Modifier.height(28.dp))
         }
-        } else if (subPage == AgentCreateSubPage.MAIL) {
-            QwenPage(
-                modifier = Modifier
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                mailContent()
-                Spacer(Modifier.height(28.dp))
-            }
-        } else {
-            QwenPage(modifier = Modifier.padding(padding)) {
-                skillsContent(Modifier.weight(1f))
-                Spacer(Modifier.height(8.dp))
+    }
+
+    PageOverlay(
+        targetState = subPage.takeIf { it != AgentCreateSubPage.MAIN },
+        contentKey = { it },
+        label = "agent-create-subpage",
+    ) { page ->
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = io.qwenpaw.node.ui.common.pageContentInsets(),
+            topBar = {
+                QwenTopBar(
+                    title = stringResource(
+                        when (page) {
+                            AgentCreateSubPage.MAIL -> R.string.agent_create_section_mail
+                            AgentCreateSubPage.SKILLS -> R.string.agent_create_section_skills
+                            AgentCreateSubPage.MAIN -> R.string.agent_create_title
+                        },
+                    ),
+                    subtitle = stringResource(
+                        when (page) {
+                            AgentCreateSubPage.MAIL -> R.string.agent_create_mail_subtitle
+                            AgentCreateSubPage.SKILLS -> R.string.agent_create_skills_subtitle
+                            AgentCreateSubPage.MAIN -> R.string.agent_create_subtitle
+                        },
+                    ),
+                    onBack = { if (subPage == page) closeSubPage() },
+                    action = stringResource(
+                        if (saving) R.string.agent_create_action_saving
+                        else R.string.agent_create_action_save,
+                    ),
+                    busy = saving,
+                    onAction = { submit() },
+                )
+            },
+        ) { padding ->
+            if (page == AgentCreateSubPage.MAIL) {
+                QwenPage(
+                    modifier = Modifier
+                        .padding(padding)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    mailContent()
+                    Spacer(Modifier.height(28.dp))
+                }
+            } else {
+                QwenPage(modifier = Modifier.padding(padding)) {
+                    skillsContent(Modifier.weight(1f))
+                    Spacer(Modifier.height(8.dp))
+                }
             }
         }
+    }
     }
 }
 

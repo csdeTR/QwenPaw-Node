@@ -564,7 +564,7 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 
 控制台的作用域与入口、设置的分区、智能体资料页都走同一条规则：前进时两页左移，返回时两页右移。页面内的展开、错误条、语音面板等仍用 `AnimatedVisibility` 做纵向或透明度动画，它们不属于页面栈。
 
-**页内覆盖层只动一层。** 地址信息子页与私钥库这类盖在表单上的子页不是导航目的地，但进入/退出同样用 240ms 整屏水平位移：进入时 `pushEnter() togetherWith ExitTransition.None`，退出时 `EnterTransition.None togetherWith popExit()`。底层表单保持组合、不参与动画，因此未保存的草稿不会因覆盖层关闭而丢失；私钥库也不能与地址子页共用同一个 `AnimatedContent`，否则退出时会把编辑页一起销毁。`AnimatedContent` 的 target 捕获条目快照、`contentKey` 取条目序号，并显式 `using(null)` 关闭 `SizeTransform`，否则覆盖层关闭后容器会被压到零尺寸。退出动画期间禁用返回键与顶栏返回；向外层报告「子页已关闭」需延迟到动画结束（`PAGE_DURATION_MS`），否则设置页顶栏会在滑出途中先跳回。
+**页内覆盖层只动一层。** 地址信息子页、私钥库以及所有不是导航目的地的页内子页，统一通过 `AppTransitions.kt` 的 `PageOverlay` 承载：进入时 `pushEnter() togetherWith ExitTransition.None`，退出时 `EnterTransition.None togetherWith popExit()`，并显式 `using(null)` 关闭 `SizeTransform`，否则覆盖层关闭后容器会被压到零尺寸。底层页保持组合、不参与动画，因此未保存的草稿、滚动位置与页面状态不会因覆盖层关闭而丢失；覆盖层根节点铺底色并消费触摸，防止点击穿透。私钥库不能与地址子页共用同一个 `AnimatedContent`，嵌套子页（如技能详情与正文编辑、工作区预览与编辑器、MCP 详情/编辑/导入）也要拆成独立 `PageOverlay`，否则退出时会把下层页一起销毁。`AnimatedContent` 的 target 捕获条目快照、`contentKey` 决定切换时机；退出期间若宿主状态已被清空，覆盖层内容必须继续使用快照或在覆盖层内按 `contentKey` `remember` 保留的最后数据（如模型详情草稿），否则滑出页会变空白。退出动画期间禁用底层返回键与顶栏返回，由当前层接管；向外层报告「子页已关闭」需延迟到动画结束（`PAGE_DURATION_MS`），否则宿主顶栏会在滑出途中先跳回。已接入 `PageOverlay` 的子页：聊天页附件预览与全屏输入、智能体资料页头像裁剪、新建智能体邮箱/技能子页、技能详情与正文编辑、社区帖子详情、工作区文件预览与编辑器、MCP 详情与编辑/导入、模型与提供商详情、Git diff、主页副标题编辑、设置页 SSH 直连配置与反向代理验证、全局头像裁剪。
 
 只允许选一项的分段场景（MCP/ACP/Harness 页签、访问控制、扩展市场、Git 变更/历史）使用 `QwenSegmented`：浅灰底、白色选中块、圆角 14dp。不要再手写一组 `Chip` 当页签。
 
@@ -730,7 +730,7 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 
 **圆角 20dp、描边 1dp。** 聚焦且未录音时描边取 `primary`，其余取 `outlineVariant`；容器底色 `surfaceVariant`，外层 `Surface` 仍是 `surface`，系统栏区域不会出现色差。
 
-**全屏输入铺在聊天页内部，不包成 `Dialog`。** 对话框是独立窗口，实测`WindowInsets.ime` 在其中恒为 0，`SOFT_INPUT_ADJUST_RESIZE` 也不生效（`DialogProperties` 的 `usePlatformDefaultWidth`、`decorFitsSystemWindows`与 `DialogWindowProvider.window` 三种改法都试过，发送按钮照样被键盘整块盖住）。现在改成从 `ChatScreen` 顶部提前 `return`、整页渲染 `FullscreenInput`，键盘让位跟随宿主 Activity，`windowInsetsPadding(WindowInsets.ime)`加在最外层 `Column` 上即生效。代价是全屏输入期间聊天页不参与组合，这与「整页接管」的语义一致，关闭后草稿与滚动位置仍在。
+**全屏输入铺在聊天页内部，不包成 `Dialog`。** 对话框是独立窗口，实测`WindowInsets.ime` 在其中恒为 0，`SOFT_INPUT_ADJUST_RESIZE` 也不生效（`DialogProperties` 的 `usePlatformDefaultWidth`、`decorFitsSystemWindows`与 `DialogWindowProvider.window` 三种改法都试过，发送按钮照样被键盘整块盖住）。全屏输入现由 `ChatScreen` 内的 `PageOverlay` 覆盖在聊天页之上（动画同 9.10），不再提前 `return` 替换整页；键盘让位仍跟随宿主 Activity，`windowInsetsPadding(WindowInsets.ime)`加在最外层 `Column` 上即生效。聊天页保持组合，关闭后草稿与滚动位置仍在；附件预览再叠在全屏输入之上，返回顺序为预览、全屏输入、聊天页。
 
 **全屏输入打开后要等第一帧再要焦点。** 在首次组合里直接 `requestFocus()`会被窗口的初始焦点覆盖，表现为打开后键盘不弹、用户还得再点一下输入区。正确写法是在 `LaunchedEffect` 里先 `withFrameNanos { }`，再 `requestFocus()`并调用 `LocalSoftwareKeyboardController.show()`。
 

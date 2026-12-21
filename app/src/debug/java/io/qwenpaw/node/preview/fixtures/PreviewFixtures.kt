@@ -168,19 +168,31 @@ object PreviewFixtures {
                 agent = AgentDto(
                     id = "main",
                     name = "主智能体",
-                    description = "默认智能体",
+                    description = "默认智能体 | - **名字**: QwenPaw\n- **角色**: 测试 profile.md",
                     pinned = true,
+                    activeModel = io.qwenpaw.node.data.model.ActiveModelDto(
+                        providerId = "qwen",
+                        model = "qwen3.8-flash",
+                    ),
                 ),
             ),
             AgentRow(
                 agent = AgentDto(
                     id = "research",
                     name = "研究助手",
-                    description = "资料整理与检索",
+                    description = "资料整理与检索 | - profile.md 内容不应展示",
+                    activeModel = io.qwenpaw.node.data.model.ActiveModelDto(
+                        providerId = "qwen",
+                        model = "qwen3.8-max",
+                    ),
                 ),
             ),
         ),
         loaded = true,
         currentAgentId = "main",
+        descriptions = mapOf(
+            "main" to "默认智能体",
+            "research" to "资料整理与检索",
+        ),
     )
 }

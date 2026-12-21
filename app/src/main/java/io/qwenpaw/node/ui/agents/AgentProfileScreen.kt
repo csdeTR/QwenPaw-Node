@@ -32,6 +32,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +65,9 @@ import io.qwenpaw.node.avatar.FrameCropMode
 import io.qwenpaw.node.avatar.FrameCropResult
 import io.qwenpaw.node.avatar.FrameCropScreen
 import io.qwenpaw.node.data.model.AgentDto
+import io.qwenpaw.node.ui.navigation.AppTransitions
+import io.qwenpaw.node.ui.navigation.PageOverlay
+import kotlinx.coroutines.delay
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenChip
 import io.qwenpaw.node.ui.design.QwenListRow
@@ -131,7 +135,19 @@ fun AgentProfileScreen(
     val downloadedMessage = stringResource(R.string.agent_local_data_downloaded)
     val api = remember { QwenPawApi() }
     val downloadClient = remember { DownloadClient(QwenPawApi.defaultClient()) }
-    androidx.activity.compose.BackHandler(enabled = cropRequest == null, onBack = onBack)
+    var cropOverlayActive by remember { mutableStateOf(false) }
+    LaunchedEffect(cropRequest) {
+        if (cropRequest != null) {
+            cropOverlayActive = true
+        } else if (cropOverlayActive) {
+            delay(AppTransitions.PAGE_DURATION_MS.toLong())
+            cropOverlayActive = false
+        }
+    }
+    androidx.activity.compose.BackHandler(
+        enabled = cropRequest == null && !cropOverlayActive,
+        onBack = onBack,
+    )
 
     fun setEnterMode(newChat: Boolean, chatId: String?) {
         presentationStore.update(instanceId, agent.id) {
@@ -309,26 +325,7 @@ fun AgentProfileScreen(
         }
     }
 
-    val crop = cropRequest
-    if (crop != null) {
-        val cropImage = remember(crop) { crop.bitmap.asImageBitmap() }
-        FrameCropScreen(
-            image = cropImage,
-            mode = crop.mode,
-            title = stringResource(
-                if (crop.mode == FrameCropMode.AVATAR) {
-                    R.string.avatar_crop_title
-                } else {
-                    R.string.agent_profile_background_crop_title
-                },
-            ),
-            initialFrame = crop.initialFrame,
-            onCancel = { cropRequest = null },
-            onConfirm = { result -> saveCrop(crop, result) },
-        )
-        return
-    }
-
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(modifier = Modifier.fillMaxSize()) {
         QwenTopBar(
             title = stringResource(R.string.agent_edit_scope_local),
@@ -564,7 +561,7 @@ fun AgentProfileScreen(
                 presentationStore = presentationStore,
                 defaultAgentAvatarFile = defaultAgentAvatarFile,
                 dark = darkPreview,
-                name = agent.name.ifBlank { agent.id },
+                name = agent.name,
             )
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -599,7 +596,7 @@ fun AgentProfileScreen(
                 presentationStore = presentationStore,
                 defaultAgentAvatarFile = defaultAgentAvatarFile,
                 dark = darkPreview,
-                name = agent.name.ifBlank { agent.id },
+                name = agent.name,
                 previewModelLabel = previewModelLabel,
                 previewApprovalLevel = previewApprovalLevel,
                 server = previewServer ?: HomeServerUi(
@@ -715,6 +712,29 @@ fun AgentProfileScreen(
             onDismiss = { pendingOverwrite = null },
         )
     }
+
+    PageOverlay(
+        targetState = cropRequest,
+        contentKey = { crop -> "${crop.kind}-${crop.mode}-${crop.initialFrame}" },
+        label = "agent-profile-crop",
+    ) { crop ->
+        val cropImage = remember(crop) { crop.bitmap.asImageBitmap() }
+        FrameCropScreen(
+            image = cropImage,
+            mode = crop.mode,
+            title = stringResource(
+                if (crop.mode == FrameCropMode.AVATAR) {
+                    R.string.avatar_crop_title
+                } else {
+                    R.string.agent_profile_background_crop_title
+                },
+            ),
+            initialFrame = crop.initialFrame,
+            onCancel = { cropRequest = null },
+            onConfirm = { result -> saveCrop(crop, result) },
+        )
+    }
+    }
 }
 
 @Composable
@@ -775,11 +795,7 @@ private fun ProfilePreview(
                     )
                 }
             }
-            val previewDescription = if (" | " in agent.description) {
-                agent.description.substringBefore(" | ")
-            } else {
-                agent.description
-            }
+            val previewDescription = pureAgentDescription(agent.description)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -821,8 +837,7 @@ private fun HomeConnectionPreview(
     val role = when {
         agent.id == "default" || agent.name.equals("Default", ignoreCase = true) ->
             stringResource(R.string.home_default_agent_role)
-        " | " in agent.description -> agent.description.substringBefore(" | ").take(40)
-        else -> agent.description.take(40)
+        else -> pureAgentDescription(agent.description).take(40)
     }
     val approvalLabel = when (previewApprovalLevel?.uppercase()) {
         "STRICT" -> stringResource(R.string.chattop_approval_strict)

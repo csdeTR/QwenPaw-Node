@@ -93,6 +93,7 @@ import io.qwenpaw.node.ui.common.pageImePadding
 import io.qwenpaw.node.ui.i18n.LanguageCatalog
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.navigation.AppTransitions
+import io.qwenpaw.node.ui.navigation.PageOverlay
 import io.qwenpaw.node.ui.theme.ThemeMode
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -811,12 +812,17 @@ internal fun SettingsScreen(
                     )
                 }
             }
-            if (showSshProfile) {
+            PageOverlay(
+                targetState = showSshProfile.takeIf { it },
+                contentKey = { Unit },
+                label = "settings-ssh-profile",
+            ) {
                 SshProfileScreen(
                     store = sshProfileStore,
                     keyStore = io.qwenpaw.node.data.terminal.SshKeyStore(context),
                     instanceId = instance.id,
                     onBack = { showSshProfile = false },
+                    backEnabled = showSshProfile,
                 )
             }
             AnimatedVisibility(

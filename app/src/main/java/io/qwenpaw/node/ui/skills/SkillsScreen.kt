@@ -37,11 +37,15 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import io.qwenpaw.node.ui.navigation.AppTransitions
+import io.qwenpaw.node.ui.navigation.PageOverlay
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -154,86 +158,78 @@ fun SkillsScreen(
     val showDetail = page == SkillPage.DETAIL &&
         (detailName != null || state.edit != null || state.detailLoading)
 
-    BackHandler {
+    var editorOverlayActive by remember { mutableStateOf(false) }
+    var lastEditing by remember { mutableStateOf(state.edit) }
+    LaunchedEffect(state.edit) {
+        if (state.edit != null) {
+            editorOverlayActive = true
+            lastEditing = state.edit
+        } else if (editorOverlayActive) {
+            delay(AppTransitions.PAGE_DURATION_MS.toLong())
+            editorOverlayActive = false
+        }
+    }
+    var detailOverlayActive by remember { mutableStateOf(false) }
+    var lastDetailState by remember { mutableStateOf<SkillsUiState?>(null) }
+    LaunchedEffect(state, showDetail) {
+        if (showDetail) {
+            detailOverlayActive = true
+            lastDetailState = state
+        } else if (detailOverlayActive) {
+            delay(AppTransitions.PAGE_DURATION_MS.toLong())
+            detailOverlayActive = false
+        }
+    }
+
+    fun requestExit() {
         when {
-            state.edit != null -> Unit // 编辑器自己处理返回与未保存确认
+            state.edit != null || editorOverlayActive -> Unit
             page == SkillPage.DETAIL -> {
                 page = SkillPage.LIST
                 onCloseDetail()
             }
-            // 批量模式先退回普通列表：此时按返回多半是想退出选中，而不是离开整页。
-            page == SkillPage.LIST && state.batchSelecting -> exitBatch()
+            detailOverlayActive -> Unit
+            state.batchSelecting -> exitBatch()
             else -> onBack()
         }
     }
+    BackHandler { requestExit() }
 
-    val editing = state.edit
-    if (editing != null) {
-        FullScreenTextEditor(
-            title = editing.name,
-            draft = editing.draft,
-            dirty = editing.dirty,
-            saving = editing.saving,
-            saved = editing.saved,
-            error = editing.error,
-            onDraftChange = onUpdateDraft,
-            onSave = onSaveEdit,
-            onExit = onCancelEdit,
-            hint = SkillCopy.frontmatterHint(editing.draft),
-        )
-        return
-    }
-
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             io.qwenpaw.node.ui.design.QwenTopBar(
-                title = if (page == SkillPage.LIST) {
-                    stringResource(R.string.skills_title)
-                } else {
-                    stringResource(R.string.skills_title_detail)
-                },
-                onBack = {
-                    when {
-                        page == SkillPage.DETAIL -> {
-                            page = SkillPage.LIST
-                            onCloseDetail()
-                        }
-                        // 与系统返回一致：批量态下先退出批量，再按一次才离开整页。
-                        state.batchSelecting -> exitBatch()
-                        else -> onBack()
-                    }
-                },
+                title = stringResource(R.string.skills_title),
+                onBack = ::requestExit,
                 actions = {
-                    if (page == SkillPage.LIST) {
-                        if (state.skills.isNotEmpty()) {
-                            if (state.batchSelecting) {
-                                BatchToggleAction(
-                                    label = stringResource(R.string.skills_batch_exit),
-                                    active = true,
-                                    onClick = exitBatch,
-                                )
-                            } else {
-                                BatchToggleAction(
-                                    label = stringResource(R.string.skills_batch_action),
-                                    active = false,
-                                    onClick = onToggleBatch,
-                                )
-                            }
-                        }
-                        // 批量模式下「新建」这类单条入口不参与批量，先收起来。
-                        if (!state.batchSelecting) {
-                            io.qwenpaw.node.ui.design.QwenTextAction(
-                                label = stringResource(R.string.skills_action_new),
-                                onClick = { creating = true },
+                    if (state.skills.isNotEmpty()) {
+                        if (state.batchSelecting) {
+                            BatchToggleAction(
+                                label = stringResource(R.string.skills_batch_exit),
+                                active = true,
+                                onClick = exitBatch,
+                            )
+                        } else {
+                            BatchToggleAction(
+                                label = stringResource(R.string.skills_batch_action),
+                                active = false,
+                                onClick = onToggleBatch,
                             )
                         }
+                    }
+                    // 批量模式下「新建」这类单条入口不参与批量，先收起来。
+                    if (!state.batchSelecting) {
+                        io.qwenpaw.node.ui.design.QwenTextAction(
+                            label = stringResource(R.string.skills_action_new),
+                            onClick = { creating = true },
+                        )
                     }
                 },
             )
         },
         bottomBar = {
-            if (page == SkillPage.LIST && state.batchSelecting) {
+            if (state.batchSelecting) {
                 BatchBar(
                     selectedCount = state.batchSelected.size,
                     busy = state.batchBusy,
@@ -251,14 +247,6 @@ fun SkillsScreen(
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             when {
-                showDetail -> SkillDetail(
-                    state = state,
-                    onBeginEdit = onBeginEdit,
-                    onOptimize = onOptimize,
-                    onOpenConfig = onOpenConfig,
-                    onDelete = { name -> deleting = name },
-                )
-
                 state.loading && !state.loaded -> CenterBox { CircularProgressIndicator() }
 
                 else -> SkillList(
@@ -279,6 +267,56 @@ fun SkillsScreen(
                 )
             }
         }
+    }
+
+    PageOverlay(
+        targetState = if (showDetail) Unit else null,
+        contentKey = { Unit },
+        label = "skills-detail",
+    ) {
+        val viewState = if (showDetail) state else lastDetailState ?: return@PageOverlay
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                io.qwenpaw.node.ui.design.QwenTopBar(
+                    title = stringResource(R.string.skills_title_detail),
+                    onBack = { if (showDetail) requestExit() },
+                )
+            },
+        ) { padding ->
+            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+                SkillDetail(
+                    state = viewState,
+                    onBeginEdit = onBeginEdit,
+                    onOptimize = onOptimize,
+                    onOpenConfig = onOpenConfig,
+                    onDelete = { name -> deleting = name },
+                )
+            }
+        }
+    }
+
+    val editing = if (state.edit != null) state.edit else lastEditing
+    PageOverlay(
+        targetState = if (state.edit != null) Unit else null,
+        contentKey = { Unit },
+        label = "skills-editor",
+    ) {
+        val editor = editing ?: return@PageOverlay
+        FullScreenTextEditor(
+            title = editor.name,
+            draft = editor.draft,
+            dirty = editor.dirty,
+            saving = editor.saving,
+            saved = editor.saved,
+            error = editor.error,
+            onDraftChange = onUpdateDraft,
+            onSave = onSaveEdit,
+            onExit = onCancelEdit,
+            hint = SkillCopy.frontmatterHint(editor.draft),
+            backEnabled = state.edit != null,
+        )
+    }
     }
 
     if (creating) {
