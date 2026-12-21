@@ -143,7 +143,6 @@ class TerminalViewModel(
     private var loginRequired = false
     private var workspacePath: String? = null
     private var instancePlatform = TerminalPlatform.POSIX
-    private var pinchTipShown = false
     /** 每次 [shutdown] 递增；创建中的终端跨过了实例切换就不再挂回界面。 */
     private var sessionGeneration = 0
     /** 创建序号；旧创建失败时不能覆盖新一轮创建的界面状态。 */
@@ -461,13 +460,6 @@ class TerminalViewModel(
         val clamped = sizeSp.coerceIn(TerminalStore.MIN_FONT_SIZE, TerminalStore.MAX_FONT_SIZE)
         store.setFontSize(inst, clamped)
         _state.update { it.copy(fontSizeSp = clamped) }
-    }
-
-    /** 首次双指缩放提示；进程内只返回一次 true，重启后重置。 */
-    fun claimPinchTip(): Boolean {
-        if (pinchTipShown) return false
-        pinchTipShown = true
-        return true
     }
 
     /** 重命名标签；本地终端 best-effort 同步服务端标题，SSH 标签仅当前页有效。 */

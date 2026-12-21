@@ -20,7 +20,6 @@
     <string name="terminal_shell_cmd">命令提示符</string>
     <string name="terminal_credentials_note">Bridge 中继的 SSH 凭据由配套插件保存；未开 Web 登录认证时仅私有或受信任地址可用，公网地址仍需先确认仅你可访问。</string>
     <string name="terminal_credentials_note_direct">SSH 直连的凭据由 QwenPaw Node 客户端加密保存在本机。</string>
-    <string name="terminal_pinch_tip">双指缩放是临时放大；调整字号请用 A+ / A-</string>
     <string name="terminal_git_bash_hint">请先确认目标 Windows 已安装 Bash（Git Bash 或 WSL）；未安装时命令会失败。</string>
     <string name="terminal_key_paste">粘贴</string>
     <string name="terminal_rename_title">重命名标签</string>

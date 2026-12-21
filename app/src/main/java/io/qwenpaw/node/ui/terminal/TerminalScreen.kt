@@ -3,6 +3,8 @@ package io.qwenpaw.node.ui.terminal
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,12 +39,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -85,7 +89,6 @@ data class TerminalActions(
     val selectShell: (TerminalShell) -> Unit,
     val setAsDefault: (Boolean) -> Unit,
     val setFontSize: (Int) -> Unit,
-    val claimPinchTip: () -> Boolean,
     val renameTab: (String, String) -> Unit,
 )
 
@@ -104,11 +107,13 @@ fun TerminalScreen(
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val clipboard = LocalClipboardManager.current
-    val context = LocalContext.current
     val density = LocalDensity.current
     // 键盘动画期间冻结 termlib 的行列重排，稳定后一次提交，避免逐行隐藏/显示。
     val imeSettle = rememberImeSettleState()
     val reflowController = remember(activeTab?.id) { TerminalReflowController() }
+    val latestFontSize by rememberUpdatedState(state.fontSizeSp)
+    val latestActions by rememberUpdatedState(actions)
+    val latestReflow by rememberUpdatedState(reflowController)
     // Scaffold 的 padding 已经包含导航栏；IME 高度也含导航栏，这里减掉避免重复留白。
     // 键盘位置必须跟实时 inset 走：此前的防抖值会在键盘收起时把这排按键
     // 多顶住一百多毫秒，中间就露出一条空白。
@@ -245,7 +250,60 @@ fun TerminalScreen(
                 else -> Unit
             }
 
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .pointerInput(emulator) {
+                        val terminal = emulator ?: return@pointerInput
+                        awaitEachGesture {
+                            awaitFirstDown(
+                                requireUnconsumed = false,
+                                pass = PointerEventPass.Initial,
+                            )
+                            var pinching = false
+                            var primaryId: PointerId? = null
+                            var secondaryId: PointerId? = null
+                            var startSpan = 0f
+                            var startSize = 0
+                            var targetSize = 0
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val pressed = event.changes.filter { it.pressed }
+                                if (!pinching && pressed.size >= 2) {
+                                    pinching = true
+                                    primaryId = pressed[0].id
+                                    secondaryId = pressed[1].id
+                                    startSpan = (pressed[0].position - pressed[1].position).getDistance()
+                                    startSize = latestFontSize
+                                    targetSize = startSize
+                                }
+                                if (pinching) {
+                                    val first = event.changes.firstOrNull {
+                                        it.id == primaryId && it.pressed
+                                    }
+                                    val second = event.changes.firstOrNull {
+                                        it.id == secondaryId && it.pressed
+                                    }
+                                    if (first != null && second != null) {
+                                        val span = (first.position - second.position).getDistance()
+                                        val nextSize = pinchFontSize(startSize, startSpan, span)
+                                        if (nextSize != targetSize) {
+                                            if (!latestReflow.hasPending()) {
+                                                latestReflow.capture(terminal)
+                                            }
+                                            targetSize = nextSize
+                                            latestActions.setFontSize(targetSize)
+                                        }
+                                    }
+                                    // 吞掉多指事件，避免 termlib 进入临时放大或触发选区。
+                                    event.changes.forEach { it.consume() }
+                                }
+                                if (pressed.isEmpty()) break
+                            }
+                        }
+                    },
+            ) {
                 when {
                     state.loading -> Box(
                         modifier = Modifier.fillMaxSize(),
@@ -260,22 +318,7 @@ fun TerminalScreen(
                     ) {
                         Terminal(
                             terminalEmulator = emulator,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .pointerInput(Unit) {
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                                            if (event.changes.size > 1 && actions.claimPinchTip()) {
-                                                Toast.makeText(
-                                                    context,
-                                                    context.getString(R.string.terminal_pinch_tip),
-                                                    Toast.LENGTH_SHORT,
-                                                ).show()
-                                            }
-                                        }
-                                    }
-                                },
+                            modifier = Modifier.fillMaxSize(),
                             initialFontSize = state.fontSizeSp.sp,
                             minFontSize = 9.sp,
                             maxFontSize = 24.sp,
@@ -309,11 +352,11 @@ fun TerminalScreen(
                     emulator = emulator,
                     canChangeFont = state.fontSizeSp in FONT_MIN..FONT_MAX,
                     onFontDecrease = {
-                        reflowController.capture(emulator)
+                        if (!reflowController.hasPending()) reflowController.capture(emulator)
                         actions.setFontSize(state.fontSizeSp - 1)
                     },
                     onFontIncrease = {
-                        reflowController.capture(emulator)
+                        if (!reflowController.hasPending()) reflowController.capture(emulator)
                         actions.setFontSize(state.fontSizeSp + 1)
                     },
                     onPaste = {

@@ -22,6 +22,9 @@ class TerminalReflowController {
 
     private var pending: Pending? = null
 
+    /** 当前是否还有尚未应用的重排；连续缩放时用它串行化字号变更。 */
+    fun hasPending(): Boolean = pending != null
+
     /** 必须在字号状态更新前调用；读不到快照时静默放弃，不影响原有行为。 */
     fun capture(emulator: TerminalEmulator) {
         val snapshot = TerminalReflowReader.capture(emulator) ?: return
@@ -30,35 +33,34 @@ class TerminalReflowController {
     }
 
     /**
-     * 等待 Terminal 的新尺寸落地后重绘。[pending] 保留到真正应用或超时，
-     * 这样 Compose 在字号连续变化时取消旧协程也不会丢掉快照。
+     * 等新尺寸稳定并留出 shell 在 SIGWINCH 后重绘提示符的时间，再按新列数重绘。
+     * 重绘前直接覆盖会与 readline 的重绘行数冲突，留下重复的提示符前缀。
+     * [pending] 保留到真正应用，这样字号连续变化时取消旧协程也不会丢掉快照。
      */
     suspend fun applyPending(emulator: TerminalEmulator) {
         val request = pending ?: return
         if (request.data.alternateScreen) {
-            pending = null
+            if (pending === request) pending = null
             return
         }
-        val deadline = SystemClock.uptimeMillis() + RESIZE_WAIT_MS
+        var dims = emulator.dimensions
+        var settledAt = SystemClock.uptimeMillis()
+        val deadline = settledAt + SETTLE_MAX_MS
         while (true) {
-            val dims = emulator.dimensions
-            if (dims.rows != request.oldRows || dims.columns != request.oldCols) break
-            if (SystemClock.uptimeMillis() >= deadline) {
-                // 字号变化但网格没变（或窗口尚未布局），无需重排。
-                pending = null
-                return
+            delay(POLL_MS)
+            val next = emulator.dimensions
+            val now = SystemClock.uptimeMillis()
+            if (next.rows != dims.rows || next.columns != dims.columns) {
+                dims = next
+                settledAt = now
+            } else if (now - settledAt >= SETTLE_MS || now >= deadline) {
+                break
             }
-            delay(16)
         }
-        val dims = emulator.dimensions
-        if (dims.rows <= 0 || dims.columns <= 0 ||
-            (dims.rows == request.oldRows && dims.columns == request.oldCols)
-        ) {
-            pending = null
-            return
-        }
-        if (request.data.lines.isEmpty()) {
-            pending = null
+        if (pending !== request) return
+        dims = emulator.dimensions
+        if (dims.rows <= 0 || dims.columns <= 0 || request.data.lines.isEmpty()) {
+            if (pending === request) pending = null
             return
         }
         val result = reflowVisualLines(
@@ -69,10 +71,12 @@ class TerminalReflowController {
         )
         val script = buildReflowAnsi(result, dims.rows, dims.columns)
         runCatching { emulator.writeInput(script.toByteArray(Charsets.UTF_8)) }
-        pending = null
+        if (pending === request) pending = null
     }
 
     private companion object {
-        const val RESIZE_WAIT_MS = 800L
+        const val POLL_MS = 32L
+        const val SETTLE_MS = 450L
+        const val SETTLE_MAX_MS = 4000L
     }
 }

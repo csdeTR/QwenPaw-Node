@@ -2448,7 +2448,6 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         selectShell = viewModel.terminal::selectShell,
                         setAsDefault = viewModel.terminal::setAsDefaultChecked,
                         setFontSize = viewModel.terminal::setFontSize,
-                        claimPinchTip = viewModel.terminal::claimPinchTip,
                         renameTab = viewModel.terminal::renameTab,
                     ),
                     onBack = {

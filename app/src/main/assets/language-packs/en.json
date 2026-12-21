@@ -4250,7 +4250,6 @@
     "terminal_shell_cmd": "Command Prompt",
     "terminal_credentials_note": "Bridge relay stores SSH credentials in the companion plugin; without web sign-in only private or trusted addresses work, and public addresses still need confirmation that only you can reach them.",
     "terminal_credentials_note_direct": "Direct SSH credentials are encrypted and stored on this phone by QwenPaw Node.",
-    "terminal_pinch_tip": "Pinch to zoom is temporary; use A+ / A- to change the text size",
     "terminal_git_bash_hint": "Make sure Bash (Git Bash or WSL) is installed on the Windows target; commands fail without it.",
     "terminal_key_paste": "Paste",
     "terminal_rename_title": "Rename tab",
