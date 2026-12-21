@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
@@ -71,8 +72,10 @@ import okhttp3.Request
 import java.io.File
 
 /**
- * 非图片附件预览页：文本/代码/Markdown/CSV 与 PDF 在应用内渲染，
- * 其它类型弹「暂不支持预览」并保留元数据与下载入口。
+ * 非图片附件预览页：文本/代码/Markdown/CSV 与 PDF 在应用内渲染。
+ *
+ * 顶部信息卡与正文在同一个滚动列里，随内容上下移动；不支持的类型显示同一张卡片，
+ * 并在页内给出提示，不再额外弹窗重复下载/关闭按钮（顶栏已有返回与下载）。
  */
 @Composable
 fun AttachmentPreviewPage(
@@ -134,7 +137,9 @@ fun AttachmentPreviewPage(
                     pdfPages = rendered
                 }
 
-                else -> Unit
+                AttachmentPreviewKind.UNSUPPORTED,
+                AttachmentPreviewKind.IMAGE,
+                -> Unit
             }
         }
         if (result.isFailure) {
@@ -186,215 +191,114 @@ fun AttachmentPreviewPage(
         }
     }
 
-    Surface(
-        color = MaterialTheme.colorScheme.background,
-        modifier = Modifier.fillMaxSize(),
+    AttachmentPreviewFrame(
+        attachment = attachment,
+        onDismiss = onDismiss,
+        downloading = downloading,
+        downloadFailed = downloadFailed,
+        onDownload = ::requestDownload,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
-        ) {
-            Row(
+        AttachmentMetadataCard(attachment)
+        when {
+            loading -> Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(vertical = 48.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = QwenIcons.arrowLeft,
-                        contentDescription = stringResource(R.string.action_back),
-                        modifier = Modifier.size(20.dp),
+                CircularProgressIndicator()
+            }
+
+            loadFailed -> Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(R.string.chat_attachment_preview_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = { retry++ }) {
+                    Text(stringResource(R.string.action_retry))
+                }
+            }
+
+            unsupported || previewUnsupported(kind, textContent, pdfPages) -> Text(
+                text = stringResource(R.string.chat_attachment_preview_unsupported),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+            )
+
+            kind == AttachmentPreviewKind.MARKDOWN -> {
+                MarkdownText(markdown = textContent.orEmpty())
+                if (truncated) {
+                    TruncatedHint()
+                }
+            }
+
+            kind == AttachmentPreviewKind.CSV -> {
+                SelectionContainer {
+                    Text(
+                        text = textContent.orEmpty(),
+                        style = CodeTextStyle.copy(fontFamily = FontFamily.Monospace),
                     )
                 }
-                Column(modifier = Modifier.weight(1f)) {
+                if (truncated) {
+                    TruncatedHint()
+                }
+            }
+
+            kind == AttachmentPreviewKind.TEXT -> {
+                SelectionContainer {
                     Text(
-                        text = attachment.displayName,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = textContent.orEmpty(),
+                        style = CodeTextStyle,
                     )
-                    formatAttachmentSize(attachment.sizeBytes)?.let { size ->
+                }
+                if (truncated) {
+                    TruncatedHint()
+                }
+            }
+
+            kind == AttachmentPreviewKind.PDF -> Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                pdfPages.forEachIndexed { index, bitmap ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = attachment.displayName,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                        )
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            text = size,
+                            text = stringResource(
+                                R.string.chat_attachment_preview_pdf_page,
+                                index + 1,
+                                pdfPages.size,
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                if (downloading) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = { requestDownload() }),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = QwenIcons.download,
-                            contentDescription = stringResource(R.string.chat_attachment_preview_download),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
-            if (downloadFailed) {
-                Text(
-                    text = stringResource(R.string.chat_attachment_preview_download_failed),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                when {
-                    loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-
-                    loadFailed -> Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.chat_attachment_preview_failed),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        TextButton(onClick = { retry++ }) {
-                            Text(stringResource(R.string.action_retry))
-                        }
-                    }
-
-                    unsupported || previewUnsupported(kind, textContent, pdfPages) -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            AttachmentMetadataCard(attachment)
-                        }
-                    }
-
-                    kind == AttachmentPreviewKind.MARKDOWN -> Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
-                    ) {
-                        MarkdownText(markdown = textContent.orEmpty())
-                        if (truncated) {
-                            TruncatedHint()
-                        }
-                    }
-
-                    kind == AttachmentPreviewKind.CSV -> Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
-                    ) {
-                        SelectionContainer {
-                            Text(
-                                text = textContent.orEmpty(),
-                                style = CodeTextStyle.copy(fontFamily = FontFamily.Monospace),
-                            )
-                        }
-                        if (truncated) {
-                            TruncatedHint()
-                        }
-                    }
-
-                    kind == AttachmentPreviewKind.TEXT -> Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
-                    ) {
-                        SelectionContainer {
-                            Text(
-                                text = textContent.orEmpty(),
-                                style = CodeTextStyle,
-                            )
-                        }
-                        if (truncated) {
-                            TruncatedHint()
-                        }
-                    }
-
-                    kind == AttachmentPreviewKind.PDF -> Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        pdfPages.forEachIndexed { index, bitmap ->
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Image(
-                                    bitmap = bitmap.asImageBitmap(),
-                                    contentDescription = attachment.displayName,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = stringResource(
-                                        R.string.chat_attachment_preview_pdf_page,
-                                        index + 1,
-                                        pdfPages.size,
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
             }
         }
-    }
-
-    if (unsupported) {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text(stringResource(R.string.chat_attachment_preview_title)) },
-            text = { Text(stringResource(R.string.chat_attachment_preview_unsupported)) },
-            confirmButton = {
-                TextButton(onClick = { requestDownload() }) {
-                    Text(stringResource(R.string.chat_attachment_preview_download))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.action_close))
-                }
-            },
-        )
     }
 
     pendingWarning?.let { warning ->
@@ -468,8 +372,101 @@ private fun renderPdfPages(file: File, bytes: ByteArray): List<Bitmap> {
     return pages
 }
 
+/** 预览页外壳：顶栏固定，信息卡与正文放在同一个滚动列里，供截图预览复用。 */
 @Composable
-private fun AttachmentMetadataCard(attachment: ChatAttachment) {
+internal fun AttachmentPreviewFrame(
+    attachment: ChatAttachment,
+    onDismiss: () -> Unit,
+    downloading: Boolean = false,
+    downloadFailed: Boolean = false,
+    onDownload: () -> Unit = {},
+    body: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = QwenIcons.arrowLeft,
+                        contentDescription = stringResource(R.string.action_back),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = attachment.displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    formatAttachmentSize(attachment.sizeBytes)?.let { size ->
+                        Text(
+                            text = size,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (downloading) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onDownload),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = QwenIcons.download,
+                            contentDescription = stringResource(R.string.chat_attachment_preview_download),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+            if (downloadFailed) {
+                Text(
+                    text = stringResource(R.string.chat_attachment_preview_download_failed),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = body,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AttachmentMetadataCard(attachment: ChatAttachment) {
     val shape = RoundedCornerShape(14.dp)
     Column(
         modifier = Modifier
@@ -492,8 +489,6 @@ private fun AttachmentMetadataCard(attachment: ChatAttachment) {
                 text = attachment.displayName,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         Text(

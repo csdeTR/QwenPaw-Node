@@ -108,3 +108,29 @@ fun AttachmentPreviewUnsupportedPreview() {
         )
     }
 }
+
+@PreviewTest
+@Preview(name = "Attachment preview supported 360", widthDp = 360, heightDp = 640, showBackground = true)
+@Composable
+fun AttachmentPreviewSupportedPreview() {
+    AttachmentPreviewShell {
+        val attachment = ChatAttachment(
+            id = "a10",
+            url = "/tmp/2026-plan.md",
+            fileName = "2026-plan.md",
+            sizeBytes = 18_600,
+            mimeType = "text/markdown",
+            isImage = false,
+        )
+        AttachmentPreviewFrame(
+            attachment = attachment,
+            onDismiss = {},
+            onDownload = {},
+        ) {
+            AttachmentMetadataCard(attachment)
+            MarkdownText(
+                markdown = "# 2026 计划\n\n- 附件信息卡与正文一起滚动。\n- 顶栏显示原始文件名。",
+            )
+        }
+    }
+}

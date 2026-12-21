@@ -223,6 +223,8 @@ data class ContentBlockDto(
     @SerialName("image_url") val imageUrl: String? = null,
     @SerialName("video_url") val videoUrl: String? = null,
     @SerialName("file_url") val fileUrl: String? = null,
+    @SerialName("file_name") val fileName: String? = null,
+    @SerialName("file_size") val fileSize: Long? = null,
     val filename: String? = null,
     val source: ContentSourceDto? = null,
 )

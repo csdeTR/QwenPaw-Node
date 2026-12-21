@@ -845,9 +845,9 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 
 **锁定竖屏是外观偏好。** 默认关闭，跟随系统方向；开启后立即固定为竖屏，杀进程重启仍生效。不要在实例或智能体上另设一份方向偏好。
 
-**终端 IME 只在稳定后提交一次。** 键盘展开/收起期间冻结 termlib 的行列重排，动画结束后一次应用；不要用逐帧 `imePadding` 或逐帧 resize。
+**终端 IME 只在稳定后提交一次。** 键盘展开/收起期间冻结 termlib 的行列重排，动画结束后一次应用；不要用逐帧 `imePadding` 或逐帧 resize。`TerminalScreen` 组合期只读 `rememberImeSettleState()` 的稳定 `bottomPx`；`KeyBarHost` 在 `Modifier.offset` 布局放置阶段读取实时 `WindowInsets.ime`，只平移键栏，不重组 `TerminalViewportHost`。`ImeSettleController` 用单收集协程与 `Channel.CONFLATED` 计算 120ms 稳定去抖与 500ms 兜底，不按帧创建或取消定时协程；`AppNavHost` 的 `imeVisible` 用 `derivedStateOf` 只观察 `getBottom() > 0` 的布尔变化。`TerminalViewportState` 固定回调与依赖，避免页面兄弟状态变化时连带重组 termlib Canvas。
 
-**终端底部只留一次。** 底栏终端在 IME 打开时由 `AppNavHost` 取消 62dp 底栏留白，`TerminalScreen` 的 Scaffold 使用零 content insets，内容列只在 IME 可见时加 IME 高度、隐藏时二级页加导航栏、tab 根加 0。不要再同时减 Scaffold 导航栏与 IME，三层叠加会在键栏与键盘之间多出一条空白。
+**终端底部只留一次。** 底栏终端在 IME 打开时由 `AppNavHost` 取消 62dp 底栏留白，`TerminalScreen` 的 Scaffold 使用零 content insets；舞台基线始终让出 `WindowInsets.navigationBars`，稳定后的额外让位为 `max(0, 稳定 IME 高度 - 导航栏高度)`。底栏的 62dp 只覆盖底栏自身而不含导航栏（`AppTabBar` 另由 `navigationBarsPadding` 占位），因此 tab 根与二级页都使用导航栏基线；若 tab 根基线设为 0，键栏两行会叠到底栏上。不要再同时减 Scaffold 导航栏与 IME，三层叠加会在键栏与键盘之间多出一条空白。
 
 ---
 
@@ -899,7 +899,7 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 
 ### 9.31 弹层外壳
 
-**居中弹窗统一 `QwenDialog`（`ui/design/QwenDialog.kt`）。** 16dp 圆角、`surface` 底色、`titleMedium/SemiBold` 标题、`labelSmall` 副标题与右上 32dp 关闭图标；`onClose = null` 隐藏关闭图标，`showDivider = true` 在标题区后加分隔线。默认平台宽度；`fullWidth = true` 铺满并留 16dp 边距、默认限高 620dp。`scrollable` 只负责整列滚动，列表内容由调用方放 `LazyColumn` 自行限高（`OptionDialog` 420dp、魔法命令 440dp）。`onDismissAllowed = false` 同时拦截返回、点外部并隐藏关闭图标，用于运行中的进度或提交。
+**居中弹窗统一 `QwenDialog`（`ui/design/QwenDialog.kt`）。** 16dp 圆角、`surface` 底色、`titleMedium/SemiBold` 标题、`labelSmall` 副标题与右上 32dp 关闭图标；`onClose = null` 隐藏关闭图标，`showDivider = true` 在标题区后加分隔线。默认平台宽度与 `contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)`；标题与关闭按钮通过 `headerStart = 18dp - start`、`headerEnd = 8dp - end` 抵消，不叠加边距。`fullWidth = true` 铺满并留 16dp 边距、默认限高 620dp；内部自带宽度的长内容弹窗显式传 `contentPadding = PaddingValues(vertical = 14.dp)`，由调用方列内保留 16dp，避免叠加成 36dp。`scrollable` 只负责整列滚动，列表内容由调用方放 `LazyColumn` 自行限高（`OptionDialog` 420dp、魔法命令 440dp）。`onDismissAllowed = false` 同时拦截返回、点外部并隐藏关闭图标，用于运行中的进度或提交。
 
 **底部内容弹层统一 `QwenContentSheet`（`ui/design/QwenContentSheet.kt`）。** 只承载表单与长内容；标题行与关闭图标由外壳提供，不再在底部另放「关闭」文字行。默认 `skipPartiallyExpanded = true`、限高 90%、20/20/24 内边距；可配置 `imePadding`、手势开关、整列滚动与子项间距。`RunSheetHost` 由宿主按选择项计算标题，内部 `*SheetContent` 不再带标题与滚动包裹。动作列表继续用 `QwenActionSheet`，点击动作先关闭再执行。
 
@@ -920,3 +920,9 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 **对话输出监控只在用户进入过对话后启动。** 常驻通知使用低重要性、不显示角标的渠道，标题为 对话「xxx」正在回复，提供「停止监听」动作；完成后先取消常驻与旧完成通知，再在回复完成开关开启时向高重要性完成渠道（`qwenpaw_chat_monitor_done_v2`）发送 对话「xxx」已完成，以稳定弹出横幅。锁屏可见性为 `PRIVATE`，公开版本只显示通用标题。点击通知打开对应对话。停止监听、本地停止或划掉任务都会取消常驻并抑制本轮完成通知；切换实例时清理旧通知与监控状态。列表快照可能早于服务端切换 `running`，不用于判定完成；后台轮询连续两次 idle 才确认完成。
 
 **SSH 隧道通知与闲置提醒。** 运行中的隧道通知文本统一由 `formatTunnelEndpoint` 生成 `[SSH信息]本机监听→远端监听`，域名解析到不同 IP 时方括号内同时列出解析 IP 与主机名。应用在后台、隧道运行且没有监控中的运行对话连续 300 秒后发出闲置提醒，正文固定为「若不再使用QwenPaw Node，可通过本通知的按钮断开隧道，或将QwenPaw Node从概览屏幕清除，以免持续占用内存」，动作按钮「断开隧道」复用 `SshTunnelService.ACTION_STOP`；隧道运行期间通过 `ShortcutManager` 发布动态快捷方式「断开隧道」，停止后移除。
+
+### 9.33 附件文件名与预览页结构
+
+**展示名优先用服务端返回的原始名，只在回退时去掉存储前缀。** `ContentBlockDto` 同时识别 `file_name`（新字段）与 `filename`（2.3.1 历史消息字段）；`HistoryMapper` 优先 `file_name`，其次归一化后的 `filename`，都缺失时才从 URL 末段取文件名并仅移除 `^[0-9a-fA-F]{32}_`。显式原始名即使形如 `32 位 hex_` 也原样保留；旧 Room 缓存把 URL 末段当 `fileName` 的情况用 `normalizeAttachmentName` 归一。附件卡片、预览页顶栏和下载默认名都读 `ChatAttachment.displayName`，避免两处各自解析出现卡片正常而预览带前缀。
+
+**预览页只有一条滚动列，信息卡随正文滚动。** `AttachmentPreviewPage` 顶栏固定（返回、原始文件名与大小、下载），下面是 `verticalScroll` 的正文列：先放 `AttachmentMetadataCard`（完整文件名不截断、类型、大小），再按状态显示加载、失败重试、不支持提示、Markdown/CSV/文本/PDF 正文。支持预览与不支持预览共用同一张信息卡，不在页面外再弹「暂不支持预览」的 `AlertDialog`；提示文案为 `chat_attachment_preview_unsupported`，顶栏已有返回与下载，不重复放关闭/下载按钮。

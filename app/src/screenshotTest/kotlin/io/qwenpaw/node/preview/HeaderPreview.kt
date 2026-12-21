@@ -44,7 +44,6 @@ private fun emptyTerminalActions(): TerminalActions = TerminalActions(
     selectShell = {},
     setAsDefault = {},
     setFontSize = {},
-    claimPinchTip = { true },
     renameTab = { _, _ -> },
 )
 

@@ -760,6 +760,7 @@ private fun BroadcastDialog(
         onClose = if (running) null else onDismiss,
         fullWidth = true,
         scrollable = true,
+        contentPadding = PaddingValues(vertical = 14.dp),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp),

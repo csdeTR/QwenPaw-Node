@@ -64,7 +64,7 @@ internal fun MagicCommandsDialog(
                 text = stringResource(R.string.chatcmd_empty),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                modifier = Modifier.padding(vertical = 12.dp),
             )
         } else {
             LazyColumn(modifier = Modifier.heightIn(max = 440.dp)) {
@@ -76,8 +76,6 @@ internal fun MagicCommandsDialog(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(
-                                start = 18.dp,
-                                end = 18.dp,
                                 top = 12.dp,
                                 bottom = 2.dp,
                             ),
@@ -110,7 +108,7 @@ private fun CommandRow(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 18.dp, vertical = 9.dp),
+            .padding(vertical = 9.dp),
     ) {
         Text(
             text = "/${command.name}",

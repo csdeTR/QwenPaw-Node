@@ -265,14 +265,18 @@ object HistoryMapper {
                             if (block.type !in setOf("image", "file", "video")) return@mapIndexedNotNull null
                             val url = mediaUrlOf(block)?.takeIf { it.isNotBlank() }
                                 ?: return@mapIndexedNotNull null
-                            val name = block.filename?.takeIf { it.isNotBlank() }
-                                ?: url.substringAfterLast('/')
+                            val explicitName = block.fileName?.takeIf { it.isNotBlank() }
+                            val legacyName = block.filename?.takeIf { it.isNotBlank() }
+                            val name = explicitName
+                                ?: legacyName?.let { normalizeAttachmentName(it, url) }
+                                ?: stripStoredFilePrefix(storedAttachmentName(url))
                             ChatAttachment(
                                 id = "$base-att$blockIndex",
                                 url = url,
                                 fileName = name,
+                                sizeBytes = block.fileSize,
                                 mimeType = block.source?.mediaType,
-                                isImage = block.type == "image" || inferImageAttachment(name),
+                                isImage = block.type == "image" || inferImageAttachment(name, block.source?.mediaType),
                             )
                         }
                         if (text.isNotBlank() || attachments.isNotEmpty()) {

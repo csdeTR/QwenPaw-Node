@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -1064,6 +1065,7 @@ private fun RulesDialog(
             ?: stringResource(R.string.security_rules_open),
         fullWidth = true,
         scrollable = true,
+        contentPadding = PaddingValues(vertical = 14.dp),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp),

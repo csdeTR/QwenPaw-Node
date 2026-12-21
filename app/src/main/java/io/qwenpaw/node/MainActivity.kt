@@ -3908,6 +3908,7 @@ private fun AgentsRoute(
         onBack = onBack,
         onOpenManage = onOpenManage,
         onEnsureLoaded = {},
+        onRefresh = viewModel.agents::refresh,
         onOpenCreate = onOpenCreate,
         onCopy = viewModel.agents::copy,
         onSetEnabled = viewModel.agents::setEnabled,

@@ -1,5 +1,6 @@
 package io.qwenpaw.node.ui.terminal
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.Composable
@@ -8,13 +9,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalDensity
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** 一次 IME 过渡稳定后的结果。 */
 data class ImeSettleState(
@@ -27,9 +27,9 @@ data class ImeSettleState(
 /**
  * 把 IME 底部高度从「逐帧动画值」收敛成「每次过渡只提交一次」。
  *
- * 直接在组合里读 `WindowInsets.ime` 会让终端每帧重组并重排；这里改为
- * 在 snapshotFlow 里观察，稳定 120ms 后写一次状态。500ms 兜底避免
- * 某些输入法持续抖动时终端永远冻结。
+ * 直接在组合里读 `WindowInsets.ime` 会让终端每帧重组并重排；这里只用一个
+ * 收集协程把逐帧值收进合并通道，稳定 120ms 后写一次状态。500ms 兜底避免
+ * 某些输入法持续抖动时终端永远冻结。动画期间不再按帧创建/取消定时器。
  */
 @Composable
 fun rememberImeSettleState(
@@ -40,33 +40,37 @@ fun rememberImeSettleState(
     val imeInsets = WindowInsets.ime
     var bottom by remember { mutableIntStateOf(0) }
     var suspended by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
 
     LaunchedEffect(density, imeInsets) {
-        var pendingBottom = 0
-        var debounceJob: Job? = null
-        var watchdogJob: Job? = null
-        snapshotFlow { imeInsets.getBottom(density) }
-            .collect { raw ->
-                if (raw == bottom) return@collect
-                pendingBottom = raw
-                if (!suspended) {
-                    suspended = true
-                    watchdogJob = scope.launch {
-                        delay(watchdogMs)
-                        bottom = pendingBottom
-                        suspended = false
-                        debounceJob?.cancel()
-                    }
+        val updates = Channel<Int>(Channel.CONFLATED)
+        val producer = launch {
+            snapshotFlow { imeInsets.getBottom(density) }.collect { updates.send(it) }
+        }
+        try {
+            while (true) {
+                val first = updates.receive()
+                if (first == bottom) continue
+                var pending = first
+                if (!suspended) suspended = true
+                val watchDeadline = SystemClock.uptimeMillis() + watchdogMs
+                var settleDeadline = SystemClock.uptimeMillis() + debounceMs
+                while (true) {
+                    val now = SystemClock.uptimeMillis()
+                    // 稳定性从最后一次变化起算，总时长不超过兜底上限。
+                    val deadline = minOf(settleDeadline, watchDeadline)
+                    if (now >= deadline) break
+                    val next = withTimeoutOrNull(deadline - now) { updates.receive() }
+                        ?: break
+                    pending = next
+                    settleDeadline = SystemClock.uptimeMillis() + debounceMs
                 }
-                debounceJob?.cancel()
-                debounceJob = scope.launch {
-                    delay(debounceMs)
-                    bottom = pendingBottom
-                    suspended = false
-                    watchdogJob?.cancel()
-                }
+                bottom = pending
+                suspended = false
             }
+        } finally {
+            producer.cancel()
+            updates.close()
+        }
     }
 
     return ImeSettleState(bottomPx = bottom, suspended = suspended)

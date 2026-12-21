@@ -51,6 +51,7 @@ val agentsCase = PreviewCase(
         onBack = null,
         onOpenManage = { log.event("管理智能体") },
         onEnsureLoaded = {},
+        onRefresh = { log.event("刷新智能体") },
         onOpenCreate = { log.event("新建智能体") },
         onCopy = { _, _, _, _, done ->
             done(false)

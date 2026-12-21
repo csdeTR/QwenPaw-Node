@@ -71,7 +71,7 @@ fun OptionDialog(
                 text = emptyHint ?: stringResource(R.string.option_empty),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                modifier = Modifier.padding(vertical = 8.dp),
             )
         } else {
             LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
@@ -90,7 +90,7 @@ fun OptionDialog(
                 text = text,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                modifier = Modifier.padding(vertical = 8.dp),
             )
         }
     }
@@ -102,7 +102,7 @@ private fun OptionRow(item: OptionItem, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = item.enabled, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         item.icon?.let { icon ->

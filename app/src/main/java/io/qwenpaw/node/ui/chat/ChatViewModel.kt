@@ -2200,7 +2200,10 @@ class ChatViewModel(
                                     ChatAttachment(
                                         id = obj["id"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                                         url = obj["url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                                        fileName = obj["fileName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                        fileName = io.qwenpaw.node.data.stream.normalizeAttachmentName(
+                                            obj["fileName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                            obj["url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                        ),
                                         sizeBytes = obj["sizeBytes"]?.jsonPrimitive?.contentOrNull?.toLongOrNull(),
                                         mimeType = obj["mimeType"]?.jsonPrimitive?.contentOrNull,
                                         isImage = obj["isImage"]?.jsonPrimitive?.booleanOrNull == true,
@@ -2223,7 +2226,10 @@ class ChatViewModel(
                                 ChatAttachment(
                                     id = obj["id"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                                     url = obj["url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                                    fileName = obj["fileName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                    fileName = io.qwenpaw.node.data.stream.normalizeAttachmentName(
+                                        obj["fileName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                        obj["url"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                    ),
                                     sizeBytes = obj["sizeBytes"]?.jsonPrimitive?.contentOrNull?.toLongOrNull(),
                                     mimeType = obj["mimeType"]?.jsonPrimitive?.contentOrNull,
                                     isImage = obj["isImage"]?.jsonPrimitive?.booleanOrNull == true,

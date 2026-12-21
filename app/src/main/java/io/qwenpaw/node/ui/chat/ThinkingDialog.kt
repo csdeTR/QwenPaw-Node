@@ -61,8 +61,7 @@ internal fun ThinkingDialog(
             {
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
+                        .fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
                     val following = thinkingFollowsDefault(value)
@@ -94,7 +93,7 @@ internal fun ThinkingDialog(
                 text = stringResource(R.string.thinking_unsupported),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                modifier = Modifier.padding(vertical = 10.dp),
             )
         } else if (scale.isEffort) {
             EffortSlider(scale, value, effective, onSet)
@@ -142,7 +141,7 @@ private fun EffortSlider(
         },
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 6.dp),
+        modifier = Modifier.padding(top = 6.dp),
     )
     Slider(
         value = index.toFloat(),
@@ -168,21 +167,21 @@ private fun EffortSlider(
         } else {
             SliderDefaults.colors()
         },
-        modifier = Modifier.padding(horizontal = 12.dp),
+        modifier = Modifier,
     )
     if (following) {
         Text(
             text = stringResource(R.string.thinking_follow_default_drag_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 18.dp),
+            modifier = Modifier,
         )
     }
     Text(
         text = stringResource(R.string.thinking_effort_hint),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 18.dp),
+        modifier = Modifier,
     )
 }
 
@@ -209,7 +208,7 @@ private fun BudgetSlider(
         },
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 6.dp),
+        modifier = Modifier.padding(top = 6.dp),
     )
     if (followDefault && !off) {
         Text(
@@ -223,7 +222,7 @@ private fun BudgetSlider(
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 18.dp),
+            modifier = Modifier,
         )
     }
     Slider(
@@ -251,20 +250,20 @@ private fun BudgetSlider(
         } else {
             SliderDefaults.colors()
         },
-        modifier = Modifier.padding(horizontal = 12.dp),
+        modifier = Modifier,
     )
     if (following) {
         Text(
             text = stringResource(R.string.thinking_follow_default_drag_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 18.dp),
+            modifier = Modifier,
         )
     }
     Text(
         text = stringResource(R.string.thinking_budget_hint),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 18.dp),
+        modifier = Modifier,
     )
 }

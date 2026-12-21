@@ -82,6 +82,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * 删除与禁用都由服务端兜底（default 不可删、不可禁用），界面按同样的规则置灰，
  * 避免用户点了才看到服务端报错。
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun AgentsScreen(
     state: AgentsUiState,
@@ -92,6 +93,7 @@ fun AgentsScreen(
     onBack: (() -> Unit)? = null,
     onOpenManage: () -> Unit = {},
     onEnsureLoaded: () -> Unit,
+    onRefresh: () -> Unit,
     /** 新建走独立页面，不再用三字段弹窗。 */
     onOpenCreate: () -> Unit,
     onCopy: (sourceId: String, name: String, copySkills: Boolean, copyJobs: Boolean, onResult: (Boolean) -> Unit) -> Unit,
@@ -182,12 +184,19 @@ fun AgentsScreen(
             )
         },
     ) { padding ->
-        QwenPage(
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = state.loading,
+            onRefresh = onRefresh,
             modifier = Modifier
-                .padding(padding)
-                .verticalScroll(scrollState)
-                .padding(bottom = 24.dp),
+                .fillMaxSize()
+                .padding(padding),
         ) {
+            QwenPage(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(bottom = 24.dp),
+            ) {
             Text(
                 text = if (onBack != null) {
                     stringResource(R.string.agents_manage_hint)
@@ -313,6 +322,7 @@ fun AgentsScreen(
                     Text(stringResource(R.string.agents_action_new))
                 }
             }
+        }
         }
     }
 

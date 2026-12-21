@@ -212,6 +212,44 @@ class HistoryMapperTest {
     }
 
     @Test
+    fun `reads original file name and size from server file blocks`() {
+        val raw = """
+            [{"id":"m5","type":"message","role":"user","content":[
+              {"type":"text","text":""},
+              {"type":"file","file_url":"http://host/media/c31dce403b4d46db882e1d83f49c6711_tinymr-v1.0.0.zip",
+               "filename":null,"file_name":"tinymr-v1.0.0.zip","file_size":13259},
+              {"type":"image","image_url":"http://host/media/26e3f4737b4941e084033df5249613e4_1010.png"}
+            ],"status":"completed"}]
+        """.trimIndent()
+        val message = HistoryMapper.map(parse(raw)).single()
+        val file = message.attachments[0]
+        assertEquals("tinymr-v1.0.0.zip", file.fileName)
+        assertEquals("tinymr-v1.0.0.zip", file.displayName)
+        assertEquals(13259L, file.sizeBytes)
+        assertFalse(file.isImage)
+        val image = message.attachments[1]
+        assertEquals("1010.png", image.fileName)
+        assertEquals("1010.png", image.displayName)
+        assertTrue(image.isImage)
+    }
+
+    @Test
+    fun `falls back to url basename without storage prefix only when no explicit name exists`() {
+        val raw = """
+            [{"id":"m6","type":"message","role":"user","content":[
+              {"type":"file","file_url":"http://host/media/2d929fe22fd6484ea8164d979d3df321_QQMusic_YQQWinPCDL.exe"},
+              {"type":"file","file_url":"http://host/media/c31dce403b4d46db882e1d83f49c6711_tinymr-v1.0.0.zip",
+               "file_name":"c31dce403b4d46db882e1d83f49c6711_keep-me.zip"}
+            ],"status":"completed"}]
+        """.trimIndent()
+        val attachments = HistoryMapper.map(parse(raw)).single().attachments
+        assertEquals("QQMusic_YQQWinPCDL.exe", attachments[0].fileName)
+        assertEquals("QQMusic_YQQWinPCDL.exe", attachments[0].displayName)
+        assertEquals("c31dce403b4d46db882e1d83f49c6711_keep-me.zip", attachments[1].fileName)
+        assertEquals("c31dce403b4d46db882e1d83f49c6711_keep-me.zip", attachments[1].displayName)
+    }
+
+    @Test
     fun `multi turn ordinal resets do not reorder turns`() {
         val raw = """
             [

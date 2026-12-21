@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -34,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -45,16 +47,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.qwenpaw.node.R
@@ -114,11 +120,18 @@ fun TerminalScreen(
     val latestFontSize by rememberUpdatedState(state.fontSizeSp)
     val latestActions by rememberUpdatedState(actions)
     val latestReflow by rememberUpdatedState(reflowController)
-    // Scaffold 的 padding 已经包含导航栏；IME 高度也含导航栏，这里减掉避免重复留白。
-    // 键盘位置必须跟实时 inset 走：此前的防抖值会在键盘收起时把这排按键
-    // 多顶住一百多毫秒，中间就露出一条空白。
-    val imeBottom = WindowInsets.ime.getBottom(density)
+    // Scaffold 的 padding 已经包含导航栏；IME 高度本身含导航栏，舞台基线只留导航栏，
+    // 键盘高度作为舞台内部让位，避免与 IME 重复相加。
     val navigationBarsBottom = WindowInsets.navigationBars.getBottom(density)
+    val settledImePx = imeSettle.bottomPx
+    // 底栏只预留自身高度；导航栏由舞台基线统一让出。键盘高度已包含导航栏，只留额外部分。
+    val stageBaseInsetPx = navigationBarsBottom
+    val stageExtraInsetPx = terminalStageExtraInset(settledImePx, navigationBarsBottom)
+    val terminalViewport = remember(emulator, sticky, focusRequester, keyboard, clipboard) {
+        emulator?.let {
+            TerminalViewportState(it, sticky, focusRequester, keyboard, clipboard)
+        }
+    }
     var confirmClose by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<TerminalTab?>(null) }
 
@@ -134,11 +147,6 @@ fun TerminalScreen(
         if (emulator != null) reflowController.applyPending(emulator)
     }
 
-    val bottomInsetPx = when {
-        imeBottom > 0 -> imeBottom
-        showBack -> navigationBarsBottom
-        else -> 0
-    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -167,12 +175,7 @@ fun TerminalScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(
-                    bottom = with(density) {
-                        bottomInsetPx.coerceAtLeast(0).toDp()
-                    },
-                ),
+                .padding(padding),
         ) {
             if (state.tabs.size > 1) {
                 TerminalTabs(
@@ -254,7 +257,19 @@ fun TerminalScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .pointerInput(emulator) {
+                    .padding(bottom = with(density) { stageBaseInsetPx.toDp() })
+                    .background(if (emulator != null) Color.Black else Color.Transparent),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = with(density) { stageExtraInsetPx.toDp() }),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .pointerInput(emulator) {
                         val terminal = emulator ?: return@pointerInput
                         awaitEachGesture {
                             awaitFirstDown(
@@ -312,28 +327,13 @@ fun TerminalScreen(
 
                     state.tabs.isEmpty() -> EmptyTerminal(onChoose = actions.switchSource)
 
-                    activeTab != null && emulator != null -> key(
+                    activeTab != null && terminalViewport != null -> key(
                         activeTab.id,
                         state.fontSizeSp,
                     ) {
-                        Terminal(
-                            terminalEmulator = emulator,
-                            modifier = Modifier.fillMaxSize(),
-                            initialFontSize = state.fontSizeSp.sp,
-                            minFontSize = 9.sp,
-                            maxFontSize = 24.sp,
-                            keyboardEnabled = true,
-                            showSoftKeyboard = true,
-                            focusRequester = focusRequester,
-                            modifierManager = sticky,
-                            onTerminalTap = {
-                                focusRequester.requestFocus()
-                                keyboard?.show()
-                            },
-                            onPasteRequest = {
-                                clipboard.getText()?.text?.let(emulator::pasteText)
-                            },
-                            onPageGesture = null,
+                        TerminalViewportHost(
+                            viewport = terminalViewport,
+                            fontSizeSp = state.fontSizeSp,
                             resizeSuspended = imeSettle.suspended,
                         )
                     }
@@ -346,23 +346,27 @@ fun TerminalScreen(
                 }
             }
 
-            if (emulator != null) {
-                KeyBar(
-                    modifiers = sticky,
-                    emulator = emulator,
-                    canChangeFont = state.fontSizeSp in FONT_MIN..FONT_MAX,
-                    onFontDecrease = {
-                        if (!reflowController.hasPending()) reflowController.capture(emulator)
-                        actions.setFontSize(state.fontSizeSp - 1)
-                    },
-                    onFontIncrease = {
-                        if (!reflowController.hasPending()) reflowController.capture(emulator)
-                        actions.setFontSize(state.fontSizeSp + 1)
-                    },
-                    onPaste = {
-                        clipboard.getText()?.text?.let(emulator::pasteText)
-                    },
-                )
+                    if (emulator != null) {
+                        KeyBarHost(
+                            modifiers = sticky,
+                            emulator = emulator,
+                            canChangeFont = state.fontSizeSp in FONT_MIN..FONT_MAX,
+                            onFontDecrease = {
+                                if (!reflowController.hasPending()) reflowController.capture(emulator)
+                                actions.setFontSize(state.fontSizeSp - 1)
+                            },
+                            onFontIncrease = {
+                                if (!reflowController.hasPending()) reflowController.capture(emulator)
+                                actions.setFontSize(state.fontSizeSp + 1)
+                            },
+                            onPaste = {
+                                clipboard.getText()?.text?.let(emulator::pasteText)
+                            },
+                            settledImePx = settledImePx,
+                            navigationBarsPx = navigationBarsBottom,
+                        )
+                    }
+                }
             }
         }
     }
@@ -456,6 +460,96 @@ fun TerminalScreen(
                 actions.closeActive()
             },
             onDismiss = { confirmClose = false },
+        )
+    }
+}
+
+/** 传给终端子树的稳定依赖，避免兄弟状态变化连带重组 termlib Canvas。 */
+@Stable
+private class TerminalViewportState(
+    val emulator: TerminalEmulator,
+    val sticky: StickyModifierManager,
+    val focusRequester: FocusRequester,
+    val keyboard: SoftwareKeyboardController?,
+    val clipboard: ClipboardManager,
+)
+
+@Composable
+private fun TerminalViewportHost(
+    viewport: TerminalViewportState,
+    fontSizeSp: Int,
+    resizeSuspended: Boolean,
+) {
+    val emulator = viewport.emulator
+    val onTerminalTap: () -> Unit = remember(viewport) {
+        {
+            viewport.focusRequester.requestFocus()
+            val keyboard = viewport.keyboard
+            if (keyboard != null) keyboard.show()
+        }
+    }
+    val onPasteRequest: () -> Unit = remember(viewport) {
+        {
+            val text = viewport.clipboard.getText()?.text
+            if (text != null) emulator.pasteText(text)
+        }
+    }
+    Terminal(
+        terminalEmulator = emulator,
+        modifier = Modifier.fillMaxSize(),
+        initialFontSize = fontSizeSp.sp,
+        minFontSize = 9.sp,
+        maxFontSize = 24.sp,
+        keyboardEnabled = true,
+        showSoftKeyboard = true,
+        focusRequester = viewport.focusRequester,
+        modifierManager = viewport.sticky,
+        onTerminalTap = onTerminalTap,
+        onPasteRequest = onPasteRequest,
+        onPageGesture = null,
+        resizeSuspended = resizeSuspended,
+    )
+}
+
+/**
+ * 键栏只在布局放置阶段读实时 IME 高度并位移自身；
+ * 终端容器与组合树不随键盘动画逐帧重组或重排。
+ */
+@Composable
+private fun KeyBarHost(
+    modifiers: StickyModifierManager,
+    emulator: TerminalEmulator,
+    canChangeFont: Boolean,
+    onFontDecrease: () -> Unit,
+    onFontIncrease: () -> Unit,
+    onPaste: () -> Unit,
+    settledImePx: Int,
+    navigationBarsPx: Int,
+) {
+    val density = LocalDensity.current
+    val imeInsets = WindowInsets.ime
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .offset {
+                IntOffset(
+                    x = 0,
+                    y = terminalKeyBarOffset(
+                        liveImePx = imeInsets.getBottom(density),
+                        settledImePx = settledImePx,
+                        navigationBarsPx = navigationBarsPx,
+                    ),
+                )
+            }
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        KeyBar(
+            modifiers = modifiers,
+            emulator = emulator,
+            canChangeFont = canChangeFont,
+            onFontDecrease = onFontDecrease,
+            onFontIncrease = onFontIncrease,
+            onPaste = onPaste,
         )
     }
 }

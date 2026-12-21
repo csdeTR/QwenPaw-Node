@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -239,7 +242,11 @@ fun AppNavHost(
         AppPageRoutes.isTabRoot(initialRoute) && AppPageRoutes.isTabRoot(targetRoute)
 
     val density = LocalDensity.current
-    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val imeInsets = WindowInsets.ime
+    // 只在 0/非 0 切换时失效；不要在组合里直接读逐帧动画高度，否则整棵导航树会随输入法重组。
+    val imeVisible by remember(imeInsets, density) {
+        derivedStateOf { imeInsets.getBottom(density) > 0 }
+    }
 
     NavHost(
         navController = navController,

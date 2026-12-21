@@ -15,7 +15,38 @@ data class ChatAttachment(
     val isImage: Boolean = false,
 ) {
     val displayName: String
-        get() = fileName.ifBlank { url.substringAfterLast('/') }.ifBlank { url }
+        get() = normalizeAttachmentName(fileName, url).ifBlank { url }
+}
+
+/**
+ * 取附件 URL 末段的文件名。
+ *
+ * 服务端把上传文件存成 `32 位 uuid hex + "_" + 原始名`，但历史消息正文的
+ * `file_name` 字段保存的是原始名；只有旧协议或 URL 回退时才需要从这里还原。
+ */
+fun storedAttachmentName(url: String): String {
+    if (url.startsWith("data:", ignoreCase = true)) return ""
+    return url.substringBefore('?').substringBefore('#').substringAfterLast('/')
+}
+
+/** 去掉服务端存储文件名的 32 位十六进制前缀（`uuid4().hex + "_"`）。 */
+fun stripStoredFilePrefix(name: String): String =
+    name.replaceFirst(Regex("^[0-9a-fA-F]{32}_"), "")
+
+/**
+ * 归一化历史或缓存里的附件展示名。
+ *
+ * - 显式原始名（`file_name`）原样保留，即使它本身碰巧像存储名；
+ * - 旧缓存把 URL 末段当成了 `fileName`，与 URL 末段相等时去掉存储前缀；
+ * - `fileName` 为空时回退到 URL 末段并去前缀。
+ */
+fun normalizeAttachmentName(fileName: String, url: String): String {
+    val stored = storedAttachmentName(url)
+    return when {
+        fileName.isBlank() -> stripStoredFilePrefix(stored)
+        stored.isNotBlank() && fileName == stored -> stripStoredFilePrefix(fileName)
+        else -> fileName
+    }
 }
 
 fun inferImageAttachment(name: String, mimeType: String? = null): Boolean {
