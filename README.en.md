@@ -8,10 +8,6 @@ English translation. If anything differs, the Chinese [README.md](README.md) is 
 
 > I have no development experience; the entire repository is written and maintained by DeepSeek V4.1 Flash, and issues and pull requests can only be handled by the LLM. If you have ideas for improvements or fixes, please create an issue with a brief description instead of preparing a pull request, and I will forward them to the Qoder Agent.
 
-> ~~AgentScope also planned an official mobile client for QwenPaw. QwenPaw Node will reach end-of-life once the official client is available. Developers interested in contributing should look at the official QwenPaw repository first; contributions there will be seen and handled more effectively and will help more people.~~
-
-> The official client never shipped. According to [#8793](https://github.com/agentscope-ai/QwenPaw/pull/8793), it will arrive as a web app in the future, so QwenPaw Node may not reach end-of-life after all. I do not know what happened (most likely cross-platform adaptation issues), but thanks to the AgentScope team and community contributors for their work.
-
 A third-party Android client for QwenPaw, a faster and better-looking way to reach your instances. Works for you, grows with you.
 
 <p align="center">
@@ -51,7 +47,7 @@ See [section 1 of the user guide](docs/guide.md) for the full connection flow, m
 - **Conversations**: list, create, rename, delete, pin, archive, and batch operations; sort by time, source, or no grouping; filter by channel, create custom groups, and set an icon for each conversation.
 - **Chat notifications**: when a conversation you have entered is generating output, a persistent notification "xxx is generating" stays in the notification bar; on completion it shows "xxx completed". Tapping opens the conversation, and "Stop monitoring" dismisses the persistent notice and suppresses the completion alert for that run.
 - **Messages and rendering**: SSE streaming, Markdown, code block copying, LaTeX formulas and sub/superscripts; thinking, tool calls, and intermediate replies can be collapsed at three levels. Every message can be copied or viewed as raw Markdown.
-- **Input**: multi-select attachments, `/` slash commands, voice input, model switching, thinking effort, and full-screen input.
+- **Input**: multi-select attachments with image thumbnails in the composer, preview and removal; multiple attachments are sent as one user message; other files support text, Markdown, CSV and PDF preview plus download; `/` slash commands, voice input, model switching, thinking effort, and full-screen input.
 - **Agent collaboration**: tool-call approvals, unread inbox summary, scheduled task run history, and full-text chat search (requires the companion plugin).
 - **Server management**: usage statistics, models and providers, skills, MCP, extension marketplace, environment variables, tool execution mode, workspace directories, and run logs.
 - **Workspace and development**: browse, preview, download, upload, and edit files; local terminal, Bridge relay (requires companion plugin v0.4.0), and direct SSH, reachable from the top of the chat list, with multiple tabs, tab renaming, shell selection, zoom, and a key bar; the session stays in the notification bar when backgrounded and can be stopped there; switching server instances asks for confirmation; Git changes, staging, commits, and history.
@@ -74,10 +70,10 @@ Screenshots of commonly used screens.
 
 The following limitations apply to the current release:
 
-- **Part of server management stays in the web console**: server logs, security-rule JSON editing, MCP access-principal rules and per-skill pool configuration. Skill-pool distribution, MCP connection parameters and OAuth, and marketplace installation are available on the phone. The "Run logs" in Settings records client-side events on the phone, not server logs.
+- **Part of server management stays in the web console**: security-rule JSON editing and MCP access-principal rules. Skill-pool distribution and per-skill pool configuration, MCP connection parameters and OAuth, marketplace installation, and server backend logs (Console → Global settings → Debug) are available on the phone. The "Run logs" in Settings records client-side events on the phone, not server logs.
 - **Browser diagnostics limitation**: the Chrome extension requires QwenPaw and Chrome on the same machine, with the service listening on a loopback address. A remote or cloud server can show diagnostic status only; it cannot install or repair the extension.
 - **Trusted connections must be configured on both sides**: the app and the Bridge must both contain the same address before the Bridge releases SSH credentials and other sensitive content. The Bridge only needs an address or hostname; legacy source CIDRs are still read but no longer used for matching. A trusted connection means you confirm the address is private; it is not cryptographic proof. Private 10/172/192 networks are unaffected.
-- **No automatic resend when offline**: drafts are kept while offline; after the network recovers, tap "Retry" manually.
+- **Offline pending is limited to plain text that was never sent**: drafts are kept while offline; when a plain-text send fails before a connection is established (no network, DNS failure, connection refused), the message is marked "Waiting for network" and you are prompted to send or discard it after the network recovers or when returning to the app online. Failures with attachments, timeouts, or server errors still show a failed bubble and require manual "Retry".
 - **Approvals rely on polling**: once every 2.5 seconds; there is no push channel.
 - **Mermaid is not supported**: diagrams in code blocks are shown as source.
 - **Platform and ModelScope Spaces instances cannot be connected directly**: the platforms do not expose endpoints, and forwarding through a tunnel violates their terms, so such addresses are rejected during entry. Official-client Platform support uses the platform's own OAuth authorization and is not the same as connecting directly to a self-hosted instance.
