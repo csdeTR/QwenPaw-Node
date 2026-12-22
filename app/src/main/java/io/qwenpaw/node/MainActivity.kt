@@ -497,7 +497,6 @@ private fun QwenPawNav(
     val agentExtrasState by viewModel.runtime.agentExtras.collectAsState()
     val portabilityState by viewModel.portability.state.collectAsState()
     val appCenterState by viewModel.appCenter.state.collectAsState()
-    val communityState by viewModel.community.state.collectAsState()
     val cronState by viewModel.cron.state.collectAsState()
     val heartbeatState by viewModel.heartbeat.state.collectAsState()
     val activeInstance = instances.firstOrNull { it.id == activeId } ?: instances.firstOrNull()
@@ -903,7 +902,6 @@ private fun QwenPawNav(
             ConsoleEntryId.BROWSER -> navigator.open(AppRoutes.CONSOLE_BROWSER)
             ConsoleEntryId.MARKET -> navigator.open(AppRoutes.CONSOLE_MARKET)
             ConsoleEntryId.APP_CENTER -> navigator.open(AppRoutes.CONSOLE_APP_CENTER)
-            ConsoleEntryId.COMMUNITY -> navigator.open(AppRoutes.COMMUNITY)
         }
     }
 
@@ -1907,13 +1905,6 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onOpenConsole = { base?.let(confirmBrowser) },
                 )
             }
-
-            AppPage.COMMUNITY -> CommunityPage(
-                viewModel = viewModel,
-                state = communityState,
-                onBack = { navigator.back() },
-                onOpenUrl = confirmBrowser,
-            )
 
             AppPage.CHANNEL -> {
                 io.qwenpaw.node.ui.channels.ChannelScreen(
@@ -3380,68 +3371,6 @@ private fun SkillPoolEditorPage(
         onSetAutoUpdate = viewModel.skillPool::setEditorAutoUpdate,
         onSetAutoSync = viewModel.skillPool::setEditorAutoSync,
         onToggleTarget = viewModel.skillPool::toggleEditorTarget,
-    )
-}
-
-@Composable
-private fun CommunityPage(
-    viewModel: AppViewModel,
-    state: io.qwenpaw.node.ui.community.CommunityUiState,
-    onBack: () -> Unit,
-    onOpenUrl: (String) -> Unit,
-) {
-    io.qwenpaw.node.ui.community.CommunityScreen(
-        state = state,
-        actions = io.qwenpaw.node.ui.community.CommunityActions(
-            ensureLoaded = viewModel.community::ensureLoaded,
-            refresh = viewModel.community::refresh,
-            loadMore = viewModel.community::loadMore,
-            setKeyword = viewModel.community::setKeyword,
-            setPostType = viewModel.community::setPostType,
-            setSort = viewModel.community::setSort,
-            openPost = viewModel.community::openPost,
-            closePost = viewModel.community::closePost,
-            openAccount = viewModel.community::openAccount,
-            closeAccount = viewModel.community::closeAccount,
-            login = viewModel.community::login,
-            clearCredentials = viewModel.community::clearCredentials,
-            disconnect = viewModel.community::disconnect,
-            setSync = viewModel.community::setSyncEnabled,
-            loadMoreComments = viewModel.community::loadMoreComments,
-            setCommentsKind = viewModel.community::setCommentsKind,
-            consumeNotice = viewModel.community::consumeNotice,
-            openUrl = onOpenUrl,
-            togglePostLike = viewModel.community::togglePostLike,
-            togglePostFavorite = viewModel.community::togglePostFavorite,
-            toggleCommentLike = viewModel.community::toggleCommentLike,
-            toggleCommentAccept = viewModel.community::toggleCommentAccept,
-            setCommentDraft = viewModel.community::setCommentDraft,
-            setCommentKind = viewModel.community::setCommentKind,
-            replyTo = viewModel.community::replyTo,
-            cancelReply = viewModel.community::cancelReply,
-            submitComment = viewModel.community::submitComment,
-            openEditor = viewModel.community::openEditor,
-            closeEditor = viewModel.community::closeEditor,
-            openDrafts = viewModel.community::openDrafts,
-            closeDrafts = viewModel.community::closeDrafts,
-            openDraft = viewModel.community::openDraft,
-            refreshDrafts = viewModel.community::refreshDrafts,
-            deleteDraft = viewModel.community::deleteDraft,
-            publishDraft = viewModel.community::publishDraft,
-            editCurrentPost = viewModel.community::openEditCurrentPost,
-            deleteCurrentPost = viewModel.community::deleteCurrentPost,
-            setEditorTitle = viewModel.community::setEditorTitle,
-            setEditorContent = viewModel.community::setEditorContent,
-            setEditorType = viewModel.community::setEditorType,
-            setEditorGithubLink = viewModel.community::setEditorGithubLink,
-            saveDraft = viewModel.community::saveDraft,
-            publishEditor = viewModel.community::publishEditor,
-            uploadEditorMedia = viewModel.community::uploadEditorMedia,
-            uploadCommentMedia = viewModel.community::uploadCommentMedia,
-            removeEditorMedia = viewModel.community::removeEditorMedia,
-            removeCommentMedia = viewModel.community::removeCommentMedia,
-        ),
-        onBack = onBack,
     )
 }
 

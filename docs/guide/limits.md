@@ -7,5 +7,6 @@
 - **Mermaid 图表渲染**：代码块中的图表以源码形式显示，可直接复制使用。
 - **实时推送**：审批状态依靠每 2.5 秒一次的轮询获取，因此存在最多两秒多的延迟。
 - **首字耗时**：QwenPaw 服务端不提供该指标。
+- **社区功能**：[QwenPaw 社区](https://platform.agentscope.io/community)已针对竖屏浏览做了良好优化，用浏览器访问即可；本客户端不重复实现，控制台扩展只保留扩展市场与 App 中心。
 
 这些取舍的原因记录在 [protocol.md](https://github.com/csdeTR/QwenPaw-Node/blob/master/docs/protocol.md) 的「已知取舍」一节。

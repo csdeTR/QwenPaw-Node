@@ -45,7 +45,6 @@ private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.SETTINGS_TABBAR, AppPage.TABBAR_SETTINGS),
     PageDestination(AppRoutes.HOME_SETTINGS, AppPage.HOME_SETTINGS),
     PageDestination(AppRoutes.RUN_LOG, AppPage.RUN_LOG),
-    PageDestination(AppRoutes.COMMUNITY, AppPage.COMMUNITY),
     PageDestination(AppRoutes.AGENT_CREATE, AppPage.AGENT_CREATE),
     PageDestination(AppRoutes.AGENT_MANAGE, AppPage.AGENT_MANAGE),
     PageDestination(AppRoutes.AGENT_PORTABILITY, AppPage.PORTABILITY, listOf("agentId")),
@@ -160,7 +159,6 @@ object AppPageRoutes {
         AppPage.TABBAR_SETTINGS -> AppRoutes.SETTINGS_TABBAR
         AppPage.HOME_SETTINGS -> AppRoutes.HOME_SETTINGS
         AppPage.RUN_LOG -> AppRoutes.RUN_LOG
-        AppPage.COMMUNITY -> AppRoutes.COMMUNITY
         AppPage.AGENT_CREATE -> AppRoutes.AGENT_CREATE
         AppPage.AGENT_MANAGE -> AppRoutes.AGENT_MANAGE
         AppPage.CONSOLE_AGENT -> AppRoutes.CONSOLE_AGENT

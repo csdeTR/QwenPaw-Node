@@ -62,7 +62,7 @@ android {
         // 按 ABI 拆分：四个架构各出一个包，每台设备只下载自己架构的那份。
         // 与 abiFilters 二选一，同时写时 abiFilters 会被忽略。
         // full 变体每个架构带一份 sherpa-onnx 的 .so（14–30MB），合进一个包会成倍放大；
-        // nosherpa 的包 15–18MB 左右，同样拆开以免旧设备下载无关架构。
+        // nosherpa 的包 14–18MB 左右，同样拆开以免旧设备下载无关架构。
         splits {
             abi {
                 isEnable = true

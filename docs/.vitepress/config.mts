@@ -76,7 +76,6 @@ export default defineConfig({
           { text: '定时任务', link: '/guide/scheduled-tasks' },
           { text: '工作区文件', link: '/guide/workspace' },
           { text: '技能、MCP 与扩展市场', link: '/guide/skills-mcp' },
-          { text: '社区', link: '/guide/community' },
           { text: '配置、智能体与运行时', link: '/guide/config-agents' },
           { text: '终端与 Git', link: '/guide/terminal-git' },
           { text: '管理面功能', link: '/guide/admin' },

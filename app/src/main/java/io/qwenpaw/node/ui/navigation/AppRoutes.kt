@@ -33,7 +33,6 @@ object AppRoutes {
     const val SETTINGS_TABBAR = "settings/tabbar"
     const val HOME_SETTINGS = "home/settings"
     const val RUN_LOG = "settings/log"
-    const val COMMUNITY = "settings/community"
 
     // 智能体。
     const val AGENT_CREATE = "agents/create"

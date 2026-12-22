@@ -75,7 +75,6 @@ internal fun consoleEntryIcon(id: ConsoleEntryId): ImageVector = when (id) {
     ConsoleEntryId.BROWSER -> QwenIcons.globe
     ConsoleEntryId.MARKET -> QwenIcons.blocks
     ConsoleEntryId.APP_CENTER -> QwenIcons.layers
-    ConsoleEntryId.COMMUNITY -> QwenIcons.users
 }
 
 @Composable

@@ -30,7 +30,6 @@
 - [定时任务](guide/scheduled-tasks.md)
 - [工作区文件](guide/workspace.md)
 - [技能、MCP 与扩展市场](guide/skills-mcp.md)
-- [社区](guide/community.md)
 - [配置、智能体与运行时](guide/config-agents.md)
 - [终端与 Git](guide/terminal-git.md)
 - [管理面功能](guide/admin.md)

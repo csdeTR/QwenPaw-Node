@@ -2482,15 +2482,6 @@ class AppViewModel(
             network = network,
         ).also { workspaceHolder = it; own(it) }
 
-    private var communityHolder: io.qwenpaw.node.ui.community.CommunityViewModel? = null
-
-    /** 社区只读浏览。列表公开可读，不要求先连接社区账号。 */
-    val community: io.qwenpaw.node.ui.community.CommunityViewModel
-        get() = communityHolder ?: io.qwenpaw.node.ui.community.CommunityViewModel(
-            api = api,
-            connection = ::activeConnection,
-        ).also { communityHolder = it; own(it) }
-
     /** 终端。分组按实例 + 智能体持久化；页面离开停轮询，不删服务端终端。 */
     private var terminalHolder: io.qwenpaw.node.ui.terminal.TerminalViewModel? = null
 
@@ -2727,7 +2718,6 @@ class AppViewModel(
             runtimeHolder?.clear()
             portabilityHolder?.clear()
             appCenterHolder?.clear()
-            communityHolder?.clear()
             channelHolder?.clear()
             channelConfigHolder?.clear()
             localModelsHolder?.clear()
