@@ -903,6 +903,7 @@ private fun QwenPawNav(
             ConsoleEntryId.BROWSER -> navigator.open(AppRoutes.CONSOLE_BROWSER)
             ConsoleEntryId.MARKET -> navigator.open(AppRoutes.CONSOLE_MARKET)
             ConsoleEntryId.APP_CENTER -> navigator.open(AppRoutes.CONSOLE_APP_CENTER)
+            ConsoleEntryId.COMMUNITY -> navigator.open(AppRoutes.COMMUNITY)
         }
     }
 
@@ -1907,20 +1908,12 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 )
             }
 
-            AppPage.COMMUNITY -> {
-                io.qwenpaw.node.ui.community.CommunityScreen(
-                    state = communityState,
-                    onBack = { navigator.back() },
-                    onEnsureLoaded = viewModel.community::ensureLoaded,
-                    onRefresh = viewModel.community::refresh,
-                    onLoadMore = viewModel.community::loadMore,
-                    onKeyword = viewModel.community::setKeyword,
-                    onPostType = viewModel.community::setPostType,
-                    onSort = viewModel.community::setSort,
-                    onOpenPost = viewModel.community::openPost,
-                    onClosePost = viewModel.community::closePost,
-                )
-            }
+            AppPage.COMMUNITY -> CommunityPage(
+                viewModel = viewModel,
+                state = communityState,
+                onBack = { navigator.back() },
+                onOpenUrl = confirmBrowser,
+            )
 
             AppPage.CHANNEL -> {
                 io.qwenpaw.node.ui.channels.ChannelScreen(
@@ -3387,6 +3380,39 @@ private fun SkillPoolEditorPage(
         onSetAutoUpdate = viewModel.skillPool::setEditorAutoUpdate,
         onSetAutoSync = viewModel.skillPool::setEditorAutoSync,
         onToggleTarget = viewModel.skillPool::toggleEditorTarget,
+    )
+}
+
+@Composable
+private fun CommunityPage(
+    viewModel: AppViewModel,
+    state: io.qwenpaw.node.ui.community.CommunityUiState,
+    onBack: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    io.qwenpaw.node.ui.community.CommunityScreen(
+        state = state,
+        actions = io.qwenpaw.node.ui.community.CommunityActions(
+            ensureLoaded = viewModel.community::ensureLoaded,
+            refresh = viewModel.community::refresh,
+            loadMore = viewModel.community::loadMore,
+            setKeyword = viewModel.community::setKeyword,
+            setPostType = viewModel.community::setPostType,
+            setSort = viewModel.community::setSort,
+            openPost = viewModel.community::openPost,
+            closePost = viewModel.community::closePost,
+            openAccount = viewModel.community::openAccount,
+            closeAccount = viewModel.community::closeAccount,
+            login = viewModel.community::login,
+            clearCredentials = viewModel.community::clearCredentials,
+            disconnect = viewModel.community::disconnect,
+            setSync = viewModel.community::setSyncEnabled,
+            loadMoreComments = viewModel.community::loadMoreComments,
+            setCommentsKind = viewModel.community::setCommentsKind,
+            consumeNotice = viewModel.community::consumeNotice,
+            openUrl = onOpenUrl,
+        ),
+        onBack = onBack,
     )
 }
 

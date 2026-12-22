@@ -5012,17 +5012,71 @@ class QwenPawApi(
             request(conn, "GET", "/api/community/posts/${encodeSegment(postId)}"),
         ).jsonObject
 
-    /** `GET /api/community/posts/{id}/comments`。 */
+    /** `GET /api/community/posts/{id}/comments`。kind 为空表示不过滤。 */
     fun communityComments(
         conn: Connection,
         postId: String,
         page: Int = 1,
+        kind: String? = null,
+    ): JsonObject {
+        val url = connUrl(conn, "/api/community/posts/${encodeSegment(postId)}/comments")
+            .newBuilder()
+            .addQueryParameter("page", page.toString())
+            .apply { kind?.takeIf { it.isNotBlank() }?.let { addQueryParameter("kind", it) } }
+            .build()
+        return json.parseToJsonElement(getUrl(conn, url)).jsonObject
+    }
+
+    /** `GET /api/community/posts/{id}/resources`，文章关联的技能与插件。 */
+    fun communityPostResources(conn: Connection, postId: String): JsonObject =
+        json.parseToJsonElement(
+            request(conn, "GET", "/api/community/posts/${encodeSegment(postId)}/resources"),
+        ).jsonObject
+
+    /** `GET /api/community/connection`，社区账号与同步状态。 */
+    fun communityConnection(conn: Connection): JsonObject =
+        json.parseToJsonElement(
+            request(conn, "GET", "/api/community/connection"),
+        ).jsonObject
+
+    /** `POST /api/community/connection/password`，账号密码登录。 */
+    fun communityConnectPassword(
+        conn: Connection,
+        account: String,
+        password: String,
     ): JsonObject =
         json.parseToJsonElement(
             request(
                 conn,
-                "GET",
-                "/api/community/posts/${encodeSegment(postId)}/comments?page=$page",
+                "POST",
+                "/api/community/connection/password",
+                buildJsonObject {
+                    put("account", account)
+                    put("password", password)
+                },
+            ),
+        ).jsonObject
+
+    /** `DELETE /api/community/connection/password`，清除本地保存的凭据。 */
+    fun communityClearPassword(conn: Connection): JsonObject =
+        json.parseToJsonElement(
+            request(conn, "DELETE", "/api/community/connection/password"),
+        ).jsonObject
+
+    /** `DELETE /api/community/connection`，断开社区连接。 */
+    fun communityDisconnect(conn: Connection): JsonObject =
+        json.parseToJsonElement(
+            request(conn, "DELETE", "/api/community/connection"),
+        ).jsonObject
+
+    /** `PATCH /api/community/connection/sync`，社区消息同步开关。 */
+    fun communitySetSync(conn: Connection, enabled: Boolean): JsonObject =
+        json.parseToJsonElement(
+            request(
+                conn,
+                "PATCH",
+                "/api/community/connection/sync",
+                buildJsonObject { put("enabled", enabled) },
             ),
         ).jsonObject
 

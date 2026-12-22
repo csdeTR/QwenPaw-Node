@@ -2727,6 +2727,7 @@ class AppViewModel(
             runtimeHolder?.clear()
             portabilityHolder?.clear()
             appCenterHolder?.clear()
+            communityHolder?.clear()
             channelHolder?.clear()
             channelConfigHolder?.clear()
             localModelsHolder?.clear()

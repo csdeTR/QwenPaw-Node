@@ -69,4 +69,6 @@
     <string name="console_entry_market_sub">技能、插件与主题</string>
     <string name="console_entry_app_center">App 中心</string>
     <string name="console_entry_app_center_sub">已安装的 PawApp</string>
+    <string name="console_entry_community">社区</string>
+    <string name="console_entry_community_sub">浏览问答、作品与官方公告</string>
 </resources>
