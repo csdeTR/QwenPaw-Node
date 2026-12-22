@@ -1222,7 +1222,7 @@ private fun StepLogin(
     if (mode == io.qwenpaw.node.data.CredentialMode.TOKEN) {
         // 首次使用的人容易以为 QwenPaw 本身就能发这枚令牌；把依赖放在最前面、
         // 用带底色与边框的提示卡，不依赖用户去读文档。
-        BridgeScanNotice(onOpenRepo = { confirmBrowser(BRIDGE_REPO_URL) })
+        BridgeScanNotice(onOpenRepo = { confirmBrowser(io.qwenpaw.node.BuildConfig.BRIDGE_REPO_URL) })
         Spacer(Modifier.height(12.dp))
         if (canScan) {
             OutlinedTextField(
@@ -1543,4 +1543,3 @@ private fun WizardButton(
         }
     }
 }
-private const val BRIDGE_REPO_URL = "https://github.com/csdeTR/QwenPaw-Node-Bridge"

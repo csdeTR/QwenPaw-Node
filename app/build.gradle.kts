@@ -181,9 +181,9 @@ dependencies {
     implementation("com.patrykandpatrick.vico:compose:2.0.0")
     implementation("com.patrykandpatrick.vico:compose-m3:2.0.0")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-tooling-preview")
+    // ui-tooling-preview 只在 screenshotTest 源集需要；主源码没有 @Preview，
+    // debugImplementation("androidx.compose.ui:ui-tooling") 继续保留，供布局检查器使用。
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     implementation("androidx.security:security-crypto:1.1.0")
@@ -201,7 +201,6 @@ dependencies {
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.squareup.okhttp3:okhttp-sse:4.12.0")
     // SSH 终端：客户端跑标准 SSH，插件只做 WebSocket TCP 中继。
     // Ed25519 依赖系统 JCE（Android 13+）或 BouncyCastle；本版不带 BC，低版本提示改用口令/RSA。
     implementation("com.github.mwiede:jsch:2.28.0")
