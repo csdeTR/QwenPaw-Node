@@ -193,9 +193,12 @@ class UpdateChecker(
  * 每日一次判定的比较值：`yyyy-MM-dd`。
  *
  * 显式收 [java.time.ZoneId] 而不是读系统默认值，测试才能固定时区跑；
- * 调用方传 `ZoneId.systemDefault()`。
+ * 调用方传 `ZoneId.systemDefault()`。[clock] 供测试固定时刻，默认跟随 [zone]。
  */
-fun todayStamp(zone: java.time.ZoneId): String = java.time.LocalDate.now(zone).toString()
+fun todayStamp(
+    zone: java.time.ZoneId,
+    clock: java.time.Clock = java.time.Clock.system(zone),
+): String = java.time.LocalDate.now(clock.withZone(zone)).toString()
 
 /**
  * 今天是否还没检查过。

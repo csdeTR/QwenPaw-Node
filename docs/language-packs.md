@@ -80,3 +80,5 @@ QwenPaw Node 的界面语言分两层：简体中文编译进 APK 资源，其�
 2. `draft/en_parts/*.tsv`：人工翻译补充（`资源名<TAB>译文`；数词条写作 `pl:<名>:one` / `pl:<名>:other`）。
 
 `node scripts/tools/build_english_pack.js` 合并两者、校验覆盖率与占位符并写出内置包；`BundledEnglishPackTest` 在单元测试里重复这些断言，是提交前的门禁。
+
+这套流程是一次性的：`draft/` 不进版本库，脚本在干净的 clone 上无法重跑。`en.json` 生成之后即为唯一事实来源，日常改词条直接编辑它，以 `BundledEnglishPackTest` 为门禁，不要再运行此脚本。

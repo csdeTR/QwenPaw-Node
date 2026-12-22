@@ -11,6 +11,10 @@
  *
  * 校验：每个可翻译键都有译文；占位符与中文一致；复数必须有 other；
  * 有缺失或占位符不一致时退出码为 1。
+ *
+ * 这是一次性工具：输入依赖 draft/ 下的种子与人工 TSV，二者都不进版本库，
+ * 干净的 clone 上无法重跑。en.json 生成之后即为唯一事实来源，日常改词条
+ * 直接编辑它，以 BundledEnglishPackTest 为门禁，不要再运行本脚本。
  */
 "use strict";
 const fs = require("fs");

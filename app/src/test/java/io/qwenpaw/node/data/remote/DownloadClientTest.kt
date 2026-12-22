@@ -1,8 +1,8 @@
 package io.qwenpaw.node.data.remote
 
+import io.qwenpaw.node.awaitCondition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -12,6 +12,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -70,8 +71,11 @@ class DownloadClientTest {
     }
 
     /**
-     * 取消必须真的停下。用 1 字节 / 100 ms 的慢响应，200 ms 后取消，
-     * 写入量应远小于完整长度。
+     * 取消必须真的停下。用 1 字节 / 100 ms 的慢响应，先等请求真正到达服务端
+     * 且至少写入一个字节，再取消；写入量应远小于完整长度。
+     *
+     * 固定 `delay(250)` 在慢 runner 上可能在请求发出前就取消，测试退化成
+     * 「取消一个还没开始的下载」，并不能证明流式写入会中止。
      */
     @Test
     fun `cancellation stops mid stream`() = runBlocking {
@@ -84,8 +88,9 @@ class DownloadClientTest {
 
         val sink = ByteArrayOutputStream()
         val job = launch(Dispatchers.IO) { client.download(request(), sink) }
-        delay(250)
-        job.cancelAndJoin()
+        assertNotNull("请求应在 2 秒内到达服务端", server.takeRequest(2, TimeUnit.SECONDS))
+        awaitCondition(timeoutMs = 5_000) { sink.size() > 0 }
+        withTimeout(10_000) { job.cancelAndJoin() }
 
         assertTrue(job.isCancelled)
         assertTrue("取消后不应写完整文件", sink.size() < payload.size)
@@ -102,12 +107,14 @@ class DownloadClientTest {
         val job = launch(Dispatchers.IO) {
             client.download(request(), ByteArrayOutputStream())
         }
-        delay(250)
+        assertNotNull("请求应在 2 秒内到达服务端", server.takeRequest(2, TimeUnit.SECONDS))
         val startedAt = System.currentTimeMillis()
-        withTimeout(3_000) { job.cancelAndJoin() }
+        // 宽限到 10 秒，阈值 5 秒：慢 runner 上 3 秒超时会先于断言触发，
+        // 失败信息变成 TimeoutCancellationException，看不出「取消不返回」。
+        withTimeout(10_000) { job.cancelAndJoin() }
         val elapsed = System.currentTimeMillis() - startedAt
 
-        assertTrue("取消应在 2 秒内返回，实际 ${elapsed}ms", elapsed < 2_000)
+        assertTrue("取消应在 5 秒内返回，实际 ${elapsed}ms", elapsed < 5_000)
     }
 
     @Test

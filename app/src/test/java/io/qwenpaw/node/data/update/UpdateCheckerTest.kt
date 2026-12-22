@@ -5,8 +5,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
+import java.time.Clock
+import java.time.Instant
 import java.time.ZoneId
+import java.time.ZoneOffset
 
 /**
  * 版本比较、发布过滤与每日判定。
@@ -89,14 +91,19 @@ class UpdateCheckerTest {
 
     private val shanghai: ZoneId = ZoneId.of("Asia/Shanghai")
 
+    /** 固定时刻：2026-11-18 16:00Z 恰好是东八区 11 月 19 日零点。 */
+    private val boundaryClock: Clock = Clock.fixed(Instant.parse("2026-11-18T16:00:00Z"), ZoneOffset.UTC)
+
     @Test
     fun `today stamp uses the given zone`() {
-        assertEquals(LocalDate.now(shanghai).toString(), todayStamp(shanghai))
+        // 同一时刻在两个时区跨日：断言不随运行环境的时区与日期变化。
+        assertEquals("2026-11-19", todayStamp(shanghai, boundaryClock))
+        assertEquals("2026-11-18", todayStamp(ZoneOffset.UTC, boundaryClock))
     }
 
     @Test
     fun `daily check runs when never checked or date differs`() {
-        val today = todayStamp(shanghai)
+        val today = todayStamp(shanghai, boundaryClock)
         assertTrue(shouldCheckDaily(null, today))
         assertTrue(shouldCheckDaily("2026-11-18", today))
         assertFalse(shouldCheckDaily(today, today))
