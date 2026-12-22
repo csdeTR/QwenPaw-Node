@@ -3,6 +3,7 @@ package io.qwenpaw.node.ui.console
 import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
+import io.qwenpaw.node.data.remote.SecretMask
 import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,9 @@ fun filterDebugLines(
     }
     return if (latestFirst) filtered.asReversed() else filtered
 }
+
+/** 服务端日志里也可能出现密码、令牌或查询串；展示与复制前统一脱敏。 */
+fun redactDebugLines(lines: List<String>): List<String> = lines.map { SecretMask.mask(it) }
 
 /** 自动刷新循环；周期可注入，便于单测不用等待 5 秒。 */
 suspend fun debugAutoRefreshLoop(
@@ -73,11 +77,14 @@ class DebugViewModel(
         _state.update { it.copy(loading = true, error = null) }
         scope.launch {
             runCatching {
-                withContext(Dispatchers.IO) { api.backendLogs(conn, lines) }
-            }.onSuccess { raw ->
+                withContext(Dispatchers.IO) {
+                    val raw = api.backendLogs(conn, lines)
+                    if (raw.isEmpty()) emptyList() else redactDebugLines(raw.lineSequence().toList())
+                }
+            }.onSuccess { masked ->
                 _state.update {
                     it.copy(
-                        lines = if (raw.isEmpty()) emptyList() else raw.lineSequence().toList(),
+                        lines = masked,
                         loading = false,
                         loaded = true,
                     )

@@ -23,6 +23,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +46,9 @@ import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.data.terminal.SshAddress
 import io.qwenpaw.node.data.terminal.SshAuthType
 import io.qwenpaw.node.data.terminal.SshConnectionTester
+import io.qwenpaw.node.data.terminal.SshHostKeys
 import io.qwenpaw.node.data.terminal.SshKeyStore
+import io.qwenpaw.node.data.terminal.SshPendingHostKey
 import io.qwenpaw.node.data.terminal.SshProfile
 import io.qwenpaw.node.data.terminal.SshProfileStore
 import io.qwenpaw.node.data.terminal.SshSecret
@@ -98,7 +101,15 @@ fun SshProfileScreen(
     }
     var testing by remember { mutableStateOf(false) }
     var testNote by remember { mutableStateOf<String?>(null) }
+    var pendingHostKey by remember { mutableStateOf<SshPendingHostKey?>(null) }
+    var changedHostKey by remember { mutableStateOf<SshPendingHostKey?>(null) }
+    val hostKeys = remember(context) { SshHostKeys(context) }
     val testScope = rememberCoroutineScope()
+    // 地址改动后旧的待确认指纹立即失效，避免把新地址按旧确认放行。
+    LaunchedEffect(profile.addresses) {
+        pendingHostKey = null
+        changedHostKey = null
+    }
     val passphraseVisibility = rememberSecretVisibility()
     val passwordVisibility = rememberSecretVisibility()
 
@@ -133,6 +144,34 @@ fun SshProfileScreen(
                 val password = passwordInput.takeIf { it.isNotBlank() } ?: stored.password()
                 if (password.isNullOrBlank()) null else SshSecret(password = password)
             }
+        }
+    }
+
+    fun portOf(address: SshAddress): Int = address.port.takeIf { it in 1..65535 } ?: 22
+
+    /** 测试连接：未确认指纹时只读取并展示，确认后才发送凭据。 */
+    fun runTestWithDraft() {
+        val secret = draftSecret()
+        if (secret == null) {
+            message = context.getString(R.string.ssh_test_error_no_credential)
+            messageError = true
+            testNote = null
+            pendingHostKey = null
+            changedHostKey = null
+            return
+        }
+        testing = true
+        testNote = null
+        pendingHostKey = null
+        changedHostKey = null
+        testScope.launch {
+            val result = SshConnectionTester.test(profile, secret, instanceId, hostKeys)
+            testing = false
+            message = result.message
+            messageError = !result.succeeded && result.pending == null
+            testNote = result.note
+            pendingHostKey = result.pending
+            changedHostKey = result.changed
         }
     }
 
@@ -423,26 +462,26 @@ fun SshProfileScreen(
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             InlineAction(
-                text = stringResource(R.string.sshprofile_test_action),
+                text = stringResource(
+                    if (pendingHostKey != null) {
+                        R.string.ssh_test_confirm_action
+                    } else {
+                        R.string.sshprofile_test_action
+                    },
+                ),
                 accent = true,
                 enabled = !testing,
                 onClick = {
-                    val secret = draftSecret()
-                    if (secret == null) {
-                        message = context.getString(R.string.ssh_test_error_no_credential)
-                        messageError = true
-                        testNote = null
-                    } else {
-                        testing = true
-                        testNote = null
-                        testScope.launch {
-                            val result = SshConnectionTester.test(profile, secret)
-                            testing = false
-                            message = result.message
-                            messageError = !result.succeeded
-                            testNote = result.note
-                        }
+                    pendingHostKey?.let { pending ->
+                        hostKeys.remember(
+                            instanceId,
+                            pending.address.host.trim(),
+                            portOf(pending.address),
+                            pending.fingerprint,
+                        )
+                        pendingHostKey = null
                     }
+                    runTestWithDraft()
                 },
             )
             if (testing) {
@@ -455,6 +494,22 @@ fun SshProfileScreen(
                     color = LocalCaptionColor.current,
                 )
             }
+        }
+        changedHostKey?.let { changed ->
+            InlineAction(
+                text = stringResource(R.string.ssh_test_action_clear_retry),
+                enabled = !testing,
+                onClick = {
+                    hostKeys.forget(
+                        instanceId,
+                        changed.address.host.trim(),
+                        portOf(changed.address),
+                    )
+                    changedHostKey = null
+                    pendingHostKey = null
+                    runTestWithDraft()
+                },
+            )
         }
 
         Divider()

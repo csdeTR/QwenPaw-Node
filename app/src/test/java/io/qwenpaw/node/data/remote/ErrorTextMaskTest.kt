@@ -1,6 +1,8 @@
 package io.qwenpaw.node.data.remote
 
 import io.qwenpaw.node.TestTexts
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,6 +37,23 @@ class ErrorTextMaskTest {
         assertFalse(out.contains("eyJhbGciOi"))
         assertFalse(out.contains("secret"))
         assertTrue(out.contains("***"))
+    }
+
+    @Test
+    fun `redacts whole input subtree from validation detail`() {
+        val detail = Json.parseToJsonElement(
+            """
+            {"detail":[
+              {"loc":["body","password"],"input":{"password":"secret1","nested":{"token":"secret2"}}},
+              {"loc":["body","name"],"input":"secret3"}
+            ]}
+            """.trimIndent(),
+        ).jsonObject["detail"]!!
+        val out = redactDetailInputs(detail).toString()
+        assertFalse(out.contains("secret1"))
+        assertFalse(out.contains("secret2"))
+        assertFalse(out.contains("secret3"))
+        assertTrue(out.contains("\"input\":\"***\""))
     }
 
     @Test

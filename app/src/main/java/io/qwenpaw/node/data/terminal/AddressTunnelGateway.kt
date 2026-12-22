@@ -1,7 +1,6 @@
 package io.qwenpaw.node.data.terminal
 
 import android.content.Context
-import android.util.Base64
 import com.jcraft.jsch.HostKey
 import com.jcraft.jsch.HostKeyRepository
 import com.jcraft.jsch.JSch
@@ -16,7 +15,6 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
-import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -438,29 +436,14 @@ class AddressTunnelGateway(
         }
     }
 
-    private fun probeFingerprint(target: ActiveTunnel): String? {
-        val jsch = JSch()
-        if (target.auth is SshAuth.Key) {
-            jsch.addIdentity(
-                "qwenpaw-probe",
-                target.auth.privateKey.toByteArray(Charsets.UTF_8),
-                null,
-                target.auth.passphrase?.toByteArray(Charsets.UTF_8),
-            )
-        }
-        val probe = jsch.getSession(target.user, target.host, target.port)
-        return try {
-            probe.setConfig("StrictHostKeyChecking", "no")
-            probe.userInfo = GatewayUserInfo(target.auth)
-            probe.timeout = 15_000
-            probe.connect(15_000)
-            probe.getHostKey()?.let { Base64.decode(it.key, Base64.NO_WRAP).let(::fingerprint) }
-        } catch (e: Exception) {
-            null
-        } finally {
-            runCatching { probe.disconnect() }
-        }
-    }
+    /**
+     * 只完成密钥交换取指纹，不发送任何登录凭据。
+     *
+     * 旧实现带密码/私钥直接 connect，用户确认指纹之前凭据已经发给对方；
+     * 这里复用 [SshHostKeyProbe] 的捕获仓库，JSch 在 userauth 前中止。
+     */
+    private fun probeFingerprint(target: ActiveTunnel): String? =
+        SshHostKeyProbe.probe(target.host, target.port)?.fingerprint
 
     private fun bindable(bind: String, port: Int): Boolean = runCatching {
         ServerSocket().use { socket ->
@@ -518,11 +501,6 @@ class AddressTunnelGateway(
 internal fun tunnelNeedsHostKeyWait(state: SshTunnelState, hasPending: Boolean): Boolean =
     state is SshTunnelState.NeedHostKey && hasPending
 
-/** 与旧隧道共用同一套指纹格式。 */
-private fun fingerprint(key: ByteArray): String {    val digest = MessageDigest.getInstance("SHA-256").digest(key)
-    return "SHA256:" + Base64.encodeToString(digest, Base64.NO_WRAP).trimEnd('=')
-}
-
 /** JSch 通过它把主机公钥交给 TOFU 记录；指纹不一致时拒绝。 */
 private class FingerprintRepository(
     private val store: SshHostKeys,
@@ -533,7 +511,7 @@ private class FingerprintRepository(
 ) : HostKeyRepository {
     override fun check(host: String?, key: ByteArray?): Int {
         if (key == null) return HostKeyRepository.NOT_INCLUDED
-        val current = fingerprint(key)
+        val current = fingerprintOf(key)
         val saved = store.fingerprint(scope, this.host, port)
         return when {
             saved == null || saved != current -> HostKeyRepository.CHANGED

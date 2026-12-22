@@ -5203,10 +5203,17 @@ class QwenPawApi(
 
     private fun extractDetail(body: String, code: Int): String {
         if (body.isBlank()) return "HTTP $code"
-        val detail = runCatching {
-            json.parseToJsonElement(body).jsonObject["detail"]?.toString()
-        }.getOrNull()
-        return (detail ?: body).trim('"').take(400)
+        val raw = runCatching {
+            val detail = json.parseToJsonElement(body).jsonObject["detail"]
+            if (detail == null) {
+                body
+            } else {
+                // FastAPI 422 的 detail 会带上提交值（input 子项），可能是密码或令牌；
+                // 按键名猜不可靠，整棵 input 子树一律替换，日志只保留字段形状。
+                redactDetailInputs(detail).toString()
+            }
+        }.getOrNull() ?: body
+        return SecretMask.mask(raw).trim('"').take(400)
     }
 
     companion object {
