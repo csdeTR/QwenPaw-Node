@@ -6,6 +6,9 @@ QwenPaw Node 的语言与 APK 资源解耦：简体中文编译进应用，英�
 - `index.json`：应用「设置 → 界面语言 → 下载语言包」读取的目录。
 - `*.json`：语言包本体，格式与校验规则见 [docs/language-packs.md](../docs/language-packs.md)。
 
+截至 2026-12-22，`index.json` 的 `packs` 为空，尚未收录公开语言包；
+应用内「下载语言包」列表没有条目时，可从文件导入语言包。
+
 新增语言包：
 
 1. 以简体中文为基线准备 `strings` 与 `plurals`，键名取自

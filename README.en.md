@@ -33,7 +33,7 @@ This project continues to be maintained normally. The original condition for end
 **Download**: installers are on [GitHub Releases](https://github.com/csdeTR/QwenPaw-Node/releases) and [Gitee Releases](https://gitee.com/csdetr/QwenPaw-Node/releases). Each release has two voice variants, each split into four CPU architectures, for eight APKs in total:
 
 - **Standard**: choose between on-device recognition and server-side transcription; on-device recognition is the default (the model is about 150 MB and downloaded on demand).
-- **`-no-sherpa`**: server-side transcription only, about 7–8 MB.
+- **`-no-sherpa`**: server-side transcription only, about 15–18 MB.
 
 The two variants share a package name, so they can replace each other on upgrade but cannot be installed side by side. `arm64-v8a` covers most phones released since 2019; `x86_64` is for emulators. The app requires Android 8.0 or later. See [Voice input](docs/guide/voice.md) in the user guide for the differences between variants, and [FAQ](docs/guide/faq.md) for what happens when the wrong architecture is installed.
 
@@ -50,6 +50,7 @@ See [First connection](docs/guide/connect.md) in the user guide for the full con
 - **Input**: multi-select attachments with image thumbnails in the composer, preview and removal; multiple attachments are sent as one user message; other files support text, Markdown, CSV and PDF preview plus download; `/` slash commands, voice input, model switching, thinking effort, and full-screen input.
 - **Agent collaboration**: tool-call approvals, unread inbox summary, scheduled task run history, and full-text chat search (requires the companion plugin).
 - **Server management**: usage statistics, models and providers, skills, MCP, extension marketplace, environment variables, tool execution mode, workspace directories, and run logs.
+- **Community**: a Community entry under Console → Extensions; browse questions, works, and official announcements with search, type and sort filters, linked resources, and comments; after signing in to a community account you can like, favorite, comment with images, and publish, with drafts stored on the server; posts created with the web rich-text editor are read-only on mobile.
 - **Workspace and development**: browse, preview, download, upload, and edit files; local terminal, Bridge relay (requires companion plugin v0.4.0), and direct SSH, reachable from the top of the chat list, with multiple tabs, tab renaming, shell selection, pinch to change font size, and a key bar; the session stays in the notification bar when backgrounded and can be stopped there; switching server instances asks for confirmation; Git changes, staging, commits, and history.
 - **SSH tunnel**: each server address can be direct or an SSH tunnel with its own SSH host, port, user, authentication, and remote QwenPaw address; selecting it starts local forwarding (`ssh -L` equivalent), falling back along the address list on failure, with only one tunnel kept alive. The local listen address is configurable (default `127.0.0.1`; choosing `0.0.0.0` requires a 5-second risk confirmation), and while the tunnel runs a browser can open `http://listen-address:local-port` for the QwenPaw console. After 300 seconds in the background with no monitored conversation, the app reminds you to disconnect via the notification button or by clearing QwenPaw Node from the recents screen; the long-press "Disconnect tunnel" shortcut is also available.
 - **Multiple instances**: save multiple servers; a single instance can also have multiple addresses and switch between them automatically based on the network.
@@ -84,7 +85,7 @@ The following limitations apply to the current release:
 
 The client supports a UI language picker, and all UI text lives in resource files.
 
-The APK includes Simplified Chinese and English: Chinese is compiled into resources, while English ships as a bundled language pack. Other languages come as language packs downloaded from the repository's `language-packs/` directory or imported from a file under Settings → Interface language; packs match by resource name and fall back to Chinese for missing keys. Format and validation rules are in [docs/language-packs.md](docs/language-packs.md).
+The APK includes Simplified Chinese and English: Chinese is compiled into resources, while English ships as a bundled language pack. Other languages come as language packs downloaded from the repository's `language-packs/` directory or imported from a file under Settings → Interface language; the repository does not publish any packs yet, so import from a file while the download list is empty. Packs match by resource name and fall back to Chinese for missing keys. Format and validation rules are in [docs/language-packs.md](docs/language-packs.md).
 
 Simplified Chinese is maintained by the author; English is adapted from the upstream web console's official English copy, and community packs for other languages carry no guarantee of consistent terminology.
 
