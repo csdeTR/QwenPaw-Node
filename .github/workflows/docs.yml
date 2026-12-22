@@ -58,6 +58,9 @@ jobs:
 
   deploy:
     needs: build
+    # pull_request 只做构建检查，不上传 Pages：fork 的 PR 没有 Pages 写权限，
+    # 也避免未合并的文档提前覆盖线上站点。
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

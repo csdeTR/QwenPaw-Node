@@ -37,6 +37,20 @@ jobs:
         with:
           ref: ${{ inputs.tag || github.ref_name }}
 
+      # tag 与 versionName 是两处独立维护的值。只校验 tag 格式或只看构建成功，
+      # 会把 v1.0.6 的包挂到 v1.0.7 的 Release 下；这里先让两者对上再继续。
+      - name: 校验 versionName 与 tag
+        run: |
+          VERSION_NAME=$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          if [ -z "$VERSION_NAME" ]; then
+            echo "::error::无法从 app/build.gradle.kts 读取 versionName"
+            exit 1
+          fi
+          if [ "v$VERSION_NAME" != "$TAG" ]; then
+            echo "::error::versionName 为 $VERSION_NAME，但发布 tag 是 $TAG"
+            exit 1
+          fi
+
       - name: 设置 JDK 21
         uses: actions/setup-java@v4
         with:
@@ -101,6 +115,16 @@ jobs:
             echo "::error title=Gradle 失败::$(printf '%s' "$MSG" | cut -c1-1200)"
           fi
           exit "$code"
+
+      # R8 映射是排查线上崩溃的必要材料，但不随 Release 公开。
+      # GitHub Actions 的 artifact 默认仅仓库成员可见，保留 90 天。
+      - name: 上传混淆映射
+        uses: actions/upload-artifact@v4
+        with:
+          name: mapping-${{ env.TAG }}
+          path: app/build/outputs/mapping/*Release/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
 
       # 加了 flavor 之后产物落在 apk/<flavor>/release/，不再是 apk/release/。
       - name: 校验签名有效
@@ -176,12 +200,20 @@ jobs:
       # 正文缺一段比发出去的说明与代码对不上更难发现。
       - name: 拼装 Release 正文
         run: |
-          FIRST=$(grep -m1 '^## ' CHANGELOG.md)
-          if [[ "$FIRST" != "## ${TAG}" && "$FIRST" != "## ${TAG} "* ]]; then
-            echo "::error::CHANGELOG 首个版本小节是「$FIRST」，与 tag ${TAG} 不一致"
+          # 按 tag 在全文定位，不假设它在第一个小节：CHANGELOG 顶部可能还有
+          # 「未发布」，后置版本（补发旧 tag）也必须能抽到自己的段落。
+          if ! awk -v tag="$TAG" '
+            index($0, "## " tag " ") == 1 || $0 == "## " tag { found=1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > /tmp/release-notes.md; then
+            echo "::error::读取 CHANGELOG.md 失败"
             exit 1
           fi
-          sed '1,/^## /d' CHANGELOG.md | sed '/^## /,$d' | sed '1d' > /tmp/release-notes.md
+          if ! grep -qE "^## ${TAG}([[:space:]]|$)" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md 中没有 ${TAG} 小节"
+            exit 1
+          fi
           if [ ! -s /tmp/release-notes.md ]; then
             echo "::error::CHANGELOG.md 的 ${TAG} 小节为空"
             exit 1

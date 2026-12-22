@@ -135,8 +135,23 @@ jobs:
       - name: 启用 Gradle 缓存
         uses: gradle/actions/setup-gradle@v4
 
-      - name: 渲染截图测试
+      # 仓库不保存参考图，CI 也没有可对比的基线，validate 在 runner 上必然失败。
+      # 这里只做「所有 @PreviewTest 都能渲染」的冒烟检查，视觉回归由本机
+      # ./gradlew :app:validateFullDebugScreenshotTest 负责。
+      - name: 渲染截图（冒烟）
         run: ./gradlew :app:updateFullDebugScreenshotTest --stacktrace
+
+      - name: 上传渲染截图与测试报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-smoke
+          path: |
+            app/src/screenshotTestFullDebug/reference
+            app/build/reports/screenshotTest
+            app/build/test-results/updateFullDebugScreenshotTest
+          if-no-files-found: warn
+          retention-days: 14
 
   release-build:
     runs-on: ubuntu-latest
