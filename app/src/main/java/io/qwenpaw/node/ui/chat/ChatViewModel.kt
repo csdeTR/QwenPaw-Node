@@ -34,6 +34,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -820,9 +821,13 @@ class ChatViewModel(
      */
     fun refreshCommands() {
         val conn = currentConnection ?: return
+        val generation = bindGeneration
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { api.availableCommands(conn) } }
-                .onSuccess { list -> _state.update { it.copy(slashCommands = list) } }
+                .onSuccess { list ->
+                    if (generation != bindGeneration) return@onSuccess
+                    _state.update { it.copy(slashCommands = list) }
+                }
         }
     }
 
@@ -1406,11 +1411,13 @@ class ChatViewModel(
     fun refreshModels() {
         val conn = currentConnection ?: return
         val backend = _state.value.agentBackend
+        val generation = bindGeneration
         scope.launch {
             if (backend != "qwenpaw") {
                 runCatching {
                     withContext(Dispatchers.IO) { api.harnessModels(conn, backend) }
                 }.onSuccess { view ->
+                    if (generation != bindGeneration) return@onSuccess
                     val choices = harnessModelChoices(view)
                     _state.update {
                         it.copy(
@@ -1422,6 +1429,7 @@ class ChatViewModel(
                         )
                     }
                 }.onFailure { e ->
+                    if (generation != bindGeneration) return@onFailure
                     // 不静默回落到全局模型：那些模型在第三方后端上不可用。
                     _state.update { it.copy(modelChoices = emptyList(), error = friendly(e)) }
                 }
@@ -1429,11 +1437,15 @@ class ChatViewModel(
             }
             runCatching { withContext(Dispatchers.IO) { api.providers(conn) } }
                 .onSuccess { providers ->
+                    if (generation != bindGeneration) return@onSuccess
                     // 合并规则与「设置 → 模型与提供商」同源，见 modelChoicesOf 的注释。
                     val choices = io.qwenpaw.node.ui.settings.modelChoicesOf(providers)
                     _state.update { it.copy(modelChoices = choices) }
                 }
-                .onFailure { e -> _state.update { it.copy(error = friendly(e)) } }
+                .onFailure { e ->
+                    if (generation != bindGeneration) return@onFailure
+                    _state.update { it.copy(error = friendly(e)) }
+                }
         }
     }
 
@@ -1449,6 +1461,9 @@ class ChatViewModel(
         val conn = currentConnection ?: return
         val chatId = _state.value.currentChatId ?: return
         val backend = _state.value.agentBackend
+        val generation = bindGeneration
+        fun stillOwner() =
+            generation == bindGeneration && _state.value.currentChatId == chatId
         if (backend != "qwenpaw") {
             val target = model?.takeIf { it.isNotBlank() }
                 ?: providerId?.takeIf { it.isNotBlank() }
@@ -1459,12 +1474,14 @@ class ChatViewModel(
                         api.setAgentBackendSettings(conn, agentId, target, null)
                     }
                 }.onSuccess {
+                    if (!stillOwner()) return@onSuccess
                     val label = _state.value.modelChoices
                         .firstOrNull { it.modelId == target }
                         ?.modelName
                         ?: target
                     _state.update { it.copy(currentModelLabel = label, error = null) }
                 }.onFailure { e ->
+                    if (!stillOwner()) return@onFailure
                     _state.update { it.copy(error = friendly(e)) }
                 }
             }
@@ -1485,6 +1502,7 @@ class ChatViewModel(
                     api.setChatModel(conn, chatId, p, m)
                 }
             }.onSuccess { view ->
+                if (!stillOwner()) return@onSuccess
                 _state.update {
                     it.copy(
                         thinking = view,
@@ -1495,6 +1513,7 @@ class ChatViewModel(
                     )
                 }
             }.onFailure { e ->
+                if (!stillOwner()) return@onFailure
                 _state.update { it.copy(error = friendly(e)) }
             }
         }
@@ -1505,9 +1524,11 @@ class ChatViewModel(
     /** 读取智能体信息（名称与审批模式）。`approvalLevel` 是智能体级配置。 */
     fun refreshAgent(agentId: String) {
         val conn = currentConnection ?: return
+        val generation = bindGeneration
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { api.agent(conn, agentId) } }
                 .onSuccess { profile ->
+                    if (generation != bindGeneration) return@onSuccess
                     _state.update {
                         it.copy(
                             agentName = profile.name,
@@ -1548,10 +1569,12 @@ class ChatViewModel(
     fun refreshProjectDir() {
         val conn = currentConnection ?: return
         val chatId = _state.value.currentChatId
+        val generation = bindGeneration
         scope.launch {
             if (chatId.isNullOrBlank()) {
                 val pending = _state.value.pendingProjectDirs.firstOrNull()
                 if (pending != null) {
+                    if (generation != bindGeneration) return@launch
                     _state.update {
                         it.copy(
                             projectDir = ProjectDirDto(
@@ -1591,6 +1614,8 @@ class ChatViewModel(
                     runCatching { api.projectDirectory(conn) }.getOrNull()
                 }
             }
+            if (generation != bindGeneration) return@launch
+            if (!chatId.isNullOrBlank() && _state.value.currentChatId != chatId) return@launch
             _state.update {
                 it.copy(
                     projectDir = dir,
@@ -1734,7 +1759,8 @@ class ChatViewModel(
         _state.update { it.copy(workspacePickerBusy = true, workspacePickerError = null) }
         var agentSynced = false
         return try {
-            withContext(Dispatchers.IO) {
+            // 两步写入一旦开始就完成，避免页面退出把会话覆盖留在半写状态。
+            withContext(Dispatchers.IO + NonCancellable) {
                 if (syncToAgent) {
                     if (normalized.isEmpty()) {
                         api.resetProjectDirs(conn)
@@ -1792,6 +1818,8 @@ class ChatViewModel(
                 )
             }
             false
+        } finally {
+            _state.update { it.copy(workspacePickerBusy = false) }
         }
     }
 
@@ -1801,7 +1829,7 @@ class ChatViewModel(
         val chatId = _state.value.currentChatId
         _state.update { it.copy(workspacePickerBusy = true, workspacePickerError = null) }
         return try {
-            withContext(Dispatchers.IO) {
+            withContext(Dispatchers.IO + NonCancellable) {
                 if (!chatId.isNullOrBlank()) api.clearChatProjectDirs(conn, chatId)
             }
             _state.update {
@@ -1821,6 +1849,8 @@ class ChatViewModel(
                 it.copy(workspacePickerBusy = false, workspacePickerError = friendly(e))
             }
             false
+        } finally {
+            _state.update { it.copy(workspacePickerBusy = false) }
         }
     }
 
@@ -1938,12 +1968,17 @@ class ChatViewModel(
     fun setThinking(level: String, budgetTokens: Long? = null) {
         val conn = currentConnection ?: return
         val chatId = _state.value.currentChatId ?: return
+        val generation = bindGeneration
+        fun stillOwner() =
+            generation == bindGeneration && _state.value.currentChatId == chatId
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) { api.setChatThinking(conn, chatId, level, budgetTokens) }
             }.onSuccess { view ->
+                if (!stillOwner()) return@onSuccess
                 _state.update { it.copy(thinking = view, error = null) }
             }.onFailure { e ->
+                if (!stillOwner()) return@onFailure
                 val msg = if (e is ApiException && e.code == 422) {
                     Texts.get(R.string.chatvm_thinking_unsupported)
                 } else {
@@ -2019,9 +2054,11 @@ class ChatViewModel(
      */
     private fun refreshOffloadPolicy() {
         val conn = currentConnection ?: return
+        val generation = bindGeneration
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { api.offloadPolicy(conn) } }
                 .onSuccess { policy ->
+                    if (generation != bindGeneration) return@onSuccess
                     _state.update { it.copy(offloadAction = policy.defaultAction) }
                 }
         }
@@ -2140,10 +2177,15 @@ class ChatViewModel(
                     currentChatGroupId = chat?.groupId ?: it.currentChatGroupId,
                 )
             }
+            // 列表刷新会走这条捷径；bind 已停掉轮询与流，这里必须补回，
+            // 否则同一个对话看起来仍在生成却不再更新。
+            if (_state.value.running) attachRunningStream(chatId)
+            startPolling()
             return
         }
         streamJob?.cancel()
         openJob?.cancel()
+        closeToolStream()
         val generation = bindGeneration
         val ownerChatId = chatId
         fun stillCurrent(): Boolean =
@@ -2731,10 +2773,14 @@ class ChatViewModel(
             _state.update { it.copy(error = Texts.get(R.string.chatvm_busy)) }
             return
         }
+        val generation = bindGeneration
+        fun stillOwner() =
+            generation == bindGeneration && _state.value.currentChatId == chatId
         scope.launch {
             val status = runCatching {
                 withContext(Dispatchers.IO) { api.chatSteerStatus(conn, chatId) }
             }.getOrNull()
+            if (!stillOwner()) return@launch
             val turnId = status?.turnId
             if (status == null || !status.canSteer || turnId.isNullOrBlank()) {
                 _state.update { it.copy(error = Texts.get(R.string.chatvm_steer_unavailable)) }
@@ -2747,6 +2793,7 @@ class ChatViewModel(
                     put("text", text)
                 }
             }
+            if (!stillOwner()) return@launch
             accumulator.appendSteer(text, clientId, "submitting")
             _state.update {
                 it.copy(
@@ -2761,6 +2808,7 @@ class ChatViewModel(
                     api.sendChatSteer(conn, chatId, turnId, clientId, content)
                 }
             }.onSuccess { receipt ->
+                if (!stillOwner()) return@onSuccess
                 accumulator.updateSteerStatus(
                     clientId,
                     receipt.status.ifBlank { "accepted" },
@@ -2768,6 +2816,7 @@ class ChatViewModel(
                 )
                 _state.update { it.copy(messages = mergedMessages()) }
             }.onFailure { e ->
+                if (!stillOwner()) return@onFailure
                 val rejected = (e as? ApiException)?.code?.let { it in 400..499 } == true
                 accumulator.updateSteerStatus(clientId, if (rejected) "failed" else "unknown")
                 _state.update {
@@ -3515,9 +3564,14 @@ class ChatViewModel(
         val sessionId = _state.value.currentSessionId
         if (sessionId.isBlank()) return
         closeToolStream()
+        val generation = bindGeneration
+        val ownerChatId = _state.value.currentChatId
+        fun stillCurrent() =
+            generation == bindGeneration && _state.value.currentChatId == ownerChatId
         toolStreamJob = scope.launch {
             runCatching {
                 toolStreamClient.open(conn, sessionId, toolCallId).collect { event ->
+                    if (!stillCurrent()) throw CancellationException("stale tool stream")
                     when (event) {
                         is io.qwenpaw.node.data.stream.ToolStreamEvent.Chunk ->
                             _state.update { s ->
@@ -3529,10 +3583,12 @@ class ChatViewModel(
                     }
                 }
             }
+            if (!stillCurrent()) return@launch
             // 结束（含断流）后用 /output 拉权威结果替换实时内容。
             runCatching {
                 withContext(Dispatchers.IO) { api.toolCallOutput(conn, sessionId, toolCallId) }
             }.onSuccess { output ->
+                if (!stillCurrent()) return@onSuccess
                 val text = output.content.mapNotNull { block: kotlinx.serialization.json.JsonElement ->
                     runCatching {
                         (block as? kotlinx.serialization.json.JsonObject)

@@ -1133,6 +1133,8 @@ class AppViewModel(
         if (repository.activeId.value == instance.id) {
             bind(instance)
             chatViewModel.refreshChats()
+            // bind 会停掉流与轮询；同一对话不会重新 openChat，必须主动重载一次当前对话。
+            chatViewModel.refreshCurrent()
         }
     }
 
