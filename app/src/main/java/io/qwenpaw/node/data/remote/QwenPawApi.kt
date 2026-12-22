@@ -5033,6 +5033,92 @@ class QwenPawApi(
             request(conn, "GET", "/api/community/posts/${encodeSegment(postId)}/resources"),
         ).jsonObject
 
+    /** `POST /api/community/posts/{id}/interactions/{action}`，action 为 like/favorite。 */
+    fun communityInteractPost(
+        conn: Connection,
+        postId: String,
+        action: String,
+        accountId: String,
+    ): JsonObject =
+        json.parseToJsonElement(
+            request(
+                conn,
+                "POST",
+                "/api/community/posts/${encodeSegment(postId)}/interactions/${encodeSegment(action)}",
+                buildJsonObject { put("account_id", accountId) },
+            ),
+        ).jsonObject
+
+    /** `POST /api/community/comments/{id}/like`。 */
+    fun communityLikeComment(
+        conn: Connection,
+        commentId: String,
+        accountId: String,
+    ): JsonObject =
+        json.parseToJsonElement(
+            request(
+                conn,
+                "POST",
+                "/api/community/comments/${encodeSegment(commentId)}/like",
+                buildJsonObject { put("account_id", accountId) },
+            ),
+        ).jsonObject
+
+    /** `POST /api/community/posts/{postId}/comments/{commentId}/accept`。 */
+    fun communityAcceptComment(
+        conn: Connection,
+        postId: String,
+        commentId: String,
+        accountId: String,
+    ): JsonObject =
+        json.parseToJsonElement(
+            request(
+                conn,
+                "POST",
+                "/api/community/posts/${encodeSegment(postId)}/comments/${encodeSegment(commentId)}/accept",
+                buildJsonObject { put("account_id", accountId) },
+            ),
+        ).jsonObject
+
+    /** `DELETE /api/community/posts/{postId}/comments/{commentId}/accept`。 */
+    fun communityUnacceptComment(
+        conn: Connection,
+        postId: String,
+        commentId: String,
+        accountId: String,
+    ): JsonObject =
+        json.parseToJsonElement(
+            request(
+                conn,
+                "DELETE",
+                "/api/community/posts/${encodeSegment(postId)}/comments/${encodeSegment(commentId)}/accept",
+                buildJsonObject { put("account_id", accountId) },
+            ),
+        ).jsonObject
+
+    /** `POST /api/community/posts/{id}/comments`，kind 为 comment/answer。 */
+    fun communityPostComment(
+        conn: Connection,
+        postId: String,
+        accountId: String,
+        content: String,
+        kind: String,
+        parentId: String? = null,
+    ): JsonObject =
+        json.parseToJsonElement(
+            request(
+                conn,
+                "POST",
+                "/api/community/posts/${encodeSegment(postId)}/comments",
+                buildJsonObject {
+                    put("account_id", accountId)
+                    put("content", content)
+                    put("kind", kind)
+                    parentId?.takeIf { it.isNotBlank() }?.let { put("parent_id", it) }
+                },
+            ),
+        ).jsonObject
+
     /** `GET /api/community/connection`，社区账号与同步状态。 */
     fun communityConnection(conn: Connection): JsonObject =
         json.parseToJsonElement(

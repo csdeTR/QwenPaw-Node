@@ -41,6 +41,15 @@ private fun actions() = CommunityActions(
     setCommentsKind = {},
     consumeNotice = {},
     openUrl = {},
+    togglePostLike = {},
+    togglePostFavorite = {},
+    toggleCommentLike = {},
+    toggleCommentAccept = {},
+    setCommentDraft = {},
+    setCommentKind = {},
+    replyTo = { _, _ -> },
+    cancelReply = {},
+    submitComment = {},
 )
 
 private fun post(id: String, title: String, summary: String, type: String): JsonObject =
@@ -66,6 +75,7 @@ private val connected = CommunityConnectionInfo(
     syncEnabled = true,
     savedAccount = "alice",
     passwordSaved = true,
+    accountId = "a1",
     accountName = "Alice",
     lastError = null,
 )
@@ -124,8 +134,10 @@ fun CommunityDetailPreview() {
                     put("article_type_label", "问题求助")
                     put("author_name", "开发者")
                     put("body_text", "最近在用视频模型做人物行走镜头，背景一直往后退。\n\n把镜头跟随删掉、改成固定机位侧面行走后，脚下打滑少了很多。需要的是一段可复用的做法说明。")
-                    put("like_count", 12)
-                    put("favorite_count", 3)
+                    put("liked", true)
+                    put("favorited", true)
+                    put("like_count", 13)
+                    put("favorite_count", 4)
                     put("comment_count", 2)
                     put("view_count", 128)
                 },
@@ -147,6 +159,8 @@ fun CommunityDetailPreview() {
                             put("content", "先别让镜头跟拍，把它拆成固定机位的侧面行走，背景保持静止。")
                             put("author_name", "oc***")
                             put("accepted", true)
+                            put("liked", true)
+                            put("like_count", 3)
                         },
                         buildJsonObject {
                             put("id", "c2")
@@ -183,6 +197,7 @@ fun CommunityAccountPreview() {
                     syncEnabled = false,
                     savedAccount = "alice",
                     passwordSaved = false,
+                    accountId = null,
                     accountName = null,
                     lastError = null,
                 ),

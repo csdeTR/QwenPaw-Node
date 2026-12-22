@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -38,6 +39,7 @@ data class CommunityConnectionInfo(
     val syncEnabled: Boolean,
     val savedAccount: String,
     val passwordSaved: Boolean,
+    val accountId: String?,
     val accountName: String?,
     val lastError: String?,
 ) {
@@ -53,6 +55,7 @@ data class CommunityConnectionInfo(
                 syncEnabled = json.bool("sync_enabled"),
                 savedAccount = json.str("saved_account"),
                 passwordSaved = json.bool("password_saved"),
+                accountId = account?.str("id")?.takeIf { it.isNotBlank() },
                 accountName = account?.str("display_name")?.takeIf { it.isNotBlank() }
                     ?: account?.str("id")?.takeIf { it.isNotBlank() },
                 lastError = json.str("last_error").takeIf { it.isNotBlank() },
@@ -90,6 +93,12 @@ data class CommunityUiState(
     val accountOpen: Boolean = false,
     val authBusy: Boolean = false,
     val notice: String? = null,
+    val interactionBusyKey: String? = null,
+    val commentDraft: String = "",
+    val commentKind: String = "comment",
+    val replyToId: String? = null,
+    val replyToName: String? = null,
+    val commentSubmitting: Boolean = false,
 ) {
     val hasMore: Boolean get() = posts.size < total
     val hasMoreComments: Boolean get() = comments.size < commentsTotal
@@ -480,6 +489,245 @@ class CommunityViewModel(
         }
     }
 
+    fun setCommentDraft(value: String) {
+        _state.update { it.copy(commentDraft = value) }
+    }
+
+    fun setCommentKind(value: String) {
+        _state.update {
+            it.copy(
+                commentKind = value,
+                replyToId = if (value == "answer") null else it.replyToId,
+                replyToName = if (value == "answer") null else it.replyToName,
+            )
+        }
+    }
+
+    fun replyTo(commentId: String, authorName: String) {
+        _state.update {
+            it.copy(
+                commentKind = "comment",
+                replyToId = commentId,
+                replyToName = authorName,
+            )
+        }
+    }
+
+    fun cancelReply() {
+        _state.update { it.copy(replyToId = null, replyToName = null) }
+    }
+
+    fun submitComment() {
+        val postId = currentPostId ?: return
+        val accountId = requireAccount() ?: return
+        val current = _state.value
+        if (current.commentSubmitting) return
+        val text = current.commentDraft.trim()
+        if (text.isEmpty()) {
+            _state.update { it.copy(notice = Texts.get(R.string.community_comment_empty)) }
+            return
+        }
+        if (text.length > MAX_COMMENT_LENGTH) {
+            _state.update { it.copy(notice = Texts.get(R.string.community_comment_too_long)) }
+            return
+        }
+        val conn = connection() ?: return
+        val kind = if (current.replyToId != null) "comment" else current.commentKind
+        val parentId = current.replyToId
+        _state.update { it.copy(commentSubmitting = true) }
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    api.communityPostComment(
+                        conn = conn,
+                        postId = postId,
+                        accountId = accountId,
+                        content = text,
+                        kind = kind,
+                        parentId = parentId,
+                    )
+                }
+            }.onSuccess {
+                _state.update {
+                    it.copy(
+                        commentSubmitting = false,
+                        commentDraft = "",
+                        commentKind = "comment",
+                        replyToId = null,
+                        replyToName = null,
+                        notice = Texts.get(R.string.community_comment_posted),
+                    )
+                }
+                loadComments(postId, page = 1, append = false)
+                refreshDetail(postId)
+            }.onFailure { e ->
+                _state.update {
+                    it.copy(
+                        commentSubmitting = false,
+                        notice = actionError(e),
+                    )
+                }
+            }
+        }
+    }
+
+    fun togglePostLike() {
+        val postId = currentPostId ?: return
+        val detail = _state.value.detail ?: return
+        val accountId = requireAccount() ?: return
+        interactPost(postId, "post-like", detail, "liked", "like_count") {
+            api.communityInteractPost(it, postId, "like", accountId)
+        }
+    }
+
+    fun togglePostFavorite() {
+        val postId = currentPostId ?: return
+        val detail = _state.value.detail ?: return
+        val accountId = requireAccount() ?: return
+        interactPost(postId, "post-favorite", detail, "favorited", "favorite_count") {
+            api.communityInteractPost(it, postId, "favorite", accountId)
+        }
+    }
+
+    private fun interactPost(
+        postId: String,
+        busyKey: String,
+        detail: JsonObject,
+        flag: String,
+        countKey: String,
+        call: (Connection) -> JsonObject,
+    ) {
+        if (_state.value.interactionBusyKey != null) return
+        val conn = connection() ?: return
+        val active = detail.bool(flag)
+        val count = detail.int(countKey)
+        val optimistic = detail
+            .withBool(flag, !active)
+            .withInt(countKey, count + if (active) -1 else 1)
+        _state.update { it.copy(detail = optimistic, interactionBusyKey = busyKey) }
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { call(conn) } }
+                .onSuccess { refreshDetail(postId) }
+                .onFailure { e ->
+                    _state.update { state ->
+                        state.copy(
+                            detail = if (currentPostId == postId) detail else state.detail,
+                            interactionBusyKey = null,
+                            notice = actionError(e),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun toggleCommentLike(commentId: String) {
+        val accountId = requireAccount() ?: return
+        if (_state.value.interactionBusyKey != null) return
+        val conn = connection() ?: return
+        val comment = _state.value.comments.firstOrNull {
+            (it as? JsonObject)?.str("id") == commentId
+        }?.jsonObject ?: return
+        val active = comment.bool("liked")
+        val count = comment.int("like_count")
+        val optimistic = comment
+            .withBool("liked", !active)
+            .withInt("like_count", count + if (active) -1 else 1)
+        _state.update {
+            it.copy(
+                comments = replaceComment(it.comments, commentId, optimistic),
+                interactionBusyKey = "comment-like:$commentId",
+            )
+        }
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    api.communityLikeComment(conn, commentId, accountId)
+                }
+            }.onSuccess {
+                _state.update { it.copy(interactionBusyKey = null) }
+            }.onFailure { e ->
+                _state.update {
+                    it.copy(
+                        comments = replaceComment(it.comments, commentId, comment),
+                        interactionBusyKey = null,
+                        notice = actionError(e),
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleCommentAccept(commentId: String) {
+        val postId = currentPostId ?: return
+        val accountId = requireAccount() ?: return
+        if (_state.value.interactionBusyKey != null) return
+        val conn = connection() ?: return
+        val comment = _state.value.comments.firstOrNull {
+            (it as? JsonObject)?.str("id") == commentId
+        }?.jsonObject ?: return
+        val accepted = comment.bool("accepted")
+        val optimistic = comment.withBool("accepted", !accepted)
+        _state.update {
+            it.copy(
+                comments = replaceComment(it.comments, commentId, optimistic),
+                interactionBusyKey = "accept:$commentId",
+            )
+        }
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    if (accepted) {
+                        api.communityUnacceptComment(conn, postId, commentId, accountId)
+                    } else {
+                        api.communityAcceptComment(conn, postId, commentId, accountId)
+                    }
+                }
+            }.onSuccess {
+                _state.update { it.copy(interactionBusyKey = null) }
+                refreshDetail(postId)
+                loadComments(postId, page = 1, append = false)
+            }.onFailure { e ->
+                _state.update {
+                    it.copy(
+                        comments = replaceComment(it.comments, commentId, comment),
+                        interactionBusyKey = null,
+                        notice = actionError(e),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun refreshDetail(postId: String) {
+        val conn = connection() ?: return
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { api.communityPost(conn, postId) }
+            }.onSuccess { json ->
+                if (currentPostId == postId) {
+                    _state.update { it.copy(detail = json, interactionBusyKey = null) }
+                }
+            }.onFailure {
+                _state.update { it.copy(interactionBusyKey = null) }
+            }
+        }
+    }
+
+    private fun requireAccount(): String? {
+        val accountId = _state.value.connection?.accountId
+        if (accountId.isNullOrBlank()) {
+            _state.update {
+                it.copy(
+                    notice = Texts.get(R.string.community_login_required),
+                    accountOpen = true,
+                )
+            }
+            refreshConnection()
+            return null
+        }
+        return accountId
+    }
+
     fun consumeNotice() {
         _state.update { it.copy(notice = null) }
     }
@@ -506,3 +754,24 @@ private fun JsonObject.str(key: String): String =
 
 private fun JsonObject.bool(key: String): Boolean =
     this[key]?.jsonPrimitive?.booleanOrNull ?: false
+
+private fun JsonObject.int(key: String): Int =
+    this[key]?.jsonPrimitive?.intOrNull ?: 0
+
+private fun JsonObject.withBool(key: String, value: Boolean): JsonObject =
+    JsonObject(this + (key to JsonPrimitive(value)))
+
+private fun JsonObject.withInt(key: String, value: Int): JsonObject =
+    JsonObject(this + (key to JsonPrimitive(value)))
+
+private fun replaceComment(
+    comments: JsonArray,
+    commentId: String,
+    replacement: JsonObject,
+): JsonArray = JsonArray(
+    comments.map { element ->
+        if ((element as? JsonObject)?.str("id") == commentId) replacement else element
+    },
+)
+
+private const val MAX_COMMENT_LENGTH = 65536

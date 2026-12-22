@@ -54,6 +54,7 @@ import io.qwenpaw.node.ui.settings.Chip
 import io.qwenpaw.node.ui.theme.QwenIcons
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -79,6 +80,15 @@ data class CommunityActions(
     val setCommentsKind: (String) -> Unit,
     val consumeNotice: () -> Unit,
     val openUrl: (String) -> Unit,
+    val togglePostLike: () -> Unit,
+    val togglePostFavorite: () -> Unit,
+    val toggleCommentLike: (String) -> Unit,
+    val toggleCommentAccept: (String) -> Unit,
+    val setCommentDraft: (String) -> Unit,
+    val setCommentKind: (String) -> Unit,
+    val replyTo: (String, String) -> Unit,
+    val cancelReply: () -> Unit,
+    val submitComment: () -> Unit,
 )
 
 private val postTypeOptions = listOf(
@@ -202,6 +212,12 @@ fun CommunityScreen(
                             commentsLoadingMore = view.commentsLoadingMore,
                             hasMoreComments = view.comments.size < view.commentsTotal,
                             commentsError = view.commentsError,
+                            commentDraft = state.commentDraft,
+                            commentKind = state.commentKind,
+                            replyToName = state.replyToName,
+                            commentSubmitting = state.commentSubmitting,
+                            interactionBusyKey = state.interactionBusyKey,
+                            actions = actions,
                             onSetCommentsKind = actions.setCommentsKind,
                             onLoadMoreComments = actions.loadMoreComments,
                             onOpenResource = openResource,
@@ -435,6 +451,12 @@ private fun DetailContent(
     commentsLoadingMore: Boolean,
     hasMoreComments: Boolean,
     commentsError: String?,
+    commentDraft: String,
+    commentKind: String,
+    replyToName: String?,
+    commentSubmitting: Boolean,
+    interactionBusyKey: String?,
+    actions: CommunityActions,
     onSetCommentsKind: (String) -> Unit,
     onLoadMoreComments: () -> Unit,
     onOpenResource: (String) -> Unit,
@@ -471,6 +493,39 @@ private fun DetailContent(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            val liked = detail.bool("liked")
+            val favorited = detail.bool("favorited")
+            TextButton(
+                onClick = actions.togglePostLike,
+                enabled = interactionBusyKey == null,
+            ) {
+                Text(
+                    stringResource(
+                        if (liked) R.string.community_liked else R.string.community_like,
+                        detail.int("like_count"),
+                    ),
+                )
+            }
+            TextButton(
+                onClick = actions.togglePostFavorite,
+                enabled = interactionBusyKey == null,
+            ) {
+                Text(
+                    stringResource(
+                        if (favorited) {
+                            R.string.community_favorited
+                        } else {
+                            R.string.community_favorite
+                        },
+                        detail.int("favorite_count"),
+                    ),
+                )
+            }
+        }
         Spacer(Modifier.height(10.dp))
         SelectionContainer {
             Text(
@@ -558,7 +613,11 @@ private fun DetailContent(
             )
 
             else -> comments.forEach { element ->
-                CommentCard(element.jsonObject)
+                CommentCard(
+                    comment = element.jsonObject,
+                    busy = interactionBusyKey != null,
+                    actions = actions,
+                )
             }
         }
         if (hasMoreComments) {
@@ -574,12 +633,26 @@ private fun DetailContent(
                 }
             }
         }
+        CommentComposer(
+            commentDraft = commentDraft,
+            commentKind = commentKind,
+            replyToName = replyToName,
+            submitting = commentSubmitting,
+            actions = actions,
+        )
         Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
-private fun CommentCard(comment: JsonObject) {
+private fun CommentCard(
+    comment: JsonObject,
+    busy: Boolean,
+    actions: CommunityActions,
+) {
+    val id = comment.str("id")
+    val accepted = comment.bool("accepted")
+    val liked = comment.bool("liked")
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -592,7 +665,7 @@ private fun CommentCard(comment: JsonObject) {
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.weight(1f),
                 )
-                if (comment.str("accepted") == "true") {
+                if (accepted) {
                     Text(
                         text = stringResource(R.string.community_accepted),
                         style = MaterialTheme.typography.labelSmall,
@@ -605,6 +678,118 @@ private fun CommentCard(comment: JsonObject) {
                 text = comment.str("content"),
                 style = MaterialTheme.typography.bodySmall,
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = { actions.toggleCommentLike(id) },
+                    enabled = !busy && id.isNotBlank(),
+                ) {
+                    Text(
+                        stringResource(
+                            if (liked) R.string.community_liked else R.string.community_like,
+                            comment.int("like_count"),
+                        ),
+                    )
+                }
+                TextButton(
+                    onClick = { actions.replyTo(id, comment.str("author_name")) },
+                    enabled = !busy && id.isNotBlank(),
+                ) {
+                    Text(stringResource(R.string.community_reply))
+                }
+                if (comment.str("kind") == "answer") {
+                    TextButton(
+                        onClick = { actions.toggleCommentAccept(id) },
+                        enabled = !busy && id.isNotBlank(),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (accepted) {
+                                    R.string.community_unaccept
+                                } else {
+                                    R.string.community_accept
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentComposer(
+    commentDraft: String,
+    commentKind: String,
+    replyToName: String?,
+    submitting: Boolean,
+    actions: CommunityActions,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp),
+    ) {
+        if (replyToName != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.community_reply_to, replyToName),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = actions.cancelReply) {
+                    Text(stringResource(R.string.community_cancel_reply))
+                }
+            }
+        }
+        OutlinedTextField(
+            value = commentDraft,
+            onValueChange = actions.setCommentDraft,
+            label = { Text(stringResource(R.string.community_comment_hint)) },
+            minLines = 3,
+            maxLines = 6,
+            enabled = !submitting,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf(
+                "comment" to R.string.community_comments_comment,
+                "answer" to R.string.community_comments_answer,
+            ).forEach { (code, label) ->
+                Chip(
+                    text = stringResource(label),
+                    selected = commentKind == code,
+                    onClick = { actions.setCommentKind(code) },
+                )
+            }
+        }
+        Button(
+            onClick = actions.submitComment,
+            enabled = !submitting && commentDraft.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (submitting) {
+                CircularProgressIndicator()
+            } else {
+                Text(
+                    stringResource(
+                        if (commentKind == "answer") {
+                            R.string.community_submit_answer
+                        } else {
+                            R.string.community_submit_comment
+                        },
+                    ),
+                )
+            }
         }
     }
 }
@@ -825,3 +1010,6 @@ private fun JsonObject.str(key: String): String =
 
 private fun JsonObject.int(key: String): Int =
     this[key]?.jsonPrimitive?.intOrNull ?: 0
+
+private fun JsonObject.bool(key: String): Boolean =
+    this[key]?.jsonPrimitive?.booleanOrNull ?: false

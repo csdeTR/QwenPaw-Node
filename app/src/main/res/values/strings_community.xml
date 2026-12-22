@@ -62,4 +62,21 @@
     <string name="community_error_connection_changed">连接状态已变化，请重试</string>
     <string name="community_error_messages_not_configured">当前部署未开通社区消息</string>
     <string name="community_error_invalid_message_type">不支持的消息类型</string>
+    <string name="community_like">赞 %1$d</string>
+    <string name="community_liked">已赞 %1$d</string>
+    <string name="community_favorite">收藏 %1$d</string>
+    <string name="community_favorited">已收藏 %1$d</string>
+    <string name="community_accept">采纳</string>
+    <string name="community_unaccept">取消采纳</string>
+    <string name="community_reply">回复</string>
+    <string name="community_reply_to">回复 @%1$s</string>
+    <string name="community_cancel_reply">取消回复</string>
+    <string name="community_comment_hint">写下你的评论</string>
+    <string name="community_submit_comment">发布评论</string>
+    <string name="community_submit_answer">发布回答</string>
+    <string name="community_login_required">请先登录社区账号后再操作</string>
+    <string name="community_comment_empty">评论内容不能为空</string>
+    <string name="community_comment_too_long">评论内容不能超过 65536 个字符</string>
+    <string name="community_comment_posted">评论已发布</string>
+    <string name="community_action_failed">操作失败，请重试</string>
 </resources>
