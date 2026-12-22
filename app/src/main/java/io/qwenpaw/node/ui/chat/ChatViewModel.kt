@@ -548,6 +548,7 @@ class ChatViewModel(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var streamJob: Job? = null
     private var pollJob: Job? = null
+    private var openJob: Job? = null
     private var currentConnection: Connection? = null
     private var networkOnline: Boolean = true
     /** 待发状态每次由用户发送/确认/丢弃改变时递增，避免旧读库结果回写。 */
@@ -741,6 +742,8 @@ class ChatViewModel(
         streamJob = null
         pollJob?.cancel()
         pollJob = null
+        openJob?.cancel()
+        openJob = null
         saveDebounce?.cancel()
         saveDebounce = null
         searchJob?.cancel()
@@ -2136,6 +2139,11 @@ class ChatViewModel(
             return
         }
         streamJob?.cancel()
+        openJob?.cancel()
+        val generation = bindGeneration
+        val ownerChatId = chatId
+        fun stillCurrent(): Boolean =
+            generation == bindGeneration && _state.value.currentChatId == ownerChatId
         // 重新进入前先把当前视图落一次盘。运行中的对话在服务端历史里是空的，
         // 只靠 finishRun 写缓存的话，切到别的对话再返回就只剩服务端那份空历史。
         //
@@ -2163,12 +2171,14 @@ class ChatViewModel(
             )
         }
 
-        scope.launch {
+        openJob = scope.launch {
             if (!previousId.isNullOrBlank() && previousMessages.isNotEmpty()) {
                 persistMessages(ownerInstanceId, previousId, previousMessages)
             }
+            if (!stillCurrent()) return@launch
             if (chatId.isEmpty()) {
                 // 新对话：不请求历史，直接进入可输入状态。
+                if (!stillCurrent()) return@launch
                 accumulator = StreamAccumulator()
                 historyPrefix = emptyList()
                 _state.update {
@@ -2186,6 +2196,7 @@ class ChatViewModel(
             }
 
             val history = runCatching { withContext(Dispatchers.IO) { api.chat(conn, chatId) } }
+            if (!stillCurrent()) return@launch
             val mapped = history.getOrNull()?.let { HistoryMapper.map(it) }
             val status = history.getOrNull()?.status
             val name = known?.name.orEmpty()
@@ -2253,6 +2264,8 @@ class ChatViewModel(
                     )
                 }
 
+            if (!stillCurrent()) return@launch
+
             if (mapped != null) {
                 // 服务端在对话运行期间不返回历史消息，此时不能把本地视图当成空会话。
                 // 否则刷新、切换对话再返回、进程被杀后重开，都只能看到后续增量，
@@ -2305,6 +2318,9 @@ class ChatViewModel(
                 }
                 if (!decodeFailure) updateLink(LinkState.OFFLINE)
                 // 缓存同样是「已有历史」，之后发消息不能把它冲掉。
+                // 进入新对话前必须重置流式累加器，否则 restorePendingSend 会把
+                // 上一个对话的增量拼进当前视图，造成重复 id 或串台。
+                accumulator = StreamAccumulator()
                 historyPrefix = cachedMessages
                 _state.update {
                     it.copy(
@@ -2467,7 +2483,9 @@ class ChatViewModel(
             return
         }
         scope.launch {
+            val generation = bindGeneration
             val draft = withContext(Dispatchers.IO) { db.chatDao().draft(instanceId, chatId) }
+            if (generation != bindGeneration || _state.value.currentChatId != chatId) return@launch
             val text = draft?.text.orEmpty()
             _state.update { it.copy(draft = text, draftSelection = TextRange(text.length)) }
         }
@@ -2505,6 +2523,7 @@ class ChatViewModel(
 
     private fun beginSend(conn: Connection, trimmed: String, attachments: List<ChatAttachment>) {
         var chatId = _state.value.currentChatId
+        val generation = bindGeneration
         // 先把用户自己要发的内容画到界面上，再去请求网络。
         //
         // 此前这一步发生在 `startRun` 内部，而 `startRun` 之前还要先等 `createChat`
@@ -2526,6 +2545,7 @@ class ChatViewModel(
                         api.createChat(conn, placeholder, sessionId, userId, placeholder = true)
                     }
                 }.getOrElse { e ->
+                    if (generation != bindGeneration) return@launch
                     // 纯文本且请求明确未写出（DNS/连接拒绝等）：撤下回显，改为待发送气泡，
                     // 网络恢复后再确认发送，不产生服务端重复消息。
                     if (attachments.isEmpty() && trimmed.isNotBlank() &&
@@ -2544,6 +2564,7 @@ class ChatViewModel(
                     }
                     return@launch
                 }
+                if (generation != bindGeneration) return@launch
                 chatId = created.id
                 placeholderNames[created.id] = placeholder
                 outputMonitor?.recordEntered(created.id, placeholder)
@@ -2575,6 +2596,10 @@ class ChatViewModel(
         val now = System.currentTimeMillis()
         val pending = PendingOfflineSend(chatId = chatIdKey, text = text, createdAt = now)
         pendingOfflineRevision++
+        // 待发记录会清空输入框；必须先停掉仍在防抖中的草稿写入，否则它稍后会把
+        // 刚清空的草稿重新写回本地，下次进入对话又看到已发送的文字。
+        saveDebounce?.cancel()
+        saveDebounce = null
         _state.update {
             it.copy(
                 pendingOffline = pending,
@@ -2792,6 +2817,19 @@ class ChatViewModel(
             _state.update { it.copy(error = Texts.get(R.string.chatvm_busy)) }
             return
         }
+        // 发送失败时错误气泡前面通常还留着同一段用户回显；重试前一起撤掉，
+        // 否则 send() 会再回显一次，界面上出现两条一模一样的用户消息。
+        val messages = _state.value.messages
+        val at = messages.indexOfFirst { it.id == message.id }
+        if (at > 0) {
+            val previous = messages[at - 1]
+            if (previous.role == io.qwenpaw.node.data.stream.Role.USER &&
+                previous.text == text &&
+                previous.attachments == message.retryAttachments
+            ) {
+                accumulator.rollback(listOf(previous.id))
+            }
+        }
         accumulator.removeError(message.id)
         _state.update {
             it.copy(
@@ -2838,6 +2876,8 @@ class ChatViewModel(
         attachments: List<ChatAttachment>,
         echoed: List<String>,
     ) {
+        val generation = bindGeneration
+        if (_state.value.currentChatId != chatId) return
         val parts = buildList {
             if (text.isNotBlank()) add(api.textPart(text))
             attachments.forEach { attachment ->
@@ -2885,6 +2925,9 @@ class ChatViewModel(
             var failurePhase: SendPhase? = null
             try {
                 streamClient.open(conn, body).collect { event ->
+                    if (generation != bindGeneration || _state.value.currentChatId != chatId) {
+                        return@collect
+                    }
                     when (event) {
                         is ChatEvent.TextDelta -> {
                             accumulator.onDelta(event)
@@ -2978,6 +3021,8 @@ class ChatViewModel(
             }
 
             val hasFailure = failureMessage != null || failureCode != null
+            // 切走对话后，本轮的错误/完成状态不能写进新对话。
+            if (generation != bindGeneration || _state.value.currentChatId != chatId) return@launch
             val queueOffline = hasFailure &&
                 failurePhase == SendPhase.NEVER_SENT &&
                 failureCode == null &&
@@ -3017,7 +3062,12 @@ class ChatViewModel(
      * 完成通知由 [ChatOutputMonitor] 统一处理，这里不再重复发送。
      */
     private fun finishRun(conn: Connection, chatId: String) {
-        cacheMessages(chatId, _state.value.messages)
+        val generation = bindGeneration
+        // 流结束时可能已经切到别的对话；此时 state.messages 属于新对话，
+        // 不能拿它覆盖旧对话的缓存。
+        if (_state.value.currentChatId == chatId) {
+            cacheMessages(chatId, _state.value.messages)
+        }
         // 服务端会在首轮结束后自动生成对话标题，结束后刷新一次列表。
         //
         // 但它的标题生成是 `asyncio.create_task` 起的后台任务，向模型要标题
@@ -3025,12 +3075,14 @@ class ChatViewModel(
         // 因此按「名字是否仍等于占位名」决定要不要再补一次；
         // 补刷新只做一轮，不做轮询，避免为一个展示细节持续打请求。
         scope.launch {
+            if (generation != bindGeneration || _state.value.currentChatId != chatId) return@launch
             val placeholder = placeholderNames[chatId].orEmpty()
             // 列表里查不到这个名字就不作判断：请求失败时「名字没变」是假象，
             // 据此补刷只会白跑一次请求。用户下次打开对话时列表本身还是会刷新。
             var name = chatNameInList(conn, chatId) ?: return@launch
             if (needsTitleRefresh(name, placeholder)) {
                 delay(TITLE_RETRY_DELAY_MS)
+                if (generation != bindGeneration || _state.value.currentChatId != chatId) return@launch
                 name = chatNameInList(conn, chatId) ?: return@launch
             }
             if (!needsTitleRefresh(name, placeholder)) placeholderNames.remove(chatId)
@@ -3043,20 +3095,27 @@ class ChatViewModel(
      * 返回 null 表示这次没拿到结果（请求失败或列表里没有该对话），
      * 与「名字为空」是两件事，调用方据此决定是否继续判断。
      */
-    private suspend fun chatNameInList(conn: Connection, chatId: String): String? =
-        runCatching { withContext(Dispatchers.IO) { api.chats(conn) } }
+    private suspend fun chatNameInList(conn: Connection, chatId: String): String? {
+        val generation = bindGeneration
+        return runCatching { withContext(Dispatchers.IO) { api.chats(conn) } }
             .onSuccess { chats ->
+                if (generation != bindGeneration) return@onSuccess
                 outputMonitor?.onChatsLoaded(chats)
                 _state.update { s ->
                     s.copy(
-                        chats = chats,
-                        currentChatName = chats.firstOrNull { it.id == chatId }?.name ?: s.currentChatName,
+                        chats = orderChats(chats),
+                        currentChatName = if (s.currentChatId == chatId) {
+                            chats.firstOrNull { it.id == chatId }?.name ?: s.currentChatName
+                        } else {
+                            s.currentChatName
+                        },
                     )
                 }
             }
             .getOrNull()
             ?.firstOrNull { it.id == chatId }
             ?.name
+    }
 
     /**
      * 用服务端历史覆盖本地视图。
@@ -3065,8 +3124,10 @@ class ChatViewModel(
      * 本地折叠结果可能缺帧或与落库版本不同，必须对齐一次避免消息丢失。
      */
     private suspend fun reconcileWithServer(conn: Connection, chatId: String) {
+        val generation = bindGeneration
         runCatching { withContext(Dispatchers.IO) { api.chat(conn, chatId) } }
             .onSuccess { history ->
+                if (generation != bindGeneration || _state.value.currentChatId != chatId) return@onSuccess
                 restoreContextUsage(history)
                 val mapped = HistoryMapper.map(history)
                 if (mapped.isNotEmpty()) {
@@ -3112,6 +3173,7 @@ class ChatViewModel(
         )
         accumulator = StreamAccumulator()
         // 历史消息已渲染在界面上，重连只接收后续增量。
+        val generation = bindGeneration
         streamJob?.cancel()
         streamJob = scope.launch {
             io.qwenpaw.node.log.RunLog.d(
@@ -3122,6 +3184,9 @@ class ChatViewModel(
             var reconnectRequired = false
             val collected = runCatching {
                 streamClient.open(conn, body).collect { event ->
+                    if (generation != bindGeneration || _state.value.currentChatId != chatId) {
+                        return@collect
+                    }
                     when (event) {
                         is ChatEvent.TextDelta -> accumulator.onDelta(event)
                         is ChatEvent.MessageBlock -> accumulator.onMessageBlock(event)
@@ -3210,6 +3275,7 @@ class ChatViewModel(
     fun stop() {
         val conn = currentConnection ?: return
         val chatId = _state.value.currentChatId ?: return
+        val generation = bindGeneration
 
         // 先在本地立刻断开流并复位 UI，避免用户等待网络往返。
         // 取消 streamJob 会抛 CancellationException，因此收尾必须放在
@@ -3222,10 +3288,13 @@ class ChatViewModel(
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { api.stopChat(conn, chatId) } }
                 .onFailure { e ->
-                    // 服务端已经很可能是 idle（任务自然结束），提示出来即可，
-                    // 不要因此把界面重新标记为运行中。
-                    _state.update { s -> s.copy(error = friendly(e)) }
+                    if (generation == bindGeneration && _state.value.currentChatId == chatId) {
+                        // 服务端已经很可能是 idle（任务自然结束），提示出来即可，
+                        // 不要因此把界面重新标记为运行中。
+                        _state.update { s -> s.copy(error = friendly(e)) }
+                    }
                 }
+            if (generation != bindGeneration || _state.value.currentChatId != chatId) return@launch
             reconcileWithServer(conn, chatId)
             // 主动停止不是「服务端把回复跑完」，不再发完成提醒。
             finishRun(conn, chatId)
@@ -3500,6 +3569,8 @@ class ChatViewModel(
         streamJob = null
         pollJob?.cancel()
         pollJob = null
+        openJob?.cancel()
+        openJob = null
         saveDebounce?.cancel()
         saveDebounce = null
         searchJob?.cancel()
