@@ -59,10 +59,8 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.stream.ChatAttachment
 import io.qwenpaw.node.data.stream.ChatMessage
 import io.qwenpaw.node.voice.VoiceState
-import io.qwenpaw.node.ui.navigation.AppTransitions
 import io.qwenpaw.node.ui.navigation.PageOverlay
 import io.qwenpaw.node.ui.theme.QwenIcons
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 聊天页。 */
@@ -433,27 +431,19 @@ fun ChatScreen(
     )
 
     // 全屏输入与附件预览都是聊天页的页内子页：底层聊天页保持组合，只有上层横向进出。
-    // 退出动画期间继续占住返回事件，不让页面还没滑出就先退回上一页。
+    // active 由 PageOverlay 在真实离屏后回调，系统动画时长被放大时也不会提前放行返回键。
     var fullscreenOverlayActive by remember { mutableStateOf(false) }
-    LaunchedEffect(showFullscreenInput) {
-        if (showFullscreenInput) {
-            fullscreenOverlayActive = true
-        } else if (fullscreenOverlayActive) {
-            delay(AppTransitions.PAGE_DURATION_MS.toLong())
-            fullscreenOverlayActive = false
-        }
-    }
     var attachmentOverlayActive by remember { mutableStateOf(false) }
-    LaunchedEffect(viewingAttachment) {
-        if (viewingAttachment != null) {
-            attachmentOverlayActive = true
-        } else if (attachmentOverlayActive) {
-            delay(AppTransitions.PAGE_DURATION_MS.toLong())
-            attachmentOverlayActive = false
-        }
-    }
     val overlayBackActive = viewingAttachment != null || attachmentOverlayActive ||
         showFullscreenInput || fullscreenOverlayActive
+    var fullscreenSnapshot by remember {
+        mutableStateOf(FullscreenInputSnapshot(draftValue, state.attachments))
+    }
+    LaunchedEffect(showFullscreenInput, draftValue, state.attachments) {
+        if (showFullscreenInput) {
+            fullscreenSnapshot = FullscreenInputSnapshot(draftValue, state.attachments)
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
     if (state.offlineRecoveryPrompt && state.pendingOffline != null) {
@@ -482,6 +472,7 @@ fun ChatScreen(
     var emptyExitPrompt by remember { mutableStateOf(false) }
 
     fun requestExit() {
+        if (overlayBackActive) return
         val pending = state.pendingEmptyChatId
         val isEmptyNew = pending != null &&
             state.currentChatId == pending &&
@@ -592,7 +583,10 @@ fun ChatScreen(
                     onApprovalClick = { showApprovalDialog = true },
                     onCommandsClick = { showCommands = true },
                     // 全屏输入、工作区与魔法命令都从「+」进入，与附件、审批放在同一处。
-                    onFullscreenInput = { showFullscreenInput = true },
+                    onFullscreenInput = {
+                        fullscreenSnapshot = FullscreenInputSnapshot(draftValue, state.attachments)
+                        showFullscreenInput = true
+                    },
                     onWorkspaceClick = {
                         if (onOpenFiles != null) onOpenFiles() else showProjectDir = true
                     },
@@ -949,10 +943,12 @@ fun ChatScreen(
         targetState = showFullscreenInput.takeIf { it },
         contentKey = { Unit },
         label = "chat-fullscreen-input",
+        onActiveChange = { fullscreenOverlayActive = it },
     ) {
+        val snapshot = fullscreenSnapshot
         FullscreenInput(
-            draftValue = draftValue,
-            attachments = state.attachments,
+            draftValue = if (showFullscreenInput) draftValue else snapshot.value,
+            attachments = if (showFullscreenInput) state.attachments else snapshot.attachments,
             onDraftValueChange = onDraftValueChange,
             onSend = {
                 showFullscreenInput = false
@@ -973,6 +969,7 @@ fun ChatScreen(
         targetState = viewingAttachment,
         contentKey = { attachment -> attachment.id to attachment.url },
         label = "chat-attachment-preview",
+        onActiveChange = { attachmentOverlayActive = it },
     ) { attachment ->
         AttachmentPreviewPage(
             attachment = attachment,
@@ -984,6 +981,11 @@ fun ChatScreen(
     }
     }
 }
+
+private data class FullscreenInputSnapshot(
+    val value: TextFieldValue,
+    val attachments: List<ChatAttachment>,
+)
 
 /**
  * 「是否跟随列表末尾」的状态机。

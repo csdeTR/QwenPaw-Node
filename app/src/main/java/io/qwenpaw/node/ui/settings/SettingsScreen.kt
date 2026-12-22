@@ -582,11 +582,12 @@ internal fun SettingsScreen(
     // 添加实例先选方式：填表适合熟手，引导适合不清楚各项含义的人。
     SettingsPage.ADD_MODE, SettingsPage.ADD_FORM, SettingsPage.ADD_WIZARD -> {
         var addProxyAuthOpen by remember(current.addMode) { mutableStateOf(false) }
+        var addProxyAuthOverlayActive by remember(current.addMode) { mutableStateOf(false) }
         var addSubPageOpen by remember(current.addMode) { mutableStateOf(false) }
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             // 反代二级页自己处理系统栏与键盘；打开时不能再让父层留一遍。
-            contentWindowInsets = if (addProxyAuthOpen) {
+            contentWindowInsets = if (addProxyAuthOpen || addProxyAuthOverlayActive) {
                 androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
             } else {
                 androidx.compose.foundation.layout.WindowInsets.systemBars
@@ -598,9 +599,12 @@ internal fun SettingsScreen(
                     .padding(padding)
                     // 添加实例的两种模式都要填表，键盘弹出时内容必须整体让开，
                     // 否则表单下半部分始终被挡住。
-                    .then(if (addProxyAuthOpen) Modifier else Modifier.imePadding()),
+                    .then(
+                        if (addProxyAuthOpen || addProxyAuthOverlayActive) Modifier
+                        else Modifier.imePadding(),
+                    ),
             ) {
-                if (!addProxyAuthOpen && !addSubPageOpen) {
+                if (!addProxyAuthOpen && !addProxyAuthOverlayActive && !addSubPageOpen) {
                     QwenTopBar(
                         title = stringResource(R.string.settings_title_local),
                         statusBarsPadding = false,
@@ -649,6 +653,7 @@ internal fun SettingsScreen(
                         onOpenScanner = onOpenScanner,
                         proxyAuthOpen = addProxyAuthOpen,
                         onProxyAuthOpenChange = { addProxyAuthOpen = it },
+                        onProxyAuthOverlayActiveChange = { addProxyAuthOverlayActive = it },
                         onEnsureTunnels = onEnsureTunnels,
                         onStopTunnels = onStopTunnels,
                         onSubPageOpenChange = { addSubPageOpen = it },
@@ -696,19 +701,15 @@ internal fun SettingsScreen(
         var editError by remember(instance.id) { mutableStateOf<String?>(null) }
         var showSshProfile by remember(instance.id) { mutableStateOf(false) }
         var showDiagnostics by remember(instance.id) { mutableStateOf(initialDiagnosticsOpen) }
-        // 诊断是覆盖层，不离开编辑页；关闭时等滑出结束再恢复编辑页顶栏。
-        LaunchedEffect(showDiagnostics) {
-            if (showDiagnostics) {
-                editSubPageOpen = true
-            } else if (editSubPageOpen) {
-                kotlinx.coroutines.delay(AppTransitions.PAGE_DURATION_MS.toLong())
-                editSubPageOpen = false
-            }
-        }
-        DisposableEffect(instance.id) {
-            onDispose { editSubPageOpen = false }
-        }
+        var showSshProfileActive by remember(instance.id) { mutableStateOf(false) }
+        var showDiagnosticsActive by remember(instance.id) { mutableStateOf(false) }
+        androidx.activity.compose.BackHandler(
+            enabled = (showSshProfileActive && !showSshProfile) ||
+                (showDiagnosticsActive && !showDiagnostics),
+        ) { }
+        // 诊断是覆盖层，不离开编辑页；退出期间由 active 状态继续隐藏编辑页顶栏。
         var editProxyAuthOpen by remember(instance.id) { mutableStateOf(false) }
+        var editProxyAuthOverlayActive by remember(instance.id) { mutableStateOf(false) }
         val sshProfileStore = remember(context, instance.id) {
             io.qwenpaw.node.data.terminal.SshProfileStore(context)
         }
@@ -718,7 +719,7 @@ internal fun SettingsScreen(
                 containerColor = MaterialTheme.colorScheme.background,
                 // 编辑表单的输入框在正文里，键盘高度并进 Scaffold 的 padding：
                 // 顶栏不动，正文整体上移，滑到底能看见保存按钮。
-                contentWindowInsets = if (editProxyAuthOpen) {
+                contentWindowInsets = if (editProxyAuthOpen || editProxyAuthOverlayActive) {
                     androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
                 } else {
                     pageContentInsets()
@@ -729,7 +730,9 @@ internal fun SettingsScreen(
                         .fillMaxSize()
                         .padding(padding),
                 ) {
-                    if (!editProxyAuthOpen && !editSubPageOpen) {
+                    if (!editProxyAuthOpen && !editProxyAuthOverlayActive &&
+                        !editSubPageOpen && !showSshProfileActive && !showDiagnosticsActive
+                    ) {
                         QwenTopBar(
                             title = stringResource(R.string.settings_title_local),
                             statusBarsPadding = false,
@@ -791,6 +794,7 @@ internal fun SettingsScreen(
                         onOpenSshProfile = { showSshProfile = true },
                         proxyAuthOpen = editProxyAuthOpen,
                         onProxyAuthOpenChange = { editProxyAuthOpen = it },
+                        onProxyAuthOverlayActiveChange = { editProxyAuthOverlayActive = it },
                         tunnelInstanceId = instance.id,
                         onEnsureTunnels = onEnsureTunnels,
                         onStopTunnels = onStopTunnels,
@@ -816,6 +820,7 @@ internal fun SettingsScreen(
                 targetState = showSshProfile.takeIf { it },
                 contentKey = { Unit },
                 label = "settings-ssh-profile",
+                onActiveChange = { showSshProfileActive = it },
             ) {
                 SshProfileScreen(
                     store = sshProfileStore,
@@ -830,6 +835,11 @@ internal fun SettingsScreen(
                 enter = AppTransitions.pushEnter(),
                 exit = AppTransitions.popExit(),
             ) {
+                // 退出动画期间旧内容仍在组合，active 用它而不是固定延时。
+                DisposableEffect(Unit) {
+                    showDiagnosticsActive = true
+                    onDispose { showDiagnosticsActive = false }
+                }
                 io.qwenpaw.node.ui.diagnostics.ConnectionDiagnosticsScreen(
                     instance = instance,
                     repository = repository,

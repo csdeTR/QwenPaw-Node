@@ -208,6 +208,7 @@ fun InstanceForm(
     /** 反代验证二级页是否打开。由宿主提升，便于同时隐藏上层顶栏。 */
     proxyAuthOpen: Boolean = false,
     onProxyAuthOpenChange: (Boolean) -> Unit = {},
+    onProxyAuthOverlayActiveChange: (Boolean) -> Unit = {},
     /** 为 SSH 隧道条目临时启动隧道，返回「地址 id → 本地 URL」。 */
     onEnsureTunnels: suspend (
         instanceId: String,
@@ -224,6 +225,10 @@ fun InstanceForm(
     onSubPageOpenChange: (Boolean) -> Unit = {},
 ) {
     // 地址统一为条目列表：新增表单也从空白开始，由「添加地址 / 添加 SSH 隧道」进入子页。
+    var proxyAuthOverlayActive by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = proxyAuthOverlayActive) {
+        if (proxyAuthOpen) onProxyAuthOpenChange(false)
+    }
     var addresses by rememberSaveable(stateSaver = AddressEntriesSaver) {
         mutableStateOf(initialAddresses)
     }
@@ -1173,6 +1178,10 @@ fun InstanceForm(
             targetState = proxyAuthOpen.takeIf { it },
             contentKey = { Unit },
             label = "settings-proxy-auth",
+            onActiveChange = { active ->
+                proxyAuthOverlayActive = active
+                onProxyAuthOverlayActiveChange(active)
+            },
         ) {
             ProxyAuthScreen(
                 initialUser = basicUser,

@@ -61,9 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.qwenpaw.node.R
-import io.qwenpaw.node.ui.navigation.AppTransitions
 import io.qwenpaw.node.ui.navigation.PageOverlay
-import kotlinx.coroutines.delay
 import io.qwenpaw.node.data.remote.UploadConflictPolicy
 import io.qwenpaw.node.ui.chat.OptionDialog
 import io.qwenpaw.node.ui.chat.OptionItem
@@ -200,24 +198,14 @@ fun WorkspaceScreen(
     var lastPreviewEntry by remember { mutableStateOf<WorkspaceEntry?>(null) }
     LaunchedEffect(state.preview, openedEntry) {
         if (state.preview != null) {
-            previewOverlayActive = true
             lastPreview = state.preview
             openedEntry?.let { lastPreviewEntry = it }
-        } else if (previewOverlayActive) {
-            delay(AppTransitions.PAGE_DURATION_MS.toLong())
-            previewOverlayActive = false
         }
     }
     var editorOverlayActive by remember { mutableStateOf(false) }
     var lastEditing by remember { mutableStateOf(state.edit) }
     LaunchedEffect(state.edit) {
-        if (state.edit != null) {
-            editorOverlayActive = true
-            lastEditing = state.edit
-        } else if (editorOverlayActive) {
-            delay(AppTransitions.PAGE_DURATION_MS.toLong())
-            editorOverlayActive = false
-        }
+        if (state.edit != null) lastEditing = state.edit
     }
     BackHandler(enabled = state.edit != null || editorOverlayActive) {
         if (state.edit == null) Unit
@@ -253,7 +241,9 @@ fun WorkspaceScreen(
                     if (state.fromChat) R.string.workspace_subtitle_from_chat
                     else R.string.workspace_subtitle,
                 ),
-                onBack = onBack,
+                onBack = {
+                    if (!previewOverlayActive && !editorOverlayActive) onBack()
+                },
                 actions = {
                     if (!state.fromChat && state.root == WorkspaceRoot.WORKSPACE) {
                         IconCircle(
@@ -337,6 +327,7 @@ fun WorkspaceScreen(
         targetState = if (state.preview != null) Unit else null,
         contentKey = { Unit },
         label = "workspace-preview",
+        onActiveChange = { previewOverlayActive = it },
     ) {
         val previewing = (if (state.preview != null) state.preview else lastPreview)
             ?: return@PageOverlay
@@ -388,6 +379,7 @@ fun WorkspaceScreen(
         targetState = if (state.edit != null) Unit else null,
         contentKey = { Unit },
         label = "workspace-editor",
+        onActiveChange = { editorOverlayActive = it },
     ) {
         val editing = (if (state.edit != null) state.edit else lastEditing)
             ?: return@PageOverlay

@@ -1114,6 +1114,15 @@ private fun QwenPawNav(
     val cropSession = pendingCrop?.bitmap?.let { bitmap ->
         AvatarCropSession(bitmap, croppingKind, croppingChatId, croppingInstanceId)
     }
+    var cropOverlayActive by remember { mutableStateOf(false) }
+    BackHandler(enabled = cropOverlayActive) {
+        if (cropSession != null) {
+            cropping = null
+            croppingKind = null
+            croppingChatId = null
+            croppingInstanceId = null
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
     // 页面切换：淡入 + 轻推。方向分三种情况：
@@ -2900,7 +2909,11 @@ settingsStateHolder.SaveableStateProvider("settings") {
         targetState = cropSession,
         contentKey = { it.bitmap.hashCode() },
         label = "avatar-crop",
+        onActiveChange = { cropOverlayActive = it },
     ) { session ->
+        DisposableEffect(session) {
+            onDispose { session.bitmap.recycle() }
+        }
         io.qwenpaw.node.avatar.AvatarCropScreen(
             bitmap = session.bitmap,
             onCancel = {

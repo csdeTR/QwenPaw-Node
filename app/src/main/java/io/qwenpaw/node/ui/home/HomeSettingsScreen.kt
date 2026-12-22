@@ -1,5 +1,6 @@
 package io.qwenpaw.node.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +65,10 @@ fun HomeSettingsScreen(
     nowProvider: () -> LocalDateTime = { LocalDateTime.now() },
 ) {
     var editingSubtitles by rememberSaveable { mutableStateOf(false) }
+    var subtitlesOverlayActive by remember { mutableStateOf(false) }
+    BackHandler(enabled = subtitlesOverlayActive) {
+        if (editingSubtitles) editingSubtitles = false
+    }
 
     fun apply(next: HomePreferences) = onPreferencesChange(next.normalized())
 
@@ -76,7 +81,7 @@ fun HomeSettingsScreen(
         QwenTopBar(
             title = stringResource(R.string.home_settings_title),
             subtitle = stringResource(R.string.home_settings_subtitle),
-            onBack = onBack,
+            onBack = { if (!subtitlesOverlayActive) onBack() },
         )
         Column(
             modifier = Modifier
@@ -327,6 +332,7 @@ fun HomeSettingsScreen(
         targetState = if (editingSubtitles) HomeSubtitlesText.format(subtitles) else null,
         contentKey = { it },
         label = "home-subtitles-editor",
+        onActiveChange = { subtitlesOverlayActive = it },
     ) { initialText ->
         HomeSubtitlesEditorScreen(
             initialText = initialText,

@@ -15,6 +15,7 @@ import io.qwenpaw.node.ui.AppState
 import io.qwenpaw.node.ui.AppViewModel
 import io.qwenpaw.node.ui.agents.AgentPresentationStore
 import io.qwenpaw.node.ui.agents.AgentsUiState
+import io.qwenpaw.node.ui.agents.pureAgentDescription
 import io.qwenpaw.node.ui.chat.ChatUiState
 import io.qwenpaw.node.ui.chat.ChatViewModel
 import io.qwenpaw.node.ui.chat.timeLabel
@@ -155,9 +156,7 @@ fun HomeRoute(
     val localChat = lastChatId?.let { id -> orderedChats.firstOrNull { it.id == id } }
     val continueChoices = orderedChats.map(::homeChat)
     val agentDescription = agentsState.descriptions[currentAgentId]
-        ?: currentAgent?.description?.let { text ->
-            if (" | " in text) text.substringBefore(" | ") else ""
-        }.orEmpty()
+        ?: currentAgent?.description?.let(::pureAgentDescription).orEmpty()
     HomeScreen(
         state = HomeUiState(
             preferences = preferences,

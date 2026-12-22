@@ -70,9 +70,7 @@ import io.qwenpaw.node.ui.design.QwenDivider
 import io.qwenpaw.node.ui.design.QwenGroupCard
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
-import io.qwenpaw.node.ui.navigation.AppTransitions
 import io.qwenpaw.node.ui.navigation.PageOverlay
-import kotlinx.coroutines.delay
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.design.QwenTokens
 
@@ -125,14 +123,6 @@ fun AgentCreateScreen(
         }
     }
     var subPageOverlayActive by remember { mutableStateOf(false) }
-    LaunchedEffect(subPage) {
-        if (subPage != AgentCreateSubPage.MAIN) {
-            subPageOverlayActive = true
-        } else if (subPageOverlayActive) {
-            delay(AppTransitions.PAGE_DURATION_MS.toLong())
-            subPageOverlayActive = false
-        }
-    }
     fun closeSubPage() {
         if (subPage != AgentCreateSubPage.MAIN) subPage = AgentCreateSubPage.MAIN
     }
@@ -831,6 +821,7 @@ fun AgentCreateScreen(
         targetState = subPage.takeIf { it != AgentCreateSubPage.MAIN },
         contentKey = { it },
         label = "agent-create-subpage",
+        onActiveChange = { subPageOverlayActive = it },
     ) { page ->
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,

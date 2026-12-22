@@ -43,9 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import io.qwenpaw.node.ui.navigation.AppTransitions
 import io.qwenpaw.node.ui.navigation.PageOverlay
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -161,24 +159,12 @@ fun SkillsScreen(
     var editorOverlayActive by remember { mutableStateOf(false) }
     var lastEditing by remember { mutableStateOf(state.edit) }
     LaunchedEffect(state.edit) {
-        if (state.edit != null) {
-            editorOverlayActive = true
-            lastEditing = state.edit
-        } else if (editorOverlayActive) {
-            delay(AppTransitions.PAGE_DURATION_MS.toLong())
-            editorOverlayActive = false
-        }
+        if (state.edit != null) lastEditing = state.edit
     }
     var detailOverlayActive by remember { mutableStateOf(false) }
     var lastDetailState by remember { mutableStateOf<SkillsUiState?>(null) }
     LaunchedEffect(state, showDetail) {
-        if (showDetail) {
-            detailOverlayActive = true
-            lastDetailState = state
-        } else if (detailOverlayActive) {
-            delay(AppTransitions.PAGE_DURATION_MS.toLong())
-            detailOverlayActive = false
-        }
+        if (showDetail) lastDetailState = state
     }
 
     fun requestExit() {
@@ -273,6 +259,7 @@ fun SkillsScreen(
         targetState = if (showDetail) Unit else null,
         contentKey = { Unit },
         label = "skills-detail",
+        onActiveChange = { detailOverlayActive = it },
     ) {
         val viewState = if (showDetail) state else lastDetailState ?: return@PageOverlay
         Scaffold(
@@ -301,6 +288,7 @@ fun SkillsScreen(
         targetState = if (state.edit != null) Unit else null,
         contentKey = { Unit },
         label = "skills-editor",
+        onActiveChange = { editorOverlayActive = it },
     ) {
         val editor = editing ?: return@PageOverlay
         FullScreenTextEditor(

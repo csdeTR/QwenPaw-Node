@@ -32,6 +32,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -65,9 +66,7 @@ import io.qwenpaw.node.avatar.FrameCropMode
 import io.qwenpaw.node.avatar.FrameCropResult
 import io.qwenpaw.node.avatar.FrameCropScreen
 import io.qwenpaw.node.data.model.AgentDto
-import io.qwenpaw.node.ui.navigation.AppTransitions
 import io.qwenpaw.node.ui.navigation.PageOverlay
-import kotlinx.coroutines.delay
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenChip
 import io.qwenpaw.node.ui.design.QwenListRow
@@ -136,14 +135,6 @@ fun AgentProfileScreen(
     val api = remember { QwenPawApi() }
     val downloadClient = remember { DownloadClient(QwenPawApi.defaultClient()) }
     var cropOverlayActive by remember { mutableStateOf(false) }
-    LaunchedEffect(cropRequest) {
-        if (cropRequest != null) {
-            cropOverlayActive = true
-        } else if (cropOverlayActive) {
-            delay(AppTransitions.PAGE_DURATION_MS.toLong())
-            cropOverlayActive = false
-        }
-    }
     androidx.activity.compose.BackHandler(
         enabled = cropRequest == null && !cropOverlayActive,
         onBack = onBack,
@@ -201,7 +192,6 @@ fun AgentProfileScreen(
             error = null
         }
         cropRequest = null
-        request.bitmap.recycle()
     }
 
     fun openAdjust(kind: AgentPresentationStore.Kind) {
@@ -330,7 +320,7 @@ fun AgentProfileScreen(
         QwenTopBar(
             title = stringResource(R.string.agent_edit_scope_local),
             subtitle = stringResource(R.string.agent_edit_scope_local_hint),
-            onBack = onBack,
+            onBack = { if (!cropOverlayActive) onBack() },
         )
         QwenPage(
             modifier = Modifier
@@ -717,7 +707,11 @@ fun AgentProfileScreen(
         targetState = cropRequest,
         contentKey = { crop -> "${crop.kind}-${crop.mode}-${crop.initialFrame}" },
         label = "agent-profile-crop",
+        onActiveChange = { cropOverlayActive = it },
     ) { crop ->
+        DisposableEffect(crop) {
+            onDispose { crop.bitmap.recycle() }
+        }
         val cropImage = remember(crop) { crop.bitmap.asImageBitmap() }
         FrameCropScreen(
             image = cropImage,

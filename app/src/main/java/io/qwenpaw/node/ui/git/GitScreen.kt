@@ -58,10 +58,8 @@ import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.design.QwenTopBar
-import io.qwenpaw.node.ui.navigation.AppTransitions
 import io.qwenpaw.node.ui.navigation.PageOverlay
 import io.qwenpaw.node.ui.theme.QwenIcons
-import kotlinx.coroutines.delay
 
 data class GitActions(
     val open: () -> Unit,
@@ -105,14 +103,6 @@ fun GitScreen(
 
     LaunchedEffect(Unit) { actions.open() }
     var diffOverlayActive by remember { mutableStateOf(false) }
-    LaunchedEffect(state.diff) {
-        if (state.diff != null) {
-            diffOverlayActive = true
-        } else if (diffOverlayActive) {
-            delay(AppTransitions.PAGE_DURATION_MS.toLong())
-            diffOverlayActive = false
-        }
-    }
     BackHandler(enabled = state.diff != null || diffOverlayActive) {
         if (state.diff != null) actions.dismissDiff()
     }
@@ -218,6 +208,7 @@ fun GitScreen(
         targetState = state.diff,
         contentKey = { diff -> diff.change?.path ?: diff.commit?.hash ?: diff.title },
         label = "git-diff",
+        onActiveChange = { diffOverlayActive = it },
     ) { diff ->
         val change = diff.change
         val commit = diff.commit

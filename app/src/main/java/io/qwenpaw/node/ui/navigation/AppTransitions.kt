@@ -14,8 +14,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import io.qwenpaw.node.ui.shell.AppTab
 
 /**
@@ -77,14 +83,41 @@ object AppTransitions {
  * 退出动画期间仍拿到旧目标快照，不会因源状态置空而闪白。覆盖层自己消费触摸，
  * 防止滑动/退出途中点到底层控件。嵌套子页必须各自使用独立的 PageOverlay。
  */
+/**
+ * 页内覆盖层的活动计数。
+ *
+ * `AnimatedContent` 在退出动画结束前不会销毁旧内容，因此只有内容层
+ * `DisposableEffect` 的 `onDispose` 才是真实的“已经离屏”信号；固定延时在
+ * 系统动画时长被放大时会提前解除返回保护。
+ */
+internal class OverlayActiveCounter(private val onActiveChange: (Boolean) -> Unit) {
+    private var active = 0
+
+    fun enter() {
+        active += 1
+        if (active == 1) onActiveChange(true)
+    }
+
+    fun exit() {
+        if (active == 0) return
+        active -= 1
+        if (active == 0) onActiveChange(false)
+    }
+}
+
 @Composable
 fun <T : Any> PageOverlay(
     targetState: T?,
     modifier: Modifier = Modifier,
     contentKey: (T) -> Any? = { it },
     label: String = "page-overlay",
+    onActiveChange: (Boolean) -> Unit = {},
     content: @Composable (T) -> Unit,
 ) {
+    val currentOnActiveChange by rememberUpdatedState(onActiveChange)
+    val activeCounter = remember {
+        OverlayActiveCounter { active -> currentOnActiveChange(active) }
+    }
     AnimatedContent(
         targetState = targetState,
         modifier = modifier.fillMaxSize(),
@@ -99,10 +132,15 @@ fun <T : Any> PageOverlay(
         label = label,
     ) { page ->
         if (page != null) {
+            DisposableEffect(page) {
+                activeCounter.enter()
+                onDispose { activeCounter.exit() }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
+                    .semantics { isTraversalGroup = true }
                     .pointerInput(Unit) {
                         awaitPointerEventScope {
                             while (true) {

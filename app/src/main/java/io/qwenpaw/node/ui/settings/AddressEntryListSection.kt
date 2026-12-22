@@ -32,7 +32,6 @@ import io.qwenpaw.node.data.local.SshTunnelSpec
 import io.qwenpaw.node.data.terminal.SshKeyStore
 import io.qwenpaw.node.ui.design.QwenOutlineButton
 import io.qwenpaw.node.ui.navigation.AppTransitions
-import kotlinx.coroutines.delay
 
 /** 地址条目区的覆盖层状态：新增/编辑条目、私钥库是否打开。 */
 @Stable
@@ -153,17 +152,12 @@ internal fun AddressEntryOverlays(
 ) {
     val context = LocalContext.current
     val keyStore = remember(context) { SshKeyStore(context) }
-
-    // 关闭后等滑出动画结束再让宿主恢复顶栏，避免页面还在移动时上方突然跳回一截。
-    LaunchedEffect(state.subPageOpen) {
-        if (state.subPageOpen) {
-            onSubPageOpenChange(true)
-        } else {
-            delay(AppTransitions.PAGE_DURATION_MS.toLong())
-            onSubPageOpenChange(false)
+    val currentSubPageOpenChange by androidx.compose.runtime.rememberUpdatedState(onSubPageOpenChange)
+    val overlayActiveCounter = remember {
+        io.qwenpaw.node.ui.navigation.OverlayActiveCounter { active ->
+            currentSubPageOpenChange(active)
         }
     }
-    DisposableEffect(Unit) { onDispose { onSubPageOpenChange(false) } }
 
     val index = state.editingIndex
     val editing = index?.let(entries::getOrNull)
@@ -193,6 +187,10 @@ internal fun AddressEntryOverlays(
         label = "address-edit",
     ) { page ->
         if (page != null) {
+            DisposableEffect(page) {
+                overlayActiveCounter.enter()
+                onDispose { overlayActiveCounter.exit() }
+            }
             // 退出时 editingIndex 已清空；仍在滑出的旧页不再抢返回事件。
             val current = state.editingIndex == page.index
             AddressEditPage(
@@ -232,6 +230,10 @@ internal fun AddressEntryOverlays(
         exit = AppTransitions.popExit(),
         label = "ssh-keys",
     ) {
+        DisposableEffect(Unit) {
+            overlayActiveCounter.enter()
+            onDispose { overlayActiveCounter.exit() }
+        }
         SshKeysScreen(
             store = keyStore,
             onBack = state::closeKeyLibrary,

@@ -141,15 +141,14 @@ class AgentsViewModel(
                 val raw = runCatching {
                     withContext(Dispatchers.IO) { api.agentRaw(conn, agentId) }
                 }.getOrNull()
-                val description = if (raw != null) {
-                    raw["description"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val description = raw?.get("description")?.jsonPrimitive?.contentOrNull
+                if (description != null) {
+                    _state.update { it.copy(descriptions = it.descriptions + (agentId to description)) }
                 } else {
-                    val listed = _state.value.rows
-                        .firstOrNull { it.agent.id == agentId }
-                        ?.agent?.description.orEmpty()
-                    pureAgentDescription(listed)
+                    // 列表字段可能把 profile.md 拼在描述后面，失败时只在 UI 层用
+                    // pureAgentDescription 做临时回退；成功得到的旧描述继续保留，
+                    // 不能写回失败值，也不能把已有值清掉。
                 }
-                _state.update { it.copy(descriptions = it.descriptions + (agentId to description)) }
             } finally {
                 descriptionLoading -= agentId
             }

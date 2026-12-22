@@ -76,4 +76,36 @@ class AppTransitionsTest {
         assertEquals(240, AppTransitions.PAGE_DURATION_MS)
         assertTrue(AppTransitions.TAB_DURATION_MS > AppTransitions.PAGE_DURATION_MS)
     }
+
+    @Test
+    fun overlayCounterReportsOnlyFirstEnterAndLastExit() {
+        val events = mutableListOf<Boolean>()
+        val counter = OverlayActiveCounter { events += it }
+
+        counter.enter()
+        counter.enter()
+        counter.exit()
+        assertEquals(listOf(true), events)
+
+        counter.exit()
+        assertEquals(listOf(true, false), events)
+
+        // 已经归零时重复退出不能再次回调。
+        counter.exit()
+        assertEquals(listOf(true, false), events)
+    }
+
+    @Test
+    fun interruptedOverlayTransitionKeepsHostActiveUntilOldContentLeaves() {
+        val events = mutableListOf<Boolean>()
+        val counter = OverlayActiveCounter { events += it }
+
+        // 旧内容退出、新内容进入：计数短暂为 2，旧内容离屏后仍保持 active。
+        counter.enter()
+        counter.enter()
+        counter.exit()
+        assertTrue(events.last())
+        counter.exit()
+        assertEquals(listOf(true, false), events)
+    }
 }

@@ -1,5 +1,6 @@
 package io.qwenpaw.node.ui.community
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,9 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import io.qwenpaw.node.ui.navigation.AppTransitions
 import io.qwenpaw.node.ui.navigation.PageOverlay
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -77,13 +76,8 @@ fun CommunityScreen(
         if (detailOpen) lastDetail = snapshot
     }
     var detailOverlayActive by remember { mutableStateOf(false) }
-    LaunchedEffect(detailOpen) {
-        if (detailOpen) {
-            detailOverlayActive = true
-        } else if (detailOverlayActive) {
-            delay(AppTransitions.PAGE_DURATION_MS.toLong())
-            detailOverlayActive = false
-        }
+    BackHandler(enabled = detailOpen || detailOverlayActive) {
+        if (detailOpen) onClosePost()
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -114,6 +108,7 @@ fun CommunityScreen(
         targetState = if (detailOpen) Unit else null,
         contentKey = { Unit },
         label = "community-detail",
+        onActiveChange = { detailOverlayActive = it },
     ) {
         val view = if (detailOpen) snapshot else lastDetail ?: return@PageOverlay
         Scaffold(

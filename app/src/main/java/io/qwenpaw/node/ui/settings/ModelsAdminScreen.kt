@@ -41,9 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import io.qwenpaw.node.ui.navigation.AppTransitions
 import io.qwenpaw.node.ui.navigation.PageOverlay
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -121,14 +119,6 @@ fun ModelsAdminScreen(
 
     LaunchedEffect(Unit) { if (!state.loading && state.provider == null && detail == null) onRetry() }
     var detailOverlayActive by remember { mutableStateOf(false) }
-    LaunchedEffect(detail) {
-        if (detail != null) {
-            detailOverlayActive = true
-        } else if (detailOverlayActive) {
-            delay(AppTransitions.PAGE_DURATION_MS.toLong())
-            detailOverlayActive = false
-        }
-    }
     // 模型详情是页内二级页，不是独立导航页；系统返回必须先回到提供商页。
     BackHandler(enabled = detail != null || detailOverlayActive) {
         if (detail != null) onCloseModelDetail()
@@ -262,6 +252,7 @@ fun ModelsAdminScreen(
         targetState = detail,
         contentKey = { it.id },
         label = "models-admin-detail",
+        onActiveChange = { detailOverlayActive = it },
     ) { model ->
         val liveDraft = if (state.detail?.id == model.id) detailDraft else null
         // 退出期间 state.detail 已清空，保留上一帧草稿供滑出页继续渲染。
