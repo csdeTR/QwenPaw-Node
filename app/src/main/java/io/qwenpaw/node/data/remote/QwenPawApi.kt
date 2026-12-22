@@ -4861,18 +4861,29 @@ class QwenPawApi(
             val call = streamClient.newCall(request)
             call.enqueue(object : okhttp3.Callback {
                 override fun onFailure(call: okhttp3.Call, e: IOException) {
-                    close()
+                    // 主动取消是正常收尾；真正的连接失败要让收集方看到。
+                    if (call.isCanceled()) close() else close(e)
                 }
 
                 override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
                     response.use { res ->
                         if (!res.isSuccessful) {
-                            close()
+                            val text = res.body?.string().orEmpty()
+                            val detail = extractDetail(text, res.code)
+                            close(
+                                ApiException(
+                                    code = res.code,
+                                    message = detail,
+                                    detail = detail,
+                                    wwwAuthenticate = res.header("WWW-Authenticate"),
+                                    tokenSent = tokenSentOf(request),
+                                ),
+                            )
                             return
                         }
                         val reader = res.body?.charStream()?.buffered()
                         if (reader == null) {
-                            close()
+                            close(IOException("SSE response has no body"))
                             return
                         }
                         val sse = io.qwenpaw.node.data.stream.SseReader(reader)
@@ -4881,8 +4892,10 @@ class QwenPawApi(
                                 val frame = sse.nextFrame() ?: break
                                 trySend(frame)
                             }
-                        } catch (_: Exception) {
-                            // 断开或取消都按流结束处理。
+                        } catch (e: Exception) {
+                            // 收集方取消时读取会因为连接断开而抛异常，这不算错误。
+                            if (call.isCanceled()) close() else close(e)
+                            return
                         }
                     }
                     close()
@@ -5400,9 +5413,69 @@ class QwenPawApi(
         fun resolve(baseUrl: String, path: String): HttpUrl {
             val normalized = baseUrl.trim().trimEnd('/')
                 .let { if (it.contains("://")) it else "http://$it" }
-            val raw = normalized + "/" + path.trimStart('/')
+            // `?` 之后是真正的查询串，原样保留；路径部分逐段处理，避免文件名里的
+            // `#`、`?`、中文或字面 `%` 被 HttpUrl 解析成锚点、查询或非法转义。
+            val queryAt = path.indexOf('?')
+            val rawPath = if (queryAt >= 0) path.substring(0, queryAt) else path
+            val query = if (queryAt >= 0) path.substring(queryAt) else ""
+            val encodedPath = encodePathPreservingPercent(rawPath)
+            val raw = normalized + "/" + encodedPath.trimStart('/') + query
             return raw.toHttpUrlOrNull()
                 ?: throw IllegalArgumentException(Texts.get(R.string.api_invalid_address, baseUrl))
         }
+
+        /** 动态路径段编码；调用方拼接前使用，`resolve` 不会再二次转义 `%XX`。 */
+        internal fun encodePathSegment(value: String): String =
+            java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+        /**
+         * 路径部分编码：保留 `/` 与合法 `%XX`，其余非 URL 安全字符按 UTF-8 转义。
+         * 这样已经过 [encodePathSegment] 的片段不会被二次编码，裸文件名也能安全拼接。
+         */
+        private fun encodePathPreservingPercent(path: String): String {
+            val out = StringBuilder(path.length)
+            var i = 0
+            while (i < path.length) {
+                val c = path[i]
+                when {
+                    c == '%' && i + 2 < path.length &&
+                        isHex(path[i + 1]) && isHex(path[i + 2]) -> {
+                        out.append(c)
+                        i++
+                    }
+                    c == '%' -> {
+                        out.append("%25")
+                        i++
+                    }
+                    c == '/' -> {
+                        out.append(c)
+                        i++
+                    }
+                    c == ':' || c == '@' || c == '!' || c == '$' || c == '&' ||
+                        c == '\'' || c == '(' || c == ')' || c == '*' || c == '+' ||
+                        c == ',' || c == ';' || c == '=' ||
+                        (c.code < 128 && c.isLetterOrDigit()) ||
+                        c == '-' || c == '.' || c == '_' || c == '~' -> {
+                        out.append(c)
+                        i++
+                    }
+                    else -> {
+                        val codePoint = path.codePointAt(i)
+                        val bytes = String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8)
+                        bytes.forEach { b ->
+                            val value = b.toInt() and 0xFF
+                            out.append('%').append(HEX[value shr 4]).append(HEX[value and 0x0F])
+                        }
+                        i += Character.charCount(codePoint)
+                    }
+                }
+            }
+            return out.toString()
+        }
+
+        private fun isHex(c: Char): Boolean =
+            c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
+
+        private const val HEX = "0123456789ABCDEF"
     }
 }

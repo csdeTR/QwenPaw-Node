@@ -102,4 +102,40 @@ class QwenPawApiTest {
             loader.resolve(conn, "/home/u/a.png"),
         )
     }
+
+    @Test
+    fun `image loader encodes special characters in file names`() {
+        val loader = ChatImageLoader()
+        val conn = Connection("http://10.0.0.1:8088", null, "default")
+
+        assertEquals(
+            "http://10.0.0.1:8088/api/files/preview/home/u/a%23b%3Fc%25%20%E4%B8%AD%E6%96%87.png",
+            loader.resolve(conn, "file:///home/u/a#b?c% 中文.png"),
+        )
+    }
+
+    @Test
+    fun `resolve preserves encoded segments and encodes raw path specials`() {
+        val encoded = QwenPawApi.resolve(
+            "http://host:8088/prefix",
+            "/api/files/preview/tmp/a%23b%3Fc%2525%20%E4%B8%AD%E6%96%87.png",
+        )
+        assertEquals(
+            "/prefix/api/files/preview/tmp/a%23b%3Fc%2525%20%E4%B8%AD%E6%96%87.png",
+            encoded.encodedPath,
+        )
+
+        val raw = QwenPawApi.resolve(
+            "http://host:8088",
+            "/api/files/preview/tmp/a#b%20中文 100%.png",
+        )
+        assertEquals("/api/files/preview/tmp/a%23b%20%E4%B8%AD%E6%96%87%20100%25.png", raw.encodedPath)
+    }
+
+    @Test
+    fun `resolve keeps query strings untouched`() {
+        val url = QwenPawApi.resolve("http://host:8088", "/api/chats/c1?include_app_owned=false")
+        assertEquals("/api/chats/c1", url.encodedPath)
+        assertEquals("false", url.queryParameter("include_app_owned"))
+    }
 }

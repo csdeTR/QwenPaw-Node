@@ -5,6 +5,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
@@ -88,6 +89,25 @@ class DownloadClientTest {
 
         assertTrue(job.isCancelled)
         assertTrue("取消后不应写完整文件", sink.size() < payload.size)
+    }
+
+    /**
+     * 服务端迟迟不发正文时，`read()` 会阻塞；只靠块间的 `ensureActive` 无法返回，
+     * 必须在协程取消时 `call.cancel()` 才能立即释放连接。
+     */
+    @Test
+    fun `cancellation during body delay returns promptly`() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE))
+
+        val job = launch(Dispatchers.IO) {
+            client.download(request(), ByteArrayOutputStream())
+        }
+        delay(250)
+        val startedAt = System.currentTimeMillis()
+        withTimeout(3_000) { job.cancelAndJoin() }
+        val elapsed = System.currentTimeMillis() - startedAt
+
+        assertTrue("取消应在 2 秒内返回，实际 ${elapsed}ms", elapsed < 2_000)
     }
 
     @Test

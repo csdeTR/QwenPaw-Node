@@ -1,13 +1,11 @@
 package io.qwenpaw.node.data.plugin
 
+import io.qwenpaw.node.data.remote.ApiException
 import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.QwenPawApi
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
@@ -71,24 +69,49 @@ internal fun parseBridgeEvent(block: String): BridgeEvent? {
  * `Flow`。流结束不重连：插件本身不可用或连接被服务端关闭时，客户端回到
  * 「进入页面时刷新」的路径，靠反复重连掩盖问题只会让日志更难读。
  */
-fun QwenPawApi.bridgeEventStream(conn: Connection): Flow<BridgeEvent> = flow {
-    val request = bridgeEventsRequest(conn)
-    QwenPawApi.streamClient().newCall(request).execute().use { response ->
-        if (!response.isSuccessful) return@use
-        val source = response.body?.source() ?: return@use
-        val block = StringBuilder()
-        // 不用 `?: break`：`use` 是内联 lambda，`break` 在这里不合法。
-        var line: String? = source.readUtf8Line()
-        while (line != null && currentCoroutineContext().isActive) {
-            val text = line
-            if (text.isEmpty()) {
-                val event = parseBridgeEvent(block.toString())
-                block.clear()
-                if (event != null) emit(event)
-            } else {
-                block.append(text).append('\n')
-            }
-            line = source.readUtf8Line()
+fun QwenPawApi.bridgeEventStream(conn: Connection): Flow<BridgeEvent> = callbackFlow {
+    val call = QwenPawApi.streamClient().newCall(bridgeEventsRequest(conn))
+    call.enqueue(object : okhttp3.Callback {
+        override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+            if (call.isCanceled()) close() else close(e)
         }
-    }
-}.flowOn(Dispatchers.IO)
+
+        override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+            response.use { res ->
+                if (!res.isSuccessful) {
+                    close(
+                        ApiException(
+                            code = res.code,
+                            message = "HTTP ${res.code}",
+                            detail = res.body?.string().orEmpty().take(400),
+                        ),
+                    )
+                    return
+                }
+                val source = res.body?.source() ?: return
+                val block = StringBuilder()
+                // 不用 `?: break`：`use` 是内联 lambda，`break` 在这里不合法。
+                var line: String? = source.readUtf8Line()
+                try {
+                    while (line != null && !call.isCanceled()) {
+                        val text = line
+                        if (text.isEmpty()) {
+                            val event = parseBridgeEvent(block.toString())
+                            block.clear()
+                            if (event != null) trySend(event)
+                        } else {
+                            block.append(text).append('\n')
+                        }
+                        line = source.readUtf8Line()
+                    }
+                } catch (e: Exception) {
+                    // 切换实例时 awaitClose 会取消 Call，阻塞读随之抛异常；这是正常收尾。
+                    if (call.isCanceled()) close() else close(e)
+                    return
+                }
+            }
+            close()
+        }
+    })
+    awaitClose { call.cancel() }
+}

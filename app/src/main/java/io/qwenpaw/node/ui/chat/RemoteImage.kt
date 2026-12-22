@@ -73,8 +73,11 @@ class ChatImageLoader {
         }
         // 服务端本地绝对路径 → 预览端点。交付文件给的是 `file:///tmp/a.webp`，
         // 这层前缀必须先剥掉，否则会拼成 `/api/files/preview/file:///tmp/a.webp`。
-        val path = "/api/files/preview/" +
-            trimmed.removePrefix("file://").removePrefix("/")
+        // 文件名里的 `#`、`?`、`%` 与中文按段编码，避免被解析成锚点或查询串。
+        val relative = trimmed.removePrefix("file://").removePrefix("/")
+        val path = "/api/files/preview/" + relative
+            .split('/')
+            .joinToString("/") { QwenPawApi.encodePathSegment(it) }
         return QwenPawApi.resolve(conn.baseUrl, path).toString()
     }
 

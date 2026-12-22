@@ -60,7 +60,8 @@ sealed interface TranscriptionStatus {
  */
 class TranscriptionProbe(private val api: QwenPawApi) {
 
-    private val cache = mutableMapOf<String, TranscriptionStatus>()
+    // 探测与清缓存可能来自不同线程（设置页与前台语音按钮），普通 Map 并发读写会丢更新。
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, TranscriptionStatus>()
 
     private fun key(instanceId: String, agentId: String): String = "$instanceId|$agentId"
 
