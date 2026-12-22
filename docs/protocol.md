@@ -582,7 +582,7 @@ QwenPaw 没有推送通道，客户端只实现**本地**通知。
 - `app/src/full/.../voice/` 提供 `SherpaAsr`（模型下载与安装）、`SherpaEngine`（`OnlineRecognizer` 的包装）与返回它们的 `LocalAsrProvider`。
 - `app/src/nosherpa/.../voice/LocalAsrProvider.kt` 只有一个返回 `LocalAsr.Disabled`的同名对象。
 
-`sherpa-onnx` 的 AAR 与解压模型用的 `commons-compress` 都声明为`fullImplementation`。`nosherpa` 既不编译上述类，也不合并那两份依赖，四个 ABI 的包里都只有 `libandroidx.graphics.path.so`。「在同一个类里加一个布尔开关」做不到这一点：`.so` 仍会被打进包，体积不会降。
+`sherpa-onnx` 的 AAR 与解压模型用的 `commons-compress` 都声明为`fullImplementation`。`nosherpa` 既不编译上述类，也不合并那两份依赖。实测 arm64 的 `-no-sherpa` 包仍含 `libandroidx.graphics.path.so`、`libbarhopper_v3.so`、`libimage_processing_util_jni.so`、`libjni_cb_term.so`、`libsurface_util_jni.so` 五个原生库（来自 Compose、ML Kit 扫码与终端等常规依赖）；标准包只多一个 `libsherpa-onnx-jni.so`，x86 标准包还多一个 `libonnxruntime.so`。「在同一个类里加一个布尔开关」做不到这一点：`.so` 仍会被打进包，体积不会降。
 
 ### 本地识别
 

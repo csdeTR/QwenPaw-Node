@@ -44,6 +44,7 @@ See [First connection](docs/guide/connect.md) in the user guide for the full con
 ## Features
 
 - **Home**: greeting, server and current agent; a random subtitle can be rerolled by tapping the gray text or the refresh icon.
+- **Appearance**: page horizontal margins and page-level card corner radius are adjustable with sliders; theme, UI font size, chat font size, font, collapse style, thinking process, tool display (card view / raw arguments), and usage display can all be adjusted in one place. Bubble width is fixed; there is no "message width" option.
 - **Conversations**: list, create, rename, delete, pin, archive, and batch operations; sort by time, source, or no grouping; filter by channel, create custom groups, and set an icon for each conversation.
 - **Chat notifications**: when a conversation you have entered is generating output, a persistent notification "xxx is generating" stays in the notification bar; on completion it shows "xxx completed". Tapping opens the conversation, and "Stop monitoring" dismisses the persistent notice and suppresses the completion alert for that run.
 - **Messages and rendering**: SSE streaming, Markdown, code block copying, LaTeX formulas and sub/superscripts; thinking, tool calls, and intermediate replies can be collapsed at three levels. Every message can be copied or viewed as raw Markdown.
@@ -53,6 +54,7 @@ See [First connection](docs/guide/connect.md) in the user guide for the full con
 - **Workspace and development**: browse, preview, download, upload, and edit files; local terminal, Bridge relay (requires companion plugin v0.4.0), and direct SSH, reachable from the top of the chat list, with multiple tabs, tab renaming, shell selection, pinch to change font size, and a key bar; the session stays in the notification bar when backgrounded and can be stopped there; switching server instances asks for confirmation; Git changes, staging, commits, and history.
 - **SSH tunnel**: each server address can be direct or an SSH tunnel with its own SSH host, port, user, authentication, and remote QwenPaw address; selecting it starts local forwarding (`ssh -L` equivalent), falling back along the address list on failure, with only one tunnel kept alive. The local listen address is configurable (default `127.0.0.1`; choosing `0.0.0.0` requires a 5-second risk confirmation), and while the tunnel runs a browser can open `http://listen-address:local-port` for the QwenPaw console. After 300 seconds in the background with no monitored conversation, the app reminds you to disconnect via the notification button or by clearing QwenPaw Node from the recents screen; the long-press "Disconnect tunnel" shortcut is also available.
 - **Multiple instances**: save multiple servers; a single instance can also have multiple addresses and switch between them automatically based on the network.
+- **Connection diagnostics**: lists every address; direct entries test TCP reachability and QwenPaw verification one by one (version, login requirement, token validity); SSH entries test the SSH host port and temporarily bring up a tunnel to check SSH availability, then verify QwenPaw through the tunnel. A tunnel test temporarily occupies the current tunnel and restores it as best it can; the diagnostic report can be copied. Opened from the edit-instance page, it appears as an overlay and does not lose unsaved changes when going back.
 
 See the [user guide](docs/guide.md) for per-feature instructions, UI structure, and interaction details.
 
@@ -113,8 +115,6 @@ See the [FAQ](docs/guide/faq.md) of the user guide for more.
 Read [AGENTS.md](AGENTS.md) before changing code; it documents the machine's hard resource limits, server and device rules, and the pre-commit gates.
 
 ### Documentation
-
-Online documentation site (Simplified Chinese, hosted on GitHub Pages): [https://csdetr.github.io/QwenPaw-Node/](https://csdetr.github.io/QwenPaw-Node/). It covers the user guide, architecture and language pack format.
 
 - [User guide](docs/guide.md): for users; how each feature works.
 - [Architecture](docs/architecture.md): layers, directory responsibilities, state flow.

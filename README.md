@@ -116,8 +116,6 @@ APK 内置简体中文与 English：简体中文编译进资源，English 以随
 
 ### 文档
 
-在线文档站（简体中文，托管在 GitHub Pages）：[https://csdetr.github.io/QwenPaw-Node/](https://csdetr.github.io/QwenPaw-Node/)，收录使用手册、架构说明与语言包格式。
-
 - [使用手册](docs/guide.md)：面向使用者，说明各项功能如何使用。
 - [架构说明](docs/architecture.md)：分层结构、目录职责、状态流转。
 - [协议与已知坑](docs/protocol.md)：服务端接口的实测记录。
