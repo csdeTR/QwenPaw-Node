@@ -85,7 +85,7 @@ class ChatOfflineSendViewModelTest {
     fun tearDown() {
         viewModel.close()
         db.close()
-        server.shutdown()
+        mainDispatcherRule.onReset { server.shutdown() }
     }
 
     private fun connection() = Connection(server.url("/").toString().trimEnd('/'), token = null)

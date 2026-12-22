@@ -1,5 +1,7 @@
 package io.qwenpaw.node.ui.navigation
 
+import io.qwenpaw.node.ui.console.ConsoleCatalog
+import io.qwenpaw.node.ui.console.ConsoleEntryId
 import io.qwenpaw.node.ui.shell.AppTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -48,6 +50,34 @@ class AppPageRouteCoverageTest {
         )
         assertTrue(AppRoutes.modelProvider("x").startsWith("console/models/provider/"))
         assertTrue(AppRoutes.plugin("x").startsWith("console/plugin/"))
+    }
+
+    /**
+     * 控制台之外的上下文入口。这些页面刻意不放进控制台目录：
+     * 入口挂在工作区、首页或模型页里，放两处会让同一页面出现两个入口。
+     */
+    private val contextualEntryEntrances = mapOf(
+        ConsoleEntryId.GIT to "工作区页面的 Git 入口",
+        ConsoleEntryId.CHECKPOINT to "工作区页面的检查点入口",
+        ConsoleEntryId.LOCAL_MODELS to "模型页选择本机供应商后进入",
+        ConsoleEntryId.TERMINAL to "首页与聊天页的终端入口",
+        ConsoleEntryId.BROWSER to "浏览器设置页的诊断入口",
+    )
+
+    /**
+     * 入口可达性：每个 ConsoleEntryId 要么出现在 ConsoleCatalog 的目录里，
+     * 要么在上下文入口表中有明确归属。新增枚举后两处都不加，这条会直接失败，
+     * 避免再次出现「页面存在但入口不可达」。
+     */
+    @Test
+    fun everyConsoleEntryIdHasAnEntrance() {
+        val catalogued = ConsoleCatalog.entryIds.toSet()
+        val missing = ConsoleEntryId.entries.filter {
+            it !in catalogued && it !in contextualEntryEntrances
+        }
+        assertEquals(emptyList<ConsoleEntryId>(), missing)
+        // 目录项不得重复，否则同一入口会在多个作用域出现两次。
+        assertEquals(catalogued.size, ConsoleCatalog.entryIds.size)
     }
 
     @Test

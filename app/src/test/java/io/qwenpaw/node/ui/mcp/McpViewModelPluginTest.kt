@@ -35,8 +35,7 @@ class McpViewModelPluginTest {
     private val requests = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
     @Volatile
     private var installed = false
-    @Volatile
-    private var installBodies = mutableListOf<String>()
+    private val installBodies = Collections.synchronizedList(mutableListOf<String>())
 
     @Before
     fun setUp() {

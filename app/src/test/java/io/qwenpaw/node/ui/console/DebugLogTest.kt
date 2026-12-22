@@ -37,7 +37,7 @@ class DebugLogTest {
     @After
     fun tearDown() {
         viewModel.close()
-        server.shutdown()
+        mainDispatcherRule.onReset { server.shutdown() }
     }
 
     @Test

@@ -46,6 +46,11 @@ object Texts {
         overrideLocale = locale
     }
 
+    /** 单测收尾时清除语言覆盖，避免影响同进程后续用例。 */
+    internal fun clearLocaleOverride() {
+        overrideLocale = null
+    }
+
     internal fun installResolver(resolver: (Int, Array<out Any>) -> String) {
         override = resolver
     }

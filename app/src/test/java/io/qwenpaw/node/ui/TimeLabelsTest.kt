@@ -1,14 +1,12 @@
 package io.qwenpaw.node.ui
 
 import io.qwenpaw.node.TestTexts
-import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.BeforeClass
+import org.junit.Before
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.TimeZone
 
 /**
  * 服务端时间的解析与展示。
@@ -22,30 +20,17 @@ import java.util.TimeZone
  */
 class TimeLabelsTest {
 
-    companion object {
-        private var original: TimeZone? = null
-
-        @BeforeClass
-        @JvmStatic
-        fun pinZone() {
-            TestTexts.install()
-            original = TimeZone.getDefault()
-            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"))
-        }
-
-        @AfterClass
-        @JvmStatic
-        fun restoreZone() {
-            original?.let { TimeZone.setDefault(it) }
-        }
-    }
-
-    /** 本地时区固定为东八区来断言，避免测试机在别的时区时结论漂移。 */
+    /** 每个用例显式传入东八区，不用 `TimeZone.setDefault` 污染其他测试。 */
     private val zone: ZoneId = ZoneId.of("Asia/Shanghai")
+
+    @Before
+    fun setUp() {
+        TestTexts.install()
+    }
 
     @Test
     fun `parses utc iso into local time`() {
-        val parsed = TimeLabels.parse("2026-10-29T02:13:41.029Z")
+        val parsed = TimeLabels.parse("2026-10-29T02:13:41.029Z", zone)
         assertEquals(2026, parsed!!.year)
         assertEquals(10, parsed.monthValue)
         assertEquals(29, parsed.dayOfMonth)
@@ -53,21 +38,21 @@ class TimeLabelsTest {
 
     @Test
     fun `invalid input returns null`() {
-        assertNull(TimeLabels.parse(null))
-        assertNull(TimeLabels.parse(""))
-        assertNull(TimeLabels.parse("不是时间"))
+        assertNull(TimeLabels.parse(null, zone))
+        assertNull(TimeLabels.parse("", zone))
+        assertNull(TimeLabels.parse("不是时间", zone))
     }
 
     /** 少数服务端版本不带 Z 后缀，也要能解析。 */
     @Test
     fun `parses timestamp without z suffix`() {
-        val parsed = TimeLabels.parse("2026-10-29T02:13:41")
+        val parsed = TimeLabels.parse("2026-10-29T02:13:41", zone)
         assertEquals(2026, parsed!!.year)
     }
 
     @Test
     fun `time only is hh mm`() {
-        val text = TimeLabels.timeOnly("2026-10-29T02:13:41Z")
+        val text = TimeLabels.timeOnly("2026-10-29T02:13:41Z", zone)
         assertEquals(5, text!!.length)
         assertEquals(':', text[2])
     }
@@ -81,7 +66,7 @@ class TimeLabelsTest {
         // 构造本地今天 00:30 的时刻，再转成 UTC 字符串。
         val localToday = LocalDate.now(zone).atTime(0, 30)
         val utc = localToday.atZone(zone).toInstant().toString()
-        assertEquals("今天", TimeLabels.relativeDay(utc))
+        assertEquals("今天", TimeLabels.relativeDay(utc, zone))
     }
 
     @Test
@@ -89,10 +74,10 @@ class TimeLabelsTest {
         val yesterday = LocalDate.now(zone).minusDays(1).atTime(12, 0)
         assertEquals(
             "昨天",
-            TimeLabels.relativeDay(yesterday.atZone(zone).toInstant().toString()),
+            TimeLabels.relativeDay(yesterday.atZone(zone).toInstant().toString(), zone),
         )
         val longAgo = LocalDate.now(zone).minusDays(40).atTime(12, 0)
-        val label = TimeLabels.relativeDay(longAgo.atZone(zone).toInstant().toString())
+        val label = TimeLabels.relativeDay(longAgo.atZone(zone).toInstant().toString(), zone)
         // 往年显示完整日期，今年内显示「M月d日」。
         if (longAgo.year == LocalDate.now(zone).year) {
             assertEquals(true, label.endsWith("日"))
@@ -106,18 +91,18 @@ class TimeLabelsTest {
         val todayNoon = LocalDate.now(zone).atTime(12, 0)
         assertEquals(
             5,
-            TimeLabels.listStamp(todayNoon.atZone(zone).toInstant().toString()).length,
+            TimeLabels.listStamp(todayNoon.atZone(zone).toInstant().toString(), zone).length,
         )
         val earlier = LocalDate.now(zone).minusDays(3).atTime(12, 0)
         assertEquals(
             5,
-            TimeLabels.listStamp(earlier.atZone(zone).toInstant().toString()).length,
+            TimeLabels.listStamp(earlier.atZone(zone).toInstant().toString(), zone).length,
         )
     }
 
     @Test
     fun `relative day of missing value is empty`() {
-        assertEquals("", TimeLabels.relativeDay(null))
+        assertEquals("", TimeLabels.relativeDay(null, zone))
     }
 
     /**
@@ -130,19 +115,19 @@ class TimeLabelsTest {
     fun `full stamp has date and seconds`() {
         val local = LocalDate.of(2021, 9, 21).atTime(10, 43, 20)
         val raw = local.atZone(zone).toInstant().toString()
-        assertEquals("2021.09.21 10:43:20", TimeLabels.fullStamp(raw))
+        assertEquals("2021.09.21 10:43:20", TimeLabels.fullStamp(raw, zone))
     }
 
     @Test
     fun `full stamp returns null for invalid input`() {
-        assertNull(TimeLabels.fullStamp(null))
-        assertNull(TimeLabels.fullStamp("不是时间"))
+        assertNull(TimeLabels.fullStamp(null, zone))
+        assertNull(TimeLabels.fullStamp("不是时间", zone))
     }
 
     @Test
     fun `full stamp length is stable`() {
         val local = LocalDate.of(2026, 1, 2).atTime(3, 4, 5)
-        val text = TimeLabels.fullStamp(local.atZone(zone).toInstant().toString())!!
+        val text = TimeLabels.fullStamp(local.atZone(zone).toInstant().toString(), zone)!!
         // yyyy.MM.dd HH:mm:ss 共 19 个字符，月日时分秒都要补零。
         assertEquals(19, text.length)
         assertEquals("2026.01.02 03:04:05", text)
@@ -158,29 +143,29 @@ class TimeLabelsTest {
      */
     @Test
     fun `parses timestamp with local offset`() {
-        val parsed = TimeLabels.parse("2026-10-26T00:15:42.910613+08:00")
+        val parsed = TimeLabels.parse("2026-10-26T00:15:42.910613+08:00", zone)
         assertEquals(2026, parsed!!.year)
         assertEquals(10, parsed.monthValue)
         assertEquals(26, parsed.dayOfMonth)
         // 换算到本地时区后小时数可能不同，但必须能解析出完整时刻。
         assertEquals(
             "2026.10.26",
-            TimeLabels.fullStamp("2026-10-26T00:15:42.910613+08:00")!!.substring(0, 10),
+            TimeLabels.fullStamp("2026-10-26T00:15:42.910613+08:00", zone)!!.substring(0, 10),
         )
     }
 
     /** 带偏移与带 Z 的同一时刻必须解析成同一个 Instant。 */
     @Test
     fun `offset and z forms describe the same instant`() {
-        val offset = TimeLabels.parse("2026-10-26T00:15:42+08:00")!!
-        val utc = TimeLabels.parse("2026-10-25T16:15:42Z")!!
+        val offset = TimeLabels.parse("2026-10-26T00:15:42+08:00", zone)!!
+        val utc = TimeLabels.parse("2026-10-25T16:15:42Z", zone)!!
         assertEquals(offset.toInstant(), utc.toInstant())
     }
 
     /** 秒级精度同时保留：同一天里连着发几条靠它分辨先后。 */
     @Test
     fun `offset form keeps seconds`() {
-        val text = TimeLabels.fullStamp("2026-10-26T00:15:42.910613+08:00")!!
+        val text = TimeLabels.fullStamp("2026-10-26T00:15:42.910613+08:00", zone)!!
         assertEquals(':', text[13])
         assertEquals(19, text.length)
     }

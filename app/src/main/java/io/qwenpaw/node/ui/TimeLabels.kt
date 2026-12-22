@@ -4,6 +4,7 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.i18n.Texts
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -43,10 +44,9 @@ object TimeLabels {
      * `OffsetDateTime`。漏掉这一步的表现很具体：历史消息头部整块不渲染，
      * 因为它把「时间解析不出来」当成「不需要显示头部」。
      */
-    fun parse(raw: String?): ZonedDateTime? {
+    fun parse(raw: String?, zone: ZoneId = ZoneId.systemDefault()): ZonedDateTime? {
         val text = raw?.trim().orEmpty()
         if (text.isEmpty()) return null
-        val zone = java.time.ZoneId.systemDefault()
         return runCatching {
             Instant.parse(text).atZone(zone)
         }.recoverCatching {
@@ -58,7 +58,8 @@ object TimeLabels {
     }
 
     /** `HH:mm`，本地时区。解析失败返回 null。 */
-    fun timeOnly(raw: String?): String? = parse(raw)?.format(timeFormatter)
+    fun timeOnly(raw: String?, zone: ZoneId = ZoneId.systemDefault()): String? =
+        parse(raw, zone)?.format(timeFormatter)
 
     /**
      * 完整时刻：`2021.09.21 10:43:20`。
@@ -66,7 +67,8 @@ object TimeLabels {
      * 消息头部第二行用它。精确到秒不是为了好看，而是同一天里连着发几条
      * 时只有秒能分辨先后；放在独立一行也不会挤掉昵称。
      */
-    fun fullStamp(raw: String?): String? = parse(raw)?.format(fullStampFormatter)
+    fun fullStamp(raw: String?, zone: ZoneId = ZoneId.systemDefault()): String? =
+        parse(raw, zone)?.format(fullStampFormatter)
 
     /**
      * 相对日期：今天 / 昨天 / 今年内显示「M月d日」/ 往年显示「yyyy-MM-dd」。
@@ -74,9 +76,9 @@ object TimeLabels {
      * 用本地日历日相减，而不是 24 小时差：用户说的「昨天」是日历概念，
      * 跨夏令时或跨时区时按小时算会偏。
      */
-    fun relativeDay(raw: String?): String {
-        val time = parse(raw) ?: return ""
-        val today = LocalDate.now()
+    fun relativeDay(raw: String?, zone: ZoneId = ZoneId.systemDefault()): String {
+        val time = parse(raw, zone) ?: return ""
+        val today = LocalDate.now(zone)
         val date = time.toLocalDate()
         val days = ChronoUnit.DAYS.between(date, today)
         return when {
@@ -88,9 +90,9 @@ object TimeLabels {
     }
 
     /** 对话列表用的短日期：今天显示时间，更早显示日期。 */
-    fun listStamp(raw: String?): String {
-        val time = parse(raw) ?: return ""
-        val today = LocalDate.now()
+    fun listStamp(raw: String?, zone: ZoneId = ZoneId.systemDefault()): String {
+        val time = parse(raw, zone) ?: return ""
+        val today = LocalDate.now(zone)
         val days = ChronoUnit.DAYS.between(time.toLocalDate(), today)
         return if (days == 0L) time.format(timeFormatter) else time.format(shortDateFormatter)
     }

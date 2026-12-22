@@ -1,5 +1,6 @@
 package io.qwenpaw.node.voice
 
+import io.qwenpaw.node.TestTexts
 import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.QwenPawApi
 import okhttp3.mockwebserver.MockResponse
@@ -29,6 +30,7 @@ class ServerTranscriberTest {
 
     @Before
     fun setUp() {
+        TestTexts.install()
         server = MockWebServer()
         server.start()
         transcriber = ServerTranscriber(api)
