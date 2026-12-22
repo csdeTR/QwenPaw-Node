@@ -10,12 +10,12 @@ import io.qwenpaw.node.ui.theme.QwenPawTheme
 import io.qwenpaw.node.ui.theme.ThemeMode
 
 @Composable
-private fun PreviewShell(content: @Composable () -> Unit) {
+private fun PreviewShell(uiScale: Float = 1f, content: @Composable () -> Unit) {
     val resources = LocalContext.current.resources
     Texts.installResolver { id, args ->
         if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
     }
-    QwenPawTheme(mode = ThemeMode.LIGHT) { content() }
+    QwenPawTheme(mode = ThemeMode.LIGHT, uiScale = uiScale) { content() }
 }
 
 private val previewChats = listOf(
@@ -29,6 +29,24 @@ private val previewChats = listOf(
 @Composable
 fun ChatListPreview() {
     PreviewShell {
+        ChatListScreen(
+            instanceId = "preview",
+            chats = previewChats,
+            loading = false,
+            onOpen = {},
+            onCreate = {},
+            onRename = { _, _ -> },
+            onDelete = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Chat list 360 ui 1.6", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun ChatListLargeFontPreview() {
+    PreviewShell(uiScale = 1.6f) {
         ChatListScreen(
             instanceId = "preview",
             chats = previewChats,

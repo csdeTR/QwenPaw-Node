@@ -91,6 +91,7 @@ internal fun FullScreenTextEditor(
                 textStyle = TextStyle(
                     fontFamily = FontFamily.Monospace,
                     fontSize = 13.sp,
+                    lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),

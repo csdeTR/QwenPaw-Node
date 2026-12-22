@@ -1,10 +1,12 @@
 package io.qwenpaw.node.ui.chat
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -200,6 +203,9 @@ fun ChatListScreen(
         selecting = false
         selected = emptySet()
     }
+
+    // 多选是一个页面内状态：返回键先退出多选，不能直接把整个列表页关掉。
+    BackHandler(enabled = selecting) { exitSelection() }
 
     // 对话图标对话框。放在列表层而不是行内：一个对话只有一份图标，
     // 每次只可能有一个对话框，行内各自持有状态反而会留下多份。
@@ -932,7 +938,7 @@ private fun ChatListControls(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .heightIn(min = 40.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(horizontal = 12.dp),
@@ -985,7 +991,7 @@ private fun ChatListControls(
             Spacer(Modifier.width(8.dp))
             Box(
                 modifier = Modifier
-                    .height(40.dp)
+                    .heightIn(min = 40.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .clickable(onClick = onGroupMode)
@@ -1340,7 +1346,7 @@ private fun ListHeader(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .height(40.dp)
+                        .heightIn(min = 40.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .padding(horizontal = 12.dp),
@@ -1395,7 +1401,7 @@ private fun ListHeader(
                 // 与 QwenPaw 网页版的单击循环一致，不必额外开菜单。
                 Box(
                     modifier = Modifier
-                        .height(40.dp)
+                        .heightIn(min = 40.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .clickable(onClick = onGroupMode)
@@ -1472,7 +1478,7 @@ private fun ChannelChip(label: String, selected: Boolean, onClick: () -> Unit) {
                 else MaterialTheme.colorScheme.outlineVariant,
                 RoundedCornerShape(10.dp),
             )
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .selectable(selected = selected, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Text(

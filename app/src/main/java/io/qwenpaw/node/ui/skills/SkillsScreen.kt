@@ -68,6 +68,7 @@ import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.design.QwenTopBar
+import io.qwenpaw.node.ui.theme.LocalUiScale
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
 import kotlinx.coroutines.launch
@@ -854,6 +855,7 @@ private fun CreateSkillDialog(
     var name by remember { mutableStateOf("") }
     var content by remember { mutableStateOf(template) }
     var submitting by remember { mutableStateOf(false) }
+    val uiScale = LocalUiScale.current
 
     val hint = when {
         name.isBlank() -> stringResource(R.string.skills_error_name_required)
@@ -879,7 +881,9 @@ private fun CreateSkillDialog(
                     minLines = 6,
                     textStyle = MaterialTheme.typography.bodySmall.copy(
                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                        fontSize = 12.sp,
+                        // 与输入框同理：字号随界面缩放，行高一起换算。
+                        fontSize = 12.sp * uiScale,
+                        lineHeight = 16.sp * uiScale,
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )

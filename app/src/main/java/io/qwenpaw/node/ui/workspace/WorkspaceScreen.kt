@@ -1024,6 +1024,7 @@ private fun TextPreview(
                     text = preview.content.ifEmpty { stringResource(R.string.workspace_empty_file) },
                     fontFamily = FontFamily.Monospace,
                     fontSize = 13.sp,
+                    lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }

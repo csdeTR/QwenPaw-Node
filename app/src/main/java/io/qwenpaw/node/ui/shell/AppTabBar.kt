@@ -2,7 +2,7 @@ package io.qwenpaw.node.ui.shell
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,7 +78,7 @@ fun AppTabBar(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { onSelect(tab) }
+                            .selectable(selected = active, onClick = { onSelect(tab) })
                             .padding(vertical = 2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp),

@@ -43,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -119,39 +121,22 @@ fun InboxScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (onBack != null) {
-                    QwenTopBar(
-                        title = stringResource(R.string.inbox_title),
-                        subtitle = unreadSubtitle,
-                        onBack = onBack,
-                        actions = { markAllAction() },
-                    )
-                } else {
-                    io.qwenpaw.node.ui.design.CollapsibleHeader(
-                        collapsed = listState.firstVisibleItemIndex > 0 ||
-                            listState.firstVisibleItemScrollOffset > 72,
-                        title = stringResource(R.string.inbox_title),
-                        subtitle = unreadSubtitle,
-                        onBack = null,
-                        actions = { markAllAction() },
-                    )
-                }
-                InboxFilterRow(
-                    sourceFilter = state.sourceFilter,
-                    agentFilter = state.agentFilter,
-                    agentLabel = state.agentOptions
-                        .firstOrNull { it.id == state.agentFilter }
-                        ?.let { it.name.ifBlank { it.id } }
-                        ?: state.agentFilter,
-                    onPickSource = { picking = InboxFilterKind.Source },
-                    onPickAgent = { picking = InboxFilterKind.Agent },
-                    onClear = {
-                        onSourceFilter(null)
-                        onAgentFilter(null)
-                    },
+            // 顶栏只保留应用顶栏；筛选跟随内容滚动，不再永久占两行高度。
+            if (onBack != null) {
+                QwenTopBar(
+                    title = stringResource(R.string.inbox_title),
+                    subtitle = unreadSubtitle,
+                    onBack = onBack,
+                    actions = { markAllAction() },
+                )
+            } else {
+                io.qwenpaw.node.ui.design.CollapsibleHeader(
+                    collapsed = listState.firstVisibleItemIndex > 0 ||
+                        listState.firstVisibleItemScrollOffset > 72,
+                    title = stringResource(R.string.inbox_title),
+                    subtitle = unreadSubtitle,
+                    onBack = null,
+                    actions = { markAllAction() },
                 )
             }
         },
@@ -161,58 +146,83 @@ fun InboxScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            when {
-                state.loading && state.events.isEmpty() -> Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) { CircularProgressIndicator() }
-
-                state.events.isEmpty() -> Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = when {
-                            !state.loaded -> stringResource(R.string.inbox_loading)
-                            state.filtered -> stringResource(R.string.inbox_empty_filtered)
-                            else -> stringResource(R.string.inbox_empty)
+            // 筛选条是列表第一项：页面向下滚时它随内容离场，顶栏不再被永久占掉两行。
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "filters") {
+                    InboxFilterRow(
+                        sourceFilter = state.sourceFilter,
+                        agentFilter = state.agentFilter,
+                        agentLabel = state.agentOptions
+                            .firstOrNull { it.id == state.agentFilter }
+                            ?.let { it.name.ifBlank { it.id } }
+                            ?: state.agentFilter,
+                        onPickSource = { picking = InboxFilterKind.Source },
+                        onPickAgent = { picking = InboxFilterKind.Agent },
+                        onClear = {
+                            onSourceFilter(null)
+                            onAgentFilter(null)
                         },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
                     )
-                    if (state.loaded && !state.filtered) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.inbox_empty_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
-
-                else -> LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(state.events, key = { it.id }) { event ->
-                        InboxEventRow(
-                            event = event,
-                            onClick = { onMarkRead(event.id) },
-                            onLongClick = { deleting = event },
-                        )
+                when {
+                    state.loading && state.events.isEmpty() -> item(key = "loading") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { CircularProgressIndicator() }
                     }
-                    if (state.loadingMore) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 12.dp),
-                                contentAlignment = Alignment.Center,
-                            ) { CircularProgressIndicator(modifier = Modifier.size(20.dp)) }
+
+                    state.events.isEmpty() -> item(key = "empty") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = when {
+                                    !state.loaded -> stringResource(R.string.inbox_loading)
+                                    state.filtered -> stringResource(R.string.inbox_empty_filtered)
+                                    else -> stringResource(R.string.inbox_empty)
+                                },
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (state.loaded && !state.filtered) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = stringResource(R.string.inbox_empty_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {
+                        items(state.events, key = { it.id }) { event ->
+                            InboxEventRow(
+                                event = event,
+                                onClick = { onMarkRead(event.id) },
+                                onLongClick = { deleting = event },
+                            )
+                        }
+                        if (state.loadingMore) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) { CircularProgressIndicator(modifier = Modifier.size(20.dp)) }
+                            }
                         }
                     }
                 }
@@ -283,11 +293,27 @@ private fun InboxEventRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    // 色条本身不读屏；把「已读/未读」与严重度写进行的状态描述。
+    val stateLabel = stringResource(
+        if (event.read) R.string.inbox_state_read else R.string.inbox_state_unread,
+    )
+    val severityLabel = stringResource(
+        when (event.severity) {
+            "critical" -> R.string.inbox_severity_critical
+            "error" -> R.string.inbox_severity_error
+            "warning" -> R.string.inbox_severity_warning
+            "success" -> R.string.inbox_severity_success
+            else -> R.string.inbox_severity_info
+        },
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surface)
+            .semantics(mergeDescendants = true) {
+                stateDescription = "$stateLabel，$severityLabel"
+            }
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
@@ -378,7 +404,7 @@ private fun InboxFilterRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 左侧一组占满剩余宽度，智能体名过长时被压缩到省略号，不把「清除」挤出屏幕。

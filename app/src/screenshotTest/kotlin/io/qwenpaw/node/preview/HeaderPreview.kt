@@ -17,12 +17,12 @@ import io.qwenpaw.node.ui.theme.QwenPawTheme
 import io.qwenpaw.node.ui.theme.ThemeMode
 
 @Composable
-private fun Shell(content: @Composable () -> Unit) {
+private fun Shell(uiScale: Float = 1f, content: @Composable () -> Unit) {
     val resources = LocalContext.current.resources
     Texts.installResolver { id, args ->
         if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
     }
-    QwenPawTheme(mode = ThemeMode.LIGHT) { content() }
+    QwenPawTheme(mode = ThemeMode.LIGHT, uiScale = uiScale) { content() }
 }
 
 private fun emptyTerminalActions(): TerminalActions = TerminalActions(
@@ -93,6 +93,41 @@ fun InboxPushedCompactPreview() {
                 hasMore = false,
             ),
             onBack = {},
+            onRefresh = {},
+            onLoadMore = {},
+            onMarkAllRead = {},
+            onMarkRead = {},
+            onDelete = {},
+            onDismissError = {},
+            onSourceFilter = {},
+            onAgentFilter = {},
+            onLoadAgents = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Inbox tab expanded 360 ui 1.6", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun InboxLargeFontPreview() {
+    Shell(uiScale = 1.6f) {
+        InboxScreen(
+            state = InboxUiState(
+                events = listOf(
+                    InboxEventDto(
+                        id = "e1",
+                        title = "审批请求",
+                        body = "邮件审批等待处理",
+                        read = false,
+                        createdAt = 1_766_000_000.0,
+                    ),
+                ),
+                unreadCount = 1,
+                total = 1,
+                loaded = true,
+                hasMore = false,
+            ),
+            onBack = null,
             onRefresh = {},
             onLoadMore = {},
             onMarkAllRead = {},

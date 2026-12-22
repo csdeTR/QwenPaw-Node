@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -709,7 +710,7 @@ fun QwenSegmented(
                             Modifier
                         },
                     )
-                    .clickable { onSelect(segment.key) }
+                    .selectable(selected = active, onClick = { onSelect(segment.key) })
                     .padding(vertical = 7.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
@@ -762,7 +763,7 @@ fun QwenTabs(
             val active = segment.key == selected
             Column(
                 modifier = Modifier
-                    .clickable { onSelect(segment.key) }
+                    .selectable(selected = active, onClick = { onSelect(segment.key) })
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -821,7 +822,7 @@ fun QwenChip(
             .clip(RoundedCornerShape(999.dp))
             .background(background)
             .border(1.dp, border, RoundedCornerShape(999.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .selectable(selected = selected, enabled = enabled, onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

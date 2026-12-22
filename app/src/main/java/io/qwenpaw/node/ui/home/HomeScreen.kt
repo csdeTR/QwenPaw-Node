@@ -75,6 +75,7 @@ import io.qwenpaw.node.ui.design.QwenTextAction
 import io.qwenpaw.node.ui.design.QwenTokens
 import io.qwenpaw.node.ui.theme.LocalCardRadius
 import io.qwenpaw.node.ui.theme.LocalPagePadding
+import io.qwenpaw.node.ui.theme.LocalUiScale
 import io.qwenpaw.node.ui.theme.QwenIcons
 import java.io.File
 import java.time.LocalDateTime
@@ -431,6 +432,7 @@ private fun HomeHeader(
     userName: String,
     onProfile: () -> Unit,
 ) {
+    val uiScale = LocalUiScale.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -448,10 +450,10 @@ private fun HomeHeader(
             }
             Text(
                 text = greeting,
-                fontSize = greetingSizeSp.sp,
+                fontSize = (greetingSizeSp * uiScale).sp,
                 fontWeight = FontWeight(greetingWeight),
                 color = MaterialTheme.colorScheme.onSurface,
-                lineHeight = (greetingSizeSp * 1.2f).sp,
+                lineHeight = (greetingSizeSp * 1.2f * uiScale).sp,
             )
             Spacer(Modifier.height(4.dp))
             if (subtitleRandom) {
@@ -497,6 +499,43 @@ private fun HomeHeader(
 }
 
 @Composable
+private fun ContinueChatButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 38.dp),
+        shape = RoundedCornerShape(11.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+        ),
+    ) {
+        Icon(
+            imageVector = QwenIcons.messageSquare,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.home_continue))
+    }
+}
+
+@Composable
+private fun NewChatButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 38.dp),
+        shape = RoundedCornerShape(11.dp),
+    ) {
+        Icon(
+            imageVector = QwenIcons.plus,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.home_new_chat))
+    }
+}
+
+@Composable
 private fun HomeCompactBar(
     avatarFile: File?,
     serverAvatarFile: File?,
@@ -511,7 +550,7 @@ private fun HomeCompactBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .height(52.dp)
+                    .heightIn(min = 52.dp)
                     .padding(horizontal = LocalPagePadding.current),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -732,39 +771,17 @@ internal fun HomeConnectionCard(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onContinue,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(38.dp),
-                    shape = RoundedCornerShape(11.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = QwenIcons.messageSquare,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.home_continue))
+            // 1.6 倍字号下两个半宽按钮放不下「继续对话」，会折成两行；
+            // 此时改为纵向铺满，宁可多占一行高度也不让按钮内部断字。
+            if (LocalUiScale.current >= 1.3f) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ContinueChatButton(onContinue, Modifier.fillMaxWidth())
+                    NewChatButton(onNewChat, Modifier.fillMaxWidth())
                 }
-                OutlinedButton(
-                    onClick = onNewChat,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(38.dp),
-                    shape = RoundedCornerShape(11.dp),
-                ) {
-                    Icon(
-                        imageVector = QwenIcons.plus,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.home_new_chat))
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ContinueChatButton(onContinue, Modifier.weight(1f))
+                    NewChatButton(onNewChat, Modifier.weight(1f))
                 }
             }
             }
@@ -782,6 +799,9 @@ internal fun HomeConnectionCard(
                             color = QwenTokens.caption(),
                             modifier = Modifier.weight(1f),
                         )
+                    }
+                    if (!server.version.isNullOrBlank() && !server.pluginVersion.isNullOrBlank()) {
+                        Spacer(Modifier.width(8.dp))
                     }
                     if (!server.pluginVersion.isNullOrBlank()) {
                         Text(

@@ -45,12 +45,12 @@ import io.qwenpaw.node.ui.theme.QwenPawTheme
 import io.qwenpaw.node.ui.theme.ThemeMode
 
 @Composable
-private fun PreviewShell(content: @Composable () -> Unit) {
+private fun PreviewShell(uiScale: Float = 1f, content: @Composable () -> Unit) {
     val resources = LocalContext.current.resources
     Texts.installResolver { id, args ->
         if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
     }
-    QwenPawTheme(mode = ThemeMode.LIGHT) {
+    QwenPawTheme(mode = ThemeMode.LIGHT, uiScale = uiScale) {
         content()
     }
 }
@@ -110,6 +110,52 @@ fun BrowserDiagnosticsPreview() {
 @Composable
 fun HomePreview() {
     PreviewShell {
+        HomeScreen(
+            state = HomeUiState(
+                preferences = HomePreferences(fixedGreeting = "你好"),
+                server = HomeServerUi(
+                    name = "qp-test",
+                    address = "127.0.0.1:18091",
+                    addressAlias = "EasyTier",
+                    addressType = io.qwenpaw.node.data.local.AddressType.SSH,
+                    version = "2.3.0.post1",
+                    pluginVersion = "1.0.0",
+                    connected = true,
+                    link = ServerLinkState.ONLINE,
+                ),
+                agent = HomeAgentUi(
+                    id = "qa",
+                    name = "QA Agent",
+                    role = "助手",
+                    model = "qwen3-coder",
+                    approvalLabel = "自动模式",
+                    thinkingLabel = "中",
+                    avatarFile = null,
+                    backgroundFile = null,
+                    opacity = 1f,
+                    blurDp = 0f,
+                ),
+                recentChats = listOf(
+                    HomeChatUi(
+                        id = "c1",
+                        title = "智能体默认模型设置位置变更",
+                        preview = "入口已经搬到每个智能体的设置里。",
+                        time = "昨天 08:06",
+                    ),
+                ),
+                userName = "测试用户",
+            ),
+            actions = HomeActions(),
+            nowProvider = { LocalDateTime.of(2026, 12, 7, 10, 0) },
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Home 360 ui 1.6", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun HomeLargeFontPreview() {
+    PreviewShell(uiScale = 1.6f) {
         HomeScreen(
             state = HomeUiState(
                 preferences = HomePreferences(fixedGreeting = "你好"),

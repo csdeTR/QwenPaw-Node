@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -137,46 +138,49 @@ fun MarketScreen(
         onDispose { onStopHubPolling() }
     }
 
+    val tabBar: @Composable () -> Unit = {
+        io.qwenpaw.node.ui.design.QwenSegmented(
+            segments = listOf(
+                io.qwenpaw.node.ui.design.QwenSegment(
+                    MarketTab.SKILLS.name,
+                    stringResource(R.string.market_tab_skills),
+                ),
+                io.qwenpaw.node.ui.design.QwenSegment(
+                    MarketTab.PLUGINS.name,
+                    stringResource(R.string.market_tab_plugins),
+                ),
+            ),
+            selected = state.tab.name,
+            onSelect = { next ->
+                MarketTab.entries.firstOrNull { it.name == next }?.let(onSetTab)
+            },
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = pageContentInsets(),
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                QwenTopBar(
-                    title = stringResource(R.string.market_title),
-                    onBack = onBack,
-                    actions = {
-                        Text(
-                            text = stringResource(R.string.market_badge_installable),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                )
-                io.qwenpaw.node.ui.design.QwenSegmented(
-                    segments = listOf(
-                        io.qwenpaw.node.ui.design.QwenSegment(
-                            MarketTab.SKILLS.name,
-                            stringResource(R.string.market_tab_skills),
-                        ),
-                        io.qwenpaw.node.ui.design.QwenSegment(
-                            MarketTab.PLUGINS.name,
-                            stringResource(R.string.market_tab_plugins),
-                        ),
-                    ),
-                    selected = state.tab.name,
-                    onSelect = { next ->
-                        MarketTab.entries.firstOrNull { it.name == next }?.let(onSetTab)
-                    },
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                )
-            }
+            // 分段页签放进各自的滚动内容：1.6 倍字号下顶栏只留标题，
+            // 页签随页面滚走，不会和标题一起挤占固定高度。
+            QwenTopBar(
+                title = stringResource(R.string.market_title),
+                onBack = onBack,
+                actions = {
+                    Text(
+                        text = stringResource(R.string.market_badge_installable),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+            )
         },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             when (state.tab) {
                 MarketTab.SKILLS -> SkillMarket(
                     state = state,
+                    tabBar = tabBar,
                     onQuery = onQuery,
                     onCategory = onCategory,
                     onSearch = onSearch,
@@ -191,6 +195,7 @@ fun MarketScreen(
 
                 MarketTab.PLUGINS -> PluginMarket(
                     state = state,
+                    tabBar = tabBar,
                     onQuery = onPluginQuery,
                     onSearch = onSearchPlugins,
                     onOpen = { url -> confirmBrowser(url) },
@@ -428,6 +433,7 @@ fun MarketScreen(
 @Composable
 private fun SkillMarket(
     state: MarketUiState,
+    tabBar: @Composable () -> Unit,
     onQuery: (String) -> Unit,
     onCategory: (String?) -> Unit,
     onSearch: () -> Unit,
@@ -442,6 +448,7 @@ private fun SkillMarket(
             .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        tabBar()
         OutlinedTextField(
             value = state.query,
             onValueChange = onQuery,
@@ -590,6 +597,7 @@ private fun SkillMarket(
 @Composable
 private fun PluginMarket(
     state: MarketUiState,
+    tabBar: @Composable () -> Unit,
     onQuery: (String) -> Unit,
     onSearch: () -> Unit,
     onOpen: (String) -> Unit,
@@ -606,6 +614,7 @@ private fun PluginMarket(
             .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        tabBar()
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onInstallFromFile) {
                 Text(stringResource(R.string.market_action_install_from_file))
@@ -1079,7 +1088,7 @@ private fun TabChip(text: String, selected: Boolean, onClick: () -> Unit) {
                 if (selected) MaterialTheme.colorScheme.secondaryContainer
                 else MaterialTheme.colorScheme.surface,
             )
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Text(

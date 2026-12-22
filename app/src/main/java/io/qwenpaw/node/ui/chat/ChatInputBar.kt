@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.TextRange
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.stream.ChatAttachment
 import io.qwenpaw.node.ui.CommandCopy
+import io.qwenpaw.node.ui.theme.LocalUiScale
 import io.qwenpaw.node.ui.theme.QwenIcons
 
 /**
@@ -280,7 +282,7 @@ fun ChatInputBar(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(38.dp),
+                                .heightIn(min = 38.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AttachmentMenuButton(
@@ -374,7 +376,7 @@ fun ChatInputBar(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(44.dp),
+                                .heightIn(min = 44.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AttachmentMenuButton(
@@ -511,7 +513,7 @@ private fun AttachmentMenuButton(
                         modifier = Modifier.size(17.dp),
                     )
                 },
-                modifier = Modifier.height(44.dp),
+                modifier = Modifier.heightIn(min = 44.dp),
                 onClick = {
                     onExpandedChange(false)
                     onAttach()
@@ -531,7 +533,7 @@ private fun AttachmentMenuButton(
                         modifier = Modifier.size(17.dp),
                     )
                 },
-                modifier = Modifier.height(44.dp),
+                modifier = Modifier.heightIn(min = 44.dp),
                 onClick = {
                     onExpandedChange(false)
                     onCommandsClick()
@@ -564,7 +566,7 @@ private fun AttachmentMenuButton(
                             modifier = Modifier.size(17.dp),
                         )
                     },
-                    modifier = Modifier.height(44.dp),
+                    modifier = Modifier.heightIn(min = 44.dp),
                     onClick = {
                         onExpandedChange(false)
                         onApprovalClick()
@@ -585,7 +587,7 @@ private fun AttachmentMenuButton(
                         modifier = Modifier.size(17.dp),
                     )
                 },
-                modifier = Modifier.height(44.dp),
+                modifier = Modifier.heightIn(min = 44.dp),
                 onClick = {
                     onExpandedChange(false)
                     onFullscreenInput()
@@ -617,7 +619,7 @@ private fun AttachmentMenuButton(
                         modifier = Modifier.size(17.dp),
                     )
                 },
-                modifier = Modifier.height(44.dp),
+                modifier = Modifier.heightIn(min = 44.dp),
                 onClick = {
                     onExpandedChange(false)
                     onWorkspaceClick()
@@ -630,10 +632,11 @@ private fun AttachmentMenuButton(
 /** 模型名：无边框文字按钮，尾部带下拉箭头，超宽时省略模型名本身。 */
 @Composable
 private fun ModelNameButton(name: String, onClick: () -> Unit) {
+    val uiScale = LocalUiScale.current
     Row(
         modifier = Modifier
             .widthIn(max = 132.dp)
-            .height(34.dp)
+            .heightIn(min = 34.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 6.dp),
@@ -641,7 +644,12 @@ private fun ModelNameButton(name: String, onClick: () -> Unit) {
     ) {
         Text(
             text = name,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+            // 覆盖 fontSize 时必须同步写 lineHeight：只改字号会留下按缩放后
+            // bodyMedium 计算的行高，1.6 倍下 13sp 文字被塞进 32sp 的行盒。
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 13.sp * uiScale,
+                lineHeight = 19.sp * uiScale,
+            ),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -765,6 +773,8 @@ private fun SendButton(
     }
     Box(
         modifier = Modifier
+            // 视觉仍是 30/40dp，点击区按 Material 下限扩到 48dp。
+            .minimumInteractiveComponentSize()
             .then(
                 if (round) {
                     Modifier.size(40.dp)
@@ -877,6 +887,7 @@ private fun AttachmentChip(name: String, onRemove: () -> Unit) {
         )
         Box(
             modifier = Modifier
+                .minimumInteractiveComponentSize()
                 .size(20.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onRemove),

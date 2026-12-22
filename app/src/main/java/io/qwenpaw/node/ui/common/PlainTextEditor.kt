@@ -155,6 +155,8 @@ internal fun PlainTextEditor(
             textStyle = TextStyle(
                 fontFamily = FontFamily.Monospace,
                 fontSize = 13.sp,
+                // 固定 13sp 的编辑器也显式给行高，避免跟随主题缩放后的默认行盒。
+                lineHeight = 19.sp,
                 color = MaterialTheme.colorScheme.onSurface,
             ),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),

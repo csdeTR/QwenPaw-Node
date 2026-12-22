@@ -48,6 +48,7 @@ import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenSwitchRow
 import io.qwenpaw.node.ui.design.QwenTokens
 import io.qwenpaw.node.ui.theme.LocalPagePadding
+import io.qwenpaw.node.ui.theme.LocalUiScale
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.navigation.PageOverlay
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -707,6 +708,7 @@ private fun HomePreview(
 ) {
     val now = remember { nowProvider() }
     val labels = previewDateLabels()
+    val uiScale = LocalUiScale.current
     QwenSectionHeader(stringResource(R.string.home_settings_preview))
     QwenCard {
         Column(modifier = Modifier.padding(QwenTokens.cardPadding)) {
@@ -718,9 +720,9 @@ private fun HomePreview(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = previewGreeting(preferences, now.hour),
-                fontSize = preferences.greetingSizeSp.sp,
+                fontSize = (preferences.greetingSizeSp * uiScale).sp,
                 fontWeight = FontWeight(preferences.greetingWeight),
-                lineHeight = (preferences.greetingSizeSp * 1.2f).sp,
+                lineHeight = (preferences.greetingSizeSp * 1.2f * uiScale).sp,
             )
             Spacer(Modifier.height(4.dp))
             Text(

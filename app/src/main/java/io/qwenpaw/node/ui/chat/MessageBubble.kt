@@ -41,6 +41,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import android.os.SystemClock
 import android.widget.Toast
 import io.qwenpaw.node.R
@@ -49,6 +50,7 @@ import io.qwenpaw.node.data.stream.ChatMessage
 import io.qwenpaw.node.data.stream.Role
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.theme.CodeTextStyle
+import io.qwenpaw.node.ui.theme.LocalChatFontScale
 import io.qwenpaw.node.ui.theme.MessageMaxWidth
 import io.qwenpaw.node.ui.theme.QwenIcons
 import kotlinx.coroutines.delay
@@ -398,6 +400,11 @@ private fun ProcessToolRow(
     onToolDeadline: () -> Unit = {},
 ) {
     val tool = step.tool ?: return
+    val chatScaleForCode = LocalChatFontScale.current
+    val toolCodeStyle = CodeTextStyle.copy(
+        fontSize = 13.sp * chatScaleForCode,
+        lineHeight = 19.sp * chatScaleForCode,
+    )
     val fallbackToolLabel = stringResource(R.string.msg_tool_fallback)
     val toolLabel = tool.title?.takeIf { it.isNotBlank() }
         ?: io.qwenpaw.node.data.stream.shellToolTitle(tool.name, tool.arguments)
@@ -544,7 +551,7 @@ private fun ProcessToolRow(
             if (toolDisplay == ToolDisplay.RAW && tool.arguments.isNotBlank()) {
                 Spacer(Modifier.height(5.dp))
                 Text(stringResource(R.string.msg_tool_params), style = MaterialTheme.typography.labelSmall)
-                SelectionContainer { Text(tool.arguments, style = CodeTextStyle) }
+                SelectionContainer { Text(tool.arguments, style = toolCodeStyle) }
             }
             if (!output.isNullOrBlank()) {
                 Spacer(Modifier.height(5.dp))
@@ -557,7 +564,7 @@ private fun ProcessToolRow(
                     style = MaterialTheme.typography.labelSmall,
                 )
                 SelectionContainer {
-                    Text(text = output.take(MAX_TOOL_OUTPUT_CHARS), style = CodeTextStyle)
+                    Text(text = output.take(MAX_TOOL_OUTPUT_CHARS), style = toolCodeStyle)
                 }
                 if (output.length > MAX_TOOL_OUTPUT_CHARS) {
                     Text(

@@ -201,6 +201,13 @@
     <string name="inbox_delete_impact_event">「%1$s」这条记录</string>
     <string name="inbox_delete_impact_runs">该事件关联的运行轨迹（若无其它引用）</string>
     <string name="inbox_selected">已选中</string>
+    <string name="inbox_state_unread">未读</string>
+    <string name="inbox_state_read">已读</string>
+    <string name="inbox_severity_critical">严重</string>
+    <string name="inbox_severity_error">错误</string>
+    <string name="inbox_severity_warning">警告</string>
+    <string name="inbox_severity_success">成功</string>
+    <string name="inbox_severity_info">提示</string>
     <string name="inbox_source_with_status">%1$s，%2$s</string>
     <string name="inbox_source_cron">定时任务</string>
     <string name="inbox_source_heartbeat">心跳</string>

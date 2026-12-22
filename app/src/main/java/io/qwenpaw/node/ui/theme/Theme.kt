@@ -144,6 +144,9 @@ object FontScaling {
 /** 聊天正文的额外缩放系数，由 [QwenPawTheme] 提供。 */
 val LocalChatFontScale = staticCompositionLocalOf { FontScaling.DEFAULT }
 
+/** 当前界面字号缩放。显式写 sp 的固定尺寸（如输入框 13sp）用它换算。 */
+val LocalUiScale = staticCompositionLocalOf { FontScaling.DEFAULT }
+
 /** 页面内容水平边距。0dp 为水平铺满，32dp 为最宽。 */
 object PagePadding {
     const val MIN_DP = 0
@@ -237,6 +240,7 @@ fun QwenPawTheme(
     CompositionLocalProvider(
         LocalQwenDarkTheme provides dark,
         LocalChatFontScale provides FontScaling.chat(chatScale),
+        LocalUiScale provides ui,
         LocalPagePadding provides pagePadding.coerceIn(PagePadding.MIN_DP.dp, PagePadding.MAX_DP.dp),
         LocalCardRadius provides cardRadius.coerceIn(CardRadius.MIN_DP.dp, CardRadius.MAX_DP.dp),
         // 注释色跟着明暗走：深色主题下用 60% 白，否则用 54% 黑。
@@ -344,19 +348,29 @@ fun qwenSwitchColors() = SwitchDefaults.colors(
     disabledCheckedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
 )
 
-private fun scaledTypography(scale: Float): Typography {
+internal fun scaledTypography(scale: Float): Typography {
     val base = Typography()
     fun TextStyle.scaled() = copy(
-        fontSize = fontSize * scale,
-        lineHeight = lineHeight * scale,
+        fontSize = if (fontSize.isSpecified) fontSize * scale else fontSize,
+        lineHeight = if (lineHeight.isSpecified) lineHeight * scale else lineHeight,
     )
+    // 整套 15 个样式都参与缩放：只改其中 7 个时，display/headline 与
+    // titleSmall/labelMedium 仍是默认字号，1.6 倍下页面里会同时出现两种刻度。
     return Typography(
+        displayLarge = base.displayLarge.scaled(),
+        displayMedium = base.displayMedium.scaled(),
+        displaySmall = base.displaySmall.scaled(),
+        headlineLarge = base.headlineLarge.scaled(),
+        headlineMedium = base.headlineMedium.scaled(),
+        headlineSmall = base.headlineSmall.scaled(),
+        titleLarge = base.titleLarge.scaled(),
+        titleMedium = base.titleMedium.scaled(),
+        titleSmall = base.titleSmall.scaled(),
         bodyLarge = base.bodyLarge.scaled(),
         bodyMedium = base.bodyMedium.scaled(),
         bodySmall = base.bodySmall.scaled(),
-        titleLarge = base.titleLarge.scaled(),
-        titleMedium = base.titleMedium.scaled(),
         labelLarge = base.labelLarge.scaled(),
+        labelMedium = base.labelMedium.scaled(),
         labelSmall = base.labelSmall.scaled(),
     )
 }

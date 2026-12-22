@@ -85,11 +85,13 @@ fun HomeSubtitlesEditorScreen(
             val editorStyle = TextStyle(
                 fontFamily = FontFamily.Monospace,
                 fontSize = 13.sp,
+                lineHeight = 19.sp,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             val numberStyle = TextStyle(
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
+                lineHeight = 16.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
             )
             val gutterColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
