@@ -941,6 +941,7 @@
     "chatvm_history_decode_failed": "Could not parse history from the server; showing the local cache",
     "chatvm_history_offline": "Cannot reach the server; showing the local cache",
     "chatvm_busy": "A reply is being generated. Wait or stop it first.",
+    "chatvm_cache_write_failed": "Failed to write the local cache",
     "chatvm_rate_limited": "Model rate limited: %1$s",
     "chatvm_rate_limited_alternatives": "Model rate limited: %1$s\nAvailable alternatives: %2$s",
     "chatvm_notify_reply_done": "Server reply finished",

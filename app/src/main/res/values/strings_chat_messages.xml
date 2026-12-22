@@ -34,6 +34,7 @@
     <string name="chatvm_history_decode_failed">服务端返回的历史数据无法解析，显示本地缓存</string>
     <string name="chatvm_history_offline">无法连接服务器，显示本地缓存</string>
     <string name="chatvm_busy">当前对话有回复正在生成，请稍候或先停止</string>
+    <string name="chatvm_cache_write_failed">本地缓存写入失败</string>
     <string name="chatvm_rate_limited">模型限流：%1$s</string>
     <string name="chatvm_rate_limited_alternatives">模型限流：%1$s\n可用备选：%2$s</string>
     <string name="chatvm_reconnect_resync">连接缓冲已溢出，已重新同步当前会话</string>

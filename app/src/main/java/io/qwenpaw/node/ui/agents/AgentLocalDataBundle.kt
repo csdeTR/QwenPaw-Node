@@ -1,6 +1,10 @@
 package io.qwenpaw.node.ui.agents
 
 import io.qwenpaw.node.avatar.AgentBackgroundFrame
+import io.qwenpaw.node.data.remote.BUNDLE_ENTRY_MAX_BYTES
+import io.qwenpaw.node.data.remote.BUNDLE_MAX_BYTES
+import io.qwenpaw.node.data.remote.BUNDLE_MAX_ENTRIES
+import io.qwenpaw.node.data.remote.CappedByteArrayOutputStream
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayInputStream
@@ -58,14 +62,20 @@ object AgentLocalDataCodec {
     }
 
     fun decode(bytes: ByteArray): AgentLocalDataBundle? = runCatching {
+        if (bytes.size > BUNDLE_MAX_BYTES) return@runCatching null
         var manifest: AgentLocalDataManifest? = null
         var avatar: ByteArray? = null
         var light: ByteArray? = null
         var dark: ByteArray? = null
+        var entries = 0
+        var total = 0L
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                val content = zip.readBytes()
+                if (++entries > BUNDLE_MAX_ENTRIES) return@runCatching null
+                val content = readEntry(zip) ?: return@runCatching null
+                total += content.size
+                if (total > BUNDLE_MAX_BYTES) return@runCatching null
                 when (entry.name) {
                     MANIFEST_ENTRY -> manifest = json.decodeFromString(
                         AgentLocalDataManifest.serializer(),
@@ -84,6 +94,18 @@ object AgentLocalDataCodec {
             manifest = parsed,
             files = AgentLocalDataFiles(avatar, light, dark),
         )
+    }.getOrNull()
+
+    /** 单条目上限；超过时返回 null，防止压缩炸弹把内存撑满。 */
+    private fun readEntry(zip: ZipInputStream): ByteArray? = runCatching {
+        val out = CappedByteArrayOutputStream(BUNDLE_ENTRY_MAX_BYTES)
+        val buffer = ByteArray(8 * 1024)
+        while (true) {
+            val read = zip.read(buffer)
+            if (read < 0) break
+            out.write(buffer, 0, read)
+        }
+        out.toByteArray()
     }.getOrNull()
 
     private fun writeEntry(zip: ZipOutputStream, name: String, bytes: ByteArray) {

@@ -42,7 +42,8 @@ class ServerAvatarClient(private val api: QwenPawApi, private val dir: File) {
 
     private fun indexFile(): File = File(dir, "index.txt")
 
-    private fun imageFile(id: String): File = File(dir, "$id.img")
+    /** 服务端 id 只允许安全字符；非法 id 一律丢弃，避免拼出目录外路径。 */
+    private fun imageFile(id: String): File? = safeAvatarId(id)?.let { File(dir, "$it.img") }
 
     /** 上次缓存下来的头像文件。没有缓存时返回 null，不联网。 */
     fun cached(): File? = readIndex()?.let { imageFile(it) }?.takeIf { it.isFile }
@@ -57,14 +58,14 @@ class ServerAvatarClient(private val api: QwenPawApi, private val dir: File) {
     fun refresh(conn: Connection): File? {
         dir.mkdirs()
         val profile = api.avatarProfile(conn)
-        val selected = profile.selected?.takeIf { it.isNotBlank() }
+        val selected = profile.selected?.takeIf { it.isNotBlank() }?.let(::safeAvatarId)
         if (selected == null) {
             clear()
             return null
         }
         // id 没变就直接复用：图片内容由 id 唯一确定，不必重新下载 2 MB 的字节。
         val cachedId = readIndex()
-        val existing = imageFile(selected)
+        val existing = imageFile(selected) ?: return null
         if (cachedId == selected && existing.isFile) return existing
 
         val bytes = api.avatarImage(conn, selected)
@@ -112,17 +113,18 @@ class ServerAvatarClient(private val api: QwenPawApi, private val dir: File) {
     fun history(conn: Connection): List<AvatarHistoryEntry> {
         val profile = api.avatarProfile(conn)
         val historyDir = File(dir, "history").apply { mkdirs() }
-        val ids = profile.history.map { it.id }.toSet()
+        val ids = profile.history.mapNotNull { safeAvatarId(it.id) }.toSet()
         historyDir.listFiles()?.forEach { file ->
             val id = file.name.substringBefore(".img")
             if (id !in ids) file.delete()
         }
-        return profile.history.map { item ->
-            val target = File(historyDir, "${item.id}.img")
+        return profile.history.mapNotNull { item ->
+            val id = safeAvatarId(item.id) ?: return@mapNotNull null
+            val target = File(historyDir, "$id.img")
             if (!target.isFile) {
-                val bytes = runCatching { api.avatarImage(conn, item.id) }.getOrNull()
+                val bytes = runCatching { api.avatarImage(conn, id) }.getOrNull()
                 if (bytes != null) {
-                    val part = File(historyDir, "${item.id}.img.part")
+                    val part = File(historyDir, "$id.img.part")
                     part.writeBytes(bytes)
                     if (!part.renameTo(target)) {
                         part.delete()
@@ -131,16 +133,16 @@ class ServerAvatarClient(private val api: QwenPawApi, private val dir: File) {
                 }
             }
             AvatarHistoryEntry(
-                id = item.id,
+                id = id,
                 createdAt = item.createdAt,
                 file = target.takeIf { it.isFile },
-                selected = item.id == profile.selected,
+                selected = id == profile.selected,
             )
         }
     }
 
     private fun readIndex(): String? =
-        runCatching { indexFile().readText().trim() }.getOrNull()?.takeIf { it.isNotBlank() }
+        runCatching { indexFile().readText().trim() }.getOrNull()?.let(::safeAvatarId)
 
     /**
      * 只保留当前 id 的文件。
@@ -149,8 +151,9 @@ class ServerAvatarClient(private val api: QwenPawApi, private val dir: File) {
      * 而且每张上限 2 MB，攒几张就很可观。
      */
     private fun prune(keep: String) {
+        val keepName = "$keep.img"
         dir.listFiles()?.forEach { file ->
-            if (file.name != "$keep.img" && file.name != "index.txt") file.delete()
+            if (file.name != keepName && file.name != "index.txt") file.delete()
         }
     }
 }
@@ -162,3 +165,12 @@ data class AvatarHistoryEntry(
     val file: File?,
     val selected: Boolean,
 )
+
+/** 服务端头像 id 的白名单；合法值只含字母、数字、点、下划线与连字符。 */
+internal fun safeAvatarId(raw: String): String? {
+    val id = raw.trim()
+    if (id.isEmpty() || id.length > 128) return null
+    if (!id.matches(Regex("^[A-Za-z0-9._-]+$"))) return null
+    if (id == "." || id == "..") return null
+    return id
+}

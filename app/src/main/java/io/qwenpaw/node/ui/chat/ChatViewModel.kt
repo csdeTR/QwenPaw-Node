@@ -907,7 +907,9 @@ class ChatViewModel(
         for (chat in targets) {
             val text = runCatching {
                 withContext(Dispatchers.IO) { api.chat(conn, chat.id) }
-            }.getOrNull()?.let { previewOf(HistoryMapper.map(it)) }
+            }.getOrNull()?.let { history ->
+                previewOf(withContext(Dispatchers.Default) { HistoryMapper.map(history) })
+            }
             if (text != null) fresh[chat.id] = text
             freshStamps[chat.id] = chat.updatedAt
         }
@@ -1164,9 +1166,11 @@ class ChatViewModel(
                             messages = if (s.currentChatId in removed) emptyList() else s.messages,
                         )
                     }
-                    withContext(Dispatchers.IO) {
-                        chatIds.forEach { db.chatDao().clearMessages(instanceId, it) }
-                    }
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            chatIds.forEach { db.chatDao().clearMessages(instanceId, it) }
+                        }
+                    }.onFailure { handleCacheFailure(it) }
                     // 图标属于本机数据，服务端不知道它的存在，必须在这里清。
                     runCatching { chatIds.forEach { chatIconStore?.clear(instanceId, it) } }
                     _notifications.tryEmit(
@@ -2197,11 +2201,13 @@ class ChatViewModel(
 
             val history = runCatching { withContext(Dispatchers.IO) { api.chat(conn, chatId) } }
             if (!stillCurrent()) return@launch
-            val mapped = history.getOrNull()?.let { HistoryMapper.map(it) }
+            val mapped = history.getOrNull()?.let {
+                withContext(Dispatchers.Default) { HistoryMapper.map(it) }
+            }
             val status = history.getOrNull()?.status
             val name = known?.name.orEmpty()
-            val cachedMessages = withContext(Dispatchers.IO) { db.chatDao().messagesOnce(instanceId, chatId) }
-                .map { entity ->
+            val cachedMessages = withContext(Dispatchers.IO) {
+                db.chatDao().messagesOnce(instanceId, chatId).map { entity ->
                     val cachedAttachments = entity.payload
                         ?.takeIf { it.startsWith(ATTACHMENT_CACHE_PREFIX) }
                         ?.let { raw ->
@@ -2262,6 +2268,7 @@ class ChatViewModel(
                             ChatMessage.Kind.valueOf(entity.kind) == ChatMessage.Kind.IMAGE
                         },
                     )
+                    }
                 }
 
             if (!stillCurrent()) return@launch
@@ -2399,10 +2406,12 @@ class ChatViewModel(
                             pendingEmptyChatId = s.pendingEmptyChatId?.takeUnless { it == chatId },
                         )
                     }
-                    withContext(Dispatchers.IO) {
-                        db.chatDao().clearMessages(instanceId, chatId)
-                        db.chatDao().deletePendingSend(instanceId, agentId, chatId)
-                    }
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            db.chatDao().clearMessages(instanceId, chatId)
+                            db.chatDao().deletePendingSend(instanceId, agentId, chatId)
+                        }
+                    }.onFailure { handleCacheFailure(it) }
                     runCatching { chatIconStore?.clear(instanceId, chatId) }
                     outputMonitor?.removeChat(chatId)
                     val next = _state.value.chats.firstOrNull()
@@ -2432,10 +2441,12 @@ class ChatViewModel(
                             pendingEmptyChatId = null,
                         )
                     }
-                    withContext(Dispatchers.IO) {
-                        db.chatDao().clearMessages(instanceId, chatId)
-                        db.chatDao().deletePendingSend(instanceId, agentId, chatId)
-                    }
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            db.chatDao().clearMessages(instanceId, chatId)
+                            db.chatDao().deletePendingSend(instanceId, agentId, chatId)
+                        }
+                    }.onFailure { handleCacheFailure(it) }
                     runCatching { chatIconStore?.clear(instanceId, chatId) }
                     outputMonitor?.removeChat(chatId)
                 }
@@ -2458,6 +2469,7 @@ class ChatViewModel(
         val chatId = _state.value.currentChatId ?: return
         saveDebounce?.cancel()
         saveDebounce = scope.launch {
+            runCatching {
             delay(400)
             withContext(Dispatchers.IO) {
                 if (text.isBlank()) {
@@ -2474,6 +2486,7 @@ class ChatViewModel(
                     )
                 }
             }
+            }.onFailure { handleCacheFailure(it) }
         }
     }
 
@@ -2614,7 +2627,7 @@ class ChatViewModel(
         }
         _state.update { it.copy(messages = mergedMessages()) }
         scope.launch {
-            withContext(Dispatchers.IO) {
+            runCatching { withContext(Dispatchers.IO) {
                 db.chatDao().savePendingSend(
                     PendingSendEntity(
                         instanceId = ownerInstance,
@@ -2627,7 +2640,7 @@ class ChatViewModel(
                 if (chatIdKey.isNotBlank()) {
                     db.chatDao().deleteDraft(ownerInstance, chatIdKey)
                 }
-            }
+            } }.onFailure { handleCacheFailure(it) }
             if (generation != bindGeneration) return@launch
         }
     }
@@ -2677,9 +2690,11 @@ class ChatViewModel(
         val ownerAgent = agentId
         val generation = bindGeneration
         scope.launch {
-            withContext(Dispatchers.IO) {
-                db.chatDao().deletePendingSend(ownerInstance, ownerAgent, pending.chatId)
-            }
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    db.chatDao().deletePendingSend(ownerInstance, ownerAgent, pending.chatId)
+                }
+            }.onFailure { handleCacheFailure(it) }
             if (generation != bindGeneration) return@launch
             if (_state.value.currentChatId.orEmpty() != pending.chatId) return@launch
             beginSend(conn, pending.text, emptyList())
@@ -2695,9 +2710,11 @@ class ChatViewModel(
         val ownerInstance = instanceId
         val ownerAgent = agentId
         scope.launch {
-            withContext(Dispatchers.IO) {
-                db.chatDao().deletePendingSend(ownerInstance, ownerAgent, pending.chatId)
-            }
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    db.chatDao().deletePendingSend(ownerInstance, ownerAgent, pending.chatId)
+                }
+            }.onFailure { handleCacheFailure(it) }
         }
     }
 
@@ -2910,7 +2927,8 @@ class ChatViewModel(
         outputMonitor?.markRunning(chatId, chatNameOf(chatId))
         saveDebounce?.cancel()
         scope.launch {
-            withContext(Dispatchers.IO) { db.chatDao().deleteDraft(instanceId, chatId) }
+            runCatching { withContext(Dispatchers.IO) { db.chatDao().deleteDraft(instanceId, chatId) } }
+                .onFailure { handleCacheFailure(it) }
         }
         // 运行中的对话在服务端不返回历史，这里必须先把含用户消息的视图落盘，
         // 否则退出应用再回来时，服务端那份空历史会把这条消息冲掉。
@@ -2962,7 +2980,7 @@ class ChatViewModel(
 
                         is ChatEvent.ResponseStatus -> {
                             if (event.output.isNotEmpty()) {
-                                accumulator.seed(HistoryMapper.map(event.output))
+                                accumulator.seed(withContext(Dispatchers.Default) { HistoryMapper.map(event.output) })
                                 pushSnapshot()
                             }
                             if (event.status == "completed" || event.status == "failed") {
@@ -3125,19 +3143,18 @@ class ChatViewModel(
      */
     private suspend fun reconcileWithServer(conn: Connection, chatId: String) {
         val generation = bindGeneration
-        runCatching { withContext(Dispatchers.IO) { api.chat(conn, chatId) } }
-            .onSuccess { history ->
-                if (generation != bindGeneration || _state.value.currentChatId != chatId) return@onSuccess
-                restoreContextUsage(history)
-                val mapped = HistoryMapper.map(history)
-                if (mapped.isNotEmpty()) {
-                    accumulator = StreamAccumulator()
-                    // 服务端历史成为新的前缀，本轮的流式增量已被它覆盖。
-                    historyPrefix = mapped
-                    _state.update { it.copy(messages = mapped) }
-                    cacheMessages(chatId, mapped)
-                }
-            }
+        val history = runCatching { withContext(Dispatchers.IO) { api.chat(conn, chatId) } }
+            .getOrNull() ?: return
+        if (generation != bindGeneration || _state.value.currentChatId != chatId) return
+        restoreContextUsage(history)
+        val mapped = withContext(Dispatchers.Default) { HistoryMapper.map(history) }
+        if (mapped.isNotEmpty()) {
+            accumulator = StreamAccumulator()
+            // 服务端历史成为新的前缀，本轮的流式增量已被它覆盖。
+            historyPrefix = mapped
+            _state.update { it.copy(messages = mapped) }
+            cacheMessages(chatId, mapped)
+        }
     }
 
     /** 从历史响应恢复当前上下文用量；优先 `context_state`，缺失时回退最后一条消息的用量快照。 */
@@ -3201,7 +3218,7 @@ class ChatViewModel(
                         }
                         is ChatEvent.ResponseStatus -> {
                             if (event.output.isNotEmpty()) {
-                                accumulator.seed(HistoryMapper.map(event.output))
+                                accumulator.seed(withContext(Dispatchers.Default) { HistoryMapper.map(event.output) })
                             }
                             if (event.status == "completed") accumulator.finish()
                         }
@@ -3583,11 +3600,25 @@ class ChatViewModel(
         _state.update { it.copy(messages = mergedMessages()) }
     }
 
+    /** 缓存写入是尽力而为；取消要继续向上抛，真正的失败只记日志。 */
+    private fun handleCacheFailure(e: Throwable) {
+        if (e is CancellationException) throw e
+        io.qwenpaw.node.log.RunLog.e(
+            io.qwenpaw.node.log.LogKind.STORAGE,
+            "CACHE",
+            e,
+            Texts.get(R.string.chatvm_cache_write_failed),
+        )
+    }
+
     private fun cacheMessages(chatId: String, messages: List<ChatMessage>) {
         if (chatId.isBlank()) return
         val owner = instanceId
         if (owner.isBlank()) return
-        scope.launch { persistMessages(owner, chatId, messages) }
+        scope.launch {
+            runCatching { persistMessages(owner, chatId, messages) }
+                .onFailure { handleCacheFailure(it) }
+        }
     }
 
     /** 把一份消息整体写入缓存。调用方需要等待写入完成时直接调它。 */

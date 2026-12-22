@@ -71,13 +71,16 @@ class InboxViewModel(
     private var paged: PagedList<InboxEventDto>? = null
 
     /**
-     * 每页查询顺带的计数。
+     * 每页查询顺带的计数，按加载代次隔离。
      *
-     * `PagedList` 只暴露条目与是否还有下一页，未读数和总数要单独留存；
-     * 放在每次查询的返回值里而不是另发一次请求，能让角标与列表始终同一时刻。
+     * 旧请求晚到时只写自己那一代的对象，不会把上一组筛选的未读/总数带进新页面。
      */
-    private var fetchedUnread: Int = 0
-    private var fetchedTotal: Int = 0
+    private class Counts {
+        var unread: Int = 0
+        var total: Int = 0
+    }
+
+    private var counts: Counts? = null
 
     /**
      * 加载代次。
@@ -92,12 +95,13 @@ class InboxViewModel(
         offset: Int,
         sourceType: String?,
         agentId: String?,
+        counts: Counts,
     ): OffsetPage<InboxEventDto> {
         val page = withContext(Dispatchers.IO) {
             api.inboxEvents(conn, PAGE_SIZE, offset, agentId = agentId, sourceType = sourceType)
         }
-        fetchedUnread = page.unreadCount
-        fetchedTotal = page.total
+        counts.unread = page.unreadCount
+        counts.total = page.total
         return OffsetPage(page.events, page.total)
     }
 
@@ -154,8 +158,10 @@ class InboxViewModel(
         val generation = ++loadGeneration
         val sourceType = _state.value.sourceFilter
         val agentId = _state.value.agentFilter
+        val pageCounts = Counts()
+        counts = pageCounts
         val list = PagedList.ofOffset<InboxEventDto>(limit = PAGE_SIZE) { offset ->
-            fetchPage(conn, offset, sourceType, agentId)
+            fetchPage(conn, offset, sourceType, agentId, pageCounts)
         }
         paged = list
         _state.update {
@@ -177,8 +183,8 @@ class InboxViewModel(
                         it.copy(
                             events = list.items,
                             hasMore = result == PageLoad.Appended,
-                            unreadCount = fetchedUnread,
-                            total = fetchedTotal,
+                            unreadCount = pageCounts.unread,
+                            total = pageCounts.total,
                             loading = false,
                             loaded = true,
                         )
@@ -194,6 +200,7 @@ class InboxViewModel(
     /** 触底加载下一页。没有更多或正在加载时直接返回。 */
     fun loadMore() {
         val list = paged ?: return
+        val pageCounts = counts ?: return
         if (!_state.value.hasMore || _state.value.loadingMore) return
         val generation = loadGeneration
         _state.update { it.copy(loadingMore = true) }
@@ -208,8 +215,8 @@ class InboxViewModel(
                         it.copy(
                             events = list.items,
                             hasMore = result == PageLoad.Appended,
-                            unreadCount = fetchedUnread,
-                            total = fetchedTotal,
+                            unreadCount = pageCounts.unread,
+                            total = pageCounts.total,
                             loadingMore = false,
                         )
                     }
@@ -283,8 +290,7 @@ class InboxViewModel(
     fun clear() {
         loadGeneration++
         paged = null
-        fetchedUnread = 0
-        fetchedTotal = 0
+        counts = null
         _state.value = InboxUiState()
     }
 

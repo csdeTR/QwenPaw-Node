@@ -55,6 +55,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import io.qwenpaw.node.R
+import io.qwenpaw.node.data.remote.BUNDLE_MAX_BYTES
+import io.qwenpaw.node.data.remote.CappedByteArrayOutputStream
 import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.DownloadClient
 import io.qwenpaw.node.data.remote.QwenPawApi
@@ -498,7 +500,7 @@ fun AgentProfileScreen(
                                     status = null
                                     val bytes = withContext(Dispatchers.IO) {
                                         runCatching {
-                                            val out = ByteArrayOutputStream()
+                                            val out = CappedByteArrayOutputStream(BUNDLE_MAX_BYTES)
                                             downloadClient.download(
                                                 api.bridgeAgentDataRequest(connection, agent.id),
                                                 out,

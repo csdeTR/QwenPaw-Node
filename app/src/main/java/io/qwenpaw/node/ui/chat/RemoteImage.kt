@@ -29,8 +29,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.data.remote.BINARY_MAX_BYTES
 import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.QwenPawApi
+import io.qwenpaw.node.data.remote.readCapped
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -129,7 +131,7 @@ class ChatImageLoader {
             } else {
                 client.newCall(request(conn, url)).execute().use { response ->
                     if (!response.isSuccessful) null
-                    else response.body?.bytes()
+                    else readCapped(response, BINARY_MAX_BYTES)
                 }
             }
         }.getOrNull()
@@ -147,6 +149,8 @@ class ChatImageLoader {
         if (comma < 0) return null
         val payload = uri.substring(comma + 1)
         val cleaned = payload.filterNot { it == '\n' || it == '\r' || it == ' ' }
+        // Base64 膨胀系数约 4/3；先按长度拦截，避免解码前先把超大字符串放进内存。
+        if (cleaned.length.toLong() * 3 / 4 > BINARY_MAX_BYTES) return null
         return runCatching { Base64.decode(cleaned, Base64.DEFAULT) }.getOrNull()
     }
 

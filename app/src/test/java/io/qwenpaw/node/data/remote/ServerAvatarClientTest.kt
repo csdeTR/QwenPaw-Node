@@ -6,6 +6,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -144,5 +145,33 @@ class ServerAvatarClientTest {
         val PNG_BYTES = byteArrayOf(
             0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x01, 0x02, 0x03,
         )
+    }
+}
+/** 服务端下发的头像 id 不能拼出缓存目录之外的路径。 */
+class ServerAvatarUnsafeIdTest {
+
+    @Test
+    fun `unsafe selected id clears cache and creates no external file`() {
+        val server = MockWebServer()
+        server.start()
+        val dir = File(System.getProperty("java.io.tmpdir"), "qwenpaw-avatar-unsafe-${System.nanoTime()}")
+        val escaped = File(dir.parentFile, "escape-${System.nanoTime()}.img")
+        try {
+            val client = ServerAvatarClient(QwenPawApi(), dir)
+            val conn = Connection(server.url("/").toString().trimEnd('/'), null, "default")
+            server.enqueue(
+                MockResponse().setBody(
+                    """{"selected":"../${escaped.name}","history":[{"id":"../${escaped.name}"}]}""",
+                ),
+            )
+            assertNull(client.refresh(conn))
+            assertFalse(escaped.exists())
+            assertNull(client.cached())
+            assertEquals(1, server.requestCount)
+        } finally {
+            server.shutdown()
+            dir.deleteRecursively()
+            escaped.delete()
+        }
     }
 }

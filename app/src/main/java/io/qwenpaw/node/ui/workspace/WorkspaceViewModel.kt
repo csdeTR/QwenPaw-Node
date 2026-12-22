@@ -6,10 +6,12 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.NetworkMonitor
 import io.qwenpaw.node.data.model.WorkspaceEntryDto
 import io.qwenpaw.node.data.remote.ApiException
+import io.qwenpaw.node.data.remote.CappedByteArrayOutputStream
 import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.CursorPage
 import io.qwenpaw.node.data.remote.DownloadClient
 import io.qwenpaw.node.data.remote.ErrorText
+import io.qwenpaw.node.data.remote.ImageTooLargeException
 import io.qwenpaw.node.data.remote.PageLoad
 import io.qwenpaw.node.data.remote.PagedList
 import io.qwenpaw.node.data.remote.QwenPawApi

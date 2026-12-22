@@ -136,7 +136,7 @@ class SkillsViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
 ) : ScopedComponent {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow(SkillsUiState())
     val state: StateFlow<SkillsUiState> = _state.asStateFlow()
@@ -755,6 +755,9 @@ class SkillsViewModel(
     fun clear() {
         pendingImportSource?.cleanup()
         pendingImportSource = null
+        // 取消所有在途请求并换一条新 scope，避免旧响应在清空后写回。
+        scope.cancel()
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         _state.value = SkillsUiState()
     }
 

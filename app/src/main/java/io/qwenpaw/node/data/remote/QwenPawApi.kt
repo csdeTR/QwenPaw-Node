@@ -1674,7 +1674,7 @@ class QwenPawApi(
 
     /** 某张头像的图片字节。服务端对该响应设了 `private, no-store`，不做协商缓存。 */
     fun avatarImage(conn: Connection, id: String): ByteArray =
-        requestBytes(conn, "GET", "/api/profile/avatars/${encodeSegment(id)}")
+        requestBytes(conn, "GET", "/api/profile/avatars/${encodeSegment(id)}", AVATAR_MAX_BYTES)
 
     /** 选中一张历史头像；[imageId] 为 null 表示清除当前选择。 */
     fun selectAvatar(conn: Connection, imageId: String?): AvatarProfileDto {
@@ -5007,7 +5007,7 @@ class QwenPawApi(
                     conn.token != null,
                 )
             }
-            response.body?.bytes() ?: ByteArray(0)
+            readCapped(response, BINARY_MAX_BYTES)
         }
     }
 
@@ -5136,7 +5136,12 @@ class QwenPawApi(
      *
      * 图片端点不能走字符串通道：`String` 解码会按字符集转换，二进制图会被破坏。
      */
-    private fun requestBytes(conn: Connection, method: String, path: String): ByteArray {
+    private fun requestBytes(
+        conn: Connection,
+        method: String,
+        path: String,
+        maxBytes: Int = BINARY_MAX_BYTES,
+    ): ByteArray {
         val builder = baseBuilder(conn, connUrl(conn, path))
         when (method) {
             "GET" -> builder.get()
@@ -5158,7 +5163,7 @@ class QwenPawApi(
                     builder.build().header("Authorization")?.startsWith("Bearer ") == true,
                 )
             }
-            response.body?.bytes() ?: ByteArray(0)
+            readCapped(response, maxBytes)
         }
     }
 

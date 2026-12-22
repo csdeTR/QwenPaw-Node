@@ -150,7 +150,7 @@ class SkillPoolViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
 ) : ScopedComponent {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(SkillPoolUiState())
     val state: StateFlow<SkillPoolUiState> = _state.asStateFlow()
     private var pollJob: Job? = null
@@ -948,6 +948,9 @@ class SkillPoolViewModel(
 
     fun clear() {
         pollJob?.cancel()
+        // 取消所有在途请求并换一条新 scope，避免旧响应在清空后写回。
+        scope.cancel()
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         _state.value = SkillPoolUiState()
     }
 
