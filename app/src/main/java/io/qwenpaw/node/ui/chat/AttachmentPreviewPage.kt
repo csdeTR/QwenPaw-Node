@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -108,6 +109,12 @@ fun AttachmentPreviewPage(
     var textContent by remember(kind) { mutableStateOf<String?>(null) }
     var truncated by remember(kind) { mutableStateOf(false) }
     var pdfPages by remember(kind) { mutableStateOf<List<Bitmap>>(emptyList()) }
+
+    // 预览被替换或页面退出时回收旧位图；PageOverlay 会保留退场内容到动画结束，
+    // DisposableEffect 只在真正离开组合时触发，不会提前回收正在绘制的位图。
+    DisposableEffect(pdfPages) {
+        onDispose { pdfPages.forEach { runCatching { it.recycle() } } }
+    }
 
     LaunchedEffect(attachment.url, kind, retry) {
         if (kind == AttachmentPreviewKind.UNSUPPORTED || kind == AttachmentPreviewKind.IMAGE) return@LaunchedEffect
@@ -352,9 +359,7 @@ private fun renderPdfPages(file: File, bytes: ByteArray): List<Bitmap> {
             for (index in 0 until count) {
                 val page = renderer.openPage(index)
                 try {
-                    val width = 720
-                    val height = (width * page.height.toFloat() / page.width.coerceAtLeast(1)).toInt()
-                        .coerceAtLeast(1)
+                    val (width, height) = pdfPageSize(page.width, page.height)
                     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                     bitmap.eraseColor(android.graphics.Color.WHITE)
                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
@@ -366,12 +371,37 @@ private fun renderPdfPages(file: File, bytes: ByteArray): List<Bitmap> {
         } finally {
             renderer.close()
         }
+    } catch (e: Throwable) {
+        // 中途失败时已生成的页不会再被界面持有，就地回收，避免大 PDF 反复失败吃内存。
+        pages.forEach { runCatching { it.recycle() } }
+        throw e
     } finally {
         runCatching { pfd.close() }
         runCatching { file.delete() }
     }
     check(pages.isNotEmpty()) { "empty pdf" }
     return pages
+}
+
+/**
+ * PDF 页渲染尺寸：宽固定 720，高按页面比例，超过 1600 时等比缩到高 1600。
+ * 超长页面（截图打印成 PDF 很常见）不限制高度会分配数十 MB 的位图。
+ */
+internal fun pdfPageSize(
+    pageWidth: Int,
+    pageHeight: Int,
+    maxWidth: Int = 720,
+    maxHeight: Int = 1600,
+): Pair<Int, Int> {
+    val sourceWidth = pageWidth.coerceAtLeast(1).toLong()
+    val sourceHeight = pageHeight.coerceAtLeast(1).toLong()
+    var width = maxWidth.coerceAtLeast(1)
+    var height = (width.toLong() * sourceHeight / sourceWidth).coerceAtLeast(1L).toInt()
+    if (height > maxHeight) {
+        height = maxHeight.coerceAtLeast(1)
+        width = (height.toLong() * sourceWidth / sourceHeight).coerceAtLeast(1L).toInt()
+    }
+    return width to height
 }
 
 /** 预览页外壳：顶栏固定，信息卡与正文放在同一个滚动列里，供截图预览复用。 */

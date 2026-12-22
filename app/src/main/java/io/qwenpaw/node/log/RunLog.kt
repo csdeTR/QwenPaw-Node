@@ -153,9 +153,7 @@ object RunLog {
      * 只处理两类真实存在的敏感形态：`Bearer <token>` 与 query 里的 `token=`。
      * 不做泛化的「看起来像密钥」猜测——过度替换会让日志失去诊断价值。
      */
-    fun redact(text: String): String = text
-        .replace(Regex("Bearer\\s+[A-Za-z0-9._\\-]+"), "Bearer ***")
-        .replace(Regex("([?&](?:token|access_token)=)[^&\\s]+"), "$1***")
+    fun redact(text: String): String = io.qwenpaw.node.data.remote.SecretMask.mask(text)
 
     private fun append(entry: LogEntry) {
         synchronized(buffer) {

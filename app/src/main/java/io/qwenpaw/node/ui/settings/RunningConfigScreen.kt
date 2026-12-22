@@ -2903,6 +2903,7 @@ private fun CustomLoopSheet(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.runconfig_custom_loop_title),
         skipPartiallyExpanded = true,
+        imePadding = true,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
             OutlinedTextField(

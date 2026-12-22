@@ -59,11 +59,11 @@ class SshTunnelService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        startForeground(NOTIFICATION_ID, buildNotification(SshTunnelState.Starting))
+        startForeground(NotificationIds.SSH_TUNNEL, buildNotification(SshTunnelState.Starting))
         acquireWakeLock()
         scope.launch {
             (application as? QwenPawApp)?.tunnelGateway?.state?.collectLatest { state ->
-                startForeground(NOTIFICATION_ID, buildNotification(state))
+                startForeground(NotificationIds.SSH_TUNNEL, buildNotification(state))
                 TunnelShortcut.sync(
                     this@SshTunnelService,
                     active = state is SshTunnelState.Starting ||
@@ -151,7 +151,6 @@ class SshTunnelService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "qwenpaw_ssh_tunnel"
-        private const val NOTIFICATION_ID = 1004
         private const val REQUEST_OPEN = 31
         private const val REQUEST_STOP = 32
         private const val ACTION_START = "io.qwenpaw.node.action.SSH_TUNNEL"
@@ -180,7 +179,6 @@ object SshTunnelNotifier {
     }
 
     private const val IDLE_CHANNEL_ID = "qwenpaw_ssh_tunnel_idle"
-    private const val IDLE_NOTIFICATION_ID = 1005
     private const val REQUEST_IDLE_OPEN = 33
     private const val REQUEST_IDLE_STOP = 34
 
@@ -231,11 +229,11 @@ object SshTunnelNotifier {
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setPublicVersion(publicVersion)
             .build()
-        runCatching { manager.notify(IDLE_NOTIFICATION_ID, notification) }
+        runCatching { manager.notify(NotificationIds.SSH_IDLE, notification) }
     }
 
     fun cancelIdleReminder(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        runCatching { manager.cancel(IDLE_NOTIFICATION_ID) }
+        runCatching { manager.cancel(NotificationIds.SSH_IDLE) }
     }
 }

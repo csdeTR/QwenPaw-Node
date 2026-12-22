@@ -22,11 +22,8 @@ import io.qwenpaw.node.ui.i18n.Texts
 object ChatNotifier {
 
     private const val DONE_CHANNEL_ID = "qwenpaw_chat_done"
-    private const val DONE_NOTIFICATION_ID = 1002
     private const val APPROVAL_CHANNEL_ID = "qwenpaw_chat_approval"
-    private const val APPROVAL_NOTIFICATION_ID = 1003
     private const val INBOX_CHANNEL_ID = "qwenpaw_inbox"
-    private const val INBOX_NOTIFICATION_ID = 1004
 
     /** 提示「回复已完成」。点击通知回到对话列表。 */
     fun notifyDone(context: Context, title: String, text: String) {
@@ -69,7 +66,7 @@ object ChatNotifier {
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setPublicVersion(publicVersion)
             .build()
-        runCatching { manager.notify(DONE_NOTIFICATION_ID, notification) }
+        runCatching { manager.notify(NotificationIds.CHAT_DONE, notification) }
     }
 
     /** 提示有新的待审批请求。 */
@@ -79,7 +76,7 @@ object ChatNotifier {
             channelId = APPROVAL_CHANNEL_ID,
             channelNameRes = R.string.channel_approval_name,
             channelDescRes = R.string.channel_approval_desc,
-            notificationId = APPROVAL_NOTIFICATION_ID,
+            notificationId = NotificationIds.CHAT_APPROVAL,
             titleRes = R.string.channel_approval_name,
             countRes = R.plurals.notification_approval_count,
             count = count,
@@ -94,7 +91,7 @@ object ChatNotifier {
             channelId = INBOX_CHANNEL_ID,
             channelNameRes = R.string.channel_inbox_name,
             channelDescRes = R.string.channel_inbox_desc,
-            notificationId = INBOX_NOTIFICATION_ID,
+            notificationId = NotificationIds.CHAT_INBOX,
             titleRes = R.string.channel_inbox_name,
             countRes = R.plurals.notification_inbox_count,
             count = count,

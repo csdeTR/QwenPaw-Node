@@ -4509,6 +4509,7 @@
     "workspace_upload_cancelled": "Upload cancelled",
     "workspace_upload_error_part": ": %1$s",
     "workspace_open_external": "Open with system app",
+    "workspace_open_external_failed": "Unable to open this file with a system app",
     "workspace_project_manage": "Project directory",
     "workspace_project_dialog_title": "Project directory",
     "workspace_project_current_title": "Current project directory",

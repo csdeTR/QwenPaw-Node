@@ -157,18 +157,8 @@ object ErrorText {
      * 只处理常见的键名与 `Bearer`/`?token=` 形态，并对超长文本截断，避免
      * 整段请求体占满界面。
      */
-    fun maskSecrets(text: String): String {
-        var out = SECRET_KEY.replace(text) { "${it.groupValues[1]}\"***\"" }
-        out = BEARER.replace(out, "Bearer ***")
-        out = QUERY_TOKEN.replace(out) { "${it.groupValues[1]}***" }
-        return if (out.length > MAX_DETAIL) out.take(MAX_DETAIL) + "…" else out
-    }
+    fun maskSecrets(text: String): String = SecretMask.mask(text, MAX_DETAIL)
 
-    private val SECRET_KEY = Regex(
-        """(?i)("?(?:token|password|passwd|api_key|apikey|secret|authorization)"?\s*[:=]\s*)("[^"]*"|(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+|[^,}\s]+)""",
-    )
-    private val BEARER = Regex("""(?i)Bearer\s+[A-Za-z0-9._~+/=-]+""")
-    private val QUERY_TOKEN = Regex("""(?i)([?&]token=)[^&\s]+""")
     private const val MAX_DETAIL = 400
 
     /** 「服务端只接受 https」的排查建议。 */

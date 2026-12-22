@@ -4347,7 +4347,8 @@ class QwenPawApi(
         io.qwenpaw.node.log.RunLog.d(
             io.qwenpaw.node.log.LogKind.NETWORK,
             "API",
-            "${request.method} ${request.url.encodedPath} → $code ${extractDetail(body, code)}",
+            "${request.method} ${request.url.encodedPath} → $code " +
+                SecretMask.mask(extractDetail(body, code)),
         )
     }
 

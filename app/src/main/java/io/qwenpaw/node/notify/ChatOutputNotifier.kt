@@ -23,7 +23,6 @@ object ChatOutputNotifier {
     private const val RUNNING_CHANNEL_ID = "qwenpaw_chat_monitor"
     private const val DONE_CHANNEL_ID = "qwenpaw_chat_monitor_done_v2"
     private const val LEGACY_DONE_CHANNEL_ID = "qwenpaw_chat_monitor_done"
-    private const val DONE_ID_OFFSET = 0x0100_0000
     private const val REQUEST_OPEN = 41
     private const val REQUEST_STOP = 42
 
@@ -34,10 +33,10 @@ object ChatOutputNotifier {
     val openRequests: SharedFlow<String> = _openRequests.asSharedFlow()
 
     fun notificationId(chatId: String): Int =
-        20_000 + (chatId.hashCode() and 0x00FF_FFFF)
+        NotificationIds.CHAT_MONITOR_BASE + (chatId.hashCode() and 0x00FF_FFFF)
 
     private fun doneNotificationId(chatId: String): Int =
-        notificationId(chatId) + DONE_ID_OFFSET
+        notificationId(chatId) + NotificationIds.CHAT_MONITOR_DONE_OFFSET
 
     fun requestOpen(chatId: String) {
         _openRequests.tryEmit(chatId)

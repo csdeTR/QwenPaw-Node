@@ -3,6 +3,8 @@ package io.qwenpaw.node.notify
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import io.qwenpaw.node.log.LogKind
+import io.qwenpaw.node.log.RunLog
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -25,16 +27,31 @@ object TerminalSessionNotifier {
     @Volatile
     var stopAll: (() -> Unit)? = null
 
+    /** 后台启动前台服务可能被系统拒绝；只记第一次，避免每次会话增减都刷日志。 */
+    private var startFailureLogged = false
+
     fun update(context: Context, count: Int) {
         if (count <= 0) {
             runCatching {
                 context.stopService(Intent(context, TerminalSessionService::class.java))
             }
         } else {
-            ContextCompat.startForegroundService(
-                context,
-                TerminalSessionService.intent(context, count),
-            )
+            runCatching {
+                ContextCompat.startForegroundService(
+                    context,
+                    TerminalSessionService.intent(context, count),
+                )
+            }.onFailure { error ->
+                if (!startFailureLogged) {
+                    startFailureLogged = true
+                    RunLog.e(
+                        LogKind.UI,
+                        "TerminalSessionNotifier",
+                        error,
+                        "startForegroundService failed",
+                    )
+                }
+            }
         }
     }
 

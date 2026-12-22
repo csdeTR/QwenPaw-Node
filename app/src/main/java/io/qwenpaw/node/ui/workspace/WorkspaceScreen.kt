@@ -347,28 +347,57 @@ fun WorkspaceScreen(
             onOpenExternal = entry?.let { selected ->
                 {
                     scope.launch {
+                        val safeName = safeExternalFileName(selected.name)
+                        if (safeName == null) {
+                            android.widget.Toast.makeText(
+                                context,
+                                R.string.workspace_open_external_failed,
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                            return@launch
+                        }
                         val bytes = onBinaryFile(selected) ?: return@launch
                         val mime = android.webkit.MimeTypeMap.getSingleton()
                             .getMimeTypeFromExtension(
                                 selected.name.substringAfterLast('.', "").lowercase(),
                             )
                             ?: "application/octet-stream"
-                        val file = kotlinx.coroutines.withContext(
-                            kotlinx.coroutines.Dispatchers.IO,
-                        ) {
-                            val dir = java.io.File(context.cacheDir, "external")
-                                .apply { mkdirs() }
-                            java.io.File(dir, selected.name).also { it.writeBytes(bytes) }
+                        val uri = runCatching {
+                            val file = kotlinx.coroutines.withContext(
+                                kotlinx.coroutines.Dispatchers.IO,
+                            ) {
+                                // 每个文件单独一个目录：外部应用拿到的是只读 URI，
+                                // 同名文件不会互相覆盖，清理时也只需按目录删除。
+                                val dir = java.io.File(
+                                    context.cacheDir,
+                                    "external/" + java.util.UUID.randomUUID(),
+                                ).apply { mkdirs() }
+                                java.io.File(dir, safeName).also { it.writeBytes(bytes) }
+                            }
+                            androidx.core.content.FileProvider.getUriForFile(
+                                context,
+                                context.packageName + ".fileprovider",
+                                file,
+                            )
+                        }.getOrElse {
+                            android.widget.Toast.makeText(
+                                context,
+                                R.string.workspace_open_external_failed,
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                            return@launch
                         }
-                        val uri = androidx.core.content.FileProvider.getUriForFile(
-                            context,
-                            context.packageName + ".fileprovider",
-                            file,
-                        )
                         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
                             .setDataAndType(uri, mime)
                             .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         runCatching { context.startActivity(intent) }
+                            .onFailure {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    R.string.workspace_open_external_failed,
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
                     }
                 }
             },
@@ -1435,6 +1464,20 @@ private fun MemoryStatusDialog(
             }
         },
     )
+}
+
+/**
+ * 取出可安全落到本机缓存的文件名。
+ *
+ * 服务端返回的名字可能带路径分隔符或 NUL；[File] 会把它们当目录或截断，
+ * 外部应用最终拿到的可能不是用户点的那份文件。这里只接受 basename，
+ * 拒绝空名、`.`、`..`、NUL 与反斜杠，其余字符保持原样。
+ */
+internal fun safeExternalFileName(raw: String): String? {
+    if (raw.contains('\u0000') || raw.contains('\\')) return null
+    val base = raw.substringAfterLast('/')
+    if (base.isBlank() || base == "." || base == "..") return null
+    return base
 }
 
 @Composable

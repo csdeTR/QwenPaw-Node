@@ -48,7 +48,7 @@ class TerminalSessionService : Service() {
             return START_NOT_STICKY
         }
         val count = intent?.getIntExtra(EXTRA_COUNT, 1) ?: 1
-        startForeground(NOTIFICATION_ID, buildNotification(count))
+        startForeground(NotificationIds.TERMINAL_SESSION, buildNotification(count))
         acquireWakeLock()
         return START_NOT_STICKY
     }
@@ -126,7 +126,6 @@ class TerminalSessionService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "qwenpaw_terminal_sessions"
-        private const val NOTIFICATION_ID = 1003
         private const val REQUEST_OPEN = 21
         private const val REQUEST_STOP = 22
         private const val EXTRA_COUNT = "count"
