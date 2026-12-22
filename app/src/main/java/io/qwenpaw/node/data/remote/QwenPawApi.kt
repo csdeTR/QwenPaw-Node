@@ -5104,6 +5104,7 @@ class QwenPawApi(
         content: String,
         kind: String,
         parentId: String? = null,
+        mediaIds: List<String>? = null,
     ): JsonObject =
         json.parseToJsonElement(
             request(
@@ -5115,9 +5116,173 @@ class QwenPawApi(
                     put("content", content)
                     put("kind", kind)
                     parentId?.takeIf { it.isNotBlank() }?.let { put("parent_id", it) }
+                    if (!mediaIds.isNullOrEmpty()) {
+                        putJsonArray("media_ids") { mediaIds.forEach { add(it) } }
+                    }
                 },
             ),
         ).jsonObject
+
+    /** `GET /api/community/drafts`，当前账号的草稿列表。 */
+    fun communityDrafts(
+        conn: Connection,
+        accountId: String,
+        page: Int = 1,
+        draftType: String? = null,
+    ): JsonObject {
+        val builder = connUrl(conn, "/api/community/drafts").newBuilder()
+            .addQueryParameter("account_id", accountId)
+            .addQueryParameter("page", page.toString())
+        draftType?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("draft_type", it) }
+        return json.parseToJsonElement(getUrl(conn, builder.build())).jsonObject
+    }
+
+    /** `GET /api/community/drafts/{id}`。 */
+    fun communityDraft(conn: Connection, draftId: String, accountId: String): JsonObject {
+        val url = connUrl(conn, "/api/community/drafts/${encodeSegment(draftId)}")
+            .newBuilder()
+            .addQueryParameter("account_id", accountId)
+            .build()
+        return json.parseToJsonElement(getUrl(conn, url)).jsonObject
+    }
+
+    /** `PUT /api/community/drafts`，带 draft_id 表示更新。 */
+    fun communitySaveDraft(
+        conn: Connection,
+        accountId: String,
+        draftId: String?,
+        title: String,
+        content: String,
+        articleType: String,
+        githubLink: String,
+        mediaIds: List<String>,
+    ): JsonObject =
+        json.parseToJsonElement(
+            request(
+                conn,
+                "PUT",
+                "/api/community/drafts",
+                buildJsonObject {
+                    put("account_id", accountId)
+                    draftId?.takeIf { it.isNotBlank() }?.let { put("draft_id", it) }
+                    put("title", title)
+                    put("content", content)
+                    put("article_type", articleType)
+                    put("github_link", githubLink)
+                    putJsonArray("media_ids") { mediaIds.forEach { add(it) } }
+                },
+            ),
+        ).jsonObject
+
+    /** `DELETE /api/community/drafts/{id}`，account_id 放在 JSON 请求体。 */
+    fun communityDeleteDraft(conn: Connection, draftId: String, accountId: String): JsonObject =
+        json.parseToJsonElement(
+            request(
+                conn,
+                "DELETE",
+                "/api/community/drafts/${encodeSegment(draftId)}",
+                buildJsonObject { put("account_id", accountId) },
+            ),
+        ).jsonObject
+
+    /** `POST /api/community/posts`，draft_id 非空时发布该草稿。 */
+    fun communityPublishPost(
+        conn: Connection,
+        accountId: String,
+        title: String,
+        content: String,
+        articleType: String,
+        githubLink: String,
+        draftId: String?,
+        mediaIds: List<String>,
+    ): JsonObject =
+        json.parseToJsonElement(
+            request(
+                conn,
+                "POST",
+                "/api/community/posts",
+                buildJsonObject {
+                    put("account_id", accountId)
+                    draftId?.takeIf { it.isNotBlank() }?.let { put("draft_id", it) }
+                    put("title", title)
+                    put("content", content)
+                    put("article_type", articleType)
+                    put("github_link", githubLink)
+                    putJsonArray("media_ids") { mediaIds.forEach { add(it) } }
+                },
+            ),
+        ).jsonObject
+
+    /** `PUT /api/community/posts/{id}`。 */
+    fun communityEditPost(
+        conn: Connection,
+        postId: String,
+        accountId: String,
+        title: String,
+        content: String,
+        githubLink: String,
+    ): JsonObject =
+        json.parseToJsonElement(
+            request(
+                conn,
+                "PUT",
+                "/api/community/posts/${encodeSegment(postId)}",
+                buildJsonObject {
+                    put("account_id", accountId)
+                    put("title", title)
+                    put("content", content)
+                    put("github_link", githubLink)
+                },
+            ),
+        ).jsonObject
+
+    /** `DELETE /api/community/posts/{id}`，account_id 放在 JSON 请求体。 */
+    fun communityDeletePost(conn: Connection, postId: String, accountId: String): JsonObject =
+        json.parseToJsonElement(
+            request(
+                conn,
+                "DELETE",
+                "/api/community/posts/${encodeSegment(postId)}",
+                buildJsonObject { put("account_id", accountId) },
+            ),
+        ).jsonObject
+
+    /** `POST /api/community/media?purpose=body|comment`，multipart 上传。 */
+    fun communityUploadMedia(
+        conn: Connection,
+        accountId: String,
+        purpose: String,
+        bytes: ByteArray,
+        fileName: String,
+        mime: String,
+    ): JsonObject {
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart(
+                "file",
+                fileName,
+                bytes.toRequestBody(mime.toMediaType()),
+            )
+            .build()
+        val url = connUrl(conn, "/api/community/media").newBuilder()
+            .addQueryParameter("account_id", accountId)
+            .addQueryParameter("purpose", purpose)
+            .build()
+        return json.parseToJsonElement(
+            execute(baseBuilder(conn, url).post(body).build()),
+        ).jsonObject
+    }
+
+    /** `DELETE /api/community/media/{id}`。 */
+    fun communityDeleteMedia(conn: Connection, mediaId: String, accountId: String): JsonObject {
+        val url = connUrl(conn, "/api/community/media/${encodeSegment(mediaId)}")
+            .newBuilder()
+            .addQueryParameter("account_id", accountId)
+            .build()
+        return json.parseToJsonElement(
+            execute(baseBuilder(conn, url).delete().build()),
+        ).jsonObject
+    }
 
     /** `GET /api/community/connection`，社区账号与同步状态。 */
     fun communityConnection(conn: Connection): JsonObject =
@@ -5217,7 +5382,7 @@ class QwenPawApi(
             "POST" -> builder.post(requestBody ?: EMPTY_BODY)
             "PUT" -> builder.put(requestBody ?: EMPTY_BODY)
             "PATCH" -> builder.patch(requestBody ?: EMPTY_BODY)
-            "DELETE" -> builder.delete()
+            "DELETE" -> if (requestBody != null) builder.delete(requestBody) else builder.delete()
             else -> error(Texts.get(R.string.api_unsupported_method, method))
         }
         return execute(builder.build(), http)

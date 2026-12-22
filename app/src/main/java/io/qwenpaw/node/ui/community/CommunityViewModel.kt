@@ -64,6 +64,9 @@ data class CommunityConnectionInfo(
     }
 }
 
+/** 社区媒体缩略引用；只保存服务端返回的 id 与本地显示名。 */
+data class CommunityMediaRef(val id: String, val name: String)
+
 /** 社区只读页状态：列表、详情、评论、资源与账号。 */
 data class CommunityUiState(
     val posts: JsonArray = JsonArray(emptyList()),
@@ -99,6 +102,26 @@ data class CommunityUiState(
     val replyToId: String? = null,
     val replyToName: String? = null,
     val commentSubmitting: Boolean = false,
+    val commentMedia: List<CommunityMediaRef> = emptyList(),
+    val commentMediaUploading: Boolean = false,
+    val editorOpen: Boolean = false,
+    val editorLoading: Boolean = false,
+    val editorSaving: Boolean = false,
+    val editorDraftId: String? = null,
+    val editorPostId: String? = null,
+    val editorTitle: String = "",
+    val editorContent: String = "",
+    val editorType: String = "question",
+    val editorGithubLink: String = "",
+    val editorMedia: List<CommunityMediaRef> = emptyList(),
+    val editorMediaUploading: Boolean = false,
+    val editorRichTextBlocked: Boolean = false,
+    val editorError: String? = null,
+    val draftsOpen: Boolean = false,
+    val drafts: JsonArray = JsonArray(emptyList()),
+    val draftsLoading: Boolean = false,
+    val draftsError: String? = null,
+    val draftBusyId: String? = null,
 ) {
     val hasMore: Boolean get() = posts.size < total
     val hasMoreComments: Boolean get() = comments.size < commentsTotal
@@ -122,6 +145,9 @@ class CommunityViewModel(
     private var commentsJob: Job? = null
     private var connectionJob: Job? = null
     private var authJob: Job? = null
+    private var editorJob: Job? = null
+    private var draftsJob: Job? = null
+    private var mediaJob: Job? = null
     private var currentPostId: String? = null
 
     override fun close() {
@@ -136,6 +162,9 @@ class CommunityViewModel(
         commentsJob?.cancel()
         connectionJob?.cancel()
         authJob?.cancel()
+        editorJob?.cancel()
+        draftsJob?.cancel()
+        mediaJob?.cancel()
         currentPostId = null
         _state.value = CommunityUiState()
     }
@@ -545,6 +574,7 @@ class CommunityViewModel(
                         content = text,
                         kind = kind,
                         parentId = parentId,
+                        mediaIds = current.commentMedia.map { it.id },
                     )
                 }
             }.onSuccess {
@@ -555,6 +585,7 @@ class CommunityViewModel(
                         commentKind = "comment",
                         replyToId = null,
                         replyToName = null,
+                        commentMedia = emptyList(),
                         notice = Texts.get(R.string.community_comment_posted),
                     )
                 }
@@ -698,6 +729,442 @@ class CommunityViewModel(
         }
     }
 
+    fun openEditor() {
+        _state.update {
+            it.copy(
+                editorOpen = true,
+                editorLoading = false,
+                editorSaving = false,
+                editorDraftId = null,
+                editorPostId = null,
+                editorTitle = "",
+                editorContent = "",
+                editorType = "question",
+                editorGithubLink = "",
+                editorMedia = emptyList(),
+                editorRichTextBlocked = false,
+                editorError = null,
+            )
+        }
+    }
+
+    fun openDrafts() {
+        _state.update { it.copy(draftsOpen = true) }
+        refreshDrafts()
+    }
+
+    fun closeDrafts() {
+        _state.update { it.copy(draftsOpen = false, draftsError = null) }
+    }
+
+    fun closeEditor() {
+        editorJob?.cancel()
+        _state.update { it.copy(editorOpen = false, editorError = null) }
+    }
+
+    fun setEditorTitle(value: String) {
+        _state.update { it.copy(editorTitle = value) }
+    }
+
+    fun setEditorContent(value: String) {
+        _state.update { it.copy(editorContent = value) }
+    }
+
+    fun setEditorType(value: String) {
+        _state.update { it.copy(editorType = value) }
+    }
+
+    fun setEditorGithubLink(value: String) {
+        _state.update { it.copy(editorGithubLink = value) }
+    }
+
+    fun openDraft(draftId: String) {
+        val accountId = requireAccount() ?: return
+        val conn = connection() ?: return
+        editorJob?.cancel()
+        _state.update {
+            it.copy(
+                editorOpen = true,
+                editorLoading = true,
+                editorDraftId = draftId,
+                editorPostId = null,
+                editorRichTextBlocked = false,
+                editorError = null,
+            )
+        }
+        editorJob = scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { api.communityDraft(conn, draftId, accountId) }
+            }.onSuccess { json ->
+                _state.update {
+                    it.copy(
+                        editorLoading = false,
+                        editorDraftId = json.str("id").ifBlank { draftId },
+                        editorTitle = json.str("title"),
+                        editorContent = json.str("content"),
+                        editorType = json.str("type").ifBlank { "discussion" },
+                        editorGithubLink = json.str("github_link"),
+                        editorRichTextBlocked = !json.bool("editable"),
+                    )
+                }
+            }.onFailure { e ->
+                _state.update {
+                    it.copy(editorLoading = false, editorError = actionError(e))
+                }
+            }
+        }
+    }
+
+    fun openEditCurrentPost() {
+        val detail = _state.value.detail ?: return
+        requireAccount() ?: return
+        val type = detail.str("article_type").ifBlank { "question" }
+        editorJob?.cancel()
+        _state.update {
+            it.copy(
+                editorOpen = true,
+                editorLoading = false,
+                editorSaving = false,
+                editorDraftId = null,
+                editorPostId = detail.str("id"),
+                editorTitle = detail.str("title"),
+                editorContent = detail.str("body_text").ifBlank { detail.str("summary") },
+                editorType = type,
+                editorGithubLink = detail.str("github_link"),
+                editorMedia = emptyList(),
+                editorRichTextBlocked = type != "question" && detail.str("body_asl").isNotBlank(),
+                editorError = null,
+            )
+        }
+    }
+
+    fun saveDraft() {
+        val accountId = requireAccount() ?: return
+        val conn = connection() ?: return
+        val current = _state.value
+        if (current.editorSaving || current.editorRichTextBlocked) return
+        if (current.editorTitle.length > MAX_TITLE_LENGTH ||
+            current.editorContent.length > MAX_COMMENT_LENGTH
+        ) {
+            _state.update { it.copy(editorError = Texts.get(R.string.community_editor_too_long)) }
+            return
+        }
+        _state.update { it.copy(editorSaving = true, editorError = null) }
+        editorJob?.cancel()
+        editorJob = scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    api.communitySaveDraft(
+                        conn = conn,
+                        accountId = accountId,
+                        draftId = current.editorDraftId,
+                        title = current.editorTitle,
+                        content = current.editorContent,
+                        articleType = current.editorType,
+                        githubLink = current.editorGithubLink,
+                        mediaIds = current.editorMedia.map { it.id },
+                    )
+                }
+            }.onSuccess { json ->
+                _state.update {
+                    it.copy(
+                        editorSaving = false,
+                        editorDraftId = json.str("id").ifBlank { it.editorDraftId },
+                        notice = Texts.get(R.string.community_editor_saved),
+                    )
+                }
+                refreshDraftsSilently()
+            }.onFailure { e ->
+                _state.update { it.copy(editorSaving = false, editorError = actionError(e)) }
+            }
+        }
+    }
+
+    fun publishEditor() {
+        val accountId = requireAccount() ?: return
+        val conn = connection() ?: return
+        val current = _state.value
+        if (current.editorSaving || current.editorRichTextBlocked) return
+        val title = current.editorTitle.trim()
+        val content = current.editorContent.trim()
+        if (title.isEmpty() || content.isEmpty()) {
+            _state.update { it.copy(editorError = Texts.get(R.string.community_editor_required)) }
+            return
+        }
+        if (title.length > MAX_TITLE_LENGTH || content.length > MAX_COMMENT_LENGTH) {
+            _state.update { it.copy(editorError = Texts.get(R.string.community_editor_too_long)) }
+            return
+        }
+        _state.update { it.copy(editorSaving = true, editorError = null) }
+        editorJob?.cancel()
+        editorJob = scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    if (current.editorPostId != null) {
+                        api.communityEditPost(
+                            conn = conn,
+                            postId = current.editorPostId,
+                            accountId = accountId,
+                            title = title,
+                            content = content,
+                            githubLink = current.editorGithubLink,
+                        )
+                    } else {
+                        api.communityPublishPost(
+                            conn = conn,
+                            accountId = accountId,
+                            title = title,
+                            content = content,
+                            articleType = current.editorType,
+                            githubLink = current.editorGithubLink,
+                            draftId = current.editorDraftId,
+                            mediaIds = current.editorMedia.map { it.id },
+                        )
+                    }
+                }
+            }.onSuccess {
+                _state.update {
+                    it.copy(
+                        editorSaving = false,
+                        editorOpen = false,
+                        editorDraftId = null,
+                        editorPostId = null,
+                        notice = Texts.get(R.string.community_editor_published),
+                    )
+                }
+                refresh()
+                refreshDraftsSilently()
+            }.onFailure { e ->
+                _state.update { it.copy(editorSaving = false, editorError = actionError(e)) }
+            }
+        }
+    }
+
+    fun refreshDrafts() {
+        val accountId = requireAccount() ?: return
+        val conn = connection() ?: return
+        draftsJob?.cancel()
+        _state.update { it.copy(draftsLoading = true, draftsError = null) }
+        draftsJob = scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { api.communityDrafts(conn, accountId) }
+            }.onSuccess { json ->
+                _state.update {
+                    it.copy(
+                        drafts = json["items"]?.jsonArray ?: JsonArray(emptyList()),
+                        draftsLoading = false,
+                    )
+                }
+            }.onFailure { e ->
+                _state.update {
+                    it.copy(draftsLoading = false, draftsError = actionError(e))
+                }
+            }
+        }
+    }
+
+    private fun refreshDraftsSilently() {
+        val accountId = _state.value.connection?.accountId?.takeIf { it.isNotBlank() } ?: return
+        val conn = connection() ?: return
+        draftsJob?.cancel()
+        draftsJob = scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { api.communityDrafts(conn, accountId) }
+            }.onSuccess { json ->
+                _state.update {
+                    it.copy(drafts = json["items"]?.jsonArray ?: JsonArray(emptyList()))
+                }
+            }
+        }
+    }
+
+    fun deleteDraft(draftId: String) {
+        val accountId = requireAccount() ?: return
+        val conn = connection() ?: return
+        if (_state.value.draftBusyId != null) return
+        _state.update { it.copy(draftBusyId = draftId, draftsError = null) }
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { api.communityDeleteDraft(conn, draftId, accountId) }
+            }.onSuccess {
+                _state.update {
+                    it.copy(
+                        draftBusyId = null,
+                        drafts = JsonArray(it.drafts.filterNot { element ->
+                            (element as? JsonObject)?.str("id") == draftId
+                        }),
+                        notice = Texts.get(R.string.community_drafts_deleted),
+                    )
+                }
+            }.onFailure { e ->
+                _state.update { it.copy(draftBusyId = null, draftsError = actionError(e)) }
+            }
+        }
+    }
+
+    fun publishDraft(draftId: String) {
+        val accountId = requireAccount() ?: return
+        val conn = connection() ?: return
+        val draft = _state.value.drafts.firstOrNull {
+            (it as? JsonObject)?.str("id") == draftId
+        }?.jsonObject ?: return
+        val title = draft.str("title").trim()
+        val content = draft.str("content").trim()
+        if (title.isEmpty() || content.isEmpty()) {
+            _state.update { it.copy(draftsError = Texts.get(R.string.community_editor_required)) }
+            return
+        }
+        if (_state.value.draftBusyId != null) return
+        _state.update { it.copy(draftBusyId = draftId, draftsError = null) }
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    api.communityPublishPost(
+                        conn = conn,
+                        accountId = accountId,
+                        title = title,
+                        content = content,
+                        articleType = draft.str("type").ifBlank { "discussion" },
+                        githubLink = draft.str("github_link"),
+                        draftId = draftId,
+                        mediaIds = emptyList(),
+                    )
+                }
+            }.onSuccess {
+                _state.update {
+                    it.copy(
+                        draftBusyId = null,
+                        drafts = JsonArray(it.drafts.filterNot { element ->
+                            (element as? JsonObject)?.str("id") == draftId
+                        }),
+                        notice = Texts.get(R.string.community_editor_published),
+                    )
+                }
+                refresh()
+            }.onFailure { e ->
+                _state.update { it.copy(draftBusyId = null, draftsError = actionError(e)) }
+            }
+        }
+    }
+
+    fun deleteCurrentPost() {
+        val detail = _state.value.detail ?: return
+        val accountId = requireAccount() ?: return
+        val conn = connection() ?: return
+        val postId = detail.str("id")
+        if (postId.isBlank()) return
+        _state.update { it.copy(interactionBusyKey = "delete-post", editorError = null) }
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { api.communityDeletePost(conn, postId, accountId) }
+            }.onSuccess {
+                _state.update {
+                    it.copy(
+                        interactionBusyKey = null,
+                        detail = null,
+                        detailError = null,
+                        comments = JsonArray(emptyList()),
+                        notice = Texts.get(R.string.community_post_deleted),
+                    )
+                }
+                refresh()
+            }.onFailure { e ->
+                _state.update {
+                    it.copy(interactionBusyKey = null, notice = actionError(e))
+                }
+            }
+        }
+    }
+
+    fun uploadEditorMedia(bytes: ByteArray, fileName: String, mime: String) {
+        uploadMedia(bytes, fileName, mime, purpose = "body", toComment = false)
+    }
+
+    fun uploadCommentMedia(bytes: ByteArray, fileName: String, mime: String) {
+        uploadMedia(bytes, fileName, mime, purpose = "comment", toComment = true)
+    }
+
+    private fun uploadMedia(
+        bytes: ByteArray,
+        fileName: String,
+        mime: String,
+        purpose: String,
+        toComment: Boolean,
+    ) {
+        val accountId = requireAccount() ?: return
+        val conn = connection() ?: return
+        val limit = if (purpose == "body") BODY_MEDIA_LIMIT else COMMENT_MEDIA_LIMIT
+        if (bytes.size > limit) {
+            _state.update { it.copy(notice = Texts.get(R.string.community_media_too_large)) }
+            return
+        }
+        _state.update {
+            if (toComment) it.copy(commentMediaUploading = true) else it.copy(editorMediaUploading = true)
+        }
+        mediaJob?.cancel()
+        mediaJob = scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    api.communityUploadMedia(conn, accountId, purpose, bytes, fileName, mime)
+                }
+            }.onSuccess { json ->
+                val id = json.str("media_id").ifBlank { json.str("id") }
+                if (id.isNotBlank()) {
+                    val ref = CommunityMediaRef(id = id, name = fileName)
+                    _state.update {
+                        if (toComment) {
+                            it.copy(
+                                commentMediaUploading = false,
+                                commentMedia = it.commentMedia + ref,
+                            )
+                        } else {
+                            it.copy(
+                                editorMediaUploading = false,
+                                editorMedia = it.editorMedia + ref,
+                            )
+                        }
+                    }
+                } else {
+                    _state.update {
+                        if (toComment) it.copy(commentMediaUploading = false)
+                        else it.copy(
+                            editorMediaUploading = false,
+                            notice = Texts.get(R.string.community_media_failed),
+                        )
+                    }
+                }
+            }.onFailure {
+                _state.update {
+                    if (toComment) it.copy(commentMediaUploading = false)
+                    else it.copy(
+                        editorMediaUploading = false,
+                        notice = Texts.get(R.string.community_media_failed),
+                    )
+                }
+            }
+        }
+    }
+
+    fun removeEditorMedia(mediaId: String) {
+        _state.update { it.copy(editorMedia = it.editorMedia.filterNot { ref -> ref.id == mediaId }) }
+        deleteMediaBestEffort(mediaId)
+    }
+
+    fun removeCommentMedia(mediaId: String) {
+        _state.update { it.copy(commentMedia = it.commentMedia.filterNot { ref -> ref.id == mediaId }) }
+        deleteMediaBestEffort(mediaId)
+    }
+
+    private fun deleteMediaBestEffort(mediaId: String) {
+        val accountId = _state.value.connection?.accountId?.takeIf { it.isNotBlank() } ?: return
+        val conn = connection() ?: return
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { api.communityDeleteMedia(conn, mediaId, accountId) }
+            }
+        }
+    }
+
     private fun refreshDetail(postId: String) {
         val conn = connection() ?: return
         scope.launch {
@@ -743,6 +1210,10 @@ class CommunityViewModel(
             detail.contains("connection_changed") -> R.string.community_error_connection_changed
             detail.contains("messages_not_configured") -> R.string.community_error_messages_not_configured
             detail.contains("invalid_message_type") -> R.string.community_error_invalid_message_type
+            detail.contains("rich_text_editor_required") -> R.string.community_editor_rich_text_blocked
+            detail.contains("community_login_required") -> R.string.community_login_required
+            detail.contains("empty_post") -> R.string.community_editor_required
+            detail.contains("media_too_large") -> R.string.community_media_too_large
             else -> null
         }
         return messageRes?.let(Texts::get) ?: ErrorText.of(e)
@@ -775,3 +1246,6 @@ private fun replaceComment(
 )
 
 private const val MAX_COMMENT_LENGTH = 65536
+private const val MAX_TITLE_LENGTH = 256
+private const val BODY_MEDIA_LIMIT = 500L * 1024 * 1024
+private const val COMMENT_MEDIA_LIMIT = 10L * 1024 * 1024

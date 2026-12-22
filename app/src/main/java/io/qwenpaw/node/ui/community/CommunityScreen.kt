@@ -1,7 +1,13 @@
 package io.qwenpaw.node.ui.community
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -89,6 +96,26 @@ data class CommunityActions(
     val replyTo: (String, String) -> Unit,
     val cancelReply: () -> Unit,
     val submitComment: () -> Unit,
+    val openEditor: () -> Unit,
+    val closeEditor: () -> Unit,
+    val openDrafts: () -> Unit,
+    val closeDrafts: () -> Unit,
+    val openDraft: (String) -> Unit,
+    val refreshDrafts: () -> Unit,
+    val deleteDraft: (String) -> Unit,
+    val publishDraft: (String) -> Unit,
+    val editCurrentPost: () -> Unit,
+    val deleteCurrentPost: () -> Unit,
+    val setEditorTitle: (String) -> Unit,
+    val setEditorContent: (String) -> Unit,
+    val setEditorType: (String) -> Unit,
+    val setEditorGithubLink: (String) -> Unit,
+    val saveDraft: () -> Unit,
+    val publishEditor: () -> Unit,
+    val uploadEditorMedia: (ByteArray, String, String) -> Unit,
+    val uploadCommentMedia: (ByteArray, String, String) -> Unit,
+    val removeEditorMedia: (String) -> Unit,
+    val removeCommentMedia: (String) -> Unit,
 )
 
 private val postTypeOptions = listOf(
@@ -135,6 +162,32 @@ fun CommunityScreen(
     }
     var detailOverlayActive by remember { mutableStateOf(false) }
     var accountOverlayActive by remember { mutableStateOf(false) }
+    var editorOverlayActive by remember { mutableStateOf(false) }
+    var draftsOverlayActive by remember { mutableStateOf(false) }
+    val editorPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        uri?.let {
+            readMedia(context, it)?.let { (bytes, name, mime) ->
+                actions.uploadEditorMedia(bytes, name, mime)
+            }
+        }
+    }
+    val commentPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        uri?.let {
+            readMedia(context, it)?.let { (bytes, name, mime) ->
+                actions.uploadCommentMedia(bytes, name, mime)
+            }
+        }
+    }
+    BackHandler(enabled = state.editorOpen || editorOverlayActive) {
+        if (state.editorOpen) actions.closeEditor()
+    }
+    BackHandler(enabled = state.draftsOpen || draftsOverlayActive) {
+        if (state.draftsOpen) actions.closeDrafts()
+    }
     BackHandler(enabled = state.accountOpen || accountOverlayActive) {
         if (state.accountOpen) actions.closeAccount()
     }
@@ -161,8 +214,28 @@ fun CommunityScreen(
             topBar = {
                 QwenTopBar(
                     title = stringResource(R.string.community_title),
-                    onBack = { if (!detailOverlayActive && !accountOverlayActive) onBack() },
+                    onBack = {
+                        if (!detailOverlayActive && !accountOverlayActive &&
+                            !editorOverlayActive && !draftsOverlayActive
+                        ) {
+                            onBack()
+                        }
+                    },
                     actions = {
+                        IconButton(onClick = actions.openEditor) {
+                            Icon(
+                                imageVector = QwenIcons.plus,
+                                contentDescription = stringResource(R.string.community_editor_title_new),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = actions.openDrafts) {
+                            Icon(
+                                imageVector = QwenIcons.folder,
+                                contentDescription = stringResource(R.string.community_drafts),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         IconButton(onClick = actions.openAccount) {
                             Icon(
                                 imageVector = QwenIcons.user,
@@ -217,10 +290,21 @@ fun CommunityScreen(
                             replyToName = state.replyToName,
                             commentSubmitting = state.commentSubmitting,
                             interactionBusyKey = state.interactionBusyKey,
+                            commentMedia = state.commentMedia,
+                            commentMediaUploading = state.commentMediaUploading,
+                            canManage = state.connection?.accountId != null &&
+                                state.connection.accountId == view.detail.str("author_user_id"),
                             actions = actions,
                             onSetCommentsKind = actions.setCommentsKind,
                             onLoadMoreComments = actions.loadMoreComments,
                             onOpenResource = openResource,
+                            onPickCommentImage = {
+                                commentPicker.launch(
+                                    PickVisualMediaRequest(
+                                        ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                    ),
+                                )
+                            },
                         )
 
                         view.error != null -> Center {
@@ -235,6 +319,67 @@ fun CommunityScreen(
             }
         }
 
+        PageOverlay(
+            targetState = if (state.editorOpen) Unit else null,
+            contentKey = { Unit },
+            label = "community-editor",
+            onActiveChange = { editorOverlayActive = it },
+        ) {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = pageContentInsets(),
+                topBar = {
+                    QwenTopBar(
+                        title = stringResource(
+                            when {
+                                state.editorPostId != null -> R.string.community_editor_title_edit
+                                state.editorDraftId != null -> R.string.community_editor_title_draft
+                                else -> R.string.community_editor_title_new
+                            },
+                        ),
+                        onBack = { if (state.editorOpen) actions.closeEditor() },
+                    )
+                },
+            ) { padding ->
+                QwenPage(modifier = Modifier.fillMaxSize().padding(padding)) {
+                    EditorContent(
+                        state = state,
+                        actions = actions,
+                        onPickImage = {
+                            editorPicker.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                ),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+
+        PageOverlay(
+            targetState = if (state.draftsOpen) Unit else null,
+            contentKey = { Unit },
+            label = "community-drafts",
+            onActiveChange = { draftsOverlayActive = it },
+        ) {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = pageContentInsets(),
+                topBar = {
+                    QwenTopBar(
+                        title = stringResource(R.string.community_drafts),
+                        onBack = { if (state.draftsOpen) actions.closeDrafts() },
+                    )
+                },
+            ) { padding ->
+                QwenPage(modifier = Modifier.fillMaxSize().padding(padding)) {
+                    DraftsContent(state = state, actions = actions)
+                }
+            }
+        }
+
+        // 账号页放在最后声明，保证从编辑器或草稿页触发登录时显示在最上层。
         PageOverlay(
             targetState = if (state.accountOpen) Unit else null,
             contentKey = { Unit },
@@ -456,11 +601,16 @@ private fun DetailContent(
     replyToName: String?,
     commentSubmitting: Boolean,
     interactionBusyKey: String?,
+    commentMedia: List<CommunityMediaRef>,
+    commentMediaUploading: Boolean,
+    canManage: Boolean,
     actions: CommunityActions,
     onSetCommentsKind: (String) -> Unit,
     onLoadMoreComments: () -> Unit,
     onOpenResource: (String) -> Unit,
+    onPickCommentImage: () -> Unit,
 ) {
+    var confirmDelete by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -524,6 +674,22 @@ private fun DetailContent(
                         detail.int("favorite_count"),
                     ),
                 )
+            }
+        }
+        if (canManage) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(onClick = actions.editCurrentPost) {
+                    Text(stringResource(R.string.community_editor_edit_action))
+                }
+                TextButton(onClick = { confirmDelete = true }) {
+                    Text(
+                        text = stringResource(R.string.community_editor_delete_post),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -638,9 +804,32 @@ private fun DetailContent(
             commentKind = commentKind,
             replyToName = replyToName,
             submitting = commentSubmitting,
+            media = commentMedia,
+            mediaUploading = commentMediaUploading,
             actions = actions,
+            onPickImage = onPickCommentImage,
         )
         Spacer(Modifier.height(24.dp))
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.community_editor_delete_post)) },
+            text = { Text(stringResource(R.string.community_editor_delete_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    actions.deleteCurrentPost()
+                }) {
+                    Text(stringResource(R.string.community_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }
 
@@ -723,7 +912,10 @@ private fun CommentComposer(
     commentKind: String,
     replyToName: String?,
     submitting: Boolean,
+    media: List<CommunityMediaRef>,
+    mediaUploading: Boolean,
     actions: CommunityActions,
+    onPickImage: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -771,6 +963,42 @@ private fun CommentComposer(
                     onClick = { actions.setCommentKind(code) },
                 )
             }
+        }
+        if (media.isNotEmpty() || mediaUploading) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (mediaUploading) {
+                    Text(
+                        text = stringResource(R.string.community_media_uploading),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                media.forEach { ref ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = ref.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        TextButton(onClick = { actions.removeCommentMedia(ref.id) }) {
+                            Text(stringResource(R.string.community_editor_remove_image))
+                        }
+                    }
+                }
+            }
+        }
+        TextButton(
+            onClick = onPickImage,
+            enabled = !submitting && !mediaUploading,
+        ) {
+            Text(stringResource(R.string.community_editor_add_image))
         }
         Button(
             onClick = actions.submitComment,
@@ -977,6 +1205,354 @@ private fun SyncCard(
 }
 
 @Composable
+private fun EditorContent(
+    state: CommunityUiState,
+    actions: CommunityActions,
+    onPickImage: () -> Unit,
+) {
+    var confirmPublish by remember { mutableStateOf(false) }
+    if (state.editorLoading) {
+        Center { CircularProgressIndicator() }
+        return
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (state.editorRichTextBlocked) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(R.string.community_editor_rich_text_blocked),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(14.dp),
+                )
+            }
+        }
+        OutlinedTextField(
+            value = state.editorTitle,
+            onValueChange = actions.setEditorTitle,
+            singleLine = true,
+            label = { Text(stringResource(R.string.community_editor_title)) },
+            enabled = !state.editorSaving && !state.editorRichTextBlocked,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = stringResource(R.string.community_editor_type),
+            style = MaterialTheme.typography.labelMedium,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            editorTypeOptions.forEach { code ->
+                Chip(
+                    text = stringResource(articleTypeRes(code)),
+                    selected = state.editorType == code,
+                    onClick = { actions.setEditorType(code) },
+                )
+            }
+        }
+        OutlinedTextField(
+            value = state.editorContent,
+            onValueChange = actions.setEditorContent,
+            label = { Text(stringResource(R.string.community_editor_content)) },
+            minLines = 8,
+            maxLines = 16,
+            enabled = !state.editorSaving && !state.editorRichTextBlocked,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = state.editorGithubLink,
+            onValueChange = actions.setEditorGithubLink,
+            singleLine = true,
+            label = { Text(stringResource(R.string.community_editor_github)) },
+            enabled = !state.editorSaving && !state.editorRichTextBlocked,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = stringResource(R.string.community_editor_media),
+            style = MaterialTheme.typography.labelMedium,
+        )
+        if (state.editorMedia.isNotEmpty() || state.editorMediaUploading) {
+            Column {
+                if (state.editorMediaUploading) {
+                    Text(
+                        text = stringResource(R.string.community_media_uploading),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                state.editorMedia.forEach { ref ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = ref.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        TextButton(onClick = { actions.removeEditorMedia(ref.id) }) {
+                            Text(stringResource(R.string.community_editor_remove_image))
+                        }
+                    }
+                }
+            }
+        }
+        TextButton(
+            onClick = onPickImage,
+            enabled = !state.editorSaving && !state.editorRichTextBlocked && !state.editorMediaUploading,
+        ) {
+            Text(stringResource(R.string.community_editor_add_image))
+        }
+        state.editorError?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (state.editorPostId == null) {
+                OutlinedButton(
+                    onClick = actions.saveDraft,
+                    enabled = !state.editorSaving && !state.editorRichTextBlocked,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.community_editor_save_draft))
+                }
+            }
+            Button(
+                onClick = { confirmPublish = true },
+                enabled = !state.editorSaving && !state.editorRichTextBlocked,
+                modifier = Modifier.weight(1f),
+            ) {
+                if (state.editorSaving) {
+                    CircularProgressIndicator()
+                } else {
+                    Text(
+                        stringResource(
+                            if (state.editorPostId != null) {
+                                R.string.community_editor_save_changes
+                            } else {
+                                R.string.community_editor_publish
+                            },
+                        ),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+    if (confirmPublish) {
+        AlertDialog(
+            onDismissRequest = { confirmPublish = false },
+            title = {
+                Text(
+                    stringResource(
+                        if (state.editorPostId != null) {
+                            R.string.community_editor_edit_action
+                        } else {
+                            R.string.community_editor_publish
+                        },
+                    ),
+                )
+            },
+            text = { Text(stringResource(R.string.community_editor_publish_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmPublish = false
+                    actions.publishEditor()
+                }) {
+                    Text(stringResource(R.string.community_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmPublish = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun DraftsContent(
+    state: CommunityUiState,
+    actions: CommunityActions,
+) {
+    var pending by remember { mutableStateOf<Pair<String, String>?>(null) }
+    when {
+        state.draftsLoading && state.drafts.isEmpty() -> Center { CircularProgressIndicator() }
+        state.draftsError != null -> Center {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = state.draftsError,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                TextButton(onClick = actions.refreshDrafts) {
+                    Text(stringResource(R.string.action_retry))
+                }
+            }
+        }
+        state.drafts.isEmpty() -> Center {
+            Text(
+                text = stringResource(R.string.community_drafts_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        else -> LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(state.drafts, key = { element ->
+                element.jsonObject["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            }) { element ->
+                val draft = element.jsonObject
+                val id = draft.str("id")
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = draft.str("title").ifBlank {
+                                stringResource(R.string.community_drafts_empty)
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.community_type_label,
+                                articleTypeLabelCode(draft.str("type")),
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        val summary = draft.str("summary")
+                        if (summary.isNotBlank()) {
+                            Text(
+                                text = summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        draft.str("updated_at").takeIf { it.isNotBlank() }?.let {
+                            Text(
+                                text = it,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            TextButton(
+                                onClick = { actions.openDraft(id) },
+                                enabled = state.draftBusyId == null,
+                            ) {
+                                Text(stringResource(R.string.community_drafts_edit))
+                            }
+                            TextButton(
+                                onClick = { pending = "publish" to id },
+                                enabled = state.draftBusyId == null,
+                            ) {
+                                Text(stringResource(R.string.community_drafts_publish))
+                            }
+                            TextButton(
+                                onClick = { pending = "delete" to id },
+                                enabled = state.draftBusyId == null,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.community_drafts_delete),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (pending != null) {
+        val (action, id) = pending!!
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = {
+                Text(
+                    stringResource(
+                        if (action == "delete") {
+                            R.string.community_drafts_delete
+                        } else {
+                            R.string.community_drafts_publish
+                        },
+                    ),
+                )
+            },
+            text = {
+                Text(
+                    stringResource(
+                        if (action == "delete") {
+                            R.string.community_editor_delete_confirm
+                        } else {
+                            R.string.community_editor_publish_confirm
+                        },
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pending = null
+                    if (action == "delete") actions.deleteDraft(id) else actions.publishDraft(id)
+                }) {
+                    Text(stringResource(R.string.community_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pending = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+}
+
+private val editorTypeOptions = listOf(
+    "question",
+    "work_share",
+    "app_case",
+    "beginner_tutorial",
+    "discussion",
+)
+
+private fun articleTypeRes(code: String): Int = when (code) {
+    "question" -> R.string.community_type_question
+    "article" -> R.string.community_type_article
+    "work_share" -> R.string.community_type_work_share
+    "app_case" -> R.string.community_type_app_case
+    "beginner_tutorial" -> R.string.community_type_beginner_tutorial
+    "discussion" -> R.string.community_type_discussion
+    "official_announcement" -> R.string.community_type_official_announcement
+    else -> R.string.community_type_all
+}
+
+@Composable
+private fun articleTypeLabelCode(code: String): String = stringResource(articleTypeRes(code))
+
+@Composable
 private fun connectionStatusLabel(status: String): String = stringResource(
     when (status) {
         "not_configured" -> R.string.community_status_not_configured
@@ -1013,3 +1589,23 @@ private fun JsonObject.int(key: String): Int =
 
 private fun JsonObject.bool(key: String): Boolean =
     this[key]?.jsonPrimitive?.booleanOrNull ?: false
+
+private fun readMedia(
+    context: Context,
+    uri: Uri,
+): Triple<ByteArray, String, String>? {
+    val resolver = context.contentResolver
+    val mime = resolver.getType(uri) ?: "application/octet-stream"
+    var name = "image"
+    runCatching {
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                name = cursor.getString(0)?.takeIf { it.isNotBlank() } ?: name
+            }
+        }
+    }
+    val bytes = runCatching {
+        resolver.openInputStream(uri)?.use { it.readBytes() }
+    }.getOrNull() ?: return null
+    return Triple(bytes, name, mime)
+}

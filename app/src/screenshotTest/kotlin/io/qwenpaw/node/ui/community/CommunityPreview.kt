@@ -50,6 +50,26 @@ private fun actions() = CommunityActions(
     replyTo = { _, _ -> },
     cancelReply = {},
     submitComment = {},
+    openEditor = {},
+    closeEditor = {},
+    openDrafts = {},
+    closeDrafts = {},
+    openDraft = {},
+    refreshDrafts = {},
+    deleteDraft = {},
+    publishDraft = {},
+    editCurrentPost = {},
+    deleteCurrentPost = {},
+    setEditorTitle = {},
+    setEditorContent = {},
+    setEditorType = {},
+    setEditorGithubLink = {},
+    saveDraft = {},
+    publishEditor = {},
+    uploadEditorMedia = { _, _, _ -> },
+    uploadCommentMedia = { _, _, _ -> },
+    removeEditorMedia = {},
+    removeCommentMedia = {},
 )
 
 private fun post(id: String, title: String, summary: String, type: String): JsonObject =
@@ -172,6 +192,62 @@ fun CommunityDetailPreview() {
                     ),
                 ),
                 commentsTotal = 2,
+            ),
+            actions = actions(),
+            onBack = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "CommunityEditor 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun CommunityEditorPreview() {
+    CommunityShell {
+        CommunityScreen(
+            state = CommunityUiState(
+                loaded = true,
+                editorOpen = true,
+                editorTitle = "如何让视频里的人物真正向前走？",
+                editorContent = "第一段正文，用于检查 Markdown 编辑区的高度与换行。\n\n第二段正文，检查行距与滚动。",
+                editorType = "question",
+                editorGithubLink = "https://github.com/example/repo",
+                editorMedia = listOf(CommunityMediaRef("m1", "cover.png")),
+                connection = connected,
+            ),
+            actions = actions(),
+            onBack = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "CommunityDrafts 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun CommunityDraftsPreview() {
+    CommunityShell {
+        CommunityScreen(
+            state = CommunityUiState(
+                loaded = true,
+                draftsOpen = true,
+                connection = connected,
+                drafts = JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("id", "d1")
+                            put("title", "如何让视频里的人物真正向前走？")
+                            put("summary", "固定机位、脚掌贴地，先拆成侧面行走试试。")
+                            put("type", "question")
+                            put("updated_at", "12-20 18:30")
+                        },
+                        buildJsonObject {
+                            put("id", "d2")
+                            put("title", "一周工作流总结")
+                            put("type", "article")
+                            put("updated_at", "12-18 09:12")
+                        },
+                    ),
+                ),
             ),
             actions = actions(),
             onBack = {},
