@@ -14,6 +14,8 @@ import io.qwenpaw.node.data.model.PluginMarketEntryDto
 import io.qwenpaw.node.data.model.PluginMarketLocaleDto
 import io.qwenpaw.node.ui.apps.AppCenterUiState
 import io.qwenpaw.node.ui.extensions.AppsTab
+import io.qwenpaw.node.ui.extensions.ExtensionDetailDialog
+import io.qwenpaw.node.ui.extensions.ExtensionDetailUi
 import io.qwenpaw.node.ui.extensions.ExtensionsScreen
 import io.qwenpaw.node.ui.extensions.ExtensionsTab
 import io.qwenpaw.node.ui.extensions.PluginsTab
@@ -180,6 +182,31 @@ fun ExtensionsAppsPreview() {
             onConfirmUninstallApp = {},
             onDismissUninstallApp = {},
             onDismissAppNotice = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Extension detail 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun ExtensionDetailPreview() {
+    ExtensionsPreviewShell {
+        ExtensionDetailDialog(
+            detail = ExtensionDetailUi(
+                title = "Mermaid Preview",
+                subtitle = "QwenPaw，1.4.0",
+                description = "在聊天中预览 Mermaid 图表。",
+                facts = listOf(
+                    "标识" to "qwenpaw/mermaid",
+                    "版本" to "1.4.0",
+                    "作者" to "QwenPaw",
+                    "分类" to "UI 扩展",
+                    "来源" to "@qwenpaw/mermaid",
+                ),
+                platformUrl = "https://platform.agentscope.io/plugins/mermaid",
+            ),
+            onDismiss = {},
+            onOpenDetails = {},
         )
     }
 }

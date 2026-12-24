@@ -1,9 +1,12 @@
 package io.qwenpaw.node.data.market
 
+import io.qwenpaw.node.data.model.InstallationOriginDto
+import io.qwenpaw.node.data.model.PluginCatalogEntryDto
 import io.qwenpaw.node.data.model.PluginMarketEntryDto
 import io.qwenpaw.node.data.model.PluginMarketLocaleDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,6 +45,48 @@ class PluginMarketUrlsTest {
         )
         assertTrue(isMarketApp(app))
         assertFalse(isMarketApp(plugin))
+    }
+
+    @Test
+    fun `platform detail url uses bare slug from resource id`() {
+        val origin = InstallationOriginDto(resourceId = "@alice/notes")
+        assertEquals(
+            "https://platform.agentscope.io/plugins/notes",
+            buildPlatformPluginDetailUrl(origin),
+        )
+    }
+
+    @Test
+    fun `platform detail url converts owner scoped source url`() {
+        val origin = InstallationOriginDto(sourceUrl = "/plugins/@alice/notes")
+        assertEquals(
+            "https://platform.agentscope.io/plugins/notes",
+            buildPlatformPluginDetailUrl(origin),
+        )
+    }
+
+    @Test
+    fun `market and catalog detail urls prefer platform fields`() {
+        assertEquals(
+            "https://platform.agentscope.io/plugins/agent-kanban",
+            buildMarketDetailUrl(
+                PluginMarketEntryDto(
+                    id = "@zhijianma/agent-kanban",
+                    detailsUrl = "https://platform.agentscope.io/plugins/agent-kanban",
+                ),
+            ),
+        )
+        assertEquals(
+            "https://platform.agentscope.io/plugins/notes",
+            buildCatalogDetailUrl(PluginCatalogEntryDto(pluginId = "notes")),
+        )
+    }
+
+    @Test
+    fun `invalid detail ids return null`() {
+        assertNull(buildPlatformPluginDetailUrlFromId(""))
+        assertNull(buildPlatformPluginDetailUrlFromId("@/"))
+        assertNull(buildPlatformPluginDetailUrlFromId("bad slug"))
     }
 
     @Test

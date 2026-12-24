@@ -24,6 +24,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.cancel
 
+data class PawAppIframeResult(
+    val iframeUrl: String? = null,
+    val serverError: String? = null,
+    val failure: String? = null,
+)
+
 data class AppCenterUiState(
     val apps: List<PawAppDto> = emptyList(),
     val loading: Boolean = false,
@@ -313,15 +319,33 @@ class AppCenterViewModel(
         _state.update { it.copy(notice = null) }
     }
 
-    fun resolvePawAppUrl(appId: String, onResolved: (String?) -> Unit) {
+    fun resolvePawAppUrl(appId: String, onResolved: (PawAppIframeResult) -> Unit) {
         val conn = connection()
         if (conn == null) {
-            onResolved(null)
+            onResolved(PawAppIframeResult(failure = Texts.get(R.string.appcenter_error_not_connected)))
             return
         }
         scope.launch {
-            val iframe = runCatching { withContext(Dispatchers.IO) { api.pawAppIframe(conn, appId) } }.getOrNull()
-            onResolved(iframe?.iframeUrl?.takeIf { it.isNotBlank() })
+            val result = runCatching {
+                withContext(Dispatchers.IO) { api.pawAppIframe(conn, appId) }
+            }
+            val value = result.getOrNull()
+            if (value != null) {
+                onResolved(
+                    PawAppIframeResult(
+                        iframeUrl = value.iframeUrl?.takeIf { it.isNotBlank() },
+                        serverError = value.error?.takeIf { it.isNotBlank() },
+                    ),
+                )
+            } else {
+                val error = result.exceptionOrNull()
+                // 2.3.1 及以前没有 /iframe 路由，404 表示回退 /apps/{id}，不是页面错误。
+                if (error is ApiException && error.code == 404) {
+                    onResolved(PawAppIframeResult())
+                } else {
+                    onResolved(PawAppIframeResult(failure = error?.let { ErrorText.of(it) }))
+                }
+            }
         }
     }
 

@@ -77,6 +77,7 @@ data class MarketUiState(
     val pluginsTab: PluginsTab = PluginsTab.INSTALLED,
     val pluginViewMode: PluginViewMode = PluginViewMode.CARD,
     val installedQuery: String = "",
+    val officialQuery: String = "",
     val pluginKindFilter: String? = null,
     val pluginMarketCategory: String? = null,
     val pluginMarketSort: MarketSort = MarketSort.DOWNLOADS,
@@ -411,6 +412,10 @@ class MarketViewModel(
         _state.update { it.copy(installedQuery = text) }
     }
 
+    fun setOfficialQuery(text: String) {
+        _state.update { it.copy(officialQuery = text) }
+    }
+
     fun setPluginKindFilter(kind: String?) {
         _state.update { it.copy(pluginKindFilter = kind) }
     }
@@ -430,7 +435,12 @@ class MarketViewModel(
         searchPlugins(reset = true)
     }
 
-    /** 来源为空表示「全部可用来源」；点已选来源可取消，全部取消也回到全部。 */
+    /** 来源为空表示「全部可用来源」；弹窗确认时至少保留一个。 */
+    fun setSelectedSources(sources: Set<String>) {
+        _state.update { it.copy(selectedSources = sources) }
+    }
+
+    /** 旧市场页的来源切换入口，保留以兼容既有页面。 */
     fun toggleSource(key: String) {
         _state.update { state ->
             val next = if (key in state.selectedSources) {

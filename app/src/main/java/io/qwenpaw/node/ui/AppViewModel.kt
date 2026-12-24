@@ -2365,6 +2365,9 @@ class AppViewModel(
 
     fun activeToken(): String? = repository.active()?.token
 
+    fun activeAgentId(): String =
+        repository.active()?.agentId?.takeIf { it.isNotBlank() } ?: "default"
+
     fun activeBasicAuth(): io.qwenpaw.node.data.remote.BasicAuth? = repository.active()?.basicAuth
 
     /** 当前实际使用的地址条目；首页据此显示别名与类型标签。 */

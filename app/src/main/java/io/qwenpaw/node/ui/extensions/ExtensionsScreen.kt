@@ -36,6 +36,8 @@ import io.qwenpaw.node.data.remote.SafZipSource
 import io.qwenpaw.node.ui.apps.AppCenterUiState
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.common.rememberBrowserConfirm
+import io.qwenpaw.node.ui.i18n.AppLocale
 import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenTopBar
@@ -97,6 +99,7 @@ fun ExtensionsScreen(
     onPluginsSetTab: (PluginsTab) -> Unit = {},
     onPluginsViewMode: (PluginViewMode) -> Unit = {},
     onInstalledQuery: (String) -> Unit = {},
+    onOfficialQuery: (String) -> Unit = {},
     onPluginKindFilter: (String?) -> Unit = {},
     onPluginMarketCategory: (String?) -> Unit = {},
     onPluginMarketFilter: (AppMarketFilter) -> Unit = {},
@@ -107,7 +110,7 @@ fun ExtensionsScreen(
     onUninstallPlugin: (String) -> Unit = {},
     onRepairPlugin: (String) -> Unit = {},
     onInstallMarketPlugin: (PluginMarketEntryDto) -> Unit = {},
-    onToggleSource: (String) -> Unit = {},
+    onSetSources: (Set<String>) -> Unit = {},
     onLoadMoreSkills: () -> Unit = {},
     onInstallSkill: (MarketResultDto, SkillInstallTarget) -> Unit = { _, _ -> },
     onCancelSkillTask: (String) -> Unit = {},
@@ -116,8 +119,11 @@ fun ExtensionsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val languageTag = remember(context) { AppLocale.currentTag(context) }
+    val openPlatform = rememberBrowserConfirm()
     var selectedTab by rememberSaveable { mutableStateOf(initialTab.name) }
     val activeTab = ExtensionsTab.entries.firstOrNull { it.name == selectedTab } ?: initialTab
+    var detail by remember { mutableStateOf<ExtensionDetailUi?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
     var pluginUrlDialog by remember { mutableStateOf(false) }
     var pluginUrl by remember { mutableStateOf("") }
@@ -177,6 +183,8 @@ fun ExtensionsScreen(
                 ExtensionsTab.APPS -> AppsTabContent(
                     state = appState,
                     topTabBar = topTabBar,
+                    languageTag = languageTag,
+                    onShowDetail = { detail = it },
                     onSetTab = onAppsSetTab,
                     onQuery = onAppsQuery,
                     onSearchOfficial = onSearchOfficialApps,
@@ -195,9 +203,12 @@ fun ExtensionsScreen(
                 ExtensionsTab.PLUGINS -> PluginsTabContent(
                     state = marketState,
                     topTabBar = topTabBar,
+                    languageTag = languageTag,
+                    onShowDetail = { detail = it },
                     onSetTab = onPluginsSetTab,
                     onSetViewMode = onPluginsViewMode,
                     onInstalledQuery = onInstalledQuery,
+                    onOfficialQuery = onOfficialQuery,
                     onPluginQuery = onPluginQuery,
                     onKindFilter = onPluginKindFilter,
                     onMarketCategory = onPluginMarketCategory,
@@ -221,7 +232,7 @@ fun ExtensionsScreen(
                     topTabBar = topTabBar,
                     onQuery = onQuery,
                     onCategory = onCategory,
-                    onToggleSource = onToggleSource,
+                    onSetSources = onSetSources,
                     onSearch = onSearch,
                     onLoadMore = onLoadMoreSkills,
                     onOpenResult = { result, _, _ -> note = result.sourceUrl },
@@ -233,6 +244,12 @@ fun ExtensionsScreen(
             }
         }
     }
+
+    ExtensionDetailDialog(
+        detail = detail,
+        onDismiss = { detail = null },
+        onOpenDetails = openPlatform,
+    )
 
     if (pluginUrlDialog) {
         AlertDialog(

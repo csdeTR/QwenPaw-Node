@@ -2,9 +2,12 @@ package io.qwenpaw.node.ui.localplugin
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -23,6 +26,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,15 +51,39 @@ import io.qwenpaw.node.localplugin.runtime.PluginJsBridge
 import io.qwenpaw.node.localplugin.runtime.PluginPayloadHolder
 import io.qwenpaw.node.localplugin.store.PluginDataStore
 import io.qwenpaw.node.localplugin.store.PluginStore
+import io.qwenpaw.node.ui.common.WebViewErrorPane
+import io.qwenpaw.node.ui.common.WebViewLoadState
+import io.qwenpaw.node.ui.common.WebViewMoreButton
+import io.qwenpaw.node.ui.common.WebViewProgressBar
 import io.qwenpaw.node.ui.design.QwenEmptyState
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.LocalChatFontScale
 import io.qwenpaw.node.ui.theme.LocalQwenDarkTheme
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.URLConnection
 import java.security.MessageDigest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+
+private const val LOCAL_PLUGIN_BLANK_PROBE = """
+(function(){
+  try {
+    var b = document.body;
+    if (!b) return '0';
+    if ((b.innerText || '').trim().length > 0) return '1';
+    if (b.querySelector('canvas,img,svg,video,iframe')) return '1';
+    var children = b.children || [];
+    for (var i = 0; i < children.length; i++) {
+      var r = children[i].getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) return '1';
+    }
+    return '0';
+  } catch (e) {
+    return '1';
+  }
+})()
+"""
 
 /**
  * 插件内容页的原生外壳。
@@ -76,6 +105,7 @@ fun LocalPluginPageScreen(
     connection: () -> Connection?,
     onBack: () -> Unit,
     onOpenPage: (String, String) -> Unit,
+    onOpenBrowser: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val reference = registry.page(pluginId, pageId)
@@ -119,17 +149,26 @@ fun LocalPluginPageScreen(
         "https://$domain"
     }
     val pageUrl = if (devActive) devUrl else "https://$domain/${page.entry.trimStart('/')}"
+    val pageHost = Uri.parse(pageOrigin).host.orEmpty().ifBlank { domain }
+    var loadState by remember { mutableStateOf(WebViewLoadState()) }
+    var currentUrl by remember { mutableStateOf(pageUrl) }
+    var reloadNonce by remember { mutableIntStateOf(0) }
+    var generation by remember { mutableIntStateOf(0) }
 
-    DisposableEffect(activeDir.absolutePath, pageId) {
+    fun reload() {
+        loadState = WebViewLoadState()
+        currentUrl = pageUrl
+        reloadNonce += 1
+    }
+
+    DisposableEffect(webView) {
+        val active = webView
         onDispose {
             bridge?.close()
-            webView?.apply {
-                stopLoading()
-                loadUrl("about:blank")
-                destroy()
-            }
-            bridge = null
-            webView = null
+            active?.stopLoading()
+            active?.loadUrl("about:blank")
+            active?.destroy()
+            if (webView === active) webView = null
         }
     }
 
@@ -139,68 +178,157 @@ fun LocalPluginPageScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        QwenTopBar(title = title, onBack = onBack)
+        QwenTopBar(
+            title = title,
+            onBack = onBack,
+            actions = {
+                WebViewMoreButton(
+                    currentUrl = currentUrl.takeIf {
+                        devActive && (it.startsWith("http://") || it.startsWith("https://"))
+                    },
+                    onRefresh = ::reload,
+                    onOpenBrowser = if (devActive) onOpenBrowser else null,
+                )
+            },
+        )
+        WebViewProgressBar(loadState)
         Box(modifier = Modifier.fillMaxSize()) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    if (BuildConfig.DEBUG || devMode) {
-                        WebView.setWebContentsDebuggingEnabled(true)
-                    }
-                    val root = activeDir
-                    val assetLoader = WebViewAssetLoader.Builder()
-                        .setDomain(domain)
-                        .addPathHandler("/", assetPathHandler(root))
-                        .build()
-                    val view = WebView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                        )
-                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.allowFileAccess = false
-                        settings.allowContentAccess = false
-                        settings.allowFileAccessFromFileURLs = false
-                        settings.allowUniversalAccessFromFileURLs = false
-                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                        settings.cacheMode = WebSettings.LOAD_DEFAULT
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldInterceptRequest(
-                                view: WebView,
-                                request: WebResourceRequest,
-                            ): WebResourceResponse? =
-                                if (request.url.host == domain) assetLoader.shouldInterceptRequest(request.url) else null
-
-                            override fun shouldOverrideUrlLoading(
-                                view: WebView,
-                                request: WebResourceRequest,
-                            ): Boolean {
-                                val target = request.url
-                                if (target.host == domain) return false
-                                // 外部链接不交给插件 WebView 打开，避免离开插件 origin 后仍持有桥。
-                                runCatching {
-                                    ctx.startActivity(
-                                        android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(target.toString())),
-                                    )
+            key(reloadNonce, pageUrl) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        if (BuildConfig.DEBUG || devMode) {
+                            WebView.setWebContentsDebuggingEnabled(true)
+                        }
+                        val root = activeDir
+                        val assetLoader = WebViewAssetLoader.Builder()
+                            .setDomain(domain)
+                            .addPathHandler("/", assetPathHandler(root))
+                            .build()
+                        val view = WebView(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
+                            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
+                            settings.allowFileAccessFromFileURLs = false
+                            settings.allowUniversalAccessFromFileURLs = false
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            settings.cacheMode = if (devActive) WebSettings.LOAD_DEFAULT else WebSettings.LOAD_NO_CACHE
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldInterceptRequest(
+                                    view: WebView,
+                                    request: WebResourceRequest,
+                                ): WebResourceResponse? {
+                                    if (devActive || request.url.host != domain) return null
+                                    return assetLoader.shouldInterceptRequest(request.url)
+                                        ?: WebResourceResponse(
+                                            "text/plain",
+                                            "UTF-8",
+                                            404,
+                                            "Not Found",
+                                            emptyMap(),
+                                            ByteArrayInputStream(ByteArray(0)),
+                                        )
                                 }
-                                return true
-                            }
 
-                            override fun onPageFinished(view: WebView, url: String) {
-                                super.onPageFinished(view, url)
-                                injectTheme(view, dark, chatScale)
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView,
+                                    request: WebResourceRequest,
+                                ): Boolean {
+                                    val target = request.url
+                                    if (target.host == pageHost) return false
+                                    val scheme = target.scheme?.lowercase()
+                                    if (scheme == "http" || scheme == "https") {
+                                        onOpenBrowser(target.toString())
+                                    }
+                                    return true
+                                }
+
+                                override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                                    super.onPageStarted(view, url, favicon)
+                                    generation += 1
+                                    currentUrl = url
+                                    loadState = WebViewLoadState(loading = true)
+                                }
+
+                                override fun onPageFinished(view: WebView, url: String) {
+                                    super.onPageFinished(view, url)
+                                    injectTheme(view, dark, chatScale)
+                                    loadState = WebViewLoadState(loading = false, progress = 100)
+                                    val pageGeneration = generation
+                                    view.postDelayed({
+                                        if (generation != pageGeneration || loadState.error != null) return@postDelayed
+                                        view.evaluateJavascript(LOCAL_PLUGIN_BLANK_PROBE) { raw ->
+                                            if (raw?.trim('"') == "0" && generation == pageGeneration) {
+                                                loadState = WebViewLoadState(
+                                                    loading = false,
+                                                    progress = 100,
+                                                    error = context.getString(R.string.local_plugin_page_blank),
+                                                )
+                                            }
+                                        }
+                                    }, 1200)
+                                }
+
+                                override fun onReceivedError(
+                                    view: WebView,
+                                    request: WebResourceRequest,
+                                    error: WebResourceError,
+                                ) {
+                                    if (request.isForMainFrame) {
+                                        loadState = WebViewLoadState(
+                                            loading = false,
+                                            progress = 100,
+                                            error = context.getString(R.string.local_plugin_page_load_failed),
+                                        )
+                                    }
+                                }
+
+                                override fun onReceivedHttpError(
+                                    view: WebView,
+                                    request: WebResourceRequest,
+                                    errorResponse: WebResourceResponse,
+                                ) {
+                                    if (request.isForMainFrame && errorResponse.statusCode >= 400) {
+                                        loadState = WebViewLoadState(
+                                            loading = false,
+                                            progress = 100,
+                                            error = context.getString(R.string.local_plugin_page_load_failed),
+                                        )
+                                    }
+                                }
+
+                                override fun onRenderProcessGone(
+                                    view: WebView,
+                                    detail: RenderProcessGoneDetail,
+                                ): Boolean {
+                                    loadState = WebViewLoadState(
+                                        loading = false,
+                                        progress = 100,
+                                        error = context.getString(R.string.local_plugin_page_load_failed),
+                                    )
+                                    return true
+                                }
+                            }
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onProgressChanged(view: WebView, newProgress: Int) {
+                                    val next = newProgress.coerceIn(0, 100)
+                                    if (loadState.progress == next && loadState.loading == (next < 100)) return
+                                    loadState = loadState.copy(loading = next < 100, progress = next)
+                                }
+
+                                override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                                    Log.d("LocalPlugin", "[${message.messageLevel()}] ${message.message()}")
+                                    return true
+                                }
                             }
                         }
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
-                                Log.d("LocalPlugin", "[${message.messageLevel()}] ${message.message()}")
-                                return true
-                            }
-                        }
-                    }
-                    val jsBridge = PluginJsBridge(
+                        val jsBridge = PluginJsBridge(
                         context = ctx,
                         pluginId = pluginId,
                         pageId = pageId,
@@ -249,6 +377,7 @@ fun LocalPluginPageScreen(
                     view
                 },
             )
+            }
             if (devActive) {
                 Text(
                     text = stringResource(R.string.local_plugin_dev_badge),
@@ -259,6 +388,19 @@ fun LocalPluginPageScreen(
                         .padding(8.dp)
                         .background(MaterialTheme.colorScheme.error, RoundedCornerShape(4.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+            loadState.error?.let { message ->
+                WebViewErrorPane(
+                    message = message,
+                    onRetry = ::reload,
+                    onOpenBrowser = if (devActive) {
+                        { onOpenBrowser(currentUrl) }
+                    } else {
+                        null
+                    },
+                    onBack = onBack,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }

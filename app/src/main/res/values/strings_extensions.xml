@@ -42,6 +42,9 @@
     <string name="extensions_compat_impact">仍可继续安装，但不保证功能正常。</string>
     <string name="extensions_compat_confirm">仍然安装</string>
     <string name="extensions_pawapp_failed">应用加载失败。可重试，或改在浏览器中打开。</string>
+    <string name="extensions_pawapp_blank">页面没有可显示的内容。可重试，或改在浏览器中打开。</string>
+    <string name="extensions_pawapp_auth_failed">应用登录信息写入失败，请重试。</string>
+    <string name="extensions_pawapp_http_error">应用返回错误，可重试或改在浏览器中打开。</string>
     <string name="extensions_pawapp_open_browser">在浏览器中打开</string>
 
     <string name="extensions_plugins_tab_installed">已安装插件</string>
@@ -51,6 +54,7 @@
     <string name="extensions_plugins_search_official">搜索官方插件</string>
     <string name="extensions_plugins_search_market">搜索插件市场</string>
     <string name="extensions_plugins_kind_all">全部类型</string>
+    <string name="extensions_plugins_kind_label">插件类型</string>
     <string name="extensions_plugins_update_all">全部更新</string>
     <string name="extensions_plugins_empty_installed">尚未安装插件。</string>
     <string name="extensions_plugins_empty_official">暂无官方插件。</string>
@@ -90,6 +94,11 @@
     <string name="extensions_skills_pool_imported">已将「%1$s」导入技能池。</string>
     <string name="extensions_skills_timeout">安装任务超时，请重试。</string>
     <string name="extensions_skills_sources_all">全部来源</string>
+    <string name="extensions_skills_sources_title">选择来源</string>
+    <string name="extensions_skills_sources_required">至少选择一个来源</string>
+    <string name="extensions_skills_sources_change">更改</string>
+    <string name="extensions_skills_sources_none">没有可用来源</string>
+    <string name="extensions_skills_sources_unavailable">当前不可用</string>
     <string name="extensions_skills_results_count">共 %1$d 条结果</string>
 
     <string name="extensions_plugins_filter_all">全部</string>
@@ -111,6 +120,7 @@
     <string name="extensions_plugins_version_installed">已安装 %1$s</string>
     <string name="extensions_plugins_load_more">加载更多插件</string>
     <string name="extensions_plugins_installed_badge">已安装</string>
+    <string name="extensions_plugins_market_category_label">插件类型</string>
     <string name="extensions_plugins_market_category_all">全部类型</string>
     <string name="extensions_plugins_market_category_app">应用</string>
     <string name="extensions_plugins_market_category_tool">工具</string>
@@ -121,4 +131,13 @@
     <string name="extensions_plugins_market_category_hook">生命周期 Hook</string>
     <string name="extensions_plugins_market_category_ui">UI 扩展</string>
     <string name="extensions_plugins_market_category_general">通用插件</string>
+
+    <string name="extensions_detail_id">标识</string>
+    <string name="extensions_detail_version">版本</string>
+    <string name="extensions_detail_author">作者</string>
+    <string name="extensions_detail_category">分类</string>
+    <string name="extensions_detail_type">类型</string>
+    <string name="extensions_detail_status">状态</string>
+    <string name="extensions_detail_source">来源</string>
+    <string name="extensions_detail_action">详情</string>
 </resources>

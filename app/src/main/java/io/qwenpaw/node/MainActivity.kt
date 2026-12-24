@@ -28,6 +28,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -2156,6 +2157,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onOpenPage = { nextPluginId, nextPageId ->
                         navigator.open(AppRoutes.localPluginPage(nextPluginId, nextPageId))
                     },
+                    onOpenBrowser = { url -> confirmBrowser(url) },
                 )
             }
 
@@ -4607,6 +4609,7 @@ private fun ExtensionsRoute(
         onPluginsSetTab = viewModel.market::setPluginsTab,
         onPluginsViewMode = viewModel.market::setPluginViewMode,
         onInstalledQuery = viewModel.market::setInstalledQuery,
+        onOfficialQuery = viewModel.market::setOfficialQuery,
         onPluginKindFilter = viewModel.market::setPluginKindFilter,
         onPluginMarketCategory = viewModel.market::setPluginMarketCategory,
         onPluginMarketFilter = viewModel.market::setPluginMarketFilter,
@@ -4617,7 +4620,7 @@ private fun ExtensionsRoute(
         onUninstallPlugin = viewModel.market::uninstallPlugin,
         onRepairPlugin = viewModel.market::repairPlugin,
         onInstallMarketPlugin = viewModel.market::installMarketPlugin,
-        onToggleSource = viewModel.market::toggleSource,
+        onSetSources = viewModel.market::setSelectedSources,
         onLoadMoreSkills = viewModel.market::loadMoreSkills,
         onInstallSkill = viewModel.market::enqueueSkillInstall,
         onCancelSkillTask = viewModel.market::cancelSkillTask,
@@ -4638,11 +4641,16 @@ private fun PawAppHostRoute(
     val appState by viewModel.appCenter.state.collectAsState()
     val appName = appState.apps.firstOrNull { it.id == appId }?.name ?: appId
     var iframeUrl by remember(appId) { mutableStateOf<String?>(null) }
+    var resolutionError by remember(appId) { mutableStateOf<String?>(null) }
+    var serverError by remember(appId) { mutableStateOf<String?>(null) }
     var resolved by remember(appId) { mutableStateOf(false) }
-    LaunchedEffect(appId) {
+    var resolveNonce by remember(appId) { mutableIntStateOf(0) }
+    LaunchedEffect(appId, resolveNonce) {
         if (!appState.loaded) viewModel.appCenter.refresh()
-        viewModel.appCenter.resolvePawAppUrl(appId) { url ->
-            iframeUrl = url
+        viewModel.appCenter.resolvePawAppUrl(appId) { result ->
+            iframeUrl = result.iframeUrl
+            resolutionError = result.failure
+            serverError = result.serverError
             resolved = true
         }
     }
@@ -4656,10 +4664,14 @@ private fun PawAppHostRoute(
         appId = appId,
         appName = appName,
         baseUrl = baseUrl,
+        agentId = viewModel.activeAgentId(),
         token = viewModel.activeToken(),
         basicAuth = viewModel.activeBasicAuth(),
         iframeUrl = iframeUrl,
+        serverError = serverError,
+        startupFailure = resolutionError,
+        onRetryResolve = { resolveNonce += 1 },
         onBack = onBack,
-        onOpenBrowser = { onOpenBrowser(iframeUrl ?: "$baseUrl/apps/$appId") },
+        onOpenBrowser = { url -> onOpenBrowser(url) },
     )
 }

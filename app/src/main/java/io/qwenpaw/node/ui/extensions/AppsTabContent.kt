@@ -3,12 +3,9 @@ package io.qwenpaw.node.ui.extensions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -23,22 +20,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.data.market.buildMarketDetailUrl
+import io.qwenpaw.node.data.market.buildPlatformPluginDetailUrl
 import io.qwenpaw.node.data.model.PawAppDto
 import io.qwenpaw.node.data.model.PluginMarketEntryDto
+import io.qwenpaw.node.data.model.localizedCategory
+import io.qwenpaw.node.data.model.localizedDescription
 import io.qwenpaw.node.localplugin.index.compareVersions
 import io.qwenpaw.node.ui.apps.AppCenterUiState
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenChip
 import io.qwenpaw.node.ui.design.QwenEmptyState
+import io.qwenpaw.node.ui.design.QwenLoadError
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSearchField
-import io.qwenpaw.node.ui.design.QwenSegmented
 import io.qwenpaw.node.ui.design.QwenSegment
+import io.qwenpaw.node.ui.design.QwenSegmented
 
 @Composable
 internal fun AppsTabContent(
     state: AppCenterUiState,
     topTabBar: @Composable () -> Unit,
+    languageTag: String,
+    onShowDetail: (ExtensionDetailUi) -> Unit,
     onSetTab: (AppsTab) -> Unit,
     onQuery: (String) -> Unit,
     onSearchOfficial: () -> Unit,
@@ -70,16 +74,33 @@ internal fun AppsTabContent(
         )
 
         when (state.tab) {
-            AppsTab.INSTALLED -> InstalledApps(state, onQuery, onCategory, onOpen, onRequestUninstall)
-            AppsTab.OFFICIAL -> OfficialApps(state, onQuery, onSearchOfficial, onRequestInstall)
+            AppsTab.INSTALLED -> InstalledApps(
+                state = state,
+                languageTag = languageTag,
+                onQuery = onQuery,
+                onCategory = onCategory,
+                onOpen = onOpen,
+                onRequestUninstall = onRequestUninstall,
+                onShowDetail = onShowDetail,
+            )
+            AppsTab.OFFICIAL -> OfficialApps(
+                state = state,
+                languageTag = languageTag,
+                onQuery = onQuery,
+                onSearch = onSearchOfficial,
+                onRequestInstall = onRequestInstall,
+                onShowDetail = onShowDetail,
+            )
             AppsTab.MARKET -> MarketApps(
                 state = state,
+                languageTag = languageTag,
                 onQuery = onQuery,
                 onSearch = onSearchMarket,
                 onFilter = onMarketFilter,
                 onSort = onMarketSort,
                 onLoadMore = onLoadMore,
                 onRequestInstall = onRequestInstall,
+                onShowDetail = onShowDetail,
             )
         }
     }
@@ -88,10 +109,12 @@ internal fun AppsTabContent(
 @Composable
 private fun InstalledApps(
     state: AppCenterUiState,
+    languageTag: String,
     onQuery: (String) -> Unit,
     onCategory: (String?) -> Unit,
     onOpen: (String) -> Unit,
     onRequestUninstall: (String) -> Unit,
+    onShowDetail: (ExtensionDetailUi) -> Unit,
 ) {
     QwenSearchField(
         value = state.query,
@@ -117,45 +140,64 @@ private fun InstalledApps(
     }
     when {
         state.loading && !state.loaded -> Loading()
-        state.error != null -> Text(
-            text = state.error,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-        )
-        state.loaded && filteredApps(state).isEmpty() -> QwenEmptyState(
+        state.error != null -> QwenLoadError(state.error, onRetry = {})
+        state.loaded && filteredApps(state, languageTag).isEmpty() -> QwenEmptyState(
             stringResource(R.string.extensions_apps_empty_installed),
         )
-        else -> filteredApps(state).forEach { app ->
-            AppCard(app, onOpen = { onOpen(app.id) }, onUninstall = { onRequestUninstall(app.id) })
+        else -> filteredApps(state, languageTag).forEach { app ->
+            val detail = appDetailUi(app, languageTag)
+            AppCard(
+                app = app,
+                languageTag = languageTag,
+                onOpen = { onOpen(app.id) },
+                onUninstall = { onRequestUninstall(app.id) },
+                onClick = { onShowDetail(detail) },
+            )
         }
     }
 }
 
-private fun filteredApps(state: AppCenterUiState): List<PawAppDto> {
+private fun filteredApps(state: AppCenterUiState, languageTag: String): List<PawAppDto> {
     val query = state.query.trim()
     return state.apps.filter { app ->
         (state.category == null || app.category == state.category) &&
             (query.isEmpty() || app.name.contains(query, true) || app.id.contains(query, true) ||
-                app.description.contains(query, true))
+                app.localizedDescription(languageTag).contains(query, true))
     }
 }
 
 @Composable
-private fun AppCard(app: PawAppDto, onOpen: () -> Unit, onUninstall: () -> Unit) {
-    QwenCard {
+private fun AppCard(
+    app: PawAppDto,
+    languageTag: String,
+    onOpen: () -> Unit,
+    onUninstall: () -> Unit,
+    onClick: () -> Unit,
+) {
+    QwenCard(onClick = onClick) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(app.name.ifBlank { app.id }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(
+                    app.name.ifBlank { app.id },
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                )
                 Text(
                     listOf(app.version, app.author, app.category).filter { it.isNotBlank() }.joinToString("，"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                app.description.takeIf { it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                app.localizedDescription(languageTag).takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             TextButton(onClick = onOpen) { Text(stringResource(R.string.extensions_app_open)) }
@@ -167,9 +209,11 @@ private fun AppCard(app: PawAppDto, onOpen: () -> Unit, onUninstall: () -> Unit)
 @Composable
 private fun OfficialApps(
     state: AppCenterUiState,
+    languageTag: String,
     onQuery: (String) -> Unit,
     onSearch: () -> Unit,
     onRequestInstall: (PluginMarketEntryDto) -> Unit,
+    onShowDetail: (ExtensionDetailUi) -> Unit,
 ) {
     QwenSearchField(
         value = state.query,
@@ -181,16 +225,21 @@ private fun OfficialApps(
     )
     when {
         state.officialLoading -> Loading()
-        state.officialError != null -> Text(
-            text = state.officialError,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-        )
+        state.officialError != null -> QwenLoadError(state.officialError, onRetry = onSearch)
         state.officialLoaded && state.officialApps.isEmpty() -> QwenEmptyState(
             stringResource(R.string.extensions_apps_empty_official),
         )
         else -> state.officialApps.forEach { entry ->
-            MarketAppCard(entry, state.apps, state.installingId, onRequestInstall)
+            val installedVersion = installedAppVersion(state.apps, entry)
+            val detail = marketEntryDetail(entry, languageTag)
+            MarketEntryCard(
+                entry = entry,
+                languageTag = languageTag,
+                installedVersion = installedVersion,
+                installing = state.installingId == entry.id,
+                onClick = { onShowDetail(detail) },
+                onInstall = { onRequestInstall(entry) },
+            )
         }
     }
 }
@@ -198,12 +247,14 @@ private fun OfficialApps(
 @Composable
 private fun MarketApps(
     state: AppCenterUiState,
+    languageTag: String,
     onQuery: (String) -> Unit,
     onSearch: () -> Unit,
     onFilter: (AppMarketFilter) -> Unit,
     onSort: (MarketSort) -> Unit,
     onLoadMore: () -> Unit,
     onRequestInstall: (PluginMarketEntryDto) -> Unit,
+    onShowDetail: (ExtensionDetailUi) -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AppMarketFilter.entries.forEach { filter ->
@@ -245,17 +296,22 @@ private fun MarketApps(
     )
     when {
         state.marketLoading && state.marketApps.isEmpty() -> Loading()
-        state.marketError != null -> Text(
-            text = state.marketError,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-        )
+        state.marketError != null -> QwenLoadError(state.marketError, onRetry = onSearch)
         state.marketLoaded && state.marketApps.isEmpty() -> QwenEmptyState(
             stringResource(R.string.extensions_apps_empty_market),
         )
         else -> {
             state.marketApps.forEach { entry ->
-                MarketAppCard(entry, state.apps, state.installingId, onRequestInstall)
+                val installedVersion = installedAppVersion(state.apps, entry)
+                val detail = marketEntryDetail(entry, languageTag)
+                MarketEntryCard(
+                    entry = entry,
+                    languageTag = languageTag,
+                    installedVersion = installedVersion,
+                    installing = state.installingId == entry.id,
+                    onClick = { onShowDetail(detail) },
+                    onInstall = { onRequestInstall(entry) },
+                )
             }
             if (state.marketHasMore) {
                 TextButton(onClick = onLoadMore) { Text(stringResource(R.string.extensions_load_more)) }
@@ -264,51 +320,45 @@ private fun MarketApps(
     }
 }
 
-@Composable
-private fun MarketAppCard(
-    entry: PluginMarketEntryDto,
-    installed: List<PawAppDto>,
-    installingId: String?,
-    onRequestInstall: (PluginMarketEntryDto) -> Unit,
-) {
-    val installedVersion = installed.firstOrNull { it.id == entry.id }?.version
-    val action = when {
-        installedVersion == null -> R.string.extensions_app_install
-        compareVersions(entry.version, installedVersion) > 0 -> R.string.extensions_app_update
-        else -> R.string.extensions_app_installed
-    }
-    val enabled = action != R.string.extensions_app_installed && installingId != entry.id
-    QwenCard {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    entry.displayName.ifBlank { entry.id },
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    listOf(entry.developer, entry.version, entry.locales?.get("zh")?.category)
-                        .filter { !it.isNullOrBlank() }.joinToString("，"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                entry.locales?.get("zh")?.description?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            if (installingId == entry.id) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-            }
-            TextButton(enabled = enabled, onClick = { onRequestInstall(entry) }) {
-                Text(stringResource(action))
-            }
-        }
-    }
+private fun installedAppVersion(installed: List<PawAppDto>, entry: PluginMarketEntryDto): String? {
+    val normalized = entry.id.trim().removePrefix("@").substringAfterLast('/')
+    return installed.firstOrNull { it.installationOrigin?.resourceId == entry.id }?.version
+        ?: installed.firstOrNull { it.id == normalized }?.version
+        ?: installed.firstOrNull {
+            compareVersions(entry.version, it.version) >= 0 && it.name == entry.displayName
+        }?.version
 }
+
+@Composable
+private fun appDetailUi(app: PawAppDto, languageTag: String): ExtensionDetailUi = ExtensionDetailUi(
+    title = app.name.ifBlank { app.id },
+    subtitle = listOf(app.version, app.author, app.category).filter { it.isNotBlank() }.joinToString("，"),
+    description = app.localizedDescription(languageTag).takeIf { it.isNotBlank() },
+    facts = listOf(
+        stringResource(R.string.extensions_detail_id) to app.id,
+        stringResource(R.string.extensions_detail_version) to app.version,
+        stringResource(R.string.extensions_detail_author) to app.author,
+        stringResource(R.string.extensions_detail_category) to app.category,
+        stringResource(R.string.extensions_detail_source) to (app.installationOrigin?.resourceId.orEmpty()),
+    ),
+    platformUrl = buildPlatformPluginDetailUrl(app.installationOrigin),
+)
+
+@Composable
+private fun marketEntryDetail(entry: PluginMarketEntryDto, languageTag: String): ExtensionDetailUi =
+    ExtensionDetailUi(
+        title = entry.displayName.ifBlank { entry.id },
+        subtitle = listOf(entry.developer.ifBlank { entry.owner }, entry.version)
+            .filter { it.isNotBlank() }.joinToString("，"),
+        description = entry.localizedDescription(languageTag).takeIf { it.isNotBlank() },
+        facts = listOf(
+            stringResource(R.string.extensions_detail_version) to entry.version,
+            stringResource(R.string.extensions_detail_author) to entry.developer.ifBlank { entry.owner },
+            stringResource(R.string.extensions_detail_category) to entry.localizedCategory(languageTag),
+            stringResource(R.string.extensions_detail_source) to entry.id,
+        ),
+        platformUrl = buildMarketDetailUrl(entry),
+    )
 
 @Composable
 private fun Loading() {

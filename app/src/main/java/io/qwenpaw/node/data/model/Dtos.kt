@@ -481,6 +481,16 @@ data class PortabilityProviderDto(
     val error: String = "",
 )
 
+/** 平台安装来源；本地安装为 null。 */
+@Serializable
+data class InstallationOriginDto(
+    val provider: String? = null,
+    @SerialName("resource_id") val resourceId: String? = null,
+    @SerialName("resource_type") val resourceType: String? = null,
+    @SerialName("installed_version") val installedVersion: String? = null,
+    @SerialName("source_url") val sourceUrl: String? = null,
+)
+
 /** `GET /api/pawapps`。 */
 @Serializable
 data class PawAppsDto(
@@ -503,6 +513,7 @@ data class PawAppDto(
     @SerialName("entry_page") val entryPage: String = "",
     @SerialName("launch_scope") val launchScope: String = "page",
     val status: String = "installed",
+    @SerialName("installation_origin") val installationOrigin: InstallationOriginDto? = null,
 )
 
 /** `GET /api/pawapps/{id}/iframe`。iframe_url 为空时由客户端回退到 `/apps/{id}`。 */
@@ -525,6 +536,7 @@ data class PluginInstallResultDto(
     val enabled: Boolean = true,
     val status: String = "",
     val message: String? = null,
+    @SerialName("installation_origin") val installationOrigin: InstallationOriginDto? = null,
 )
 
 /** 技能 zip 导入的冲突项。 */
@@ -2597,7 +2609,7 @@ data class PluginListItemDto(
     val diagnostics: List<JsonElement> = emptyList(),
     @SerialName("plugin_type") val pluginType: String = "",
     @SerialName("market_id") val marketId: String? = null,
-    @SerialName("installation_origin") val installationOrigin: String? = null,
+    @SerialName("installation_origin") val installationOrigin: InstallationOriginDto? = null,
 )
 
 /** 插件配置整段写入。服务端没有读取端点，提交会替换 `config.plugins.<id>`。 */

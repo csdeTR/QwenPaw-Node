@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webview_more_title">更多</string>
+    <string name="webview_copy_link">复制链接</string>
+    <string name="webview_open_external">在浏览器中打开</string>
+    <string name="webview_link_copied">链接已复制</string>
+</resources>

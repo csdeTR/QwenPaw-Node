@@ -87,6 +87,7 @@
     <string name="local_plugin_page_disabled_webview">已关闭聊天页 WebView 渲染。前往设置开启后可查看图表。</string>
     <string name="local_plugin_page_open_settings">前往设置</string>
     <string name="local_plugin_page_load_failed">页面加载失败</string>
+    <string name="local_plugin_page_blank">插件页面没有可显示的内容。</string>
     <string name="local_plugin_page_retry">重新加载</string>
     <string name="local_plugin_page_go_back">返回</string>
 

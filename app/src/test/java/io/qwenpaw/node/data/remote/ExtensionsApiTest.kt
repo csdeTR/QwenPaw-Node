@@ -55,6 +55,24 @@ class ExtensionsApiTest {
     }
 
     @Test
+    fun `pawapps parse localized descriptions and installation origin`() {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"apps":[{"id":"agent-kanban","name":"Agent Kanban","version":"0.1.2",
+                   "description":"A kanban board.","description_i18n":{"zh-CN":"看板","en-US":"Kanban"},
+                   "installation_origin":{"provider":"agentscope-platform",
+                     "resource_id":"@zhijianma/agent-kanban","resource_type":"app",
+                     "installed_version":"0.1.2","source_url":"/plugins/@zhijianma/agent-kanban"}}],"total":1}""",
+            ),
+        )
+        val apps = api.pawApps(conn).apps
+        assertEquals(1, apps.size)
+        assertEquals("看板", apps[0].descriptionI18n?.get("zh-CN"))
+        assertEquals("@zhijianma/agent-kanban", apps[0].installationOrigin?.resourceId)
+        assertEquals("/api/pawapps", server.takeRequest().requestUrl!!.encodedPath)
+    }
+
+    @Test
     fun `pawapp iframe parses nullable url`() {
         server.enqueue(MockResponse().setBody("""{"app_id":"a","iframe_url":null,"error":"no"}"""))
         val result = api.pawAppIframe(conn, "a b")

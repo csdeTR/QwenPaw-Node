@@ -50,7 +50,9 @@ class PluginAdminApiTest {
              "enabled":true,"loaded":true,"status":"ok",
              "diagnostics":[{"code":"warn","message":"x"}],
              "plugin_type":"plugin","market_id":"m-1",
-             "installation_origin":"market"}
+             "installation_origin":{"provider":"agentscope-platform",
+               "resource_id":"@alice/notes","resource_type":"plugin",
+               "installed_version":"1.0.0","source_url":"/plugins/@alice/notes"}}
         """.trimIndent()
         server.enqueue(MockResponse().setBody("[$plugin]"))
         server.enqueue(MockResponse().setBody(plugin))
@@ -61,6 +63,8 @@ class PluginAdminApiTest {
         assertEquals("ok", plugins[0].status)
         assertEquals(1, plugins[0].diagnostics.size)
         assertEquals("m-1", plugins[0].marketId)
+        assertEquals("@alice/notes", plugins[0].installationOrigin?.resourceId)
+        assertEquals("/plugins/@alice/notes", plugins[0].installationOrigin?.sourceUrl)
         val listRequest = server.takeRequest()
         assertEquals("GET", listRequest.method)
         assertEquals("/api/plugins", listRequest.requestUrl!!.encodedPath)
@@ -71,6 +75,15 @@ class PluginAdminApiTest {
         val request = server.takeRequest()
         assertEquals("GET", request.method)
         assertEquals("/api/plugins/a", request.requestUrl!!.encodedPath)
+    }
+
+    @Test
+    fun `plugin list accepts null installation origin`() {
+        server.enqueue(MockResponse().setBody("""[{"id":"a","name":"A","installation_origin":null}]"""))
+        val plugins = api.plugins(conn)
+        assertEquals(1, plugins.size)
+        assertNull(plugins[0].installationOrigin)
+        server.takeRequest()
     }
 
     @Test
