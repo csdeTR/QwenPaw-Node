@@ -2138,7 +2138,15 @@ stdio_buffer_limit_bytes: int   # 默认 50 MB
 
 ## 34、App 中心与市场安装
 
-**PawApp** `GET /api/pawapps` 返回 `{apps, total}`，条目含 `id` / `name` / `version` / `description` / `description_i18n` / `author` / `category` / `icon` / `icon_url` / `entry_page` / `launch_scope` / `status`。客户端只做列表与 `http://<host>/apps/{id}` 跳转，不内嵌 WebView。
+**PawApp** `GET /api/pawapps` 返回 `{apps, total}`，条目含 `id` / `name` / `version` / `description` / `description_i18n` / `author` / `category` / `icon` / `icon_url` / `entry_page` / `launch_scope` / `status`。客户端在端内 WebView 打开应用：
+
+| 方法 | 路径 | 要点 |
+| --- | --- | --- |
+| GET | `/api/pawapps` | 已安装应用列表 |
+| GET | `/api/pawapps/{id}/iframe` | `{app_id, iframe_url, error}`；404 时回退 `http://<host>/apps/{id}` |
+| DELETE | `/api/pawapps/{id}?interrupt_tasks=` | 卸载应用；409 且未中断任务时带 `interrupt_tasks=true` 重试 |
+
+**插件市场筛选** `GET /api/plugins/market/search` 除 `search/page_number/page_size` 外支持 `category`、`sort_by`、`is_featured`、`is_trending`。应用使用 `category=app`，官方应用再加 `is_featured=true`。
 
 **插件安装**
 
@@ -2162,6 +2170,17 @@ stdio_buffer_limit_bytes: int   # 默认 50 MB
 **同名冲突以 409 的 `detail` 为准**：`{imported:[], count:0, conflicts:[{reason, skill_name, suggested_name}]}`。`suggested_name` 可用于改名重试；`rename_map` 只在 zip 上传端点存在。
 
 **技能广播** `POST /api/skills/pool/download`：body `{skill_name, targets:[{workspace_id}], all_workspaces, overwrite, preview_only}`。全有或全无；409 的 `detail` 带 `{downloaded:[], conflicts:[{workspace_id, workspace_name, name, suggested_name}]}`。`preview_only` 仍以 409 报冲突，不是成功预览。
+
+**Bridge 插件数据（1.1.0）** `qwenpaw-node-bridge` 的 `/api/plugins/qwenpaw-node-bridge/plugin-data`：
+
+| 方法 | 路径 | 要点 |
+| --- | --- | --- |
+| GET | `/plugin-data` | `{version:1, items:[{plugin_id,scope,size,etag,updated_at}]}`；global 与当前 X-Agent-Id 的 agent 数据合并 |
+| GET | `/plugin-data/{plugin_id}?scope=agent` | 原始字节；响应头带 `ETag`；不存在 404 `plugin_data_not_found` |
+| PUT | `/plugin-data/{plugin_id}?scope=agent` | 已有数据必须带 `If-Match`；缺失或不匹配 412 `plugin_data_etag_mismatch` |
+| DELETE | `/plugin-data/{plugin_id}?scope=agent` | 删除数据 |
+
+`scope` 取 `agent`（默认）或 `global`；`agent` 必须带 `X-Agent-Id`。单次上传 16 MB，单作用域配额 64 MB、最多 200 个插件条目。插件 id 允许字母、数字、`.`、`_`、`-`，长度 1–80，拒绝 `.` 与 `..`。
 
 ---
 

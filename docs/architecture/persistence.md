@@ -11,3 +11,12 @@
 **服务端自己保存会话上下文**，客户端发消息时只传 `session_id`，不传历史。
 因此本地不需要消息同步、冲突合并、增量对账这一整套机制。
 这也是本项目能保持较小体量的主要原因之一。
+
+## 端内插件
+
+端内插件的数据都在 `filesDir` 下，不写入 Room：
+
+- `local-plugins/`：插件包目录与 `registry.json`，安装时先写 `.staging` 再原子替换。
+- `local-plugins/data/`：每插件 1 MB 上限的 JSON 键值存储。
+- 插件市场来源保存在 SharedPreferences；官方来源由 `PluginSourceStore.ensureOfficial` 维护，用户来源可增删与排序。
+- 插件自身的大型导入/导出数据不落本地，通过 QwenPaw Node Bridge 的 `plugin_data` 端点保存到服务端。

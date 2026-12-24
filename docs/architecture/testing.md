@@ -25,3 +25,9 @@
   会让命中点落在屏幕外，表现为「点了没反应」。点与断言之前都要先 `performScrollTo()`。
 - **折叠状态由调用方持有。** 测试里必须传一份可变的 `collapsedSettings` 并在回调里更新它；
   只断言「回调被调用」而不更新状态，界面不会变化，这条用例等于没测。
+
+## 端内插件与扩展页
+
+- `localplugin/` 的清单解析、zip 解压、索引解析、版本比较与安装规则都有 JVM 单测；改动这些纯逻辑时优先补单测，而不是依赖设备。
+- `ui/extensions/` 的页面状态由 `MarketViewModel` 与 `AppCenterViewModel` 的单测覆盖；新增页签、安装队列或筛选参数时同步补用例。
+- 扩展页的视觉变更通过 `ExtensionsPreview` 截图测试验收；设备验收只验证 WebView、PawApp 与外部跳转这类无法在 JVM 覆盖的路径。

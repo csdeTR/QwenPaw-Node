@@ -57,7 +57,8 @@ export interface QwenPawPluginApi {
   getContext(): QwenPawPluginContext;
   getPayload(): QwenPawPayload | null;
 
-  storageGet<T = unknown>(key: string): T | null;
+  /** 返回插件写入时的 JSON 字符串；不存在返回 null。 */
+  storageGet(key: string): string | null;
   storageSet(key: string, value: unknown): boolean;
   storageRemove(key: string): boolean;
 
@@ -65,7 +66,7 @@ export interface QwenPawPluginApi {
     method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     url: string,
     headers?: Record<string, string> | null,
-    body?: string | ArrayBuffer | null,
+    body?: string | Record<string, unknown> | null,
   ): Promise<QwenPawResponse>;
 
   bridge: {

@@ -16,7 +16,10 @@
 | `ui/stats/` | 用量统计：`UsageViewModel`（四个端点并行取数、分块报错）、`UsageAggregation`（区间换算、按模型聚合、趋势补齐）、`UsageChart`（Vico 双线折线）、`UsageScreen` | 调整统计口径、换图表库或改范围档位时 |
 | `ui/skills/` | 技能：`SkillsViewModel`（列表 / 池并行拉、启停、正文编辑、新建与删除）、`SkillCopy`（来源标签、frontmatter 判据、扫描拦截文案、`last_updated` 折算）、`SkillsScreen` | 技能端点增删，或服务端校验规则变化时 |
 | `ui/mcp/` | MCP：`McpViewModel`（客户端、工具、策略三段各自独立报错）、`McpPolicyEdit`（整读整写的纯函数）、`McpScreen` | MCP 策略字段增删，或白名单语义变化时 |
-| `ui/market/` | 扩展市场：`MarketViewModel`（来源与分类、技能搜索、插件目录与在线市场）、`MarketScreen`，全部只读 | 市场来源增删，或改落地动作时 |
+| `ui/market/` | 服务端扩展状态：`MarketViewModel`（技能来源与搜索、插件目录与在线市场、安装队列） | 服务端扩展端点增删，或安装状态变化时 |
+| `ui/extensions/` | 「扩展」页：应用 / 插件 / 技能三个页签、应用市场与 PawApp 宿主、插件与技能完整操作 | 扩展页交互或页签增减时 |
+| `localplugin/` | 端内插件：清单解析、zip 安装、注册表、JS 桥、本地存储与市场索引 | 插件运行时、安装规则或市场索引变化时 |
+| `ui/localplugin/` | 端内插件管理页、市场页、插件页面宿主与快捷入口运行时 | 端内插件入口或页面交互变化时 |
 | `data/market/` | `MarketLinkResolver`（QwenPaw 来源的详情页地址换算：服务端给的是安装用 URL，平台只认 UUID） | 平台地址规则变化，或服务端补上 `details_url` 后 |
 | `ui/theme/` | 配色、字号缩放、MiSans 字体接入与系统字体隔离 | 调整视觉 token 或字号体系时 |
 | `ui/log/` | 运行日志页 | 调整日志展示形态时 |

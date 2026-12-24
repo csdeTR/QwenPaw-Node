@@ -94,14 +94,6 @@ copyButton.addEventListener("click", async () => {
   setStatus(ok ? "已复制" : "复制失败");
 });
 
-window.addEventListener("qwenpaw:payload", (event) => {
-  const payload = event.detail;
-  if (payload && payload.type === "code" && payload.text) {
-    source.value = payload.text;
-    render();
-  }
-});
-
 (async () => {
   const payload = host.getPayload();
   if (payload && payload.type === "code" && payload.text) {
