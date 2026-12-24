@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'">
+<title>Mermaid Renderer</title>
+<style>
+    html, body {
+        margin: 0;
+        padding: 0;
+        background: transparent;
+    }
+
+    #c {
+        display: block;
+        margin: 0;
+        padding: 0;
+    }
+
+    #c svg {
+        display: block;
+        max-width: 100%;
+        height: auto;
+    }
+</style>
+<script src="mermaid.min.js"></script>
+</head>
+<body>
+<div id="c"></div>
+<script>
+    (function () {
+        var renderSeq = 0;
+
+        /**
+         * 供 Kotlin 端 evaluateJavascript 调用：渲染一段 Mermaid 源码。
+         * 返回 {width, height}（CSS 像素），失败时 Promise 抛出异常。
+         */
+        window.renderMermaid = async function (source, theme) {
+            var isDark = theme === 'dark';
+            var fontScale = Number(window.__qwenMermaidFontScale) || 1;
+            mermaid.initialize({
+                startOnLoad: false,
+                securityLevel: 'strict',
+                theme: isDark ? 'dark' : 'default',
+                fontFamily: 'sans-serif',
+                themeVariables: {
+                    fontSize: (16 * fontScale) + 'px'
+                }
+            });
+            var id = 'qp-mermaid-' + Date.now() + '-' + (++renderSeq);
+            var result = await mermaid.render(id, source);
+            var container = document.getElementById('c');
+            var targetWidth = Number(window.__qwenMermaidWidth) || 0;
+            if (targetWidth > 0) {
+                container.style.width = targetWidth + 'px';
+            } else {
+                container.style.width = '';
+            }
+            container.innerHTML = result.svg;
+            var el = container.querySelector('svg');
+            if (!el) {
+                throw new Error('Mermaid 未生成 SVG');
+            }
+            el.removeAttribute('width');
+            el.removeAttribute('height');
+            el.style.width = '100%';
+            el.style.maxWidth = '100%';
+            el.style.height = 'auto';
+            var rect = el.getBoundingClientRect();
+            return { width: rect.width, height: rect.height };
+        };
+    })();
+</script>
+</body>
+</html>

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import io.qwenpaw.node.ui.shell.AppTab
+import io.qwenpaw.node.ui.shell.TabSlot
 
 /**
  * 导航动作的唯一入口。页面只调用这里，不直接改状态、不自己维护 parentOf。
@@ -15,7 +16,7 @@ import io.qwenpaw.node.ui.shell.AppTab
 @Stable
 class AppNavigator(
     private val navController: NavHostController,
-    private val tabs: () -> List<AppTab>,
+    private val tabs: () -> List<TabSlot>,
     private val history: () -> TabHistory,
     private val onHistoryChange: (TabHistory) -> Unit,
 ) {
@@ -24,29 +25,29 @@ class AppNavigator(
     val currentRoute: String?
         get() = navController.currentDestination?.route
 
-    val currentTab: AppTab?
-        get() = AppRoutes.tabOfRoute(currentRoute)
+    val currentTab: TabSlot?
+        get() = navController.currentBackStackEntry?.let { AppRoutes.tabOfEntry(it) }
 
     /** 最近一次底栏点击的起止快照；NavHost 用它给“二级页 → tab 根”取方向。 */
     fun tabSwitchSnapshot(): TabSwitch? = pendingTabSwitch
 
     /** 底栏点击。当前就在该 tab 根时不重复入栈。 */
-    fun openTab(tab: AppTab) {
+    fun openTab(slot: TabSlot) {
         // 从二级页点底栏时 currentTab 为空；方向上仍应把被盖住的 tab 当作起点，
         // 否则去首页永远按“向右”画。返回栈里最近的一级页就是那个起点。
         val from = currentTab ?: navController.currentBackStack.value
             .asReversed()
-            .firstNotNullOfOrNull { AppRoutes.tabOfRoute(it.destination.route) }
-        if (from == tab) {
+            .firstNotNullOfOrNull { AppRoutes.tabOfEntry(it) }
+        if (from == slot) {
             pendingTabSwitch = null
             return
         }
         history().retain(tabs()).let { kept ->
-            onHistoryChange(kept.fallback(tab).visit(tab))
+            onHistoryChange(kept.fallback(slot).visit(slot))
         }
         val fromRoute = currentRoute
-        navigateTab(tab)
-        pendingTabSwitch = TabSwitch(fromRoute, from, tab, AppRoutes.tabRoute(tab))
+        navigateTab(slot)
+        pendingTabSwitch = TabSwitch(fromRoute, from, slot, destinationPatternOf(slot))
     }
 
     /** 进入二级页。 */
@@ -87,10 +88,10 @@ class AppNavigator(
                 navigateTab(previous)
                 return true
             }
-            if (tab != AppTab.HOME) {
-                onHistoryChange(retained.visit(AppTab.HOME))
+            if (tab != TabSlot.Builtin(AppTab.HOME)) {
+                onHistoryChange(retained.visit(TabSlot.Builtin(AppTab.HOME)))
                 pendingTabSwitch = null
-                navigateTab(AppTab.HOME)
+                navigateTab(TabSlot.Builtin(AppTab.HOME))
                 return true
             }
             return false
@@ -99,12 +100,13 @@ class AppNavigator(
     }
 
     /** 当前 tab 被底栏配置移除：清掉这一支页面，回首页。 */
-    fun ensureTabAvailable(tabs: List<AppTab>) {
+    fun ensureTabAvailable(tabs: List<TabSlot>) {
         val tab = currentTab
         if (tab != null && tab !in tabs) {
-            onHistoryChange(history().retain(tabs).fallback(AppTab.HOME).visit(AppTab.HOME))
+            val home = TabSlot.Builtin(AppTab.HOME)
+            onHistoryChange(history().retain(tabs).fallback(home).visit(home))
             pendingTabSwitch = null
-            navigateTab(AppTab.HOME)
+            navigateTab(home)
         }
     }
 
@@ -115,13 +117,24 @@ class AppNavigator(
         }
     }
 
-    private fun navigateTab(tab: AppTab) {
-        navController.navigate(AppRoutes.tabRoute(tab)) {
+    private fun navigateTab(tab: TabSlot) {
+        navController.navigate(routeOf(tab)) {
             // 首页始终是图起点；切 tab 只在起点之上保留当前根，
             // 其余 tab 根用 saveState 记住滚动位置与页内状态。
             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
+    }
+
+    private fun routeOf(tab: TabSlot): String = when (tab) {
+        is TabSlot.Builtin -> AppRoutes.tabRoute(tab.tab)
+        is TabSlot.Plugin -> AppRoutes.tabPluginRoute(tab.pluginId, tab.pageId)
+    }
+
+    /** 转场快照比较的是目的地模式；插件 tab 的具体参数不进模式。 */
+    private fun destinationPatternOf(tab: TabSlot): String = when (tab) {
+        is TabSlot.Builtin -> AppRoutes.tabRoute(tab.tab)
+        is TabSlot.Plugin -> AppRoutes.TAB_PLUGIN_PAGE_PATTERN
     }
 }

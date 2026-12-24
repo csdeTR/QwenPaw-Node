@@ -65,6 +65,8 @@
     <string name="console_entry_terminal_sub">服务端 PTY 与 SSH</string>
     <string name="console_entry_browser">浏览器诊断</string>
     <string name="console_entry_browser_sub">控制链路状态</string>
+    <string name="console_entry_local_plugins">插件</string>
+    <string name="console_entry_local_plugins_sub">安装和管理本机插件</string>
     <string name="console_entry_market">扩展市场</string>
     <string name="console_entry_market_sub">技能、插件与主题</string>
     <string name="console_entry_app_center">App 中心</string>

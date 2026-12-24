@@ -30,6 +30,7 @@ enum class ConsoleEntryId {
     VOICE,
     TERMINAL,
     BROWSER,
+    LOCAL_PLUGINS,
     MARKET,
     APP_CENTER,
 }
@@ -178,6 +179,11 @@ object ConsoleCatalog {
         R.string.console_entry_browser,
         R.string.console_entry_browser_sub,
     )
+    private val localPlugins = ConsoleEntry(
+        ConsoleEntryId.LOCAL_PLUGINS,
+        R.string.console_entry_local_plugins,
+        R.string.console_entry_local_plugins_sub,
+    )
     private val market = ConsoleEntry(
         ConsoleEntryId.MARKET,
         R.string.console_entry_market,
@@ -229,7 +235,7 @@ object ConsoleCatalog {
             id = ConsoleScopeId.EXTENSIONS,
             titleRes = R.string.console_scope_extensions,
             descriptionRes = R.string.console_scope_extensions_desc,
-            entries = listOf(market, appCenter),
+            entries = listOf(localPlugins, market, appCenter),
         ),
     )
 

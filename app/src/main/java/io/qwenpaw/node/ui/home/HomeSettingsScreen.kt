@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.console.ConsoleCatalog
+import io.qwenpaw.node.ui.localplugin.LocalPluginQuickEntries
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenChip
 import io.qwenpaw.node.ui.design.QwenDivider
@@ -623,6 +624,9 @@ private fun QuickEntryPicker(
         QuickOption(QuickEntryIds.INBOX, stringResource(R.string.tab_inbox), QwenIcons.mailCheck),
         QuickOption(QuickEntryIds.SETTINGS, stringResource(R.string.home_settings_entry_settings), QwenIcons.settings),
     )
+    val pluginOptions = LocalPluginQuickEntries.current.map { entry ->
+        QuickOption(entry.entryId, entry.label, QwenIcons.blocks)
+    }
     val consoleOptions = ConsoleCatalog.scopes.map { scope ->
         stringResource(scope.titleRes) to scope.entries.map { entry ->
             val id = "console:${entry.id.name}"
@@ -639,6 +643,14 @@ private fun QuickEntryPicker(
                     .verticalScroll(rememberScrollState()),
             ) {
                 PickerGroup(stringResource(R.string.home_default_group), builtin, existingIds, onPick)
+                if (pluginOptions.isNotEmpty()) {
+                    PickerGroup(
+                        stringResource(R.string.local_plugin_manage_title),
+                        pluginOptions,
+                        existingIds,
+                        onPick,
+                    )
+                }
                 consoleOptions.forEach { (title, options) ->
                     PickerGroup(title, options, existingIds, onPick)
                 }

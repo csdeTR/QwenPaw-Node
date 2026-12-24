@@ -39,6 +39,7 @@ import io.qwenpaw.node.ui.home.HomeSettingsScreen
 import io.qwenpaw.node.ui.home.HomeSubtitlesEditorScreen
 import io.qwenpaw.node.ui.shell.AppTab
 import io.qwenpaw.node.ui.shell.TabBarSettingsScreen
+import io.qwenpaw.node.ui.shell.TabSlot
 import java.time.LocalDateTime
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.theme.QwenPawTheme
@@ -309,7 +310,7 @@ fun HomeSubtitlesEditorPreview() {
 fun TabBarSettingsPreview() {
     PreviewShell {
         TabBarSettingsScreen(
-            tabs = AppTab.entries.take(4),
+            tabs = AppTab.entries.take(4).map { TabSlot.Builtin(it) },
             onTabsChange = {},
             onBack = {},
         )

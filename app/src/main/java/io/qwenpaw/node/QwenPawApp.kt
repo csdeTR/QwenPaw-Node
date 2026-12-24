@@ -47,6 +47,25 @@ class QwenPawApp : Application() {
         private set
     lateinit var downloadClient: io.qwenpaw.node.data.remote.DownloadClient
         private set
+    /** 聊天 Mermaid 渲染器；构造不创建 WebView，首次渲染才初始化。 */
+    lateinit var mermaidRenderer: io.qwenpaw.node.ui.chat.MermaidRenderer
+        private set
+
+    /** 端内插件：安装清单、页面注册表、本地数据与市场来源。 */
+    lateinit var pluginStore: io.qwenpaw.node.localplugin.store.PluginStore
+        private set
+    lateinit var pluginRegistry: io.qwenpaw.node.localplugin.registry.PluginRegistry
+        private set
+    lateinit var pluginDataStore: io.qwenpaw.node.localplugin.store.PluginDataStore
+        private set
+    lateinit var pluginSourceStore: io.qwenpaw.node.localplugin.index.PluginSourceStore
+        private set
+    lateinit var pluginInstaller: io.qwenpaw.node.localplugin.install.PluginInstaller
+        private set
+    lateinit var pluginIndexClient: io.qwenpaw.node.localplugin.index.PluginIndexClient
+        private set
+    lateinit var pluginPayloadHolder: io.qwenpaw.node.localplugin.runtime.PluginPayloadHolder
+        private set
 
     /** 端上识别能力。`full` 变体有声，`_no-sherpa` 恒为不可用。 */
     lateinit var localAsr: io.qwenpaw.node.voice.LocalAsr
@@ -119,6 +138,20 @@ class QwenPawApp : Application() {
             ).show()
         }
         fontManager = FontManager(this)
+        mermaidRenderer = io.qwenpaw.node.ui.chat.MermaidRenderer(this)
+        pluginStore = io.qwenpaw.node.localplugin.store.PluginStore(this)
+        pluginRegistry = io.qwenpaw.node.localplugin.registry.PluginRegistry(pluginStore)
+        pluginDataStore = io.qwenpaw.node.localplugin.store.PluginDataStore(this)
+        pluginSourceStore = io.qwenpaw.node.localplugin.index.PluginSourceStore(
+            getSharedPreferences("qwenpaw_plugin_sources", MODE_PRIVATE),
+        )
+        pluginInstaller = io.qwenpaw.node.localplugin.install.PluginInstaller(
+            this,
+            pluginStore,
+            BuildConfig.VERSION_NAME,
+        )
+        pluginIndexClient = io.qwenpaw.node.localplugin.index.PluginIndexClient()
+        pluginPayloadHolder = io.qwenpaw.node.localplugin.runtime.PluginPayloadHolder()
         // 进程级监听：地址选择与断网恢复都依赖它，生命周期跟应用一致。
         networkMonitor.start()
         terminal = io.qwenpaw.node.ui.terminal.TerminalViewModel(
@@ -142,8 +175,14 @@ class QwenPawApp : Application() {
         io.qwenpaw.node.notify.TerminalSessionNotifier.stopAll = { terminal.shutdown() }
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::mermaidRenderer.isInitialized) mermaidRenderer.onTrimMemory(level)
+    }
+
     override fun onTerminate() {
         // 应用进程销毁时结束应用级协程与终端会话。
+        if (::mermaidRenderer.isInitialized) mermaidRenderer.dispose()
         if (::terminal.isInitialized) runCatching { terminal.close() }
         io.qwenpaw.node.notify.TerminalSessionNotifier.stopAll = null
         terminalScope.cancel()

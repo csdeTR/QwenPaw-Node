@@ -14,12 +14,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import io.qwenpaw.node.ui.shell.AppTab
+import io.qwenpaw.node.ui.shell.TabSlot
 
 /**
  * 全屏共享页面的目的地表。
@@ -92,6 +94,9 @@ private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.CONSOLE_BACKUP_CREATE, AppPage.BACKUP_CREATE),
     PageDestination(AppRoutes.CONSOLE_BROWSER, AppPage.BROWSER_DIAGNOSTICS),
     PageDestination(AppRoutes.CONSOLE_PLUGIN, AppPage.PLUGIN_MANAGE, listOf("id")),
+    PageDestination(AppRoutes.LOCAL_PLUGIN_MANAGE, AppPage.LOCAL_PLUGIN_MANAGE),
+    PageDestination(AppRoutes.LOCAL_PLUGIN_MARKET, AppPage.LOCAL_PLUGIN_MARKET),
+    PageDestination(AppRoutes.LOCAL_PLUGIN_PAGE, AppPage.LOCAL_PLUGIN_PAGE, listOf("pluginId", "pageId")),
     PageDestination(AppRoutes.CONSOLE_DEPENDENCY, AppPage.DEPENDENCY_UPGRADE),
     PageDestination(AppRoutes.CONSOLE_MARKET, AppPage.MARKET),
     PageDestination(AppRoutes.CONSOLE_APP_CENTER, AppPage.APP_CENTER),
@@ -121,6 +126,11 @@ object AppPageRoutes {
         AppTab.CONSOLE -> AppPage.CONSOLE
         AppTab.TERMINAL -> AppPage.TERMINAL
         AppTab.INBOX -> AppPage.INBOX
+    }
+
+    fun pageOfSlot(slot: TabSlot): AppPage = when (slot) {
+        is TabSlot.Builtin -> pageOfTab(slot.tab)
+        is TabSlot.Plugin -> AppPage.LOCAL_PLUGIN_PAGE
     }
 
     fun isTabRoot(route: String?): Boolean = AppRoutes.isTabRoot(route)
@@ -197,6 +207,9 @@ object AppPageRoutes {
         AppPage.BACKUP -> AppRoutes.CONSOLE_BACKUP
         AppPage.BACKUP_CREATE -> AppRoutes.CONSOLE_BACKUP_CREATE
         AppPage.BROWSER_DIAGNOSTICS -> AppRoutes.CONSOLE_BROWSER
+        AppPage.LOCAL_PLUGIN_MANAGE -> AppRoutes.LOCAL_PLUGIN_MANAGE
+        AppPage.LOCAL_PLUGIN_MARKET -> AppRoutes.LOCAL_PLUGIN_MARKET
+        AppPage.LOCAL_PLUGIN_PAGE -> null
         AppPage.DEPENDENCY_UPGRADE -> AppRoutes.CONSOLE_DEPENDENCY
         AppPage.MARKET -> AppRoutes.CONSOLE_MARKET
         AppPage.APP_CENTER -> AppRoutes.CONSOLE_APP_CENTER
@@ -225,13 +238,13 @@ object AppPageRoutes {
 @Composable
 fun AppNavHost(
     navController: NavHostController,
-    appTabs: List<AppTab>,
+    appTabs: List<TabSlot>,
     modifier: Modifier = Modifier,
     tabSwitch: () -> TabSwitch? = { null },
     content: @Composable (AppPage) -> Unit,
 ) {
-    fun direction(initialRoute: String?, targetRoute: String?): Int =
-        tabDirection(appTabs, AppRoutes.tabOfRoute(initialRoute), AppRoutes.tabOfRoute(targetRoute))
+    fun direction(initial: NavBackStackEntry, target: NavBackStackEntry): Int =
+        tabDirection(appTabs, AppRoutes.tabOfEntry(initial), AppRoutes.tabOfEntry(target))
 
     fun snapshotDirection(initialRoute: String?, targetRoute: String?): Int? =
         tabSwitchDirection(tabSwitch(), initialRoute, targetRoute, appTabs)
@@ -253,9 +266,7 @@ fun AppNavHost(
         enterTransition = {
             when {
                 bothTabs(initialState.destination.route, targetState.destination.route) ->
-                    AppTransitions.tabEnter(
-                        direction(initialState.destination.route, targetState.destination.route),
-                    )
+                    AppTransitions.tabEnter(direction(initialState, targetState))
 
                 // 从二级页点底栏时两端都不是 tab 根，但方向仍应跟随底栏顺序。
                 else -> {
@@ -272,9 +283,7 @@ fun AppNavHost(
         exitTransition = {
             when {
                 bothTabs(initialState.destination.route, targetState.destination.route) ->
-                    AppTransitions.tabExit(
-                        direction(initialState.destination.route, targetState.destination.route),
-                    )
+                    AppTransitions.tabExit(direction(initialState, targetState))
 
                 else -> {
                     val fromSnapshot =
@@ -291,18 +300,14 @@ fun AppNavHost(
             if (bothTabs(initialState.destination.route, targetState.destination.route)) {
                 // 回首页是通过 popBackStack 完成的；方向仍按「从哪个 tab 到哪个 tab」，
                 // 不能再交换两端的顺序，否则所有回到首页的动作都会被画成前进。
-                AppTransitions.tabEnter(
-                    direction(initialState.destination.route, targetState.destination.route),
-                )
+                AppTransitions.tabEnter(direction(initialState, targetState))
             } else {
                 AppTransitions.popEnter()
             }
         },
         popExitTransition = {
             if (bothTabs(initialState.destination.route, targetState.destination.route)) {
-                AppTransitions.tabExit(
-                    direction(initialState.destination.route, targetState.destination.route),
-                )
+                AppTransitions.tabExit(direction(initialState, targetState))
             } else {
                 AppTransitions.popExit()
             }
@@ -324,6 +329,25 @@ fun AppNavHost(
                 ) {
                     content(AppPageRoutes.pageOfTab(tab))
                 }
+            }
+        }
+        composable(
+            route = AppRoutes.TAB_PLUGIN_PAGE_PATTERN,
+            arguments = listOf(
+                navArgument("pluginId") { type = NavType.StringType },
+                navArgument("pageId") { type = NavType.StringType },
+            ),
+        ) {
+            // 插件 tab 与内建 tab 根一样预留底栏高度。
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(
+                        bottom = if (imeVisible) 0.dp else AppTransitions.TAB_BAR_HEIGHT_DP.dp,
+                    ),
+            ) {
+                content(AppPage.LOCAL_PLUGIN_PAGE)
             }
         }
         PAGE_DESTINATIONS.forEach { destination ->

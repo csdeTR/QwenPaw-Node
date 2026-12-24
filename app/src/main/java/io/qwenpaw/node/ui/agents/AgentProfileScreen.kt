@@ -111,9 +111,14 @@ fun AgentProfileScreen(
     previewServer: HomeServerUi? = null,
     previewModelLabel: String? = null,
     previewApprovalLevel: String? = null,
+    pluginDataStore: io.qwenpaw.node.localplugin.store.PluginDataStore? = null,
+    pluginIds: List<String> = emptyList(),
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    fun pluginDataSnapshot(): Map<String, ByteArray> = pluginDataStore?.let { store ->
+        pluginIds.associateWith { id -> store.exportJson(id).toByteArray() }
+    }.orEmpty()
     val scope = rememberCoroutineScope()
     val presentationVersion by presentationStore.version.collectAsState()
     var presentation by remember(agent.id, instanceId, presentationVersion) {
@@ -265,7 +270,7 @@ fun AgentProfileScreen(
     fun applyLocalBundle(bytes: ByteArray) {
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
-                presentationStore.importBundle(instanceId, agent.id, bytes)
+                presentationStore.importBundle(instanceId, agent.id, bytes, pluginDataStore)
             }
             if (ok) {
                 presentation = presentationStore.get(instanceId, agent.id)
@@ -285,7 +290,7 @@ fun AgentProfileScreen(
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
                     context.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(presentationStore.exportBundle(instanceId, agent.id))
+                        out.write(presentationStore.exportBundle(instanceId, agent.id, pluginDataSnapshot()))
                     } ?: error("no output stream")
                 }.isSuccess
             }
@@ -469,7 +474,7 @@ fun AgentProfileScreen(
                                             api.uploadBridgeAgentData(
                                                 connection,
                                                 agent.id,
-                                                presentationStore.exportBundle(instanceId, agent.id),
+                                                presentationStore.exportBundle(instanceId, agent.id, pluginDataSnapshot()),
                                             )
                                         }.isSuccess
                                     }

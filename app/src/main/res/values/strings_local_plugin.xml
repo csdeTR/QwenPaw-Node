@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_plugin_manage_title">插件</string>
+    <string name="local_plugin_manage_subtitle">安装、启用和管理本机插件，插件页面可从控制台、首页或底栏打开。</string>
+    <string name="local_plugin_market_title">插件市场</string>
+    <string name="local_plugin_market_subtitle">每个索引来源独立展示，互不混排。</string>
+
+    <string name="local_plugin_section_installed">已安装</string>
+    <string name="local_plugin_section_sources">索引来源</string>
+    <string name="local_plugin_section_developer">开发者</string>
+    <string name="local_plugin_section_data">插件数据</string>
+    <string name="local_plugin_empty_installed">还没有安装插件。可以从市场安装，或使用开发者区的本地 zip / URL 安装。</string>
+    <string name="local_plugin_empty_market">该来源暂无插件。</string>
+    <string name="local_plugin_empty_sources">还没有可用的索引来源。</string>
+
+    <string name="local_plugin_action_install_zip">从本地安装</string>
+    <string name="local_plugin_action_install_url">从 URL 安装</string>
+    <string name="local_plugin_action_add_source">添加来源</string>
+    <string name="local_plugin_action_refresh">刷新</string>
+    <string name="local_plugin_action_enable">启用</string>
+    <string name="local_plugin_action_disable">禁用</string>
+    <string name="local_plugin_action_update">更新</string>
+    <string name="local_plugin_action_uninstall">卸载</string>
+    <string name="local_plugin_action_open">打开</string>
+    <string name="local_plugin_action_details">详情</string>
+    <string name="local_plugin_action_add_tab">添加到我的底栏</string>
+    <string name="local_plugin_action_retry">重试</string>
+    <string name="local_plugin_action_cancel">取消</string>
+
+    <string name="local_plugin_status_enabled">已启用</string>
+    <string name="local_plugin_status_disabled">已禁用</string>
+    <string name="local_plugin_status_installed">已安装</string>
+    <string name="local_plugin_status_update_available">有新版本 %1$s</string>
+    <string name="local_plugin_status_dev">开发模式</string>
+    <string name="local_plugin_source_official">官方</string>
+    <string name="local_plugin_source_added">已添加来源</string>
+    <string name="local_plugin_source_url_hint">索引地址（https://…/index.json）</string>
+    <string name="local_plugin_source_name_hint">来源名称（可选）</string>
+    <string name="local_plugin_source_delete_confirm">删除该来源后，已安装的插件仍会保留。确定删除吗？</string>
+
+    <string name="local_plugin_install_progress">正在安装 %1$s…</string>
+    <string name="local_plugin_install_done">插件已安装</string>
+    <string name="local_plugin_install_failed">安装失败：%1$s</string>
+    <string name="local_plugin_install_conflict">该插件已从其他来源安装。继续会用当前来源的版本替换它。</string>
+    <string name="local_plugin_install_sha_mismatch">安装包校验失败，文件可能不完整或已被修改。</string>
+    <string name="local_plugin_uninstall_confirm">卸载 %1$s？插件页面和应用数据将被删除。</string>
+    <string name="local_plugin_disable_confirm">禁用 %1$s？相关入口会从控制台、首页和底栏隐藏。</string>
+    <string name="local_plugin_permission_title">%1$s 需要以下权限</string>
+    <string name="local_plugin_permission_accept">同意并安装</string>
+    <string name="local_plugin_permission_storage">保存插件自己的数据</string>
+    <string name="local_plugin_permission_network">访问网络</string>
+    <string name="local_plugin_permission_clipboard">读取和写入剪贴板</string>
+    <string name="local_plugin_permission_qwenpaw_api">访问当前 QwenPaw 服务端的数据</string>
+    <string name="local_plugin_permission_unknown">未知权限：%1$s</string>
+
+    <string name="local_plugin_dev_mode">开发者模式</string>
+    <string name="local_plugin_dev_mode_subtitle">允许用本地 URL 热加载插件页面，并显示调试日志。</string>
+    <string name="local_plugin_dev_url_hint">本地开发地址（例如 http://10.0.2.2:5173）</string>
+    <string name="local_plugin_dev_badge">DEV</string>
+    <string name="local_plugin_log_title">插件日志</string>
+    <string name="local_plugin_log_empty">暂无日志。</string>
+
+    <string name="local_plugin_data_size">本地数据：%1$s</string>
+    <string name="local_plugin_data_upload">上传到 Bridge</string>
+    <string name="local_plugin_data_download">从 Bridge 恢复</string>
+    <string name="local_plugin_data_clear">清除本地数据</string>
+    <string name="local_plugin_data_bridge_unavailable">配套插件未提供数据能力，当前只能保存在本机。</string>
+    <string name="local_plugin_data_upload_done">已上传到 Bridge</string>
+    <string name="local_plugin_data_download_done">已从 Bridge 恢复</string>
+    <string name="local_plugin_data_bridge_empty">Bridge 上没有该插件的数据</string>
+    <string name="local_plugin_data_invalid">Bridge 数据不是合法的插件数据</string>
+
+    <string name="local_plugin_detail_version">版本</string>
+    <string name="local_plugin_detail_source">来源</string>
+    <string name="local_plugin_detail_data">数据</string>
+    <string name="local_plugin_source_local">本地</string>
+    <string name="local_plugin_error_read">读取失败</string>
+    <string name="local_plugin_error_download">下载失败</string>
+    <string name="local_plugin_error_bad_url">地址不合法</string>
+    <string name="local_plugin_error_empty_zip">安装包为空</string>
+    <string name="local_plugin_error_zip_too_large">安装包超过 20MB</string>
+    <string name="local_plugin_error_toggle">无法更新插件状态</string>
+    <string name="local_plugin_error_uninstall">无法卸载插件</string>
+    <string name="local_plugin_page_placeholder">插件页面</string>
+
+    <string name="local_plugin_page_missing">插件或页面不存在，可能已被卸载或禁用。</string>
+    <string name="local_plugin_page_disabled_webview">已关闭聊天页 WebView 渲染。前往设置开启后可查看图表。</string>
+    <string name="local_plugin_page_open_settings">前往设置</string>
+    <string name="local_plugin_page_load_failed">页面加载失败</string>
+    <string name="local_plugin_page_retry">重新加载</string>
+    <string name="local_plugin_page_go_back">返回</string>
+
+    <string name="local_plugin_send_title">发送到插件</string>
+    <string name="local_plugin_send_code">发送到插件</string>
+    <string name="local_plugin_send_attachment">用插件打开</string>
+    <string name="local_plugin_send_empty">没有能处理该内容的插件。</string>
+
+    <string name="mermaid_viewer_title">Mermaid 图表</string>
+    <string name="mermaid_viewer_chart">图表</string>
+    <string name="mermaid_viewer_source">源码</string>
+    <string name="mermaid_render_failed">图表渲染失败，已保留源码</string>
+    <string name="mermaid_rendering">正在渲染图表…</string>
+    <string name="mermaid_disabled_hint">已关闭 WebView 渲染，图表以源码显示</string>
+    <string name="mermaid_preview_action">预览图表</string>
+</resources>

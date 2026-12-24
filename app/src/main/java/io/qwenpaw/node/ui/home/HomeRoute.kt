@@ -22,6 +22,8 @@ import io.qwenpaw.node.ui.chat.timeLabel
 import io.qwenpaw.node.ui.console.ConsoleAgentOption
 import io.qwenpaw.node.ui.console.ConsoleCatalog
 import io.qwenpaw.node.ui.console.ConsoleEntryId
+import io.qwenpaw.node.ui.localplugin.LocalPluginQuickEntries
+import io.qwenpaw.node.ui.localplugin.PluginQuickEntry
 import io.qwenpaw.node.ui.theme.QwenIcons
 import java.io.File
 import java.net.HttpURLConnection
@@ -326,6 +328,15 @@ private fun quickEntryUi(entryId: String): HomeQuickUi? = when (entryId) {
         icon = QwenIcons.settings,
     )
     else -> {
+        if (PluginQuickEntry.parse(entryId) != null) {
+            val pluginEntry = LocalPluginQuickEntries.current.firstOrNull { it.entryId == entryId }
+                ?: return null
+            return HomeQuickUi(
+                id = entryId,
+                label = pluginEntry.label,
+                icon = QwenIcons.blocks,
+            )
+        }
         val name = entryId.removePrefix("console:")
         val consoleId = ConsoleEntryId.entries.firstOrNull { it.name == name } ?: return null
         val entry = ConsoleCatalog.scopes
@@ -367,6 +378,7 @@ private fun quickEntryIcon(id: ConsoleEntryId): androidx.compose.ui.graphics.vec
         ConsoleEntryId.VOICE -> QwenIcons.mic
         ConsoleEntryId.TERMINAL -> QwenIcons.terminal
         ConsoleEntryId.BROWSER -> QwenIcons.globe
+        ConsoleEntryId.LOCAL_PLUGINS -> QwenIcons.blocks
         ConsoleEntryId.MARKET -> QwenIcons.packageIcon
         ConsoleEntryId.APP_CENTER -> QwenIcons.blocks
     }

@@ -1,6 +1,8 @@
 package io.qwenpaw.node.ui.navigation
 
+import androidx.navigation.NavBackStackEntry
 import io.qwenpaw.node.ui.shell.AppTab
+import io.qwenpaw.node.ui.shell.TabSlot
 
 /**
  * 1.0 的字符串路由表。
@@ -17,6 +19,7 @@ object AppRoutes {
     const val TAB_CONSOLE = "tab/console"
     const val TAB_TERMINAL = "tab/terminal"
     const val TAB_INBOX = "tab/inbox"
+    const val TAB_PLUGIN_PAGE_PATTERN = "tab/plugin/{pluginId}/{pageId}"
 
     // 聊天与对话。
     const val CHAT = "chat"
@@ -25,6 +28,11 @@ object AppRoutes {
     const val CHAT_SOURCE = "chat/source"
     const val CHAT_FILES = "chat/files"
     const val INBOX_FULL = "inbox"
+
+    // 端内插件：管理页、市场与插件页面。
+    const val LOCAL_PLUGIN_MANAGE = "plugins"
+    const val LOCAL_PLUGIN_MARKET = "plugins/market"
+    const val LOCAL_PLUGIN_PAGE = "plugin/page/{pluginId}/{pageId}"
 
     // 本机设置。
     const val SETTINGS = "settings?open={open}"
@@ -107,13 +115,38 @@ object AppRoutes {
 
     fun tabRoute(tab: AppTab): String = TAB_ROUTES.getValue(tab)
 
-    /** 当前路由若是 tab 根，返回对应底栏入口；查询参数与结尾斜杠不影响判断。 */
-    fun tabOfRoute(route: String?): AppTab? {
+    fun tabPluginRoute(pluginId: String, pageId: String): String =
+        "tab/plugin/${encodeArg(pluginId)}/${encodeArg(pageId)}"
+
+    fun localPluginPage(pluginId: String, pageId: String): String =
+        "plugin/page/${encodeArg(pluginId)}/${encodeArg(pageId)}"
+
+    /**
+     * 当前路由若是 tab 根，返回对应底栏槽位；查询参数与结尾斜杠不影响判断。
+     *
+     * 插件 tab 的目的地是参数化模式，必须同时给出导航参数才能解析出具体页面。
+     */
+    fun tabOfRoute(route: String?, pluginId: String? = null, pageId: String? = null): TabSlot? {
         val root = route?.substringBefore('?')?.substringBefore('#')?.trimEnd('/') ?: return null
-        return TAB_ROUTES.entries.firstOrNull { it.value == root }?.key
+        TAB_ROUTES.entries.firstOrNull { it.value == root }?.let { return TabSlot.Builtin(it.key) }
+        if (root == TAB_PLUGIN_PAGE_PATTERN && !pluginId.isNullOrBlank() && !pageId.isNullOrBlank()) {
+            return TabSlot.Plugin(pluginId, pageId)
+        }
+        return null
     }
 
-    fun isTabRoot(route: String?): Boolean = tabOfRoute(route) != null
+    /** 从导航栈条目解析底栏槽位；插件 tab 的参数从 arguments 读取。 */
+    fun tabOfEntry(entry: NavBackStackEntry): TabSlot? = tabOfRoute(
+        entry.destination.route,
+        entry.arguments?.getString("pluginId"),
+        entry.arguments?.getString("pageId"),
+    )
+
+    /** 目的地是否是 tab 根模式；插件模式没有参数也算 tab 根。 */
+    fun isTabRoot(route: String?): Boolean {
+        val root = route?.substringBefore('?')?.substringBefore('#')?.trimEnd('/') ?: return false
+        return TAB_ROUTES.containsValue(root) || root == TAB_PLUGIN_PAGE_PATTERN
+    }
 
     /** 具体值版本；模式里的 `{open}` 换成 none 表示直接落在设置一级。 */
     fun settings(open: SettingsOpen? = null): String =

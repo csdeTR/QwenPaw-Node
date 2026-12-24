@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "name": "QwenPaw Node 插件目录",
+  "plugins": [
+    {
+      "id": "io.qwenpaw.plantuml",
+      "name": "PlantUML",
+      "description": "在插件页中渲染 PlantUML 图表，并可接收聊天代码块。",
+      "version": "1.0.0",
+      "minAppVersion": "1.1.0",
+      "author": "QwenPaw Node",
+      "icon": "source/plantuml/icon.svg",
+      "url": "packages/plantuml-1.0.0.zip",
+      "sha256": "617999638c0dad4e4dc8216948b8c70681c2c744f9f88a31feddc99f5a68447f",
+      "size": 4129,
+      "category": "预览",
+      "tags": ["plantuml", "diagram"]
+    }
+  ]
+}

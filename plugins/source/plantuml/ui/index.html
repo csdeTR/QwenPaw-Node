@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PlantUML</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <label for="source">PlantUML 源码</label>
+    <textarea id="source" spellcheck="false" placeholder="例如：&#10;@startuml&#10;Alice -> Bob: Hello&#10;@enduml"></textarea>
+    <div class="actions">
+      <button id="render" type="button">渲染</button>
+      <button id="copy" type="button" class="secondary">复制源码</button>
+    </div>
+    <p id="status" role="status"></p>
+    <div id="preview" aria-live="polite"></div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -21,8 +21,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +45,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.takeOrElse
 import kotlinx.coroutines.launch
 import io.qwenpaw.node.R
+import io.qwenpaw.node.localplugin.registry.PluginPageRef
+import io.qwenpaw.node.localplugin.runtime.PluginPayload
+import io.qwenpaw.node.ui.localplugin.LocalPluginSendHost
+import io.qwenpaw.node.ui.localplugin.PluginSendTargetDialog
 import io.qwenpaw.node.ui.theme.QwenIcons
 
 /**
@@ -55,6 +62,10 @@ import io.qwenpaw.node.ui.theme.QwenIcons
 fun MarkdownText(
     markdown: String,
     color: Color = MaterialTheme.colorScheme.onSurface,
+    /** 流式输出期间不渲染 Mermaid，等围栏闭合且本轮结束后再出图。 */
+    streaming: Boolean = false,
+    /** 当前消息 id，随「发送到插件」的代码 payload 一起传给插件。 */
+    messageId: String? = null,
 ) {
     val blocks = remember(markdown) { MarkdownParser.parse(markdown) }
     // 标题/代码块这类固定尺寸也要跟着聊天字号缩放，否则调大后它们相对偏小。
@@ -100,7 +111,20 @@ fun MarkdownText(
                     Text(text = styled!!, style = MaterialTheme.typography.bodyLarge, color = color)
                 }
 
-                is MdBlock.Code -> CodeBlock(block.code, block.language)
+                is MdBlock.Code -> if (
+                    block.language.equals("mermaid", ignoreCase = true) &&
+                    block.closed &&
+                    !streaming
+                ) {
+                    MermaidBlock(block.code)
+                } else {
+                    CodeBlock(
+                        code = block.code,
+                        language = block.language,
+                        streaming = streaming,
+                        messageId = messageId,
+                    )
+                }
                 is MdBlock.Table -> MarkdownTable(block.rows, color)
                 is MdBlock.Math -> LatexView(block.source, color)
                 is MdBlock.Quote -> Row {
@@ -379,10 +403,25 @@ private fun closingInlineMath(text: String, start: Int): Int {
 }
 
 @Composable
-private fun CodeBlock(code: String, language: String?) {
+internal fun CodeBlock(
+    code: String,
+    language: String?,
+    hint: String? = null,
+    streaming: Boolean = false,
+    messageId: String? = null,
+) {
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val isMermaid = language.equals("mermaid", ignoreCase = true)
+    val sendHost = LocalPluginSendHost.current
+    val sendTargets = if (!streaming && sendHost != null) {
+        sendHost.codeTargets(language.orEmpty())
+    } else {
+        emptyList()
+    }
+    var pickerTargets by remember(code, language) {
+        mutableStateOf<List<PluginPageRef>?>(null)
+    }
     // 代码块用固定字号，也要跟着聊天字号缩放，否则正文调大后代码块明显偏小。
     val scale = io.qwenpaw.node.ui.theme.LocalChatFontScale.current
     Column(
@@ -407,6 +446,19 @@ private fun CodeBlock(code: String, language: String?) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.weight(1f))
+            if (sendTargets.isNotEmpty()) {
+                IconButton(
+                    onClick = { pickerTargets = sendTargets },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = QwenIcons.send,
+                        contentDescription = stringResource(R.string.local_plugin_send_code),
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             IconButton(
                 onClick = { clipboard.setText(AnnotatedString(code)) },
                 modifier = Modifier.size(32.dp),
@@ -432,14 +484,31 @@ private fun CodeBlock(code: String, language: String?) {
                     .padding(12.dp),
             )
         }
-        if (isMermaid) {
+        if (hint != null || isMermaid) {
             Text(
-                text = stringResource(R.string.markdown_mermaid_hint),
+                text = hint ?: stringResource(R.string.markdown_mermaid_hint),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
+    }
+    pickerTargets?.let { targets ->
+        PluginSendTargetDialog(
+            targets = targets,
+            onPick = { target ->
+                sendHost?.send(
+                    target,
+                    PluginPayload.Code(
+                        text = code,
+                        language = language.orEmpty(),
+                        messageId = messageId,
+                    ),
+                )
+                pickerTargets = null
+            },
+            onDismiss = { pickerTargets = null },
+        )
     }
     // 显式使用 scope，保留协程作用域给后续扩展（如复制提示）。
     scope.launch { }
@@ -506,7 +575,12 @@ sealed interface MdBlock {
         override val inlineText: String get() = text
     }
 
-    data class Code(val code: String, val language: String?) : MdBlock {
+    data class Code(
+        val code: String,
+        val language: String?,
+        /** 围栏是否已闭合；流式输出中途未闭合时不能渲染 Mermaid。 */
+        val closed: Boolean = true,
+    ) : MdBlock {
         override val inlineText: String? get() = null
     }
 
@@ -618,7 +692,8 @@ object MarkdownParser {
                         code.appendLine(lines[i])
                         i++
                     }
-                    blocks += MdBlock.Code(code.toString().trimEnd('\n'), language)
+                    val closed = i < lines.size
+                    blocks += MdBlock.Code(code.toString().trimEnd('\n'), language, closed)
                 }
 
                 // 独占一行的公式。`$$` 可以单行闭合，也可以跨行；

@@ -23,6 +23,13 @@ Apache License 2.0 全文：<https://www.apache.org/licenses/LICENSE-2.0>
 - 许可证：BSD 风格（JSch 原许可证，见上游 `LICENSE.txt`）
 - 用途：在客户端实现 SSHv2，经配套插件的 WebSocket 中继连接目标主机。
 
+## Mermaid
+
+- 组件：`mermaid@11.12.0`（`app/src/main/assets/mermaid/mermaid.min.js`）
+- 上游：<https://github.com/mermaid-js/mermaid>
+- 许可证：MIT，全文见 `app/src/main/assets/mermaid/LICENSE`。
+- 用途：在聊天页离线渲染 Mermaid 图表；通过离屏 WebView 执行，不联网加载。
+
 ## 本项目
 
 QwenPaw Node 自身的代码按 MIT 许可证发布，见仓库根目录 `LICENSE`。

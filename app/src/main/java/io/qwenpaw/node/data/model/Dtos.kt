@@ -505,6 +505,14 @@ data class PawAppDto(
     val status: String = "installed",
 )
 
+/** `GET /api/pawapps/{id}/iframe`。iframe_url 为空时由客户端回退到 `/apps/{id}`。 */
+@Serializable
+data class PawAppIframeDto(
+    @SerialName("app_id") val appId: String = "",
+    @SerialName("iframe_url") val iframeUrl: String? = null,
+    val error: String? = null,
+)
+
 /** 插件安装结果，对应 `POST /api/plugins/upload` 与 `/install`。 */
 @Serializable
 data class PluginInstallResultDto(
@@ -2342,7 +2350,9 @@ data class PluginMarketEntryDto(
     @SerialName("display_name") val displayName: String = "",
     @SerialName("view_count") val viewCount: Long = 0,
     @SerialName("details_url") val detailsUrl: String = "",
+    @SerialName("logo_url") val logoUrl: String? = null,
     @SerialName("is_featured") val isFeatured: Boolean = false,
+    @SerialName("is_trending") val isTrending: Boolean = false,
     @SerialName("qwenpaw_compat_labels") val compatLabels: List<String> = emptyList(),
 )
 
@@ -2701,4 +2711,21 @@ data class ApiErrorDetailDto(
     @SerialName("legacy_hooks") val legacyHooks: List<String> = emptyList(),
     @SerialName("confirm_legacy") val confirmLegacy: Boolean = false,
     val operation: JsonObject? = null,
+)
+
+/** Bridge 插件数据列表里的一条。 */
+@Serializable
+data class PluginDataMetaDto(
+    @SerialName("plugin_id") val pluginId: String = "",
+    val scope: String = "global",
+    val size: Long = 0,
+    val etag: String = "",
+    @SerialName("updated_at") val updatedAt: String = "",
+)
+
+/** `GET /api/plugins/qwenpaw-node-bridge/plugin-data` 的响应。 */
+@Serializable
+data class PluginDataListDto(
+    val version: Int = 1,
+    val items: List<PluginDataMetaDto> = emptyList(),
 )

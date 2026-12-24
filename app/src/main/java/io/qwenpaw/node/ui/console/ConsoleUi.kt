@@ -73,6 +73,7 @@ internal fun consoleEntryIcon(id: ConsoleEntryId): ImageVector = when (id) {
     ConsoleEntryId.VOICE -> QwenIcons.mic
     ConsoleEntryId.TERMINAL -> QwenIcons.terminal
     ConsoleEntryId.BROWSER -> QwenIcons.globe
+    ConsoleEntryId.LOCAL_PLUGINS -> QwenIcons.blocks
     ConsoleEntryId.MARKET -> QwenIcons.blocks
     ConsoleEntryId.APP_CENTER -> QwenIcons.layers
 }

@@ -74,10 +74,11 @@ class ConsoleCatalogTest {
     }
 
     @Test
-    fun `extensions keep market and app center`() {
+    fun `extensions keep local plugins, market and app center`() {
         val extensions = ConsoleCatalog.scope(ConsoleScopeId.EXTENSIONS).entries.map { it.id }
         assertEquals(
             listOf(
+                ConsoleEntryId.LOCAL_PLUGINS,
                 ConsoleEntryId.MARKET,
                 ConsoleEntryId.APP_CENTER,
             ),

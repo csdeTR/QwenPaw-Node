@@ -110,6 +110,12 @@ data class AppState(
     val keepScreenOn: Boolean = false,
     /** 是否把界面固定在竖屏；默认跟随系统方向。 */
     val lockPortrait: Boolean = false,
+    /**
+     * 聊天页是否允许按需创建 WebView（Mermaid 等）。
+     *
+     * 只影响聊天内容的自动渲染；插件页面是用户主动打开的独立页面，不受此开关影响。
+     */
+    val useWebViewForChat: Boolean = true,
     /** 输入框是否显示语音按钮。默认开启；服务端转写不可用时点击会给说明。 */
     val voiceEnabled: Boolean = true,
     /** 语音触发方式，默认点一下。 */
@@ -429,6 +435,7 @@ class AppViewModel(
             compactList = prefs.getBoolean(KEY_COMPACT, false),
             keepScreenOn = prefs.getBoolean(KEY_KEEP_ON, false),
             lockPortrait = prefs.getBoolean(KEY_LOCK_PORTRAIT, false),
+            useWebViewForChat = prefs.getBoolean(KEY_CHAT_WEBVIEW, true),
             // 语音按钮默认开启。老用户若已显式关闭过，保存的 false 会继续生效。
             voiceEnabled = prefs.getBoolean(KEY_VOICE, true),
             voiceTrigger = runCatching {
@@ -1580,6 +1587,12 @@ class AppViewModel(
     fun setLockPortrait(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_LOCK_PORTRAIT, enabled).apply()
         _state.update { it.copy(lockPortrait = enabled) }
+    }
+
+    /** 聊天页按需 WebView 开关；关闭后 Mermaid 显示源码并释放渲染器。 */
+    fun setUseWebViewForChat(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CHAT_WEBVIEW, enabled).apply()
+        _state.update { it.copy(useWebViewForChat = enabled) }
     }
 
     // ---------------- 更新检查 ----------------
@@ -2780,6 +2793,7 @@ class AppViewModel(
         private const val KEY_COMPACT = "compact_list"
         private const val KEY_KEEP_ON = "keep_screen_on"
         private const val KEY_LOCK_PORTRAIT = "lock_portrait"
+        private const val KEY_CHAT_WEBVIEW = "chat_webview_enabled"
         private const val KEY_VOICE = "voice_enabled"
         private const val KEY_VOICE_TRIGGER = "voice_trigger"
         private const val KEY_VOICE_SOURCE = "voice_source"

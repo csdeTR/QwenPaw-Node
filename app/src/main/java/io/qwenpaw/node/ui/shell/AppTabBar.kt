@@ -51,14 +51,16 @@ internal fun appTabIcon(tab: AppTab): ImageVector = when (tab) {
 }
 
 /**
- * 1.0 底栏。只显示 AppTabConfig 里的入口，顺序即配置顺序。
+ * 1.1 底栏。按配置顺序显示内建入口与插件页面。
  */
 @Composable
 fun AppTabBar(
-    tabs: List<AppTab>,
-    selected: AppTab?,
-    onSelect: (AppTab) -> Unit,
+    tabs: List<TabSlot>,
+    selected: TabSlot?,
+    onSelect: (TabSlot) -> Unit,
     modifier: Modifier = Modifier,
+    pluginTitleOf: (TabSlot.Plugin) -> String = { it.pageId },
+    pluginIconOf: (TabSlot.Plugin) -> ImageVector? = { null },
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -73,12 +75,20 @@ fun AppTabBar(
                     .padding(top = 6.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                tabs.forEach { tab ->
-                    val active = tab == selected
+                tabs.forEach { slot ->
+                    val active = slot == selected
+                    val label = when (slot) {
+                        is TabSlot.Builtin -> appTabLabel(slot.tab)
+                        is TabSlot.Plugin -> pluginTitleOf(slot)
+                    }
+                    val icon = when (slot) {
+                        is TabSlot.Builtin -> appTabIcon(slot.tab)
+                        is TabSlot.Plugin -> pluginIconOf(slot) ?: QwenIcons.blocks
+                    }
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .selectable(selected = active, onClick = { onSelect(tab) })
+                            .selectable(selected = active, onClick = { onSelect(slot) })
                             .padding(vertical = 2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -94,8 +104,8 @@ fun AppTabBar(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = appTabIcon(tab),
-                                contentDescription = appTabLabel(tab),
+                                imageVector = icon,
+                                contentDescription = label,
                                 tint = if (active) {
                                     MaterialTheme.colorScheme.secondary
                                 } else {
@@ -105,7 +115,7 @@ fun AppTabBar(
                             )
                         }
                         Text(
-                            text = appTabLabel(tab),
+                            text = label,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (active) {

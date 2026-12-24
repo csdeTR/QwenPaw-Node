@@ -237,6 +237,9 @@ internal fun SettingsScreen(
     /** 是否把界面固定在竖屏。 */
     lockPortrait: Boolean = false,
     onLockPortrait: (Boolean) -> Unit = {},
+    /** 聊天页是否允许按需创建 WebView；关闭后 Mermaid 显示源码。 */
+    useWebViewForChat: Boolean = true,
+    onUseWebViewForChat: (Boolean) -> Unit = {},
     /** 应用界面语言标签：`zh-CN` 或语言包 tag。 */
     appLanguage: String = "zh-CN",
     onAppLanguage: (String) -> Unit = {},
@@ -1197,6 +1200,13 @@ internal fun SettingsScreen(
                         subtitle = stringResource(R.string.settings_lock_portrait_subtitle),
                         checked = lockPortrait,
                         onCheckedChange = onLockPortrait,
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = stringResource(R.string.settings_chat_webview_title),
+                        subtitle = stringResource(R.string.settings_chat_webview_subtitle),
+                        checked = useWebViewForChat,
+                        onCheckedChange = onUseWebViewForChat,
                     )
                     Divider()
                     Row(

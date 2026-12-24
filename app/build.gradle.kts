@@ -36,8 +36,8 @@ android {
         applicationId = "io.qwenpaw.node"
         minSdk = 26
         targetSdk = 35
-        versionCode = 35
-        versionName = "1.0.6"
+        versionCode = 36
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // 「关于」页里展示的仓库地址，单独抽成 BuildConfig 字段，
@@ -58,11 +58,17 @@ android {
             "LANGUAGE_PACK_INDEX_URL",
             "\"https://raw.githubusercontent.com/csdeTR/QwenPaw-Node/master/language-packs/index.json\"",
         )
+        // 端内插件市场的官方索引；用户仍可在应用内添加其他索引来源。
+        buildConfigField(
+            "String",
+            "PLUGIN_INDEX_URL",
+            "\"https://raw.githubusercontent.com/csdeTR/QwenPaw-Node/master/plugins/index.json\"",
+        )
 
         // 按 ABI 拆分：四个架构各出一个包，每台设备只下载自己架构的那份。
         // 与 abiFilters 二选一，同时写时 abiFilters 会被忽略。
         // full 变体每个架构带一份 sherpa-onnx 的 .so（14–30MB），合进一个包会成倍放大；
-        // nosherpa 的包 14–18MB 左右，同样拆开以免旧设备下载无关架构。
+        // nosherpa 的包 16–19MB 左右，同样拆开以免旧设备下载无关架构。
         splits {
             abi {
                 isEnable = true
@@ -176,6 +182,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     // 1.0 单一 NavHost：底栏一级页与二级页共用一个返回栈。
     implementation("androidx.navigation:navigation-compose:2.8.5")
+    // 插件页面与 Mermaid 渲染共用系统 WebView；AssetLoader 负责把本地插件资源
+    // 映射成独立 origin，避免 file:// 与跨插件 localStorage 串读。
+    implementation("androidx.webkit:webkit:1.14.0")
     // 用量统计的趋势折线。选 2.0.0 而不是更新的版本：它的 compose-bom 为 2024.12.01，
     // 与本项目完全一致；2.1 之后会把 Compose 一起抬高，3.x 已转 KMP、要求 Kotlin 2.4。
     implementation("com.patrykandpatrick.vico:compose:2.0.0")

@@ -24,6 +24,13 @@
 # SAF 目录树：DocumentFile 按文档 Uri 反射取实现类
 -keep class androidx.documentfile.provider.** { *; }
 
+# WebView 的 JS 桥：方法由 WebView 按名字反射调用，混淆后会在 release 包里失效。
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class io.qwenpaw.node.localplugin.runtime.PluginJsBridge { *; }
+-keep class io.qwenpaw.node.ui.chat.MermaidJsBridge { *; }
+
 # OkHttp / Okio 的可选依赖
 -dontwarn okhttp3.internal.platform.**
 -dontwarn org.conscrypt.**

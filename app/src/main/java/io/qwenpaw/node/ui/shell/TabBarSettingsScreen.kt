@@ -1,6 +1,5 @@
 package io.qwenpaw.node.ui.shell
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
@@ -33,12 +33,21 @@ import io.qwenpaw.node.ui.theme.QwenIcons
 
 @Composable
 fun TabBarSettingsScreen(
-    tabs: List<AppTab>,
-    onTabsChange: (List<AppTab>) -> Unit,
+    tabs: List<TabSlot>,
+    onTabsChange: (List<TabSlot>) -> Unit,
     onBack: () -> Unit,
+    pluginOptions: List<PluginTabOption> = emptyList(),
 ) {
     val active = AppTabConfig.normalize(tabs)
-    val inactive = AppTab.entries.filterNot { it in active }
+    val activeKeys = active.map { it.wire }.toSet()
+    val inactiveBuiltins: List<TabSlot> = AppTab.entries
+        .map { TabSlot.Builtin(it) }
+        .filterNot { it.wire in activeKeys }
+    val inactivePlugins: List<TabSlot> = pluginOptions
+        .distinctBy { it.pluginId to it.pageId }
+        .map { TabSlot.Plugin(it.pluginId, it.pageId) }
+        .filterNot { it.wire in activeKeys }
+    val inactive = inactiveBuiltins + inactivePlugins
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -58,7 +67,7 @@ fun TabBarSettingsScreen(
             QwenSectionHeader(stringResource(R.string.tabbar_settings_active))
             QwenCard {
                 Column {
-                    active.forEachIndexed { index, tab ->
+                    active.forEachIndexed { index, slot ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -66,7 +75,7 @@ fun TabBarSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = appTabIcon(tab),
+                                imageVector = tabSlotIcon(slot),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
@@ -74,10 +83,10 @@ fun TabBarSettingsScreen(
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = appTabLabel(tab),
+                                    text = tabSlotLabel(slot, pluginOptions),
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
-                                if (tab == AppTab.HOME) {
+                                if (slot == TabSlot.Builtin(AppTab.HOME)) {
                                     Text(
                                         text = stringResource(R.string.tabbar_settings_home_fixed),
                                         style = MaterialTheme.typography.labelSmall,
@@ -112,7 +121,7 @@ fun TabBarSettingsScreen(
                             Switch(
                                 checked = true,
                                 onCheckedChange = {
-                                    onTabsChange(AppTabConfig.toggle(active, tab))
+                                    onTabsChange(AppTabConfig.toggle(active, slot))
                                 },
                             )
                         }
@@ -132,7 +141,7 @@ fun TabBarSettingsScreen(
                 QwenSectionHeader(stringResource(R.string.tabbar_settings_inactive))
                 QwenCard {
                     Column {
-                        inactive.forEachIndexed { index, tab ->
+                        inactive.forEachIndexed { index, slot ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -140,21 +149,21 @@ fun TabBarSettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    imageVector = appTabIcon(tab),
+                                    imageVector = tabSlotIcon(slot),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Text(
-                                    text = appTabLabel(tab),
+                                    text = tabSlotLabel(slot, pluginOptions),
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.weight(1f),
                                 )
                                 Switch(
                                     checked = false,
                                     onCheckedChange = {
-                                        onTabsChange(AppTabConfig.toggle(active, tab))
+                                        onTabsChange(AppTabConfig.toggle(active, slot))
                                     },
                                 )
                             }
@@ -165,4 +174,19 @@ fun TabBarSettingsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun tabSlotLabel(slot: TabSlot, pluginOptions: List<PluginTabOption>): String = when (slot) {
+    is TabSlot.Builtin -> appTabLabel(slot.tab)
+    is TabSlot.Plugin -> pluginOptions
+        .firstOrNull { it.pluginId == slot.pluginId && it.pageId == slot.pageId }
+        ?.title
+        ?.takeIf { it.isNotBlank() }
+        ?: slot.pageId
+}
+
+private fun tabSlotIcon(slot: TabSlot): ImageVector = when (slot) {
+    is TabSlot.Builtin -> appTabIcon(slot.tab)
+    is TabSlot.Plugin -> QwenIcons.blocks
 }

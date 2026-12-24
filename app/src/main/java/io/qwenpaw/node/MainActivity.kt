@@ -47,7 +47,16 @@ import io.qwenpaw.node.ui.AppViewModel
 import io.qwenpaw.node.ui.chat.ChatListScreen
 import io.qwenpaw.node.ui.chat.ChatScreen
 import io.qwenpaw.node.ui.chat.ChatUiState
+import io.qwenpaw.node.ui.chat.LocalChatWebViewEnabled
+import io.qwenpaw.node.ui.chat.LocalMermaidRenderer
 import io.qwenpaw.node.ui.chat.SearchScreen
+import io.qwenpaw.node.localplugin.registry.PluginPageRef
+import io.qwenpaw.node.localplugin.runtime.PluginPayload
+import io.qwenpaw.node.localplugin.model.Placement
+import io.qwenpaw.node.ui.localplugin.LocalPluginQuickEntries
+import io.qwenpaw.node.ui.localplugin.LocalPluginSendHost
+import io.qwenpaw.node.ui.localplugin.PluginQuickEntry
+import io.qwenpaw.node.ui.localplugin.PluginSendHost
 import io.qwenpaw.node.ui.chat.timeLabel
 import io.qwenpaw.node.ui.navigation.AppNavHost
 import io.qwenpaw.node.ui.navigation.AppNavigator
@@ -73,7 +82,9 @@ import io.qwenpaw.node.ui.settings.ConnectScreen
 import io.qwenpaw.node.ui.settings.SettingsScreen
 import io.qwenpaw.node.ui.shell.AppTab
 import io.qwenpaw.node.ui.shell.AppTabBar
+import io.qwenpaw.node.ui.shell.AppTabConfig
 import io.qwenpaw.node.ui.shell.AppTabPreferences
+import io.qwenpaw.node.ui.shell.TabSlot
 import io.qwenpaw.node.ui.console.ConsoleAgentOption
 import io.qwenpaw.node.ui.console.ConsoleEntryId
 import io.qwenpaw.node.ui.console.ConsolePage
@@ -305,13 +316,17 @@ private fun QwenPawNav(
     // 1.0 导航以 NavController 为唯一页面状态：一级 tab 根与二级页共用一个返回栈。
     val navController = androidx.navigation.compose.rememberNavController()
     var tabHistory by rememberSaveable(stateSaver = TabHistory.Saver) {
-        mutableStateOf(TabHistory(listOf(AppTab.HOME)))
+        mutableStateOf(TabHistory(listOf(TabSlot.Builtin(AppTab.HOME))))
     }
     val currentEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentEntry?.destination?.route
     val currentPage = AppPageRoutes.pageOfPattern(currentRoute)
-    val selectedTab = AppRoutes.tabOfRoute(currentRoute)?.takeIf { it in appTabs }
     val routeArgs = currentEntry?.arguments
+    val selectedTab = AppRoutes.tabOfRoute(
+        currentRoute,
+        routeArgs?.getString("pluginId"),
+        routeArgs?.getString("pageId"),
+    )?.takeIf { it in appTabs }
     // 编辑资料页的父级：从控制台「智能体配置」进入时返回那里，而不是无脑 pop。
     val agentProfileParent = remember { mutableStateOf<String?>(null) }
     val navigator = AppNavigator(
@@ -320,6 +335,66 @@ private fun QwenPawNav(
         history = { tabHistory },
         onHistoryChange = { tabHistory = it },
     )
+    val pluginSnapshot by app.pluginRegistry.state.collectAsState()
+    LaunchedEffect(pluginSnapshot) {
+        val available = pluginSnapshot.pages
+            .filter { it.placement == Placement.TAB }
+            .map { "${it.pluginId}:${it.pageId}" }
+            .toSet()
+        val normalized = AppTabConfig.normalize(appTabs, available)
+        if (normalized != appTabs) {
+            appTabs = normalized
+            appTabPreferences.save(normalized)
+        }
+    }
+    val pluginQuickEntries = remember(pluginSnapshot) {
+        pluginSnapshot.pages
+            .filter { it.placement == Placement.HOME }
+            .distinctBy { it.pluginId to it.pageId }
+            .map { page ->
+                PluginQuickEntry(
+                    pluginId = page.pluginId,
+                    pageId = page.pageId,
+                    label = if (page.pluginName == page.title) page.pluginName else "${page.pluginName} - ${page.title}",
+                )
+            }
+    }
+    // 「发送到插件」只投递意图，由这里统一消费并打开目标页，避免聊天组件依赖导航器。
+    var pendingPluginPage by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val pluginSendHost = remember(app) {
+        object : PluginSendHost {
+            @Composable
+            override fun codeTargets(language: String): List<PluginPageRef> {
+                val snapshot by app.pluginRegistry.state.collectAsState()
+                return remember(snapshot, language) {
+                    if (language.isBlank()) emptyList() else app.pluginRegistry.matchCode(language)
+                }
+            }
+
+            @Composable
+            override fun attachmentTargets(mime: String): List<PluginPageRef> {
+                val snapshot by app.pluginRegistry.state.collectAsState()
+                return remember(snapshot, mime) {
+                    if (mime.isBlank()) emptyList() else app.pluginRegistry.matchMime(mime)
+                }
+            }
+
+            override fun send(target: PluginPageRef, payload: PluginPayload) {
+                app.pluginPayloadHolder.post(payload)
+                pendingPluginPage = target.pluginId to target.pageId
+            }
+        }
+    }
+    LaunchedEffect(pendingPluginPage) {
+        pendingPluginPage?.let { (pluginId, pageId) ->
+            navigator.open(AppRoutes.localPluginPage(pluginId, pageId))
+            pendingPluginPage = null
+        }
+    }
+    // 关闭聊天页 WebView 渲染后立即释放离屏 WebView；重新开启时等到真的出现图表再创建。
+    LaunchedEffect(appState.useWebViewForChat) {
+        if (!appState.useWebViewForChat) app.mermaidRenderer.dispose()
+    }
     // 系统返回统一走导航器：二级页 pop、tab 根按历史回退，首页再交给系统。
     // 之前 NavHost 自行 pop 会绕过 TabHistory，智能体子页返回时会落到历史里的对话 tab。
     BackHandler {
@@ -462,6 +537,22 @@ private fun QwenPawNav(
                 it.basicAuth,
             )
         }
+    }
+    val localPluginViewModel = remember(app, connection) {
+        io.qwenpaw.node.ui.localplugin.LocalPluginViewModel(
+            context = context,
+            store = app.pluginStore,
+            registry = app.pluginRegistry,
+            sourceStore = app.pluginSourceStore,
+            installer = app.pluginInstaller,
+            indexClient = app.pluginIndexClient,
+            dataStore = app.pluginDataStore,
+            connection = { connection },
+            api = app.api,
+        )
+    }
+    DisposableEffect(localPluginViewModel) {
+        onDispose { localPluginViewModel.close() }
     }
     val imageLoader = remember { io.qwenpaw.node.ui.chat.ChatImageLoader() }
     // 设置页的 rememberSaveable 状态（当前分区、各分页的滚动位置）。
@@ -900,6 +991,7 @@ private fun QwenPawNav(
                 navigator.open(AppRoutes.TERMINAL)
             }
             ConsoleEntryId.BROWSER -> navigator.open(AppRoutes.CONSOLE_BROWSER)
+            ConsoleEntryId.LOCAL_PLUGINS -> navigator.open(AppRoutes.LOCAL_PLUGIN_MANAGE)
             ConsoleEntryId.MARKET -> navigator.open(AppRoutes.CONSOLE_MARKET)
             ConsoleEntryId.APP_CENTER -> navigator.open(AppRoutes.CONSOLE_APP_CENTER)
         }
@@ -1165,7 +1257,7 @@ private fun QwenPawNav(
                 chatVm.openChat(chatId)
                 navigator.open(AppRoutes.CHAT)
             },
-            onOpenChats = { navigator.openTab(AppTab.CHATS) },
+            onOpenChats = { navigator.openTab(TabSlot.Builtin(AppTab.CHATS)) },
             onNewChat = {
                 chatVm.createChat()
                 navigator.open(AppRoutes.CHAT)
@@ -1189,6 +1281,10 @@ private fun QwenPawNav(
                     }
                     QuickEntryIds.SETTINGS -> navigator.open(AppRoutes.settings())
                     else -> {
+                        PluginQuickEntry.parse(entryId)?.let { pluginEntry ->
+                            navigator.open(AppRoutes.localPluginPage(pluginEntry.pluginId, pluginEntry.pageId))
+                            return@HomeRoute
+                        }
                         val name = entryId.removePrefix("console:")
                         ConsoleEntryId.entries.firstOrNull { it.name == name }?.let { entry ->
                             openConsoleEntry(entry)
@@ -1419,6 +1515,8 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onKeepScreenOn = viewModel::setKeepScreenOn,
                     lockPortrait = appState.lockPortrait,
                     onLockPortrait = viewModel::setLockPortrait,
+                    useWebViewForChat = appState.useWebViewForChat,
+                    onUseWebViewForChat = viewModel::setUseWebViewForChat,
                     appLanguage = appState.appLanguage ?: io.qwenpaw.node.ui.i18n.AppLocale.DEFAULT_TAG,
                     onAppLanguage = { tag ->
                         val changed = (appState.appLanguage
@@ -1548,6 +1646,12 @@ settingsStateHolder.SaveableStateProvider("settings") {
         navigator.ensureTabAvailable(appTabs)
         navigator.syncTabHistory()
     }
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalChatWebViewEnabled provides appState.useWebViewForChat,
+        LocalMermaidRenderer provides app.mermaidRenderer,
+        LocalPluginSendHost provides pluginSendHost,
+        LocalPluginQuickEntries provides pluginQuickEntries,
+    ) {
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         AppNavHost(
             navController = navController,
@@ -2031,6 +2135,40 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 onOpenConsole = openConsole,
             )
 
+            AppPage.LOCAL_PLUGIN_MANAGE -> io.qwenpaw.node.ui.localplugin.LocalPluginManageRoute(
+                viewModel = localPluginViewModel,
+                onBack = { navigator.back() },
+                onOpenMarket = { navigator.open(AppRoutes.LOCAL_PLUGIN_MARKET) },
+                onOpenPluginPage = { pluginId, pageId ->
+                    navigator.open(AppRoutes.localPluginPage(pluginId, pageId))
+                },
+                onOpenTabBarSettings = { navigator.open(AppRoutes.SETTINGS_TABBAR) },
+            )
+
+            AppPage.LOCAL_PLUGIN_MARKET -> io.qwenpaw.node.ui.localplugin.LocalPluginMarketRoute(
+                viewModel = localPluginViewModel,
+                onBack = { navigator.back() },
+            )
+
+            AppPage.LOCAL_PLUGIN_PAGE -> {
+                val pluginId = routeArgs?.getString("pluginId").orEmpty()
+                val pageId = routeArgs?.getString("pageId").orEmpty()
+                io.qwenpaw.node.ui.localplugin.LocalPluginPageScreen(
+                    pluginId = pluginId,
+                    pageId = pageId,
+                    pluginStore = app.pluginStore,
+                    registry = app.pluginRegistry,
+                    dataStore = app.pluginDataStore,
+                    payloadHolder = app.pluginPayloadHolder,
+                    api = app.api,
+                    connection = { connection },
+                    onBack = { navigator.back() },
+                    onOpenPage = { nextPluginId, nextPageId ->
+                        navigator.open(AppRoutes.localPluginPage(nextPluginId, nextPageId))
+                    },
+                )
+            }
+
             AppPage.DEPENDENCY_UPGRADE -> DependencyUpgradePage(
                 viewModel = viewModel,
                 state = dependencyUpgradeState,
@@ -2103,6 +2241,8 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 presentationStore = agentPresentationStore,
                 instanceId = (activeInstance?.id ?: activeId).orEmpty(),
                 connection = connection,
+                pluginDataStore = app.pluginDataStore,
+                pluginIds = app.pluginStore.list().map { it.id },
                 agentDataSupported =
                     (appState.bridgeStatus as? io.qwenpaw.node.data.plugin.BridgeStatus.Ready)
                         ?.info?.supports("agent_data") == true,
@@ -2484,7 +2624,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onOpenEntry = { openConsoleEntry(it) },
                     onOpenAppSettings = { navigator.open(AppRoutes.settings()) },
                     // 控制台首页是 tab 根：作用域的返回直接 pop 回它。
-                    onBackHome = { navigator.openTab(AppTab.CONSOLE) },
+                    onBackHome = { navigator.openTab(TabSlot.Builtin(AppTab.CONSOLE)) },
                     onBackScope = { navigator.back() },
                     onBackAgentList = { navigator.back() },
                     onBackAgentScope = { navigator.back() },
@@ -2568,6 +2708,16 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     appTabPreferences.save(next)
                 },
                 onBack = { navigator.back() },
+                pluginOptions = pluginSnapshot.pages
+                    .filter { it.placement == Placement.TAB }
+                    .distinctBy { it.pluginId to it.pageId }
+                    .map {
+                        io.qwenpaw.node.ui.shell.PluginTabOption(
+                            pluginId = it.pluginId,
+                            pageId = it.pageId,
+                            title = it.title.ifBlank { it.pageId },
+                        )
+                    },
             )
             AppPage.SSH_KEYS -> {
                 io.qwenpaw.node.ui.settings.SshKeysScreen(
@@ -2665,8 +2815,15 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 tabs = appTabs,
                 selected = selectedTab,
                 onSelect = { tab ->
-                    if (tab == AppTab.INBOX) viewModel.inbox.refresh()
+                    if ((tab as? TabSlot.Builtin)?.tab == AppTab.INBOX) viewModel.inbox.refresh()
                     navigator.openTab(tab)
+                },
+                pluginTitleOf = { slot ->
+                    pluginSnapshot.pages
+                        .firstOrNull { it.pluginId == slot.pluginId && it.pageId == slot.pageId }
+                        ?.title
+                        ?.takeIf { it.isNotBlank() }
+                        ?: slot.pageId
                 },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
@@ -2680,6 +2837,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 .navigationBarsPadding()
                 .padding(bottom = if (selectedTab != null) 78.dp else 12.dp),
         )
+    }
     }
 
     // 启动时检测到公网地址未设防：弹一次，读过即止。
@@ -3966,6 +4124,8 @@ private fun AgentProfileRoute(
     previewServer: io.qwenpaw.node.ui.home.HomeServerUi? = null,
     previewModelLabel: String? = null,
     previewApprovalLevel: String? = null,
+    pluginDataStore: io.qwenpaw.node.localplugin.store.PluginDataStore? = null,
+    pluginIds: List<String> = emptyList(),
     onBack: () -> Unit,
 ) {
     if (agent == null) {
@@ -4004,6 +4164,8 @@ private fun AgentProfileRoute(
             previewServer = previewServer,
             previewModelLabel = previewModelLabel,
             previewApprovalLevel = previewApprovalLevel,
+            pluginDataStore = pluginDataStore,
+            pluginIds = pluginIds,
             onBack = onBack,
         )
     }

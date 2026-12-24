@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "id": "io.qwenpaw.plantuml",
+  "name": "PlantUML",
+  "version": "1.0.0",
+  "minAppVersion": "1.1.0",
+  "description": "在插件页中渲染 PlantUML 图表，并可接收聊天代码块。",
+  "author": "QwenPaw Node",
+  "icon": "icon.svg",
+  "pages": [
+    {
+      "id": "main",
+      "title": "PlantUML",
+      "entry": "ui/index.html",
+      "icon": "icon.svg",
+      "placements": ["console", "home", "tab"]
+    }
+  ],
+  "handlers": {
+    "codeLanguages": ["plantuml", "puml"],
+    "mimeTypes": ["text/x-plantuml"]
+  },
+  "permissions": ["storage", "network", "clipboard"],
+  "storageScope": "global"
+}

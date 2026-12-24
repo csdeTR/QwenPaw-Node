@@ -3,6 +3,7 @@ package io.qwenpaw.node.ui.navigation
 import io.qwenpaw.node.ui.console.ConsoleCatalog
 import io.qwenpaw.node.ui.console.ConsoleEntryId
 import io.qwenpaw.node.ui.shell.AppTab
+import io.qwenpaw.node.ui.shell.TabSlot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -25,6 +26,7 @@ class AppPageRouteCoverageTest {
         AppPage.CHANNEL_ACL_ACCESS,
         AppPage.MODEL_ADMIN,
         AppPage.PLUGIN_MANAGE,
+        AppPage.LOCAL_PLUGIN_PAGE,
     )
 
     @Test
@@ -50,6 +52,7 @@ class AppPageRouteCoverageTest {
         )
         assertTrue(AppRoutes.modelProvider("x").startsWith("console/models/provider/"))
         assertTrue(AppRoutes.plugin("x").startsWith("console/plugin/"))
+        assertTrue(AppRoutes.localPluginPage("x", "y").startsWith("plugin/page/"))
     }
 
     /**
@@ -84,7 +87,7 @@ class AppPageRouteCoverageTest {
     fun tabPagesMapToTabRoots() {
         AppTab.entries.forEach { tab ->
             val route = AppRoutes.tabRoute(tab)
-            assertEquals(tab, AppRoutes.tabOfRoute(route))
+            assertEquals(TabSlot.Builtin(tab), AppRoutes.tabOfRoute(route))
             assertTrue(AppPageRoutes.isTabPage(AppPageRoutes.pageOfTab(tab)))
             assertEquals(AppPageRoutes.pageOfTab(tab), AppPageRoutes.pageOfPattern(route))
         }
@@ -114,9 +117,18 @@ class AppPageRouteCoverageTest {
 
     @Test
     fun tabOfPageMatchesBottomBarEntry() {
-        assertEquals(AppTab.HOME, AppRoutes.tabOfRoute(AppPageRoutes.routeOf(AppPage.HOME)))
-        assertEquals(AppTab.AGENTS, AppRoutes.tabOfRoute(AppPageRoutes.routeOf(AppPage.AGENTS)))
-        assertEquals(AppTab.CHATS, AppRoutes.tabOfRoute(AppPageRoutes.routeOf(AppPage.LIST)))
-        assertEquals(AppTab.CONSOLE, AppRoutes.tabOfRoute(AppPageRoutes.routeOf(AppPage.CONSOLE)))
+        assertEquals(TabSlot.Builtin(AppTab.HOME), AppRoutes.tabOfRoute(AppPageRoutes.routeOf(AppPage.HOME)))
+        assertEquals(TabSlot.Builtin(AppTab.AGENTS), AppRoutes.tabOfRoute(AppPageRoutes.routeOf(AppPage.AGENTS)))
+        assertEquals(TabSlot.Builtin(AppTab.CHATS), AppRoutes.tabOfRoute(AppPageRoutes.routeOf(AppPage.LIST)))
+        assertEquals(TabSlot.Builtin(AppTab.CONSOLE), AppRoutes.tabOfRoute(AppPageRoutes.routeOf(AppPage.CONSOLE)))
+    }
+
+    @Test
+    fun pageOfSlotMapsBuiltinAndPluginPages() {
+        assertEquals(AppPage.HOME, AppPageRoutes.pageOfSlot(TabSlot.Builtin(AppTab.HOME)))
+        assertEquals(
+            AppPage.LOCAL_PLUGIN_PAGE,
+            AppPageRoutes.pageOfSlot(TabSlot.Plugin("io.example.plantuml", "main")),
+        )
     }
 }

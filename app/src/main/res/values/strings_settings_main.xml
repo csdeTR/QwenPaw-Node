@@ -41,6 +41,8 @@
     <string name="settings_bridge_retry">重新检测</string>
     <string name="settings_lock_portrait_title">锁定竖屏</string>
     <string name="settings_lock_portrait_subtitle">开启后界面固定在竖屏；关闭后跟随系统方向。</string>
+    <string name="settings_chat_webview_title">使用 WebView 渲染聊天内容</string>
+    <string name="settings_chat_webview_subtitle">用于 Mermaid 等图表预览。关闭后聊天中的图表显示源码，可减少内存占用；插件页面不受影响。</string>
                     <plurals name="settings_tools_enabled_summary">
         <item quantity="other">%1$d / %2$d 个已启用</item>
     </plurals>

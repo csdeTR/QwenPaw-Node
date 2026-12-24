@@ -105,6 +105,7 @@ export default defineConfig({
               { text: 'UI 层约定', link: '/architecture/ui-conventions' },
             ],
           },
+          { text: '插件开发', link: '/plugin-sdk/README' },
           { text: '语言包格式', link: '/language-packs' },
           { text: '协议与已知坑', link: `${repo}/blob/master/docs/protocol.md` },
           { text: 'UI 约定', link: `${repo}/blob/master/docs/ui-guidelines.md` },

@@ -2,6 +2,7 @@ package io.qwenpaw.node.ui.navigation
 
 import io.qwenpaw.node.ui.console.ConsoleEntryId
 import io.qwenpaw.node.ui.shell.AppTab
+import io.qwenpaw.node.ui.shell.TabSlot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -15,20 +16,34 @@ class AppRoutesTest {
         val routes = AppTab.entries.map { AppRoutes.tabRoute(it) }
         assertEquals(routes.size, routes.toSet().size)
         assertEquals(AppTab.entries.size, routes.size)
-        routes.forEach { route ->
+        AppTab.entries.forEach { tab ->
+            val route = AppRoutes.tabRoute(tab)
             assertTrue(route.startsWith("tab/"))
-            assertEquals(route, AppRoutes.tabOfRoute(route)?.let { AppRoutes.tabRoute(it) })
+            assertEquals(TabSlot.Builtin(tab), AppRoutes.tabOfRoute(route))
         }
     }
 
     @Test
     fun tabOfRouteIgnoresQueryAndTrailingSlash() {
-        assertEquals(AppTab.HOME, AppRoutes.tabOfRoute("tab/home?x=1"))
-        assertEquals(AppTab.CHATS, AppRoutes.tabOfRoute("tab/chats/"))
+        assertEquals(TabSlot.Builtin(AppTab.HOME), AppRoutes.tabOfRoute("tab/home?x=1"))
+        assertEquals(TabSlot.Builtin(AppTab.CHATS), AppRoutes.tabOfRoute("tab/chats/"))
         assertNull(AppRoutes.tabOfRoute("chat"))
         assertNull(AppRoutes.tabOfRoute(null))
         assertFalse(AppRoutes.isTabRoot("settings"))
         assertTrue(AppRoutes.isTabRoot("tab/console"))
+    }
+
+    @Test
+    fun pluginTabRouteResolvesOnlyWithArguments() {
+        val plugin = TabSlot.Plugin("io.example.plantuml", "main")
+        assertEquals(
+            plugin,
+            AppRoutes.tabOfRoute(AppRoutes.TAB_PLUGIN_PAGE_PATTERN, "io.example.plantuml", "main"),
+        )
+        assertNull(AppRoutes.tabOfRoute(AppRoutes.TAB_PLUGIN_PAGE_PATTERN))
+        assertNull(AppRoutes.tabOfRoute(AppRoutes.TAB_PLUGIN_PAGE_PATTERN, "io.example.plantuml", null))
+        // 模式本身也是 tab 根目的地，动画判定按模式比较。
+        assertTrue(AppRoutes.isTabRoot(AppRoutes.TAB_PLUGIN_PAGE_PATTERN))
     }
 
     @Test
@@ -88,6 +103,8 @@ class AppRoutesTest {
         assertEquals("console/skills/pool/builtin?source=", AppRoutes.skillPoolBuiltin())
         assertEquals("console/models/provider/p%2Fid", AppRoutes.modelProvider("p/id"))
         assertEquals("console/plugin/x%20y", AppRoutes.plugin("x y"))
+        assertEquals("tab/plugin/a%2Fb/main%20page", AppRoutes.tabPluginRoute("a/b", "main page"))
+        assertEquals("plugin/page/a%2Fb/main%20page", AppRoutes.localPluginPage("a/b", "main page"))
         assertEquals("agents/portability?agentId=", AppRoutes.agentPortability())
         assertEquals("agents/portability?agentId=a%2Fb", AppRoutes.agentPortability("a/b"))
     }
@@ -133,6 +150,6 @@ class AppRoutesTest {
         assertTrue(destinations.contains(AppRoutes.CONSOLE_RUNTIME))
         assertTrue(destinations.contains(AppRoutes.CONSOLE_HEARTBEAT))
         // 目录里的每个入口在路由表里都能找到对应目标。
-        assertEquals(27, ConsoleEntryId.entries.size)
+        assertEquals(28, ConsoleEntryId.entries.size)
     }
 }

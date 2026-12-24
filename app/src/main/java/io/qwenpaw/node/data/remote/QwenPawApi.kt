@@ -11,6 +11,8 @@ import io.qwenpaw.node.data.model.AgentBackendDto
 import io.qwenpaw.node.data.model.AgentCreateRequestDto
 import io.qwenpaw.node.data.model.AgentBackendsDto
 import io.qwenpaw.node.data.model.AgentDto
+import io.qwenpaw.node.data.model.PluginDataListDto
+import io.qwenpaw.node.data.model.PluginDataMetaDto
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.data.model.AgentListDto
 import io.qwenpaw.node.data.model.MailAclActionEntryDto
@@ -108,6 +110,7 @@ import io.qwenpaw.node.data.model.OffloadPolicyDto
 import io.qwenpaw.node.data.model.BroadcastResultDto
 import io.qwenpaw.node.data.model.HubInstallTaskDto
 import io.qwenpaw.node.data.model.PawAppDto
+import io.qwenpaw.node.data.model.PawAppIframeDto
 import io.qwenpaw.node.data.model.PawAppsDto
 import io.qwenpaw.node.data.model.PluginCatalogDto
 import io.qwenpaw.node.data.model.PluginConfigWriteDto
@@ -622,6 +625,49 @@ class QwenPawApi(
         return applyToken(conn, url)
     }
 
+    // ---------- Bridge 插件数据 ----------
+
+    /** 列出 Bridge 上当前智能体可见的插件数据。404 表示 Bridge 还没有该能力。 */
+    fun bridgePluginDataList(conn: Connection): PluginDataListDto {
+        val request = baseBuilder(conn, connUrl(conn, BRIDGE_PLUGIN_DATA_PATH)).get().build()
+        return probeClient().newCall(request).execute().use { response ->
+            if (response.code == 404) return PluginDataListDto()
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw failureOf(response.code, text, response.header("WWW-Authenticate"), conn.token != null)
+            }
+            decode(text, PluginDataListDto.serializer())
+        }
+    }
+
+    /** 下载插件数据；交给 DownloadClient 流式读取，不存在时服务端回 404。 */
+    fun bridgePluginDataRequest(conn: Connection, pluginId: String, scope: String): Request =
+        baseBuilder(conn, bridgePluginDataUrl(conn, pluginId, scope)).get().build()
+
+    /** 上传插件数据；[ifMatch] 为上一次拿到的 ETag，冲突时服务端回 412。 */
+    fun uploadBridgePluginData(
+        conn: Connection,
+        pluginId: String,
+        scope: String,
+        bytes: ByteArray,
+        ifMatch: String? = null,
+    ): PluginDataMetaDto {
+        val builder = baseBuilder(conn, bridgePluginDataUrl(conn, pluginId, scope))
+            .put(bytes.toRequestBody(OCTET_MEDIA))
+        ifMatch?.takeIf { it.isNotBlank() }?.let { builder.header("If-Match", it) }
+        return decode(execute(builder.build()), PluginDataMetaDto.serializer())
+    }
+
+    fun deleteBridgePluginData(conn: Connection, pluginId: String, scope: String) {
+        execute(baseBuilder(conn, bridgePluginDataUrl(conn, pluginId, scope)).delete().build())
+    }
+
+    private fun bridgePluginDataUrl(conn: Connection, pluginId: String, scope: String): HttpUrl =
+        connUrl(conn, BRIDGE_PLUGIN_DATA_PATH).newBuilder()
+            .addPathSegment(pluginId)
+            .addQueryParameter("scope", scope)
+            .build()
+
     /**
      * 会话全文检索，走配套插件 `GET …/qwenpaw-node-bridge/search`。
      *
@@ -740,6 +786,18 @@ class QwenPawApi(
         request(conn, "GET", "/api/pawapps"),
         PawAppsDto.serializer(),
     )
+
+    /** `GET /api/pawapps/{id}/iframe`。旧版本没有该路由时抛 404，由调用方回退。 */
+    fun pawAppIframe(conn: Connection, appId: String): PawAppIframeDto = decode(
+        request(conn, "GET", "/api/pawapps/${encodeSegment(appId)}/iframe"),
+        PawAppIframeDto.serializer(),
+    )
+
+    /** `DELETE /api/pawapps/{id}?interrupt_tasks=`。 */
+    fun uninstallPawApp(conn: Connection, appId: String, interruptTasks: Boolean = false) {
+        val suffix = if (interruptTasks) "?interrupt_tasks=true" else ""
+        request(conn, "DELETE", "/api/pawapps/${encodeSegment(appId)}$suffix")
+    }
 
     // ---------- 市场安装与技能导入 ----------
 
@@ -2699,6 +2757,10 @@ class QwenPawApi(
         search: String,
         pageNumber: Int = 1,
         pageSize: Int = 20,
+        category: String? = null,
+        sortBy: String? = null,
+        isFeatured: Boolean = false,
+        isTrending: Boolean = false,
     ): PluginMarketResponseDto {
         val url = workspaceUrl(
             conn,
@@ -2707,6 +2769,10 @@ class QwenPawApi(
                 "page_number" to pageNumber.toString(),
                 "page_size" to pageSize.toString(),
                 "search" to search.takeIf { it.isNotBlank() },
+                "category" to category?.takeIf { it.isNotBlank() },
+                "sort_by" to sortBy?.takeIf { it.isNotBlank() },
+                "is_featured" to "true".takeIf { isFeatured },
+                "is_trending" to "true".takeIf { isTrending },
             ),
         )
         val builder = baseBuilder(conn, url).get()
@@ -4710,9 +4776,20 @@ class QwenPawApi(
         request(conn, "DELETE", "/api/skills/pool/${encodeSegment(name)}/config")
     }
 
-    /** `POST /api/skills/pool/import`（`bundle_url`）。 */
-    fun importPoolSkill(conn: Connection, bundleUrl: String): JsonObject {
-        val body = buildJsonObject { put("bundle_url", bundleUrl) }
+    /** `POST /api/skills/pool/import`。 */
+    fun importPoolSkill(
+        conn: Connection,
+        bundleUrl: String,
+        providerKey: String? = null,
+        version: String = "",
+        targetName: String = "",
+    ): JsonObject {
+        val body = buildJsonObject {
+            put("bundle_url", bundleUrl)
+            providerKey?.takeIf { it.isNotBlank() }?.let { put("provider_key", it) }
+            version.takeIf { it.isNotBlank() }?.let { put("version", it) }
+            targetName.takeIf { it.isNotBlank() }?.let { put("target_name", it) }
+        }
         return json.parseToJsonElement(
             request(conn, "POST", "/api/skills/pool/import", body),
         ).jsonObject
@@ -5287,6 +5364,7 @@ class QwenPawApi(
 
         /** 插件保存智能体本地数据的端点，按 agentId 分段。 */
         const val BRIDGE_AGENT_DATA_PATH = "/api/plugins/qwenpaw-node-bridge/agent-data"
+        const val BRIDGE_PLUGIN_DATA_PATH = "/api/plugins/qwenpaw-node-bridge/plugin-data"
 
         /**
          * 终端长轮询专用客户端。

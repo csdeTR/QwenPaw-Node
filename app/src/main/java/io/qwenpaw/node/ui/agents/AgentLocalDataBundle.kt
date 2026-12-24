@@ -24,12 +24,16 @@ data class AgentLocalDataManifest(
     val darkBackgroundFrame: AgentBackgroundFrame? = null,
     val enterChatId: String? = null,
     val enterNewChat: Boolean = false,
+    /** v2：随智能体一起导出的插件本地数据 id。 */
+    val pluginData: List<String> = emptyList(),
 )
 
 data class AgentLocalDataFiles(
     val avatar: ByteArray? = null,
     val lightBackground: ByteArray? = null,
     val darkBackground: ByteArray? = null,
+    /** 插件 id 到 `PluginDataStore.exportJson` 文本的映射。 */
+    val pluginData: Map<String, ByteArray> = emptyMap(),
 )
 
 data class AgentLocalDataBundle(
@@ -57,6 +61,9 @@ object AgentLocalDataCodec {
             bundle.files.avatar?.let { writeEntry(zip, AVATAR_ENTRY, it) }
             bundle.files.lightBackground?.let { writeEntry(zip, LIGHT_ENTRY, it) }
             bundle.files.darkBackground?.let { writeEntry(zip, DARK_ENTRY, it) }
+            bundle.files.pluginData.forEach { (id, bytes) ->
+                writeEntry(zip, "plugin-data/$id.json", bytes)
+            }
         }
         return out.toByteArray()
     }
@@ -67,6 +74,7 @@ object AgentLocalDataCodec {
         var avatar: ByteArray? = null
         var light: ByteArray? = null
         var dark: ByteArray? = null
+        val pluginData = linkedMapOf<String, ByteArray>()
         var entries = 0
         var total = 0L
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
@@ -84,15 +92,19 @@ object AgentLocalDataCodec {
                     AVATAR_ENTRY -> avatar = content
                     LIGHT_ENTRY -> light = content
                     DARK_ENTRY -> dark = content
+                    else -> if (entry.name.startsWith("plugin-data/") && entry.name.endsWith(".json")) {
+                        val id = entry.name.removePrefix("plugin-data/").removeSuffix(".json")
+                        if (io.qwenpaw.node.localplugin.model.isSafePluginId(id)) pluginData[id] = content
+                    }
                 }
                 zip.closeEntry()
             }
         }
         val parsed = manifest ?: return@runCatching null
-        if (parsed.version != 1) return@runCatching null
+        if (parsed.version !in 1..2) return@runCatching null
         AgentLocalDataBundle(
             manifest = parsed,
-            files = AgentLocalDataFiles(avatar, light, dark),
+            files = AgentLocalDataFiles(avatar, light, dark, pluginData),
         )
     }.getOrNull()
 
@@ -115,15 +127,20 @@ object AgentLocalDataCodec {
     }
 }
 
-fun AgentPresentationStore.exportBundle(instanceId: String, agentId: String): ByteArray {
+fun AgentPresentationStore.exportBundle(
+    instanceId: String,
+    agentId: String,
+    pluginData: Map<String, ByteArray> = emptyMap(),
+): ByteArray {
     val presentation = get(instanceId, agentId)
     val files = AgentLocalDataFiles(
         avatar = presentation.avatarFile?.let { file(it)?.readBytes() },
         lightBackground = presentation.lightBackgroundFile?.let { file(it)?.readBytes() },
         darkBackground = presentation.darkBackgroundFile?.let { file(it)?.readBytes() },
+        pluginData = pluginData,
     )
     val manifest = AgentLocalDataManifest(
-        version = 1,
+        version = 2,
         agentId = agentId,
         opacity = presentation.opacity,
         blurDp = presentation.blurDp,
@@ -131,11 +148,17 @@ fun AgentPresentationStore.exportBundle(instanceId: String, agentId: String): By
         darkBackgroundFrame = presentation.darkBackgroundFrame,
         enterChatId = presentation.enterChatId,
         enterNewChat = presentation.enterNewChat,
+        pluginData = pluginData.keys.toList(),
     )
     return AgentLocalDataCodec.encode(AgentLocalDataBundle(manifest, files))
 }
 
-fun AgentPresentationStore.importBundle(instanceId: String, agentId: String, bytes: ByteArray): Boolean {
+fun AgentPresentationStore.importBundle(
+    instanceId: String,
+    agentId: String,
+    bytes: ByteArray,
+    pluginDataStore: io.qwenpaw.node.localplugin.store.PluginDataStore? = null,
+): Boolean {
     val bundle = AgentLocalDataCodec.decode(bytes) ?: return false
     val manifest = bundle.manifest
     update(instanceId, agentId) {
@@ -169,6 +192,9 @@ fun AgentPresentationStore.importBundle(instanceId: String, agentId: String, byt
             manifest.darkBackgroundFrame,
         )
     } ?: clearImage(instanceId, agentId, AgentPresentationStore.Kind.DARK_BACKGROUND)
+    bundle.files.pluginData.forEach { (id, content) ->
+        pluginDataStore?.importJson(id, content.toString(Charsets.UTF_8))
+    }
     return true
 }
 

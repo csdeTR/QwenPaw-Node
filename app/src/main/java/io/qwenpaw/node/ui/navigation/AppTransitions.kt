@@ -22,7 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
-import io.qwenpaw.node.ui.shell.AppTab
+import io.qwenpaw.node.ui.shell.TabSlot
 
 /**
  * 统一的导航动画规则：只允许整屏水平位移，不混用淡入、缩放或纵向位移。
@@ -156,7 +156,7 @@ fun <T : Any> PageOverlay(
 }
 
 /** 导航方向只由底栏顺序与页面层级决定，不接受按枚举编号猜测。 */
-fun tabDirection(order: List<AppTab>, from: AppTab?, to: AppTab?): Int {
+fun tabDirection(order: List<TabSlot>, from: TabSlot?, to: TabSlot?): Int {
     if (from == null || to == null || from == to) return 1
     val fromIndex = order.indexOf(from)
     val toIndex = order.indexOf(to)
@@ -173,8 +173,8 @@ fun tabDirection(order: List<AppTab>, from: AppTab?, to: AppTab?): Int {
  */
 data class TabSwitch(
     val fromRoute: String?,
-    val from: AppTab?,
-    val to: AppTab,
+    val from: TabSlot?,
+    val to: TabSlot,
     val targetRoute: String,
 )
 
@@ -183,7 +183,7 @@ internal fun tabSwitchDirection(
     snapshot: TabSwitch?,
     initialRoute: String?,
     targetRoute: String?,
-    tabs: List<AppTab>,
+    tabs: List<TabSlot>,
 ): Int? {
     if (snapshot == null || initialRoute == null || targetRoute == null) return null
     if (initialRoute != snapshot.fromRoute || targetRoute != snapshot.targetRoute) return null

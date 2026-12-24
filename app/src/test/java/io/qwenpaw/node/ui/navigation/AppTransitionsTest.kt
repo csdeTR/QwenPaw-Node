@@ -1,43 +1,65 @@
 package io.qwenpaw.node.ui.navigation
 
 import io.qwenpaw.node.ui.shell.AppTab
+import io.qwenpaw.node.ui.shell.TabSlot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppTransitionsTest {
 
-    private val defaultTabs = listOf(AppTab.HOME, AppTab.AGENTS, AppTab.CHATS, AppTab.CONSOLE)
+    private fun tab(tab: AppTab) = TabSlot.Builtin(tab)
+
+    private val defaultTabs = listOf(
+        tab(AppTab.HOME),
+        tab(AppTab.AGENTS),
+        tab(AppTab.CHATS),
+        tab(AppTab.CONSOLE),
+    )
 
     @Test
     fun forwardDirectionFollowsBottomBarOrder() {
-        assertEquals(1, tabDirection(defaultTabs, AppTab.HOME, AppTab.AGENTS))
-        assertEquals(1, tabDirection(defaultTabs, AppTab.CHATS, AppTab.CONSOLE))
-        assertEquals(-1, tabDirection(defaultTabs, AppTab.CONSOLE, AppTab.CHATS))
-        assertEquals(-1, tabDirection(defaultTabs, AppTab.AGENTS, AppTab.HOME))
+        assertEquals(1, tabDirection(defaultTabs, tab(AppTab.HOME), tab(AppTab.AGENTS)))
+        assertEquals(1, tabDirection(defaultTabs, tab(AppTab.CHATS), tab(AppTab.CONSOLE)))
+        assertEquals(-1, tabDirection(defaultTabs, tab(AppTab.CONSOLE), tab(AppTab.CHATS)))
+        assertEquals(-1, tabDirection(defaultTabs, tab(AppTab.AGENTS), tab(AppTab.HOME)))
     }
 
     @Test
     fun unknownOrSameTabFallsBackToForward() {
-        assertEquals(1, tabDirection(defaultTabs, AppTab.HOME, AppTab.HOME))
-        assertEquals(1, tabDirection(defaultTabs, null, AppTab.AGENTS))
-        assertEquals(1, tabDirection(defaultTabs, AppTab.HOME, AppTab.INBOX))
-        assertEquals(1, tabDirection(emptyList(), AppTab.HOME, AppTab.AGENTS))
+        assertEquals(1, tabDirection(defaultTabs, tab(AppTab.HOME), tab(AppTab.HOME)))
+        assertEquals(1, tabDirection(defaultTabs, null, tab(AppTab.AGENTS)))
+        assertEquals(1, tabDirection(defaultTabs, tab(AppTab.HOME), tab(AppTab.INBOX)))
+        assertEquals(1, tabDirection(emptyList(), tab(AppTab.HOME), tab(AppTab.AGENTS)))
     }
 
     @Test
     fun directionFollowsConfiguredOrderNotEnumOrder() {
-        val custom = listOf(AppTab.CONSOLE, AppTab.HOME, AppTab.AGENTS, AppTab.CHATS)
-        assertEquals(1, tabDirection(custom, AppTab.CONSOLE, AppTab.HOME))
-        assertEquals(-1, tabDirection(custom, AppTab.HOME, AppTab.CONSOLE))
+        val custom = listOf(
+            tab(AppTab.CONSOLE),
+            tab(AppTab.HOME),
+            tab(AppTab.AGENTS),
+            tab(AppTab.CHATS),
+        )
+        assertEquals(1, tabDirection(custom, tab(AppTab.CONSOLE), tab(AppTab.HOME)))
+        assertEquals(-1, tabDirection(custom, tab(AppTab.HOME), tab(AppTab.CONSOLE)))
+    }
+
+    @Test
+    fun pluginTabsParticipateInDirection() {
+        val plugin = TabSlot.Plugin("io.example.plantuml", "main")
+        val tabs = listOf(tab(AppTab.HOME), plugin, tab(AppTab.AGENTS))
+        assertEquals(1, tabDirection(tabs, tab(AppTab.HOME), plugin))
+        assertEquals(1, tabDirection(tabs, plugin, tab(AppTab.AGENTS)))
+        assertEquals(-1, tabDirection(tabs, tab(AppTab.AGENTS), plugin))
     }
 
     @Test
     fun tabSwitchFromSecondaryPageUsesBottomBarOrder() {
         val snapshot = TabSwitch(
             fromRoute = "settings?open={open}",
-            from = AppTab.CONSOLE,
-            to = AppTab.HOME,
+            from = tab(AppTab.CONSOLE),
+            to = tab(AppTab.HOME),
             targetRoute = "tab/home",
         )
         assertEquals(
@@ -46,8 +68,8 @@ class AppTransitionsTest {
         )
         val forward = TabSwitch(
             fromRoute = "tab/home",
-            from = AppTab.HOME,
-            to = AppTab.CONSOLE,
+            from = tab(AppTab.HOME),
+            to = tab(AppTab.CONSOLE),
             targetRoute = "tab/console",
         )
         assertEquals(
@@ -58,13 +80,16 @@ class AppTransitionsTest {
 
     @Test
     fun tabSwitchOnlyAppliesToMatchingRoutes() {
-        val snapshot = TabSwitch("settings", AppTab.CONSOLE, AppTab.HOME, "tab/home")
+        val snapshot = TabSwitch("settings", tab(AppTab.CONSOLE), tab(AppTab.HOME), "tab/home")
         // 路由或目标对不上时不能套用，否则其它跳转会被误画成底栏滑动。
         assertEquals(null, tabSwitchDirection(snapshot, "chat/1", "tab/home", defaultTabs))
         assertEquals(null, tabSwitchDirection(snapshot, "settings", "tab/console", defaultTabs))
         assertEquals(null, tabSwitchDirection(null, "settings", "tab/home", defaultTabs))
         // 起点未知或 tab 已被移除时退回默认 push。
-        assertEquals(null, tabSwitchDirection(snapshot.copy(from = null), "settings", "tab/home", defaultTabs))
+        assertEquals(
+            null,
+            tabSwitchDirection(snapshot.copy(from = null), "settings", "tab/home", defaultTabs),
+        )
         assertEquals(null, tabSwitchDirection(snapshot, "settings", "tab/home", emptyList()))
     }
 

@@ -62,6 +62,9 @@ import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.DownloadClient
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.data.stream.ChatAttachment
+import io.qwenpaw.node.localplugin.runtime.PluginPayload
+import io.qwenpaw.node.ui.localplugin.LocalPluginSendHost
+import io.qwenpaw.node.ui.localplugin.PluginSendTargetDialog
 import io.qwenpaw.node.ui.theme.CodeTextStyle
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.workspace.DownloadPolicy
@@ -95,6 +98,17 @@ fun AttachmentPreviewPage(
     val kind = remember(attachment.id, attachment.displayName, attachment.isImage) {
         attachmentPreviewKind(attachment)
     }
+    val sendHost = LocalPluginSendHost.current
+    val sendMime = attachment.mimeType?.takeIf { it.isNotBlank() } ?: when (kind) {
+        AttachmentPreviewKind.TEXT -> "text/plain"
+        AttachmentPreviewKind.MARKDOWN -> "text/markdown"
+        AttachmentPreviewKind.CSV -> "text/csv"
+        AttachmentPreviewKind.PDF -> "application/pdf"
+        AttachmentPreviewKind.IMAGE -> "image/*"
+        AttachmentPreviewKind.UNSUPPORTED -> "application/octet-stream"
+    }
+    val sendTargets = sendHost?.attachmentTargets(sendMime).orEmpty()
+    var showSendPicker by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     var loading by remember(kind) {
         mutableStateOf(
@@ -206,6 +220,9 @@ fun AttachmentPreviewPage(
         downloading = downloading,
         downloadFailed = downloadFailed,
         onDownload = ::requestDownload,
+        onSendToPlugin = if (sendTargets.isEmpty()) null else {
+            { showSendPicker = true }
+        },
     ) {
         AttachmentMetadataCard(attachment)
         when {
@@ -310,6 +327,30 @@ fun AttachmentPreviewPage(
         }
     }
 
+    if (showSendPicker) {
+        PluginSendTargetDialog(
+            targets = sendTargets,
+            onPick = { target ->
+                sendHost?.send(
+                    target,
+                    PluginPayload.Attachment(
+                        url = attachment.url,
+                        mime = sendMime,
+                        fileName = attachment.displayName,
+                        sizeBytes = attachment.sizeBytes ?: 0L,
+                        text = textContent.takeIf {
+                            kind == AttachmentPreviewKind.TEXT ||
+                                kind == AttachmentPreviewKind.MARKDOWN ||
+                                kind == AttachmentPreviewKind.CSV
+                        },
+                    ),
+                )
+                showSendPicker = false
+            },
+            onDismiss = { showSendPicker = false },
+        )
+    }
+
     pendingWarning?.let { warning ->
         AlertDialog(
             onDismissRequest = { pendingWarning = null },
@@ -412,6 +453,7 @@ internal fun AttachmentPreviewFrame(
     downloading: Boolean = false,
     downloadFailed: Boolean = false,
     onDownload: () -> Unit = {},
+    onSendToPlugin: (() -> Unit)? = null,
     body: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     Surface(
@@ -455,6 +497,21 @@ internal fun AttachmentPreviewFrame(
                             text = size,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (onSendToPlugin != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onSendToPlugin),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = QwenIcons.send,
+                            contentDescription = stringResource(R.string.local_plugin_send_attachment),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }

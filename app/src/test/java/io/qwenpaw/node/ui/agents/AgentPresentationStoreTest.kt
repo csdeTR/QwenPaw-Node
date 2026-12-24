@@ -139,5 +139,19 @@ class AgentPresentationStoreTest {
         assertTrue(store.hasLocalBackground("inst-2", "default"))
         assertTrue(store.backgroundSelection("inst-2", "default", false)!!.file.readBytes().contentEquals(byteArrayOf(9, 8)))
         assertFalse(store.importBundle("inst-2", "default", byteArrayOf(1, 2, 3)))
+
+        val withPlugin = store.exportBundle(
+            "inst-1",
+            "default",
+            mapOf("io.example.notes" to "{\"count\":2}".toByteArray()),
+        )
+        val decoded = AgentLocalDataCodec.decode(withPlugin)
+        requireNotNull(decoded)
+        assertEquals(2, decoded.manifest.version)
+        assertEquals(listOf("io.example.notes"), decoded.manifest.pluginData)
+        assertEquals(
+            "{\"count\":2}",
+            decoded.files.pluginData.getValue("io.example.notes").toString(Charsets.UTF_8),
+        )
     }
 }

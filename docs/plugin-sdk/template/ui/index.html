@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Hello Plugin</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      background: var(--qwen-bg, #fff);
+      color: var(--qwen-text, #1b1b1f);
+      font-family: system-ui, sans-serif;
+    }
+    body { margin: 0; padding: 24px; font-size: calc(16px * var(--qwen-font-scale, 1)); }
+    button { padding: 10px 16px; font-size: 1em; }
+  </style>
+</head>
+<body>
+  <h1>Hello Plugin</h1>
+  <p id="context"></p>
+  <button id="save">保存一个计数</button>
+  <script>
+    const ctx = QwenPawPlugin.getContext();
+    document.getElementById('context').textContent =
+      `${ctx.pluginId} / ${ctx.pageId} / ${ctx.dark ? 'dark' : 'light'}`;
+
+    const payload = QwenPawPlugin.getPayload();
+    if (payload) {
+      const pre = document.createElement('pre');
+      pre.textContent = JSON.stringify(payload, null, 2);
+      document.body.appendChild(pre);
+    }
+
+    document.getElementById('save').addEventListener('click', () => {
+      const next = (QwenPawPlugin.storageGet('count') || 0) + 1;
+      QwenPawPlugin.storageSet('count', next);
+      QwenPawPlugin.toast(`count = ${next}`);
+    });
+  </script>
+</body>
+</html>

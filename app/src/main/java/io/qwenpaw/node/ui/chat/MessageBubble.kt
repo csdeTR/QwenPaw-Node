@@ -999,6 +999,8 @@ private fun TextBubble(
                                     shownText
                                 },
                                 color = contentColor,
+                                streaming = message.streaming,
+                                messageId = message.originalId ?: message.id,
                             )
                         }
                     }

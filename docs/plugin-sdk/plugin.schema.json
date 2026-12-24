@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qwenpaw.node/plugin.schema.json",
+  "title": "QP Node plugin manifest",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "format",
+    "id",
+    "name",
+    "version",
+    "pages"
+  ],
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(\\.[a-z0-9][a-z0-9_-]*)+$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "minAppVersion": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "author": {
+      "type": "string"
+    },
+    "icon": {
+      "type": "string"
+    },
+    "storageScope": {
+      "enum": [
+        "global",
+        "agent"
+      ]
+    },
+    "permissions": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "storage",
+          "network",
+          "clipboard",
+          "qwenpawApi"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "handlers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "codeLanguages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16
+        },
+        "mimeTypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16
+        }
+      }
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "id",
+          "title",
+          "entry",
+          "placements"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]+$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entry": {
+            "type": "string",
+            "pattern": "^(?!/)(?!.*\\\\)(?!.*\\.\\.)[^/].*\\.html?$"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "placements": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "enum": [
+                "console",
+                "home",
+                "tab"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "i18n": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  }
+}
