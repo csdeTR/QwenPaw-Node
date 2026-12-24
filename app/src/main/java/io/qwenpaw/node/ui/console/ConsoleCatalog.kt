@@ -30,12 +30,13 @@ enum class ConsoleEntryId {
     VOICE,
     TERMINAL,
     BROWSER,
+    EXTENSIONS,
     LOCAL_PLUGINS,
     MARKET,
     APP_CENTER,
 }
 
-enum class ConsoleScopeId { AGENT, GLOBAL, EXTENSIONS }
+enum class ConsoleScopeId { AGENT, GLOBAL }
 
 data class ConsoleEntry(
     val id: ConsoleEntryId,
@@ -53,7 +54,7 @@ data class ConsoleScope(
 /**
  * 控制台的固定入口表。
  *
- * 三个作用域与上游控制台一致；本机设置不在这里，直接复用现有设置页。
+ * 两个作用域与上游控制台一致，首页另有「QwenPaw Node 插件」与本机设置两张直达卡。
  * 没有独立页面的能力（Bridge、服务端语言、语音转写、服务器状态）不放进表里，
  * 避免出现点不开的入口。
  */
@@ -179,10 +180,15 @@ object ConsoleCatalog {
         R.string.console_entry_browser,
         R.string.console_entry_browser_sub,
     )
+    private val extensions = ConsoleEntry(
+        ConsoleEntryId.EXTENSIONS,
+        R.string.console_entry_extensions,
+        R.string.console_entry_extensions_sub,
+    )
     private val localPlugins = ConsoleEntry(
         ConsoleEntryId.LOCAL_PLUGINS,
-        R.string.console_entry_local_plugins,
-        R.string.console_entry_local_plugins_sub,
+        R.string.console_entry_node_plugins,
+        R.string.console_entry_node_plugins_sub,
     )
     private val market = ConsoleEntry(
         ConsoleEntryId.MARKET,
@@ -217,8 +223,9 @@ object ConsoleCatalog {
             id = ConsoleScopeId.GLOBAL,
             titleRes = R.string.console_scope_global,
             descriptionRes = R.string.console_scope_global_desc,
-            // 顺序与上游控制台「全局设置」一致；访问控制、终端等 App 独有项靠后。
+            // 顺序与上游控制台「全局设置」一致；扩展在最上，访问控制、终端等 App 独有项靠后。
             entries = listOf(
+                extensions,
                 agents,
                 models,
                 skillPool,
@@ -231,17 +238,19 @@ object ConsoleCatalog {
                 voice,
             ),
         ),
-        ConsoleScope(
-            id = ConsoleScopeId.EXTENSIONS,
-            titleRes = R.string.console_scope_extensions,
-            descriptionRes = R.string.console_scope_extensions_desc,
-            entries = listOf(localPlugins, market, appCenter),
-        ),
     )
+
+    /** 首页直达卡；旧快捷入口仍可按 [allEntries] 解析。 */
+    val shortcuts: List<ConsoleEntry> = listOf(localPlugins)
+
+    private val legacyEntries: List<ConsoleEntry> = listOf(market, appCenter)
+
+    val allEntries: List<ConsoleEntry> = scopes.flatMap { it.entries } + shortcuts + legacyEntries
 
     fun scope(id: ConsoleScopeId): ConsoleScope =
         scopes.first { it.id == id }
 
-    val entryIds: List<ConsoleEntryId> =
-        scopes.flatMap { scope -> scope.entries.map { it.id } }
+    fun entry(id: ConsoleEntryId): ConsoleEntry? = allEntries.firstOrNull { it.id == id }
+
+    val entryIds: List<ConsoleEntryId> = allEntries.map { it.id }
 }

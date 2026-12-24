@@ -57,6 +57,7 @@ class ConsoleCatalogTest {
     fun `global scope follows console order`() {
         assertEquals(
             listOf(
+                ConsoleEntryId.EXTENSIONS,
                 ConsoleEntryId.AGENTS,
                 ConsoleEntryId.MODELS,
                 ConsoleEntryId.SKILL_POOL,
@@ -74,16 +75,13 @@ class ConsoleCatalogTest {
     }
 
     @Test
-    fun `extensions keep local plugins, market and app center`() {
-        val extensions = ConsoleCatalog.scope(ConsoleScopeId.EXTENSIONS).entries.map { it.id }
+    fun `shortcuts keep node plugins and legacy market entries`() {
         assertEquals(
-            listOf(
-                ConsoleEntryId.LOCAL_PLUGINS,
-                ConsoleEntryId.MARKET,
-                ConsoleEntryId.APP_CENTER,
-            ),
-            extensions,
+            listOf(ConsoleEntryId.LOCAL_PLUGINS),
+            ConsoleCatalog.shortcuts.map { it.id },
         )
+        assertTrue(ConsoleEntryId.MARKET in ConsoleCatalog.entryIds)
+        assertTrue(ConsoleEntryId.APP_CENTER in ConsoleCatalog.entryIds)
         assertTrue(ConsoleEntryId.HEARTBEAT in ConsoleCatalog.entryIds)
     }
 }

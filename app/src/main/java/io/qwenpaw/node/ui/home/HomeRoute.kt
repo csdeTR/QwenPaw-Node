@@ -339,10 +339,7 @@ private fun quickEntryUi(entryId: String): HomeQuickUi? = when (entryId) {
         }
         val name = entryId.removePrefix("console:")
         val consoleId = ConsoleEntryId.entries.firstOrNull { it.name == name } ?: return null
-        val entry = ConsoleCatalog.scopes
-            .flatMap { it.entries }
-            .firstOrNull { it.id == consoleId }
-            ?: return null
+        val entry = ConsoleCatalog.allEntries.firstOrNull { it.id == consoleId } ?: return null
         HomeQuickUi(
             id = entryId,
             label = stringResource(entry.titleRes),
@@ -378,6 +375,7 @@ private fun quickEntryIcon(id: ConsoleEntryId): androidx.compose.ui.graphics.vec
         ConsoleEntryId.VOICE -> QwenIcons.mic
         ConsoleEntryId.TERMINAL -> QwenIcons.terminal
         ConsoleEntryId.BROWSER -> QwenIcons.globe
+        ConsoleEntryId.EXTENSIONS -> QwenIcons.blocks
         ConsoleEntryId.LOCAL_PLUGINS -> QwenIcons.blocks
         ConsoleEntryId.MARKET -> QwenIcons.packageIcon
         ConsoleEntryId.APP_CENTER -> QwenIcons.blocks

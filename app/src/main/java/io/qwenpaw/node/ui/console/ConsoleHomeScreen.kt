@@ -39,9 +39,8 @@ import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.theme.QwenIcons
 
 /**
- * 控制台首页：服务器与当前智能体，以及智能体配置/全局设置/扩展三张分区卡。
- *
- * 本机设置不在目录表里，直接复用现有设置页。
+ * 控制台首页：服务器与当前智能体、智能体配置/全局设置两张分区卡，
+ * 以及「QwenPaw Node 插件」与「本机设置」两张直达卡。
  */
 @Composable
 fun ConsoleHomeScreen(
@@ -52,6 +51,7 @@ fun ConsoleHomeScreen(
     currentAgentId: String?,
     onSwitchAgent: (String) -> Unit,
     onOpenScope: (ConsoleScopeId) -> Unit,
+    onOpenLocalPlugins: () -> Unit,
     onOpenAppSettings: () -> Unit,
 ) {
     var switching by remember { mutableStateOf(false) }
@@ -166,7 +166,18 @@ fun ConsoleHomeScreen(
             ConsoleCatalog.scopes.forEach { scope ->
                 ScopeCard(scope = scope, onClick = { onOpenScope(scope.id) })
             }
-            ConsoleLocalCard(onClick = onOpenAppSettings)
+            ConsoleDirectCard(
+                icon = QwenIcons.blocks,
+                titleRes = R.string.console_entry_node_plugins,
+                subtitleRes = R.string.console_entry_node_plugins_sub,
+                onClick = onOpenLocalPlugins,
+            )
+            ConsoleDirectCard(
+                icon = QwenIcons.settings,
+                titleRes = R.string.console_scope_local,
+                subtitleRes = R.string.console_scope_local_desc,
+                onClick = onOpenAppSettings,
+            )
         }
     }
 

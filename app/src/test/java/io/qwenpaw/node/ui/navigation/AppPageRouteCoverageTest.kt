@@ -27,6 +27,7 @@ class AppPageRouteCoverageTest {
         AppPage.MODEL_ADMIN,
         AppPage.PLUGIN_MANAGE,
         AppPage.LOCAL_PLUGIN_PAGE,
+        AppPage.PAW_APP_HOST,
     )
 
     @Test

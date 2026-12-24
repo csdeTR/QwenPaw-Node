@@ -431,7 +431,7 @@ fun MarketScreen(
 }
 
 @Composable
-private fun SkillMarket(
+internal fun SkillMarket(
     state: MarketUiState,
     tabBar: @Composable () -> Unit,
     onQuery: (String) -> Unit,
@@ -595,7 +595,7 @@ private fun SkillMarket(
 }
 
 @Composable
-private fun PluginMarket(
+internal fun PluginMarket(
     state: MarketUiState,
     tabBar: @Composable () -> Unit,
     onQuery: (String) -> Unit,

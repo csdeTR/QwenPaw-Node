@@ -65,6 +65,10 @@
     <string name="console_entry_terminal_sub">服务端 PTY 与 SSH</string>
     <string name="console_entry_browser">浏览器诊断</string>
     <string name="console_entry_browser_sub">控制链路状态</string>
+    <string name="console_entry_extensions">扩展</string>
+    <string name="console_entry_extensions_sub">应用、插件与技能</string>
+    <string name="console_entry_node_plugins">QwenPaw Node 插件</string>
+    <string name="console_entry_node_plugins_sub">安装和管理端内插件</string>
     <string name="console_entry_local_plugins">插件</string>
     <string name="console_entry_local_plugins_sub">安装和管理本机插件</string>
     <string name="console_entry_market">扩展市场</string>

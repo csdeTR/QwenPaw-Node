@@ -991,6 +991,7 @@ private fun QwenPawNav(
                 navigator.open(AppRoutes.TERMINAL)
             }
             ConsoleEntryId.BROWSER -> navigator.open(AppRoutes.CONSOLE_BROWSER)
+            ConsoleEntryId.EXTENSIONS -> navigator.open(AppRoutes.CONSOLE_EXTENSIONS)
             ConsoleEntryId.LOCAL_PLUGINS -> navigator.open(AppRoutes.LOCAL_PLUGIN_MANAGE)
             ConsoleEntryId.MARKET -> navigator.open(AppRoutes.CONSOLE_MARKET)
             ConsoleEntryId.APP_CENTER -> navigator.open(AppRoutes.CONSOLE_APP_CENTER)
@@ -1999,17 +2000,6 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 )
             }
 
-            AppPage.APP_CENTER -> {
-                val base = viewModel.activeBaseUrl()
-                io.qwenpaw.node.ui.apps.AppCenterScreen(
-                    state = appCenterState,
-                    baseUrl = base,
-                    onBack = { navigator.back() },
-                    onEnsureLoaded = { viewModel.appCenter.refresh() },
-                    onOpenConsole = { base?.let(confirmBrowser) },
-                )
-            }
-
             AppPage.CHANNEL -> {
                 io.qwenpaw.node.ui.channels.ChannelScreen(
                     state = channelState,
@@ -2452,40 +2442,35 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 onOpenConsole = openConsole,
             )
 
-            AppPage.MARKET -> {
-                io.qwenpaw.node.ui.market.MarketScreen(
-                    state = marketState,
-                    onBack = { navigator.back() },
-                    onEnsureLoaded = viewModel.market::ensureLoaded,
-                    onSetTab = viewModel.market::setTab,
-                    onQuery = viewModel.market::setQuery,
-                    onCategory = viewModel.market::setCategory,
-                    onSearch = viewModel.market::search,
-                    onPluginQuery = viewModel.market::setPluginQuery,
-                    onSearchPlugins = viewModel.market::searchPlugins,
-                    onOpenResult = viewModel.market::openResult,
-                    onInstallPluginFile = viewModel.market::installPluginFromFile,
-                    onInstallPluginUrl = viewModel.market::installPluginFromUrl,
-                    onForcePluginInstall = viewModel.market::forcePluginInstall,
-                    onDismissPluginInstall = viewModel.market::dismissPluginInstall,
-                    onImportSkill = viewModel.market::startHubInstall,
-                    onCancelHubInstall = viewModel.market::cancelHubInstall,
-                    onDismissHubInstall = viewModel.market::dismissHubInstall,
-                    onDismissNotice = viewModel.market::dismissNotice,
-                    onStopHubPolling = viewModel.market::stopHubPolling,
-                    onConsumePrefill = viewModel.market::consumePrefill,
-                    onManagePlugin = { pluginId ->
-                        viewModel.pluginManage.open(pluginId)
-                        navigator.open(AppRoutes.plugin(pluginId))
-                    },
-                    onOpenDependency = { operationId ->
-                        viewModel.dependencyUpgrade.open(operationId)
-                        navigator.open(AppRoutes.CONSOLE_DEPENDENCY)
-                    },
-                    onDismissDependency = viewModel.market::dismissDependencyConflict,
-                    onRefreshPlugins = viewModel.market::refreshPlugins,
-                )
-            }
+            AppPage.CONSOLE_EXTENSIONS -> ExtensionsRoute(
+                viewModel = viewModel,
+                marketState = marketState,
+                appState = appCenterState,
+                serverVersion = activeInstance?.serverVersion,
+                initialTab = if (currentRoute == AppRoutes.CONSOLE_MARKET) {
+                    io.qwenpaw.node.ui.extensions.ExtensionsTab.PLUGINS
+                } else {
+                    io.qwenpaw.node.ui.extensions.ExtensionsTab.APPS
+                },
+                onBack = { navigator.back() },
+                onOpenPawApp = { appId -> navigator.open(AppRoutes.pawApp(appId)) },
+                onOpenPluginManage = { pluginId ->
+                    viewModel.pluginManage.open(pluginId)
+                    navigator.open(AppRoutes.plugin(pluginId))
+                },
+                onOpenDependency = { operationId ->
+                    viewModel.dependencyUpgrade.open(operationId)
+                    navigator.open(AppRoutes.CONSOLE_DEPENDENCY)
+                },
+            )
+
+            AppPage.PAW_APP_HOST -> PawAppHostRoute(
+                viewModel = viewModel,
+                appId = routeArgs?.getString("id").orEmpty(),
+                serverVersion = activeInstance?.serverVersion,
+                onBack = { navigator.back() },
+                onOpenBrowser = { url -> confirmBrowser(url) },
+            )
 
             AppPage.ACL -> {
                 LaunchedEffect(Unit) { viewModel.acl.refresh() }
@@ -2597,7 +2582,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
             }
 
             AppPage.CONSOLE, AppPage.CONSOLE_AGENT, AppPage.CONSOLE_GLOBAL,
-            AppPage.CONSOLE_EXTENSIONS, AppPage.TOOLS, AppPage.ENVIRONMENTS,
+            AppPage.TOOLS, AppPage.ENVIRONMENTS,
             AppPage.OFFLOAD, AppPage.CRON, AppPage.CRON_EDIT, AppPage.CONSOLE_HEARTBEAT -> ConsoleRoute(
                 page = consolePageOf(current) ?: ConsolePage.HOME,
                 serverName = consoleServerName,
@@ -2617,11 +2602,11 @@ settingsStateHolder.SaveableStateProvider("settings") {
                             when (scope) {
                                 ConsoleScopeId.AGENT -> AppRoutes.CONSOLE_AGENT
                                 ConsoleScopeId.GLOBAL -> AppRoutes.CONSOLE_GLOBAL
-                                ConsoleScopeId.EXTENSIONS -> AppRoutes.CONSOLE_EXTENSIONS
                             },
                         )
                     },
                     onOpenEntry = { openConsoleEntry(it) },
+                    onOpenLocalPlugins = { navigator.open(AppRoutes.LOCAL_PLUGIN_MANAGE) },
                     onOpenAppSettings = { navigator.open(AppRoutes.settings()) },
                     // 控制台首页是 tab 根：作用域的返回直接 pop 回它。
                     onBackHome = { navigator.openTab(TabSlot.Builtin(AppTab.CONSOLE)) },
@@ -3700,7 +3685,6 @@ private fun consolePageOf(screen: AppPage): ConsolePage? = when (screen) {
     AppPage.CONSOLE -> ConsolePage.HOME
     AppPage.CONSOLE_AGENT -> ConsolePage.AGENT
     AppPage.CONSOLE_GLOBAL -> ConsolePage.GLOBAL
-    AppPage.CONSOLE_EXTENSIONS -> ConsolePage.EXTENSIONS
     AppPage.TOOLS -> ConsolePage.TOOLS
     AppPage.ENVIRONMENTS -> ConsolePage.ENVIRONMENTS
     AppPage.OFFLOAD -> ConsolePage.OFFLOAD
@@ -4563,5 +4547,119 @@ private fun WorkspaceRoute(
             dismissUpload = viewModel.workspace::dismissUpload,
         ),
         onOpenWorkspacePicker = onOpenWorkspacePicker,
+    )
+}
+
+@Composable
+private fun ExtensionsRoute(
+    viewModel: AppViewModel,
+    marketState: io.qwenpaw.node.ui.market.MarketUiState,
+    appState: io.qwenpaw.node.ui.apps.AppCenterUiState,
+    serverVersion: String?,
+    initialTab: io.qwenpaw.node.ui.extensions.ExtensionsTab,
+    onBack: () -> Unit,
+    onOpenPawApp: (String) -> Unit,
+    onOpenPluginManage: (String) -> Unit,
+    onOpenDependency: (String) -> Unit,
+) {
+    io.qwenpaw.node.ui.extensions.ExtensionsScreen(
+        marketState = marketState,
+        appState = appState,
+        serverVersion = serverVersion,
+        initialTab = initialTab,
+        onBack = onBack,
+        onEnsureMarketLoaded = viewModel.market::ensureLoaded,
+        onSetMarketTab = viewModel.market::setTab,
+        onQuery = viewModel.market::setQuery,
+        onCategory = viewModel.market::setCategory,
+        onSearch = { viewModel.market.search() },
+        onPluginQuery = viewModel.market::setPluginQuery,
+        onSearchPlugins = { viewModel.market.searchPlugins(reset = true) },
+        onOpenResult = viewModel.market::openResult,
+        onInstallPluginFile = viewModel.market::installPluginFromFile,
+        onInstallPluginUrl = viewModel.market::installPluginFromUrl,
+        onForcePluginInstall = viewModel.market::forcePluginInstall,
+        onDismissPluginInstall = viewModel.market::dismissPluginInstall,
+        onImportSkill = { viewModel.market.enqueueSkillInstall(it, io.qwenpaw.node.ui.extensions.SkillInstallTarget.AGENT) },
+        onCancelHubInstall = viewModel.market::cancelHubInstall,
+        onDismissHubInstall = viewModel.market::dismissHubInstall,
+        onDismissNotice = viewModel.market::dismissNotice,
+        onStopHubPolling = viewModel.market::stopHubPolling,
+        onConsumePrefill = viewModel.market::consumePrefill,
+        onManagePlugin = onOpenPluginManage,
+        onOpenDependency = onOpenDependency,
+        onDismissDependency = viewModel.market::dismissDependencyConflict,
+        onRefreshPlugins = viewModel.market::refreshPlugins,
+        onAppsSetTab = viewModel.appCenter::setTab,
+        onAppsQuery = viewModel.appCenter::setQuery,
+        onSearchOfficialApps = { viewModel.appCenter.loadOfficial(force = true) },
+        onSearchAppMarket = { viewModel.appCenter.searchMarket(reset = true, force = true) },
+        onAppsCategory = viewModel.appCenter::setCategory,
+        onAppsMarketFilter = viewModel.appCenter::setMarketFilter,
+        onAppsMarketSort = viewModel.appCenter::setMarketSort,
+        onLoadMoreApps = viewModel.appCenter::loadMoreMarket,
+        onOpenPawApp = onOpenPawApp,
+        onInstallApp = viewModel.appCenter::installApp,
+        onRequestUninstallApp = viewModel.appCenter::requestUninstall,
+        onConfirmUninstallApp = viewModel.appCenter::confirmUninstall,
+        onDismissUninstallApp = viewModel.appCenter::dismissUninstall,
+        onDismissAppNotice = viewModel.appCenter::dismissNotice,
+        onPluginsSetTab = viewModel.market::setPluginsTab,
+        onPluginsViewMode = viewModel.market::setPluginViewMode,
+        onInstalledQuery = viewModel.market::setInstalledQuery,
+        onPluginKindFilter = viewModel.market::setPluginKindFilter,
+        onPluginMarketCategory = viewModel.market::setPluginMarketCategory,
+        onPluginMarketFilter = viewModel.market::setPluginMarketFilter,
+        onPluginMarketSort = viewModel.market::setPluginMarketSort,
+        onLoadMorePlugins = viewModel.market::loadMorePlugins,
+        onUpdateAllPlugins = viewModel.market::updateAllPlugins,
+        onSetPluginEnabled = viewModel.market::setPluginEnabled,
+        onUninstallPlugin = viewModel.market::uninstallPlugin,
+        onRepairPlugin = viewModel.market::repairPlugin,
+        onInstallMarketPlugin = viewModel.market::installMarketPlugin,
+        onToggleSource = viewModel.market::toggleSource,
+        onLoadMoreSkills = viewModel.market::loadMoreSkills,
+        onInstallSkill = viewModel.market::enqueueSkillInstall,
+        onCancelSkillTask = viewModel.market::cancelSkillTask,
+        onRetrySkillTask = viewModel.market::retrySkillTask,
+        onClearFinishedSkillTasks = viewModel.market::clearFinishedSkillTasks,
+    )
+}
+
+@Composable
+private fun PawAppHostRoute(
+    viewModel: AppViewModel,
+    appId: String,
+    serverVersion: String?,
+    onBack: () -> Unit,
+    onOpenBrowser: (String) -> Unit,
+) {
+    val baseUrl = viewModel.activeBaseUrl().orEmpty()
+    val appState by viewModel.appCenter.state.collectAsState()
+    val appName = appState.apps.firstOrNull { it.id == appId }?.name ?: appId
+    var iframeUrl by remember(appId) { mutableStateOf<String?>(null) }
+    var resolved by remember(appId) { mutableStateOf(false) }
+    LaunchedEffect(appId) {
+        if (!appState.loaded) viewModel.appCenter.refresh()
+        viewModel.appCenter.resolvePawAppUrl(appId) { url ->
+            iframeUrl = url
+            resolved = true
+        }
+    }
+    if (!resolved) {
+        androidx.compose.material3.CircularProgressIndicator(
+            modifier = androidx.compose.ui.Modifier.padding(24.dp),
+        )
+        return
+    }
+    io.qwenpaw.node.ui.extensions.PawAppHostScreen(
+        appId = appId,
+        appName = appName,
+        baseUrl = baseUrl,
+        token = viewModel.activeToken(),
+        basicAuth = viewModel.activeBasicAuth(),
+        iframeUrl = iframeUrl,
+        onBack = onBack,
+        onOpenBrowser = { onOpenBrowser(iframeUrl ?: "$baseUrl/apps/$appId") },
     )
 }

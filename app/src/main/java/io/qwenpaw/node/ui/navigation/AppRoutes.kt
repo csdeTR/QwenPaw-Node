@@ -97,6 +97,7 @@ object AppRoutes {
     const val CONSOLE_DEPENDENCY = "console/plugin-dependency"
     const val CONSOLE_MARKET = "console/market"
     const val CONSOLE_APP_CENTER = "console/apps"
+    const val PAW_APP = "pawapp/{id}"
     const val CONSOLE_RUNTIME = "console/runtime"
     const val CONSOLE_RUNTIME_ADVANCED = "console/runtime/advanced"
 
@@ -190,6 +191,8 @@ object AppRoutes {
 
     fun modelProvider(id: String): String =
         "console/models/provider/${encodeArg(id)}"
+
+    fun pawApp(id: String): String = "pawapp/${encodeArg(id)}"
 
     fun plugin(id: String): String =
         "console/plugin/${encodeArg(id)}"

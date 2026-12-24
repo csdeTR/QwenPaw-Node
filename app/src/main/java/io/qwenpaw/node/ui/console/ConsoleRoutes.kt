@@ -14,7 +14,6 @@ enum class ConsolePage {
     HOME,
     AGENT,
     GLOBAL,
-    EXTENSIONS,
     TOOLS,
     ENVIRONMENTS,
     OFFLOAD,
@@ -27,6 +26,7 @@ data class ConsoleRouteCallbacks(
     val onSwitchAgent: (String) -> Unit = {},
     val onOpenScope: (ConsoleScopeId) -> Unit = {},
     val onOpenEntry: (ConsoleEntryId) -> Unit = {},
+    val onOpenLocalPlugins: () -> Unit = {},
     val onOpenAppSettings: () -> Unit = {},
     val onBackHome: () -> Unit = {},
     val onBackScope: () -> Unit = {},
@@ -102,6 +102,7 @@ fun ConsoleRoute(
                 currentAgentId = currentAgentId,
                 onSwitchAgent = callbacks.onSwitchAgent,
                 onOpenScope = callbacks.onOpenScope,
+                onOpenLocalPlugins = callbacks.onOpenLocalPlugins,
                 onOpenAppSettings = callbacks.onOpenAppSettings,
             )
         }
@@ -118,16 +119,6 @@ fun ConsoleRoute(
 
         ConsolePage.GLOBAL -> ConsoleScopeScreen(
             scopeId = ConsoleScopeId.GLOBAL,
-            agentName = agentName,
-            agents = agents,
-            currentAgentId = currentAgentId,
-            onSwitchAgent = callbacks.onSwitchAgent,
-            onOpenEntry = callbacks.onOpenEntry,
-            onBack = callbacks.onBackScope,
-        )
-
-        ConsolePage.EXTENSIONS -> ConsoleScopeScreen(
-            scopeId = ConsoleScopeId.EXTENSIONS,
             agentName = agentName,
             agents = agents,
             currentAgentId = currentAgentId,

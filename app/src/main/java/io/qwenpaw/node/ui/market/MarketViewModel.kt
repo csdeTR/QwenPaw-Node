@@ -17,6 +17,13 @@ import io.qwenpaw.node.data.model.SkillImportResultDto
 import io.qwenpaw.node.data.remote.ApiException
 import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.data.remote.SafZipSource
+import io.qwenpaw.node.localplugin.index.compareVersions
+import io.qwenpaw.node.ui.extensions.AppMarketFilter
+import io.qwenpaw.node.ui.extensions.MarketSort
+import io.qwenpaw.node.ui.extensions.PluginViewMode
+import io.qwenpaw.node.ui.extensions.PluginsTab
+import io.qwenpaw.node.ui.extensions.SkillInstallTarget
+import io.qwenpaw.node.ui.extensions.SkillInstallTaskUi
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.plugins.PluginConflict
 import io.qwenpaw.node.ui.plugins.pluginConflictOf
@@ -67,6 +74,16 @@ data class HubInstallUi(
  */
 data class MarketUiState(
     val tab: MarketTab = MarketTab.SKILLS,
+    val pluginsTab: PluginsTab = PluginsTab.INSTALLED,
+    val pluginViewMode: PluginViewMode = PluginViewMode.CARD,
+    val installedQuery: String = "",
+    val pluginKindFilter: String? = null,
+    val pluginMarketCategory: String? = null,
+    val pluginMarketSort: MarketSort = MarketSort.DOWNLOADS,
+    val pluginMarketFilter: AppMarketFilter = AppMarketFilter.ALL,
+    val pluginMarketPage: Int = 1,
+    val pluginMarketHasMore: Boolean = false,
+    val pluginMarketTotal: Int = 0,
     val providers: List<MarketProviderDto> = emptyList(),
     val categories: List<MarketCategoryDto> = emptyList(),
     val metaLoading: Boolean = false,
@@ -74,10 +91,14 @@ data class MarketUiState(
     val metaError: String? = null,
     val query: String = "",
     val selectedCategory: String? = null,
+    val selectedSources: Set<String> = emptySet(),
+    val skillInstallTarget: SkillInstallTarget = SkillInstallTarget.AGENT,
+    val skillQueue: List<SkillInstallTaskUi> = emptyList(),
     val results: List<MarketResultDto> = emptyList(),
     val resultErrors: List<String> = emptyList(),
     /** 有来源返回了更多结果，界面提示换更具体的关键词而不是翻页。 */
     val truncated: Boolean = false,
+    val skillHasMore: Boolean = false,
     val searching: Boolean = false,
     val searched: Boolean = false,
     val searchError: String? = null,
@@ -99,6 +120,8 @@ data class MarketUiState(
     val installedLoading: Boolean = false,
     val installedLoaded: Boolean = false,
     val installedError: String? = null,
+    val pluginBusyId: String? = null,
+    val updatingAll: Boolean = false,
     /**
      * 安装被依赖升级拦住时的操作 id。
      *
@@ -112,7 +135,7 @@ data class MarketUiState(
 ) {
     /** 可参与搜索的来源。不可用的来源不能出现在 `provider_pages` 里，否则服务端回 400。 */
     val searchableProviders: List<MarketProviderDto>
-        get() = providers.filter { it.available }
+        get() = providers.filter { it.available && (selectedSources.isEmpty() || it.key in selectedSources) }
 }
 
 /**
@@ -134,6 +157,8 @@ class MarketViewModel(
     private var pendingPluginSource: SafZipSource? = null
     private var pendingPluginUrl: String? = null
     private var hubPollJob: Job? = null
+    private var skillNextPages: Map<String, Int> = emptyMap()
+    private val skillServerTaskIds = mutableMapOf<String, String>()
 
     /**
      * 三块基础数据各自独立加载：来源与分类、插件目录、已安装插件。
@@ -247,8 +272,178 @@ class MarketViewModel(
         ensureLoaded()
     }
 
+    fun setPluginEnabled(pluginId: String, enabled: Boolean) {
+        val conn = connection() ?: return
+        if (_state.value.pluginBusyId != null) return
+        _state.update { it.copy(pluginBusyId = pluginId) }
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { api.setPluginEnabled(conn, pluginId, enabled) } }
+                .onSuccess {
+                    _state.update { state ->
+                        state.copy(
+                            pluginBusyId = null,
+                            installedPlugins = state.installedPlugins.map {
+                                if (it.id == pluginId) it.copy(enabled = enabled) else it
+                            },
+                            notice = Texts.get(R.string.plugin_admin_notice_enabled_changed),
+                        )
+                    }
+                    refreshPlugins()
+                }
+                .onFailure { e ->
+                    _state.update { it.copy(pluginBusyId = null, notice = ErrorText.of(e)) }
+                }
+        }
+    }
+
+    fun uninstallPlugin(pluginId: String) {
+        val conn = connection() ?: return
+        if (_state.value.pluginBusyId != null) return
+        _state.update { it.copy(pluginBusyId = pluginId) }
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { api.deletePlugin(conn, pluginId) } }
+                .onSuccess {
+                    _state.update {
+                        it.copy(pluginBusyId = null, notice = Texts.get(R.string.plugin_admin_notice_deleted))
+                    }
+                    refreshPlugins()
+                }
+                .onFailure { e ->
+                    _state.update { it.copy(pluginBusyId = null, notice = ErrorText.of(e)) }
+                }
+        }
+    }
+
+    fun repairPlugin(pluginId: String) {
+        val conn = connection() ?: return
+        if (_state.value.pluginBusyId != null) return
+        _state.update { it.copy(pluginBusyId = pluginId) }
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { api.repairPluginDependencies(conn, pluginId) } }
+                .onSuccess {
+                    _state.update {
+                        it.copy(pluginBusyId = null, notice = Texts.get(R.string.plugin_admin_notice_repair_requested))
+                    }
+                    refreshPlugins()
+                }
+                .onFailure { e ->
+                    if (e is ApiException && e.code == 409) {
+                        val detail = api.apiErrorDetailOf(e)
+                        val conflict = pluginConflictOf(detail)
+                        if (conflict is PluginConflict.DependencyUpgrade && conflict.operationId.isNotBlank()) {
+                            _state.update {
+                                it.copy(
+                                    pluginBusyId = null,
+                                    dependencyOperationId = conflict.operationId,
+                                    dependencyMessage = detail?.message,
+                                )
+                            }
+                            return@onFailure
+                        }
+                    }
+                    _state.update { it.copy(pluginBusyId = null, notice = ErrorText.of(e)) }
+                }
+        }
+    }
+
+    /** 官方目录里所有可升级项，按 `plugin_id` 取最高版本后逐个覆盖安装。 */
+    fun updateAllPlugins() {
+        val conn = connection() ?: return
+        if (_state.value.updatingAll) return
+        val latest = _state.value.catalog?.plugins.orEmpty()
+            .filter { it.upgradeAvailable }
+            .groupBy { it.pluginId }
+            .mapNotNull { (_, entries) -> entries.maxWithOrNull { a, b -> compareVersions(a.version, b.version) } }
+        if (latest.isEmpty()) return
+        _state.update { it.copy(updatingAll = true) }
+        scope.launch {
+            var failed = 0
+            for (entry in latest) {
+                val ok = runCatching {
+                    withContext(Dispatchers.IO) { api.installPlugin(conn, entry.installUrl, force = true) }
+                }.isSuccess
+                if (!ok) failed++
+            }
+            _state.update {
+                it.copy(
+                    updatingAll = false,
+                    notice = if (failed == 0) {
+                        Texts.get(R.string.extensions_plugins_updated_all, latest.size)
+                    } else {
+                        Texts.get(R.string.extensions_plugins_update_failed, failed)
+                    },
+                    catalogLoaded = false,
+                    installedLoaded = false,
+                )
+            }
+            ensureLoaded()
+        }
+    }
+
+    /** 在线市场条目没有 `install_url`，下载地址由 owner/name 拼出。 */
+    fun installMarketPlugin(entry: PluginMarketEntryDto) {
+        val url = io.qwenpaw.node.data.market.buildMarketDownloadUrl(entry)
+        if (url.isBlank()) {
+            _state.update { it.copy(notice = Texts.get(R.string.extensions_app_error_url)) }
+            return
+        }
+        installPluginFromUrl(url)
+    }
+
     fun setTab(tab: MarketTab) {
         _state.update { it.copy(tab = tab) }
+    }
+
+    fun setPluginsTab(tab: PluginsTab) {
+        _state.update { it.copy(pluginsTab = tab) }
+        when (tab) {
+            PluginsTab.INSTALLED -> loadInstalled()
+            PluginsTab.OFFICIAL -> loadCatalog()
+            PluginsTab.MARKET -> if (!_state.value.pluginSearched) searchPlugins(reset = true)
+        }
+    }
+
+    fun setPluginViewMode(mode: PluginViewMode) {
+        _state.update { it.copy(pluginViewMode = mode) }
+    }
+
+    fun setInstalledQuery(text: String) {
+        _state.update { it.copy(installedQuery = text) }
+    }
+
+    fun setPluginKindFilter(kind: String?) {
+        _state.update { it.copy(pluginKindFilter = kind) }
+    }
+
+    fun setPluginMarketCategory(category: String?) {
+        _state.update { it.copy(pluginMarketCategory = category) }
+        searchPlugins(reset = true)
+    }
+
+    fun setPluginMarketSort(sort: MarketSort) {
+        _state.update { it.copy(pluginMarketSort = sort) }
+        searchPlugins(reset = true)
+    }
+
+    fun setPluginMarketFilter(filter: AppMarketFilter) {
+        _state.update { it.copy(pluginMarketFilter = filter) }
+        searchPlugins(reset = true)
+    }
+
+    /** 来源为空表示「全部可用来源」；点已选来源可取消，全部取消也回到全部。 */
+    fun toggleSource(key: String) {
+        _state.update { state ->
+            val next = if (key in state.selectedSources) {
+                state.selectedSources - key
+            } else {
+                state.selectedSources + key
+            }
+            state.copy(selectedSources = next)
+        }
+    }
+
+    fun setSkillInstallTarget(target: SkillInstallTarget) {
+        _state.update { it.copy(skillInstallTarget = target) }
     }
 
     /** 从设置或运行时页跳来安装：切到插件 Tab 并预填 URL。 */
@@ -279,16 +474,29 @@ class MarketViewModel(
      * `provider_pages` 只填可用来源，每个都是第 1 页。填一个未注册或不可用的 key
      * 会被服务端判成 400，而界面上看不出是这个原因。
      */
-    fun search() {
+    fun search(additional: Boolean = false) {
         val current = _state.value
         if (current.searching) return
         val conn = connection() ?: return
-        val pages = current.searchableProviders.associate { it.key to 1 }
+        val pages = if (additional) {
+            skillNextPages.filterKeys { key ->
+                current.searchableProviders.any { it.key == key }
+            }
+        } else {
+            current.searchableProviders.associate { it.key to 1 }
+        }
         if (pages.isEmpty()) {
             _state.update { it.copy(searchError = Texts.get(R.string.market_error_no_provider)) }
             return
         }
-        _state.update { it.copy(searching = true, searchError = null, resultErrors = emptyList()) }
+        _state.update {
+            it.copy(
+                searching = true,
+                searchError = null,
+                resultErrors = emptyList(),
+                searched = if (additional) it.searched else false,
+            )
+        }
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -304,9 +512,12 @@ class MarketViewModel(
             }
                 .onSuccess { response ->
                     val labelOf = current.providers.associate { it.key to it.label }
-                    _state.update {
-                        it.copy(
-                            results = response.results,
+                    skillNextPages = response.byProvider
+                        .filterValues { it.hasMore }
+                        .mapValues { (key, _) -> (pages[key] ?: 1) + 1 }
+                    _state.update { state ->
+                        state.copy(
+                            results = if (additional) state.results + response.results else response.results,
                             // 来源名换成中文标签：服务端给的是 key，界面上出现英文 key 没有意义。
                             resultErrors = response.errors.map { error ->
                                 val label = labelOf[error.provider] ?: error.provider
@@ -317,6 +528,7 @@ class MarketViewModel(
                                 )
                             },
                             truncated = response.byProvider.values.any { page -> page.hasMore },
+                            skillHasMore = skillNextPages.isNotEmpty(),
                             searching = false,
                             searched = true,
                         )
@@ -328,24 +540,50 @@ class MarketViewModel(
         }
     }
 
-    /** 搜索在线插件市场。只读浏览，结果点开是浏览器。 */
-    fun searchPlugins() {
+    fun loadMoreSkills() {
+        if (_state.value.searching || !_state.value.skillHasMore) return
+        search(additional = true)
+    }
+
+    /** 搜索在线插件市场。 */
+    fun searchPlugins(reset: Boolean = true, force: Boolean = false) {
         val current = _state.value
         if (current.pluginSearching) return
+        if (!reset && !current.pluginMarketHasMore) return
         val conn = connection() ?: return
-        _state.update { it.copy(pluginSearching = true, pluginError = null) }
+        val page = if (reset) 1 else current.pluginMarketPage + 1
+        _state.update {
+            it.copy(
+                pluginSearching = true,
+                pluginError = null,
+                pluginSearched = if (reset && !force) false else it.pluginSearched,
+            )
+        }
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    api.pluginMarketSearch(conn, current.pluginQuery.trim(), pageSize = PLUGIN_PAGE_SIZE)
+                    api.pluginMarketSearch(
+                        conn = conn,
+                        search = current.pluginQuery.trim(),
+                        pageNumber = page,
+                        pageSize = PLUGIN_PAGE_SIZE,
+                        category = current.pluginMarketCategory,
+                        sortBy = current.pluginMarketSort.wire,
+                        isFeatured = current.pluginMarketFilter == AppMarketFilter.FEATURED,
+                        isTrending = current.pluginMarketFilter == AppMarketFilter.TRENDING,
+                    )
                 }
             }
                 .onSuccess { response ->
-                    _state.update {
-                        it.copy(
-                            pluginResults = response.data.plugins,
+                    _state.update { state ->
+                        val next = if (reset) response.data.plugins else state.pluginResults + response.data.plugins
+                        state.copy(
+                            pluginResults = next,
                             pluginSearching = false,
                             pluginSearched = true,
+                            pluginMarketPage = page,
+                            pluginMarketTotal = response.data.total,
+                            pluginMarketHasMore = next.size < response.data.total,
                         )
                     }
                 }
@@ -362,6 +600,10 @@ class MarketViewModel(
                     }
                 }
         }
+    }
+
+    fun loadMorePlugins() {
+        searchPlugins(reset = false)
     }
 
     /**
@@ -573,6 +815,136 @@ class MarketViewModel(
                 }
             }
         }
+    }
+
+    /** 安装队列：切换页签不清空，逐条更新状态。 */
+    fun enqueueSkillInstall(result: MarketResultDto, target: SkillInstallTarget) {
+        val conn = connection() ?: return
+        val url = result.sourceUrl.trim()
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            _state.update { it.copy(notice = Texts.get(R.string.market_error_no_import_url)) }
+            return
+        }
+        val id = java.util.UUID.randomUUID().toString()
+        val task = SkillInstallTaskUi(
+            id = id,
+            label = result.name.ifBlank { result.slug },
+            target = target,
+            bundleUrl = url,
+            providerKey = result.source,
+            version = result.version.orEmpty(),
+            stage = "running",
+            status = "pending",
+        )
+        _state.update { it.copy(skillQueue = it.skillQueue + task) }
+        runSkillTask(conn, task)
+    }
+
+    private fun runSkillTask(conn: Connection, task: SkillInstallTaskUi) {
+        scope.launch {
+            try {
+                if (task.target == SkillInstallTarget.POOL) {
+                    val payload = withContext(Dispatchers.IO) {
+                        api.importPoolSkill(
+                            conn = conn,
+                            bundleUrl = task.bundleUrl,
+                            providerKey = task.providerKey,
+                            version = task.version,
+                            targetName = task.label,
+                        )
+                    }
+                    updateSkillTask(task.id) {
+                        it.copy(stage = "done", status = "completed", result = null)
+                    }
+                    _state.update { it.copy(notice = Texts.get(R.string.extensions_skills_pool_imported, task.label)) }
+                } else {
+                    val started = withContext(Dispatchers.IO) {
+                        api.hubInstallStart(
+                            conn = conn,
+                            bundleUrl = task.bundleUrl,
+                            providerKey = task.providerKey,
+                            version = task.version,
+                        )
+                    }
+                    skillServerTaskIds[task.id] = started.taskId
+                    updateSkillTask(task.id) { it.copy(status = started.status, error = started.error) }
+                    pollSkillTask(conn, task.id, started.taskId)
+                }
+            } catch (e: Exception) {
+                updateSkillTask(task.id) {
+                    it.copy(stage = "failed", status = "failed", error = ErrorText.of(e))
+                }
+            }
+        }
+    }
+
+    private suspend fun pollSkillTask(conn: Connection, localId: String, serverId: String) {
+        repeat(90) {
+            delay(1_000)
+            val current = _state.value.skillQueue.firstOrNull { it.id == localId } ?: return
+            if (current.stage == "cancelled") return
+            val status = runCatching {
+                withContext(Dispatchers.IO) { api.hubInstallStatus(conn, serverId) }
+            }.getOrNull() ?: return@repeat
+            updateSkillTask(localId) {
+                it.copy(
+                    status = status.status,
+                    error = status.error,
+                    result = status.result,
+                    stage = if (status.isTerminal) {
+                        if (status.status == "failed") "failed" else "done"
+                    } else {
+                        "running"
+                    },
+                )
+            }
+            if (status.isTerminal) return
+        }
+        updateSkillTask(localId) {
+            it.copy(stage = "failed", status = "timeout", error = Texts.get(R.string.extensions_skills_timeout))
+        }
+    }
+
+    private fun updateSkillTask(id: String, transform: (SkillInstallTaskUi) -> SkillInstallTaskUi) {
+        _state.update { state ->
+            state.copy(skillQueue = state.skillQueue.map { if (it.id == id) transform(it) else it })
+        }
+    }
+
+    fun cancelSkillTask(id: String) {
+        val task = _state.value.skillQueue.firstOrNull { it.id == id } ?: return
+        val conn = connection()
+        val serverId = skillServerTaskIds[id]
+        if (conn != null && serverId != null) {
+            scope.launch {
+                runCatching { withContext(Dispatchers.IO) { api.hubInstallCancel(conn, serverId) } }
+            }
+        }
+        updateSkillTask(id) { it.copy(stage = "cancelled", status = "cancelled") }
+        if (task.target == SkillInstallTarget.POOL) {
+            updateSkillTask(id) { it.copy(stage = "cancelled", status = "cancelled") }
+        }
+    }
+
+    fun retrySkillTask(id: String) {
+        val task = _state.value.skillQueue.firstOrNull { it.id == id } ?: return
+        val conn = connection() ?: return
+        _state.update { state ->
+            state.copy(skillQueue = state.skillQueue.filterNot { it.id == id })
+        }
+        val retry = task.copy(
+            id = java.util.UUID.randomUUID().toString(),
+            stage = "running",
+            status = "pending",
+            error = null,
+            result = null,
+        )
+        _state.update { it.copy(skillQueue = it.skillQueue + retry) }
+        runSkillTask(conn, retry)
+    }
+
+    fun clearFinishedSkillTasks() {
+        _state.update { state -> state.copy(skillQueue = state.skillQueue.filter { it.busy }) }
     }
 
     fun cancelHubInstall() {

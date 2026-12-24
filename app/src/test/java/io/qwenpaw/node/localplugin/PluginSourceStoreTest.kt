@@ -48,6 +48,7 @@ class PluginSourceStoreTest {
     fun `official source has fixed id`() {
         val source = officialSource("https://example.com/plugins/index.json")
         assertEquals(OFFICIAL_SOURCE_ID, source.id)
+        assertEquals("QP Node", source.title)
         assertTrue(source.official)
         assertTrue(source.enabled)
     }

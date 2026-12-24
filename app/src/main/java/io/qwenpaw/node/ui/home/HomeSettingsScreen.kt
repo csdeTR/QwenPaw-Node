@@ -632,7 +632,12 @@ private fun QuickEntryPicker(
             val id = "console:${entry.id.name}"
             QuickOption(id, stringResource(entry.titleRes), quickOptionIcon(id))
         }
-    }
+    } + listOf(
+        stringResource(R.string.console_entry_node_plugins) to ConsoleCatalog.shortcuts.map { entry ->
+            val id = "console:${entry.id.name}"
+            QuickOption(id, stringResource(entry.titleRes), quickOptionIcon(id))
+        },
+    )
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.home_settings_pick_entry)) },
@@ -833,7 +838,7 @@ private fun quickOptionLabel(entryId: String): String = when (entryId) {
     QuickEntryIds.SETTINGS -> stringResource(R.string.home_settings_entry_settings)
     else -> {
         val name = entryId.removePrefix("console:")
-        val entry = ConsoleCatalog.scopes.flatMap { it.entries }.firstOrNull { it.id.name == name }
+        val entry = ConsoleCatalog.allEntries.firstOrNull { it.id.name == name }
         if (entry != null) stringResource(entry.titleRes) else entryId
     }
 }
@@ -856,6 +861,8 @@ private fun quickOptionIcon(entryId: String): ImageVector = when (entryId) {
         "TOKEN_USAGE" -> QwenIcons.barChart
         "BROWSER" -> QwenIcons.globe
         "CRON" -> QwenIcons.calendarClock
+        "EXTENSIONS", "LOCAL_PLUGINS", "MARKET" -> QwenIcons.blocks
+        "APP_CENTER" -> QwenIcons.layers
         else -> QwenIcons.settings
     }
 }

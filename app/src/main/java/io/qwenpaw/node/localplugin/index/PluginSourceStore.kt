@@ -47,7 +47,7 @@ const val OFFICIAL_SOURCE_ID = "official"
 /** 由调用方传入 BuildConfig 中的官方索引地址，存储层不直接读 BuildConfig。 */
 fun officialSource(url: String): PluginSource = PluginSource(
     id = OFFICIAL_SOURCE_ID,
-    title = "QwenPaw",
+    title = "QP Node",
     url = url.trim(),
     official = true,
 )

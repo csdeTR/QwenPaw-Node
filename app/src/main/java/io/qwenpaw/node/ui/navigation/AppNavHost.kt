@@ -98,8 +98,9 @@ private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.LOCAL_PLUGIN_MARKET, AppPage.LOCAL_PLUGIN_MARKET),
     PageDestination(AppRoutes.LOCAL_PLUGIN_PAGE, AppPage.LOCAL_PLUGIN_PAGE, listOf("pluginId", "pageId")),
     PageDestination(AppRoutes.CONSOLE_DEPENDENCY, AppPage.DEPENDENCY_UPGRADE),
-    PageDestination(AppRoutes.CONSOLE_MARKET, AppPage.MARKET),
-    PageDestination(AppRoutes.CONSOLE_APP_CENTER, AppPage.APP_CENTER),
+    PageDestination(AppRoutes.CONSOLE_MARKET, AppPage.CONSOLE_EXTENSIONS),
+    PageDestination(AppRoutes.CONSOLE_APP_CENTER, AppPage.CONSOLE_EXTENSIONS),
+    PageDestination(AppRoutes.PAW_APP, AppPage.PAW_APP_HOST, listOf("id")),
     PageDestination(AppRoutes.CONSOLE_RUNTIME, AppPage.RUNTIME),
     PageDestination(AppRoutes.CONSOLE_RUNTIME_ADVANCED, AppPage.RUNTIME_ADVANCED),
     PageDestination(AppRoutes.TOKEN_USAGE, AppPage.TOKEN_USAGE),
@@ -211,8 +212,6 @@ object AppPageRoutes {
         AppPage.LOCAL_PLUGIN_MARKET -> AppRoutes.LOCAL_PLUGIN_MARKET
         AppPage.LOCAL_PLUGIN_PAGE -> null
         AppPage.DEPENDENCY_UPGRADE -> AppRoutes.CONSOLE_DEPENDENCY
-        AppPage.MARKET -> AppRoutes.CONSOLE_MARKET
-        AppPage.APP_CENTER -> AppRoutes.CONSOLE_APP_CENTER
         AppPage.RUNTIME -> AppRoutes.CONSOLE_RUNTIME
         AppPage.RUNTIME_ADVANCED -> AppRoutes.CONSOLE_RUNTIME_ADVANCED
         AppPage.TOKEN_USAGE -> AppRoutes.TOKEN_USAGE
@@ -224,6 +223,7 @@ object AppPageRoutes {
         AppPage.CHANNEL_ACL_PENDING,
         AppPage.CHANNEL_ACL_ACCESS,
         AppPage.MODEL_ADMIN,
+        AppPage.PAW_APP_HOST,
         AppPage.PLUGIN_MANAGE -> null
     }
 }

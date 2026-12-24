@@ -74,6 +74,7 @@ fun ConsoleHomePreview() {
             currentAgentId = "qa",
             onSwitchAgent = {},
             onOpenScope = {},
+            onOpenLocalPlugins = {},
             onOpenAppSettings = {},
         )
     }

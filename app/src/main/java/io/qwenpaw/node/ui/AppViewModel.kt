@@ -2347,18 +2347,25 @@ class AppViewModel(
             connection = ::activeConnection,
         ).also { runtimeHolder = it; own(it) }
 
-    /** App 中心。 */
-    private var appCenterHolder: io.qwenpaw.node.ui.apps.AppCenterViewModel? = null
+    /** 扩展页唯一实例：服务端应用、插件与技能共用。 */
+    private var extensionsHolder: io.qwenpaw.node.ui.extensions.ExtensionsViewModel? = null
 
-    val appCenter: io.qwenpaw.node.ui.apps.AppCenterViewModel
-        get() = appCenterHolder ?: io.qwenpaw.node.ui.apps.AppCenterViewModel(
+    val extensions: io.qwenpaw.node.ui.extensions.ExtensionsViewModel
+        get() = extensionsHolder ?: io.qwenpaw.node.ui.extensions.ExtensionsViewModel(
             api = api,
             connection = ::activeConnection,
-        ).also { appCenterHolder = it; own(it) }
+        ).also { extensionsHolder = it; own(it) }
+
+    val appCenter: io.qwenpaw.node.ui.apps.AppCenterViewModel
+        get() = extensions.apps
 
     /** 当前实例的根地址，用于打开 Web 控制台或 PawApp 页面。 */
     fun activeBaseUrl(): String? =
         repository.active()?.let { repository.resolvedBaseUrl(it) }
+
+    fun activeToken(): String? = repository.active()?.token
+
+    fun activeBasicAuth(): io.qwenpaw.node.data.remote.BasicAuth? = repository.active()?.basicAuth
 
     /** 当前实际使用的地址条目；首页据此显示别名与类型标签。 */
     fun activeAddressEntry(): io.qwenpaw.node.data.local.AddressEntry? =
@@ -2678,13 +2685,8 @@ class AppViewModel(
         ).also { aclHolder = it; own(it) }
 
     /** 扩展市场。市场数据与智能体无关，但换实例后来源配置可能不同，仍然清空。 */
-    private var marketHolder: io.qwenpaw.node.ui.market.MarketViewModel? = null
-
     val market: io.qwenpaw.node.ui.market.MarketViewModel
-        get() = marketHolder ?: io.qwenpaw.node.ui.market.MarketViewModel(
-            api = api,
-            connection = ::activeConnection,
-        ).also { marketHolder = it; own(it) }
+        get() = extensions.market
 
     private fun bind(instance: InstanceConfig) {
         migrateLegacyLastChat(instance.id)
@@ -2727,12 +2729,11 @@ class AppViewModel(
             skillConfigHolder?.clear()
             skillPoolHolder?.clear()
             mcpHolder?.clear()
-            marketHolder?.clear()
+            extensionsHolder?.clear()
             aclHolder?.clear()
             agentsHolder?.clear()
             runtimeHolder?.clear()
             portabilityHolder?.clear()
-            appCenterHolder?.clear()
             channelHolder?.clear()
             channelConfigHolder?.clear()
             localModelsHolder?.clear()

@@ -1,5 +1,6 @@
 package io.qwenpaw.node.ui.console
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -43,7 +44,6 @@ data class ConsoleAgentOption(
 internal fun consoleScopeIcon(scope: ConsoleScopeId): ImageVector = when (scope) {
     ConsoleScopeId.AGENT -> QwenIcons.bot
     ConsoleScopeId.GLOBAL -> QwenIcons.server
-    ConsoleScopeId.EXTENSIONS -> QwenIcons.blocks
 }
 
 @Composable
@@ -73,6 +73,7 @@ internal fun consoleEntryIcon(id: ConsoleEntryId): ImageVector = when (id) {
     ConsoleEntryId.VOICE -> QwenIcons.mic
     ConsoleEntryId.TERMINAL -> QwenIcons.terminal
     ConsoleEntryId.BROWSER -> QwenIcons.globe
+    ConsoleEntryId.EXTENSIONS -> QwenIcons.blocks
     ConsoleEntryId.LOCAL_PLUGINS -> QwenIcons.blocks
     ConsoleEntryId.MARKET -> QwenIcons.blocks
     ConsoleEntryId.APP_CENTER -> QwenIcons.layers
@@ -282,7 +283,12 @@ internal fun AgentHeaderCard(
 }
 
 @Composable
-internal fun ConsoleLocalCard(onClick: () -> Unit) {
+internal fun ConsoleDirectCard(
+    icon: ImageVector,
+    @StringRes titleRes: Int,
+    @StringRes subtitleRes: Int,
+    onClick: () -> Unit,
+) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -303,7 +309,7 @@ internal fun ConsoleLocalCard(onClick: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = QwenIcons.settings,
+                    imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
@@ -312,12 +318,12 @@ internal fun ConsoleLocalCard(onClick: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.console_scope_local),
+                    text = stringResource(titleRes),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = stringResource(R.string.console_scope_local_desc),
+                    text = stringResource(subtitleRes),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -1,6 +1,7 @@
 package io.qwenpaw.node.ui.market
 
 import io.qwenpaw.node.data.model.MarketProviderDto
+import io.qwenpaw.node.ui.extensions.MarketSort
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -53,5 +54,40 @@ class MarketQueryTest {
     fun `search limit stays within server cap`() {
         // 服务端 limit 上限是 50，超过会被截断；这里固定 20，避免改动时越界。
         assertEquals(true, MarketViewModel.SEARCH_LIMIT in 1..50)
+    }
+
+    @Test
+    fun `selected sources limit the search set`() {
+        val state = MarketUiState(
+            providers = listOf(
+                MarketProviderDto(key = "qwenpaw", label = "QwenPaw", available = true),
+                MarketProviderDto(key = "clawhub", label = "ClawHub", available = true),
+                MarketProviderDto(key = "modelscope", label = "ModelScope", available = true),
+            ),
+            selectedSources = setOf("clawhub"),
+        )
+        assertEquals(listOf("clawhub"), state.searchableProviders.map { it.key })
+    }
+
+    @Test
+    fun `empty selection means all available sources`() {
+        val state = MarketUiState(
+            providers = listOf(
+                MarketProviderDto(key = "qwenpaw", label = "QwenPaw", available = true),
+                MarketProviderDto(key = "clawhub", label = "ClawHub", available = true),
+            ),
+            selectedSources = emptySet(),
+        )
+        assertEquals(
+            listOf("qwenpaw", "clawhub"),
+            state.searchableProviders.map { it.key },
+        )
+    }
+
+    @Test
+    fun `plugin market sorts use the server wire values`() {
+        assertEquals("downloads", MarketSort.DOWNLOADS.wire)
+        assertEquals("updated_time", MarketSort.UPDATED.wire)
+        assertEquals("fauvarate", MarketSort.FAVORITES.wire)
     }
 }
