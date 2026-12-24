@@ -28,8 +28,11 @@ import io.qwenpaw.node.data.model.localizedCategory
 import io.qwenpaw.node.data.model.localizedDescription
 import io.qwenpaw.node.localplugin.index.compareVersions
 import io.qwenpaw.node.ui.apps.AppCenterUiState
+import io.qwenpaw.node.ui.design.QwenActionChip
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenChip
+import io.qwenpaw.node.ui.design.QwenDropdownField
+import io.qwenpaw.node.ui.design.QwenDropdownOption
 import io.qwenpaw.node.ui.design.QwenEmptyState
 import io.qwenpaw.node.ui.design.QwenLoadError
 import io.qwenpaw.node.ui.design.QwenPage
@@ -123,20 +126,13 @@ private fun InstalledApps(
     )
     val categories = state.apps.map { it.category }.filter { it.isNotBlank() }.distinct()
     if (categories.isNotEmpty()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QwenChip(
-                label = stringResource(R.string.extensions_app_category_all),
-                selected = state.category == null,
-                onClick = { onCategory(null) },
-            )
-            categories.forEach { category ->
-                QwenChip(
-                    label = category,
-                    selected = state.category == category,
-                    onClick = { onCategory(category) },
-                )
-            }
-        }
+        QwenDropdownField(
+            label = stringResource(R.string.extensions_apps_category_label),
+            selectedKey = state.category,
+            options = listOf(QwenDropdownOption(null, stringResource(R.string.extensions_app_category_all))) +
+                categories.map { QwenDropdownOption(it, it) },
+            onSelect = onCategory,
+        )
     }
     when {
         state.loading && !state.loaded -> Loading()
@@ -200,8 +196,20 @@ private fun AppCard(
                     )
                 }
             }
-            TextButton(onClick = onOpen) { Text(stringResource(R.string.extensions_app_open)) }
-            TextButton(onClick = onUninstall) { Text(stringResource(R.string.extensions_app_uninstall)) }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalAlignment = Alignment.End,
+            ) {
+                QwenActionChip(
+                    text = stringResource(R.string.extensions_app_open),
+                    onClick = onOpen,
+                )
+                QwenActionChip(
+                    text = stringResource(R.string.extensions_app_uninstall),
+                    danger = true,
+                    onClick = onUninstall,
+                )
+            }
         }
     }
 }
@@ -230,12 +238,12 @@ private fun OfficialApps(
             stringResource(R.string.extensions_apps_empty_official),
         )
         else -> state.officialApps.forEach { entry ->
-            val installedVersion = installedAppVersion(state.apps, entry)
-            val detail = marketEntryDetail(entry, languageTag)
+            val installed = installedApp(state.apps, entry)
+            val detail = marketEntryDetail(entry, languageTag, installed)
             MarketEntryCard(
                 entry = entry,
                 languageTag = languageTag,
-                installedVersion = installedVersion,
+                installedVersion = installed?.version,
                 installing = state.installingId == entry.id,
                 onClick = { onShowDetail(detail) },
                 onInstall = { onRequestInstall(entry) },
@@ -302,12 +310,12 @@ private fun MarketApps(
         )
         else -> {
             state.marketApps.forEach { entry ->
-                val installedVersion = installedAppVersion(state.apps, entry)
-                val detail = marketEntryDetail(entry, languageTag)
+                val installed = installedApp(state.apps, entry)
+                val detail = marketEntryDetail(entry, languageTag, installed)
                 MarketEntryCard(
                     entry = entry,
                     languageTag = languageTag,
-                    installedVersion = installedVersion,
+                    installedVersion = installed?.version,
                     installing = state.installingId == entry.id,
                     onClick = { onShowDetail(detail) },
                     onInstall = { onRequestInstall(entry) },
@@ -320,13 +328,13 @@ private fun MarketApps(
     }
 }
 
-private fun installedAppVersion(installed: List<PawAppDto>, entry: PluginMarketEntryDto): String? {
+private fun installedApp(installed: List<PawAppDto>, entry: PluginMarketEntryDto): PawAppDto? {
     val normalized = entry.id.trim().removePrefix("@").substringAfterLast('/')
-    return installed.firstOrNull { it.installationOrigin?.resourceId == entry.id }?.version
-        ?: installed.firstOrNull { it.id == normalized }?.version
+    return installed.firstOrNull { it.installationOrigin?.resourceId == entry.id }
+        ?: installed.firstOrNull { it.id == normalized }
         ?: installed.firstOrNull {
             compareVersions(entry.version, it.version) >= 0 && it.name == entry.displayName
-        }?.version
+        }
 }
 
 @Composable
@@ -342,10 +350,16 @@ private fun appDetailUi(app: PawAppDto, languageTag: String): ExtensionDetailUi 
         stringResource(R.string.extensions_detail_source) to (app.installationOrigin?.resourceId.orEmpty()),
     ),
     platformUrl = buildPlatformPluginDetailUrl(app.installationOrigin),
+    kind = ExtensionKind.APP,
+    id = app.id,
 )
 
 @Composable
-private fun marketEntryDetail(entry: PluginMarketEntryDto, languageTag: String): ExtensionDetailUi =
+private fun marketEntryDetail(
+    entry: PluginMarketEntryDto,
+    languageTag: String,
+    installed: PawAppDto?,
+): ExtensionDetailUi =
     ExtensionDetailUi(
         title = entry.displayName.ifBlank { entry.id },
         subtitle = listOf(entry.developer.ifBlank { entry.owner }, entry.version)
@@ -358,6 +372,8 @@ private fun marketEntryDetail(entry: PluginMarketEntryDto, languageTag: String):
             stringResource(R.string.extensions_detail_source) to entry.id,
         ),
         platformUrl = buildMarketDetailUrl(entry),
+        kind = installed?.let { ExtensionKind.APP },
+        id = installed?.id,
     )
 
 @Composable

@@ -46,6 +46,7 @@ import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.PlainTextEditor
 import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.navigation.PageOverlay
 import io.qwenpaw.node.ui.theme.qwenSwitchColors
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -92,132 +93,141 @@ fun PluginManageScreen(
     }
 
     val config = state.config
-    if (config != null) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            ConfigWarning(state.pluginId)
-            ConsoleHint(
-                onOpenConsole = onOpenConsole,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+    // 退出动画期间 state.config 已清空，用最后一帧维持配置编辑器内容，避免闪空。
+    var lastConfig by remember { mutableStateOf<PluginConfigUi?>(null) }
+    LaunchedEffect(config) { if (config != null) lastConfig = config }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = pageContentInsets(),
+        topBar = {
+            QwenTopBar(
+                title = state.plugin?.name?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.plugin_admin_title),
+                onBack = onBack,
+                action = stringResource(R.string.action_refresh),
+                busy = state.loading || state.acting,
+                onAction = onRefresh,
             )
-            state.actionError?.takeIf { it.isNotBlank() }?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+        },
+    ) { padding ->
+        QwenPage(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
+            when {
+                state.pluginId.isBlank() -> Hint(
+                    text = stringResource(R.string.plugin_admin_empty_no_plugin),
                 )
-            }
-            if (config.errors.isNotEmpty()) {
-                config.errors.forEach { line ->
+
+                state.deleted -> Hint(
+                    text = stringResource(R.string.plugin_admin_empty_deleted),
+                )
+
+                state.loading && state.plugin == null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.width(16.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        text = line,
+                        text = stringResource(R.string.plugin_admin_loading),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                PlainTextEditor(
-                    title = stringResource(R.string.plugin_admin_config_title),
-                    backDescription = stringResource(R.string.action_back),
-                    draft = config.draft,
-                    dirty = config.dirty,
-                    saving = config.saving,
-                    saved = config.saved,
-                    error = config.syntaxError,
-                    onDraftChange = onUpdateConfigDraft,
-                    onSave = { confirmConfigSave = true },
-                    onExit = onCancelConfigEdit,
-                    hint = stringResource(R.string.plugin_admin_hint_config, state.pluginId),
+
+                state.loadError != null -> Text(
+                    text = stringResource(R.string.plugin_admin_error_load_failed, state.loadError),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.clickable(onClick = onRefresh),
                 )
+
+                state.plugin != null -> {
+                    if (state.unsupported) {
+                        Text(
+                            text = stringResource(R.string.plugin_admin_error_unsupported),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    state.actionError?.let { message ->
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    PluginHeader(
+                        plugin = state.plugin,
+                        acting = state.acting,
+                        onSetEnabled = onSetEnabled,
+                    )
+                    PluginActions(
+                        plugin = state.plugin,
+                        acting = state.acting,
+                        onUnload = onUnload,
+                        onRepairDependencies = onRepairDependencies,
+                        onDelete = { confirmDelete = true },
+                        onBeginConfigEdit = onBeginConfigEdit,
+                    )
+                }
+
+                else -> Hint(text = stringResource(R.string.plugin_admin_empty_no_plugin))
             }
         }
-    } else {
+    }
+
+    PageOverlay(
+        targetState = if (config != null) Unit else null,
+        label = "plugin-config",
+    ) {
+        val editorConfig = config ?: lastConfig ?: return@PageOverlay
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = pageContentInsets(),
-            topBar = {
-                QwenTopBar(
-                    title = state.plugin?.name?.takeIf { it.isNotBlank() }
-                        ?: stringResource(R.string.plugin_admin_title),
-                    onBack = onBack,
-                    action = stringResource(R.string.action_refresh),
-                    busy = state.loading || state.acting,
-                    onAction = onRefresh,
-                )
-            },
         ) { padding ->
-            QwenPage(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
-                when {
-                    state.pluginId.isBlank() -> Hint(
-                        text = stringResource(R.string.plugin_admin_empty_no_plugin),
-                    )
-
-                    state.deleted -> Hint(
-                        text = stringResource(R.string.plugin_admin_empty_deleted),
-                    )
-
-                    state.loading && state.plugin == null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.width(16.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.plugin_admin_loading),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
-                    state.loadError != null -> Text(
-                        text = stringResource(R.string.plugin_admin_error_load_failed, state.loadError),
+            Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+                ConfigWarning(state.pluginId)
+                state.actionError?.takeIf { it.isNotBlank() }?.let { message ->
+                    Text(
+                        text = message,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.clickable(onClick = onRefresh),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
                     )
-
-                    state.plugin != null -> {
-                        if (state.unsupported) {
-                            Text(
-                                text = stringResource(R.string.plugin_admin_error_unsupported),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                        state.actionError?.let { message ->
-                            Text(
-                                text = message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                        PluginHeader(
-                            plugin = state.plugin,
-                            acting = state.acting,
-                            onSetEnabled = onSetEnabled,
-                        )
-                        PluginActions(
-                            plugin = state.plugin,
-                            acting = state.acting,
-                            onUnload = onUnload,
-                            onRepairDependencies = onRepairDependencies,
-                            onDelete = { confirmDelete = true },
-                            onBeginConfigEdit = onBeginConfigEdit,
+                }
+                if (editorConfig.errors.isNotEmpty()) {
+                    editorConfig.errors.forEach { line ->
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
                         )
                     }
-
-                    else -> Hint(text = stringResource(R.string.plugin_admin_empty_no_plugin))
+                }
+                Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    PlainTextEditor(
+                        title = stringResource(R.string.plugin_admin_config_title),
+                        backDescription = stringResource(R.string.action_back),
+                        draft = editorConfig.draft,
+                        dirty = editorConfig.dirty,
+                        saving = editorConfig.saving,
+                        saved = editorConfig.saved,
+                        error = editorConfig.syntaxError,
+                        onDraftChange = onUpdateConfigDraft,
+                        onSave = { confirmConfigSave = true },
+                        onExit = onCancelConfigEdit,
+                    )
                 }
             }
         }
     }
+
 
     if (confirmDelete && state.plugin != null) {
         val name = state.plugin.name.ifBlank { state.plugin.id }

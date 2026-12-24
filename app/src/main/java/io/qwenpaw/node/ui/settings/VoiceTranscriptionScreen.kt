@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenActionChip
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTopBar
@@ -123,23 +124,27 @@ private fun VoiceCapabilityCard(
                     val canInstall = local.state != "installing" && !state.localWhisperBusy &&
                         local.state != "needs_confirmation"
                     if (canInstall && local.state != "ready" && local.state != "disabled") {
-                        TextButton(onClick = onInstall, enabled = !state.localWhisperBusy) {
-                            Text(
-                                stringResource(
-                                    if (local.pluginInstalled) R.string.voice_local_action_retry
-                                    else R.string.voice_local_action_install,
-                                ),
-                            )
-                        }
+                        QwenActionChip(
+                            text = stringResource(
+                                if (local.pluginInstalled) R.string.voice_local_action_retry
+                                else R.string.voice_local_action_install,
+                            ),
+                            onClick = onInstall,
+                            enabled = !state.localWhisperBusy,
+                        )
                     }
                     if (local.pluginInstalled && !local.pluginEnabled && local.state == "disabled") {
-                        TextButton(onClick = onEnable, enabled = !state.localWhisperBusy) {
-                            Text(stringResource(R.string.voice_local_action_enable))
-                        }
+                        QwenActionChip(
+                            text = stringResource(R.string.voice_local_action_enable),
+                            onClick = onEnable,
+                            enabled = !state.localWhisperBusy,
+                        )
                     }
-                    TextButton(onClick = onRefresh, enabled = !state.localWhisperBusy) {
-                        Text(stringResource(R.string.voice_local_action_refresh))
-                    }
+                    QwenActionChip(
+                        text = stringResource(R.string.voice_local_action_refresh),
+                        onClick = onRefresh,
+                        enabled = !state.localWhisperBusy,
+                    )
                 }
             } else if (state.providerType == "local_whisper" && !state.localWhisperAvailable) {
                 Text(

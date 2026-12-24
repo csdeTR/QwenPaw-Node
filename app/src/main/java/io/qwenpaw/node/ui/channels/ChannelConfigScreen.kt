@@ -50,6 +50,7 @@ import io.qwenpaw.node.ui.chat.OptionDialog
 import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.pageContentInsets
+import io.qwenpaw.node.ui.design.QwenActionChip
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -662,12 +663,15 @@ private fun SecretField(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = onBegin) {
-                    Text(stringResource(R.string.channel_config_secret_replace))
-                }
-                TextButton(onClick = onClear) {
-                    Text(stringResource(R.string.channel_config_secret_clear))
-                }
+                QwenActionChip(
+                    text = stringResource(R.string.channel_config_secret_replace),
+                    onClick = onBegin,
+                )
+                QwenActionChip(
+                    text = stringResource(R.string.channel_config_secret_clear),
+                    onClick = onClear,
+                    danger = true,
+                )
             }
         }
         fieldHelp(field)?.let { FieldHelpText(it) }

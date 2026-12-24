@@ -24,6 +24,7 @@ import io.qwenpaw.node.data.model.localizedCategory
 import io.qwenpaw.node.data.model.localizedDescription
 import io.qwenpaw.node.localplugin.index.compareVersions
 import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenActionChip
 
 @Composable
 internal fun MarketEntryCard(
@@ -79,9 +80,11 @@ internal fun MarketEntryCard(
                 Spacer(Modifier.width(8.dp))
             }
             if (action != null) {
-                TextButton(enabled = !installing, onClick = onInstall) {
-                    Text(stringResource(action))
-                }
+                QwenActionChip(
+                    text = stringResource(action),
+                    onClick = onInstall,
+                    enabled = !installing,
+                )
             } else {
                 Text(
                     text = stringResource(R.string.extensions_plugins_installed_badge),
@@ -89,9 +92,11 @@ internal fun MarketEntryCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (onManage != null) {
-                    TextButton(onClick = onManage) {
-                        Text(stringResource(R.string.extensions_plugins_action_manage))
-                    }
+                    QwenActionChip(
+                        text = stringResource(R.string.extensions_plugins_action_manage),
+                        onClick = onManage,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
                 }
             }
         }

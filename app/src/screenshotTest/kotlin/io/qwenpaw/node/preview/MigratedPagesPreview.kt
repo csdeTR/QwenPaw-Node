@@ -378,7 +378,50 @@ fun McpImportPreview() {
 fun PluginManagePreview() {
     PreviewShell {
         PluginManageScreen(
-            state = PluginManageUiState(loaded = true),
+            state = PluginManageUiState(
+                loaded = true,
+                plugin = io.qwenpaw.node.data.model.PluginListItemDto(
+                    id = "qwenpaw-mermaid",
+                    name = "Mermaid Preview",
+                    version = "1.3.0",
+                    description = "Render Mermaid diagrams from chat code blocks.",
+                    author = "QwenPaw",
+                    enabled = true,
+                ),
+            ),
+            onBack = {},
+            onRefresh = {},
+            onSetEnabled = {},
+            onUnload = {},
+            onDelete = {},
+            onRepairDependencies = {},
+            onBeginConfigEdit = {},
+            onUpdateConfigDraft = {},
+            onSaveConfig = {},
+            onCancelConfigEdit = {},
+            onConfirmInterrupt = {},
+            onDismissInterrupt = {},
+            onConfirmLegacy = {},
+            onDismissLegacy = {},
+            onDismissNotice = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Plugin config edit 360", widthDp = 360, heightDp = 900, showBackground = true)
+@Composable
+fun PluginConfigEditPreview() {
+    PreviewShell {
+        PluginManageScreen(
+            state = PluginManageUiState(
+                loaded = true,
+                pluginId = "qwenpaw-mermaid",
+                config = io.qwenpaw.node.ui.plugins.PluginConfigUi(
+                    draft = "{\n  \"theme\": \"light\",\n  \"maxWidth\": 900\n}",
+                    savedText = "{}",
+                ),
+            ),
             onBack = {},
             onRefresh = {},
             onSetEnabled = {},

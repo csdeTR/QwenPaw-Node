@@ -198,6 +198,16 @@ object QwenIcons {
         icon("maximize", "M15 3h6v6", "m21 3-7 7", "M9 21H3v-6", "m3 21 7-7")
     }
 
+    /** lucide `minimize-2`。 */
+    val minimize: ImageVector by lazy {
+        icon("minimize", "M4 14h6v6", "M20 10h-6V4", "m14 10 7-7", "m3 21 7-7")
+    }
+
+    /** lucide `zoom-in`。 */
+    val zoomIn: ImageVector by lazy {
+        icon("zoomIn", "M3 11A8 8 0 1 0 19 11A8 8 0 1 0 3 11Z", "m21 21-4.35-4.35", "M11 8v6", "M8 11h6")
+    }
+
     /** lucide `download`。 */
     val download: ImageVector by lazy {
         icon(

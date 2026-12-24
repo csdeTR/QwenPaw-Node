@@ -47,6 +47,7 @@ import io.qwenpaw.node.localplugin.store.InstalledPlugin
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.design.QwenEmptyState
+import io.qwenpaw.node.ui.design.QwenActionChip
 import io.qwenpaw.node.ui.design.QwenGroupCard
 import io.qwenpaw.node.ui.design.QwenOutlineButton
 import io.qwenpaw.node.ui.design.QwenPage
@@ -308,12 +309,12 @@ private fun MarketEntryRow(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                hasUpdate -> QwenTextAction(
-                    label = stringResource(R.string.local_plugin_action_update),
+                hasUpdate -> QwenActionChip(
+                    text = stringResource(R.string.local_plugin_action_update),
                     onClick = onInstall,
                 )
-                else -> QwenTextAction(
-                    label = stringResource(R.string.market_action_install),
+                else -> QwenActionChip(
+                    text = stringResource(R.string.market_action_install),
                     onClick = onInstall,
                 )
             }

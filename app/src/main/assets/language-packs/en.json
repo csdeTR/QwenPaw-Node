@@ -5184,6 +5184,11 @@
     "webview_copy_link": "Copy link",
     "webview_open_external": "Open in browser",
     "webview_link_copied": "Link copied",
+    "webview_zoom_title": "Adjust zoom level",
+    "webview_zoom_percent": "%1$d%%",
+    "webview_zoom_reset": "Reset to default",
+    "webview_fullscreen_enter": "Full screen",
+    "webview_fullscreen_exit": "Exit full screen",
     "local_plugin_send_title": "Send to plugin",
     "local_plugin_send_code": "Send to plugin",
     "local_plugin_send_attachment": "Open with plugin",
@@ -5335,7 +5340,13 @@
     "extensions_detail_type": "Type",
     "extensions_detail_status": "Status",
     "extensions_detail_source": "Source",
-    "extensions_detail_action": "Details"
+    "extensions_detail_action": "Details",
+    "extensions_detail_actions_title": "Actions",
+    "extensions_apps_category_label": "Category",
+    "extensions_plugins_confirm_enable_title": "Enable plugin",
+    "extensions_plugins_confirm_enable_message": "Enable \"%1$s\"? Its pages and commands become available immediately.",
+    "extensions_plugins_confirm_disable_title": "Disable plugin",
+    "extensions_plugins_confirm_disable_message": "Disable \"%1$s\"? Its pages and commands become unavailable immediately."
   },
   "plurals": {
     "notification_approval_count": {

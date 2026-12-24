@@ -19,17 +19,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,9 +55,13 @@ import io.qwenpaw.node.localplugin.runtime.PluginPayloadHolder
 import io.qwenpaw.node.localplugin.store.PluginDataStore
 import io.qwenpaw.node.localplugin.store.PluginStore
 import io.qwenpaw.node.ui.common.WebViewErrorPane
+import io.qwenpaw.node.ui.common.WebViewFullscreenBall
+import io.qwenpaw.node.ui.common.WebViewFullscreenEffect
 import io.qwenpaw.node.ui.common.WebViewLoadState
 import io.qwenpaw.node.ui.common.WebViewMoreButton
+import io.qwenpaw.node.ui.common.WebViewMoreSheet
 import io.qwenpaw.node.ui.common.WebViewProgressBar
+import io.qwenpaw.node.ui.common.WebViewZoom
 import io.qwenpaw.node.ui.design.QwenEmptyState
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.LocalChatFontScale
@@ -154,6 +161,9 @@ fun LocalPluginPageScreen(
     var currentUrl by remember { mutableStateOf(pageUrl) }
     var reloadNonce by remember { mutableIntStateOf(0) }
     var generation by remember { mutableIntStateOf(0) }
+    var zoomPercent by rememberSaveable { mutableIntStateOf(WebViewZoom.DEFAULT) }
+    var fullscreen by rememberSaveable { mutableStateOf(false) }
+    var moreOpen by remember { mutableStateOf(false) }
 
     fun reload() {
         loadState = WebViewLoadState()
@@ -172,25 +182,42 @@ fun LocalPluginPageScreen(
         }
     }
 
+    WebViewFullscreenEffect(fullscreen)
+
+    LaunchedEffect(zoomPercent) {
+        webView?.evaluateJavascript(WebViewZoom.injectJs(zoomPercent), null)
+    }
+
     BackHandler {
         val view = webView
         if (view?.canGoBack() == true) view.goBack() else onBack()
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        QwenTopBar(
-            title = title,
-            onBack = onBack,
-            actions = {
-                WebViewMoreButton(
-                    currentUrl = currentUrl.takeIf {
-                        devActive && (it.startsWith("http://") || it.startsWith("https://"))
-                    },
-                    onRefresh = ::reload,
-                    onOpenBrowser = if (devActive) onOpenBrowser else null,
-                )
-            },
-        )
+    // 全屏时返回键先退出全屏；Compose 中后声明的 BackHandler 优先。
+    BackHandler(enabled = fullscreen) {
+        fullscreen = false
+    }
+
+    val moreUrl = currentUrl.takeIf {
+        devActive && (it.startsWith("http://") || it.startsWith("https://"))
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .then(if (fullscreen) Modifier.imePadding() else Modifier),
+    ) {
+        if (!fullscreen) {
+            QwenTopBar(
+                title = title,
+                onBack = onBack,
+                actions = {
+                    WebViewMoreButton(onClick = { moreOpen = true })
+                },
+            )
+        }
         WebViewProgressBar(loadState)
         Box(modifier = Modifier.fillMaxSize()) {
             key(reloadNonce, pageUrl) {
@@ -259,6 +286,7 @@ fun LocalPluginPageScreen(
                                 override fun onPageFinished(view: WebView, url: String) {
                                     super.onPageFinished(view, url)
                                     injectTheme(view, dark, chatScale)
+                                    view.evaluateJavascript(WebViewZoom.injectJs(zoomPercent), null)
                                     loadState = WebViewLoadState(loading = false, progress = 100)
                                     val pageGeneration = generation
                                     view.postDelayed({
@@ -404,6 +432,22 @@ fun LocalPluginPageScreen(
                 )
             }
         }
+    }
+
+    if (fullscreen) {
+        WebViewFullscreenBall(onTap = { moreOpen = true })
+    }
+    WebViewMoreSheet(
+        open = moreOpen,
+        onDismiss = { moreOpen = false },
+        currentUrl = moreUrl,
+        onRefresh = ::reload,
+        onOpenBrowser = if (devActive) onOpenBrowser else null,
+        zoomPercent = zoomPercent,
+        onZoomPercent = { zoomPercent = it },
+        fullscreen = fullscreen,
+        onToggleFullscreen = { fullscreen = !fullscreen },
+    )
     }
 }
 

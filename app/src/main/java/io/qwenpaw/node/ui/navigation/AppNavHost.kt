@@ -20,6 +20,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import io.qwenpaw.node.ui.common.WebViewFullscreen
 import io.qwenpaw.node.ui.shell.AppTab
 import io.qwenpaw.node.ui.shell.TabSlot
 
@@ -323,8 +324,10 @@ fun AppNavHost(
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
                         // 键盘盖住底栏时不再留它的高度，否则终端键栏会被顶起一条空白。
+                        // WebView 全屏时底栏隐藏，同样不能保留占位。
                         .padding(
-                            bottom = if (imeVisible) 0.dp else AppTransitions.TAB_BAR_HEIGHT_DP.dp,
+                            bottom = if (imeVisible || WebViewFullscreen.active) 0.dp
+                            else AppTransitions.TAB_BAR_HEIGHT_DP.dp,
                         ),
                 ) {
                     content(AppPageRoutes.pageOfTab(tab))
@@ -344,7 +347,8 @@ fun AppNavHost(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
                     .padding(
-                        bottom = if (imeVisible) 0.dp else AppTransitions.TAB_BAR_HEIGHT_DP.dp,
+                        bottom = if (imeVisible || WebViewFullscreen.active) 0.dp
+                        else AppTransitions.TAB_BAR_HEIGHT_DP.dp,
                     ),
             ) {
                 content(AppPage.LOCAL_PLUGIN_PAGE)

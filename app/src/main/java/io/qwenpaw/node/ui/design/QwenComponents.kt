@@ -602,6 +602,47 @@ fun QwenTextAction(
 }
 
 /**
+ * 列表与卡片里的小号动作按钮。
+ *
+ * 卡片正文中的多个动作如果直接用 TextButton，会被 48dp 最小高度撑成一片裸文字，
+ * 读屏与视觉上都难以区分为按钮。这里用 999dp 药丸承载：普通动作用 secondaryContainer，
+ * 危险动作用 errorContainer，禁用态退回 surface。
+ */
+@Composable
+fun QwenActionChip(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    danger: Boolean = false,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(
+                when {
+                    !enabled -> MaterialTheme.colorScheme.surface
+                    danger -> MaterialTheme.colorScheme.errorContainer
+                    else -> MaterialTheme.colorScheme.secondaryContainer
+                },
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = when {
+                !enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                danger -> MaterialTheme.colorScheme.onErrorContainer
+                else -> MaterialTheme.colorScheme.onSecondaryContainer
+            },
+            maxLines = 1,
+        )
+    }
+}
+
+/**
  * 批量条：选中计数、选择控制与动作分区，条目多于屏宽时整行横向滚动。
  *
  * 技能页与技能池页共用同一条，计数与选择控制的顺序固定，避免两页养成两套手势记忆；

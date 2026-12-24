@@ -40,6 +40,7 @@ import io.qwenpaw.node.data.model.MailAclPauseDto
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.TransientNoticeHost
 import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenActionChip
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import androidx.compose.ui.res.stringResource
 import java.time.Instant
@@ -648,12 +649,16 @@ private fun ListBlock(
                     )
                 }
             }
-            TextButton(onClick = { onEdit(id, info) }) {
-                Text(stringResource(R.string.acl_action_edit))
-            }
-            TextButton(onClick = { onRemove(id) }) {
-                Text(stringResource(R.string.acl_action_remove))
-            }
+            QwenActionChip(
+                text = stringResource(R.string.acl_action_edit),
+                onClick = { onEdit(id, info) },
+            )
+            QwenActionChip(
+                text = stringResource(R.string.acl_action_remove),
+                onClick = { onRemove(id) },
+                danger = true,
+                modifier = Modifier.padding(start = 8.dp),
+            )
         }
     }
 }

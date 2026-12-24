@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.design.QwenActionChip
 import io.qwenpaw.node.ui.design.QwenFieldHeader
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
@@ -671,30 +672,34 @@ private fun ModelsTab(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                TextButton(
+                                QwenActionChip(
+                                    text = stringResource(R.string.models_admin_test),
                                     onClick = { onTestModel(model.id) },
                                     enabled = !testing,
-                                ) { Text(stringResource(R.string.models_admin_test)) }
-                                TextButton(onClick = { onToggleVisibility(model.id, !hidden) }) {
-                                    Text(
-                                        if (hidden) {
-                                            stringResource(R.string.models_admin_show)
-                                        } else {
-                                            stringResource(R.string.models_admin_hide)
-                                        },
-                                    )
-                                }
-                                TextButton(onClick = { onProbe(model.id) }) {
-                                    Text(stringResource(R.string.models_admin_probe))
-                                }
-                                TextButton(onClick = { onOpenDetail(model.id) }) {
-                                    Text(stringResource(R.string.models_admin_open_detail))
-                                }
-                                TextButton(onClick = { onDeleteModel(model.id) }) {
-                                    Text(stringResource(R.string.action_delete))
-                                }
+                                )
+                                QwenActionChip(
+                                    text = if (hidden) {
+                                        stringResource(R.string.models_admin_show)
+                                    } else {
+                                        stringResource(R.string.models_admin_hide)
+                                    },
+                                    onClick = { onToggleVisibility(model.id, !hidden) },
+                                )
+                                QwenActionChip(
+                                    text = stringResource(R.string.models_admin_probe),
+                                    onClick = { onProbe(model.id) },
+                                )
+                                QwenActionChip(
+                                    text = stringResource(R.string.models_admin_open_detail),
+                                    onClick = { onOpenDetail(model.id) },
+                                )
+                                QwenActionChip(
+                                    text = stringResource(R.string.action_delete),
+                                    onClick = { onDeleteModel(model.id) },
+                                    danger = true,
+                                )
                             }
                         }
                     }

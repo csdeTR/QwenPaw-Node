@@ -140,4 +140,10 @@
     <string name="extensions_detail_status">状态</string>
     <string name="extensions_detail_source">来源</string>
     <string name="extensions_detail_action">详情</string>
+    <string name="extensions_detail_actions_title">操作</string>
+    <string name="extensions_apps_category_label">分类</string>
+    <string name="extensions_plugins_confirm_enable_title">启用插件</string>
+    <string name="extensions_plugins_confirm_enable_message">启用「%1$s」？启用后它的页面与命令会立即可用。</string>
+    <string name="extensions_plugins_confirm_disable_title">停用插件</string>
+    <string name="extensions_plugins_confirm_disable_message">停用「%1$s」？停用后它的页面与命令会立即不可用。</string>
 </resources>

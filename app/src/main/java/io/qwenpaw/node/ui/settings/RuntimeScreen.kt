@@ -41,6 +41,7 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.chat.OptionDialog
 import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenActionChip
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTopBar
@@ -1002,28 +1003,23 @@ private fun AgentExtrasTab(
                     val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@forEach
                     val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: id
                     Text(text = name, style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        TextButton(
-                            enabled = !state.saving,
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QwenActionChip(
+                            text = stringResource(R.string.runtime_loop_edit),
                             onClick = { onLoopEdit(id) },
-                        ) {
-                            Text(stringResource(R.string.runtime_loop_edit))
-                        }
-                        TextButton(
                             enabled = !state.saving,
+                        )
+                        QwenActionChip(
+                            text = stringResource(R.string.runtime_loop_duplicate),
                             onClick = { onLoopDuplicate(id) },
-                        ) {
-                            Text(stringResource(R.string.runtime_loop_duplicate))
-                        }
-                        TextButton(
                             enabled = !state.saving,
+                        )
+                        QwenActionChip(
+                            text = stringResource(R.string.runtime_loop_delete),
                             onClick = { pendingLoopDelete = id to name },
-                        ) {
-                            Text(
-                                text = stringResource(R.string.runtime_loop_delete),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
+                            enabled = !state.saving,
+                            danger = true,
+                        )
                     }
                 }
             }

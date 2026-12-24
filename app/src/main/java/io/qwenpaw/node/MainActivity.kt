@@ -2797,7 +2797,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
         }
         }
 
-        if (selectedTab != null) {
+        if (selectedTab != null && !io.qwenpaw.node.ui.common.WebViewFullscreen.active) {
             AppTabBar(
                 tabs = appTabs,
                 selected = selectedTab,
@@ -2822,7 +2822,13 @@ settingsStateHolder.SaveableStateProvider("settings") {
             modifier = Modifier
                 .align(androidx.compose.ui.Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = if (selectedTab != null) 78.dp else 12.dp),
+                .padding(
+                    bottom = if (selectedTab != null && !io.qwenpaw.node.ui.common.WebViewFullscreen.active) {
+                        78.dp
+                    } else {
+                        12.dp
+                    },
+                ),
         )
     }
     }

@@ -16,17 +16,21 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,9 +44,13 @@ import io.qwenpaw.node.data.isSameOriginUrl
 import io.qwenpaw.node.data.remote.BasicAuth
 import io.qwenpaw.node.data.resolvePawAppTargetUrl
 import io.qwenpaw.node.ui.common.WebViewErrorPane
+import io.qwenpaw.node.ui.common.WebViewFullscreenBall
+import io.qwenpaw.node.ui.common.WebViewFullscreenEffect
 import io.qwenpaw.node.ui.common.WebViewLoadState
 import io.qwenpaw.node.ui.common.WebViewMoreButton
+import io.qwenpaw.node.ui.common.WebViewMoreSheet
 import io.qwenpaw.node.ui.common.WebViewProgressBar
+import io.qwenpaw.node.ui.common.WebViewZoom
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.design.QwenTopBar
 import kotlinx.serialization.builtins.serializer
@@ -104,6 +112,9 @@ fun PawAppHostScreen(
     var currentUrl by remember { mutableStateOf(targetUrl) }
     var reloadNonce by remember { mutableIntStateOf(0) }
     var generation by remember { mutableIntStateOf(0) }
+    var zoomPercent by rememberSaveable { mutableIntStateOf(WebViewZoom.DEFAULT) }
+    var fullscreen by rememberSaveable { mutableStateOf(false) }
+    var moreOpen by remember { mutableStateOf(false) }
     val resolutionNote = listOfNotNull(startupFailure, serverError).firstOrNull { it.isNotBlank() }
     val shareUrl = currentUrl.takeIf {
         it != bootUrl && isSameOriginUrl(it, baseUrl)
@@ -116,27 +127,37 @@ fun PawAppHostScreen(
         reloadNonce += 1
     }
 
+    WebViewFullscreenEffect(fullscreen)
+
+    LaunchedEffect(zoomPercent) {
+        webView?.evaluateJavascript(WebViewZoom.injectJs(zoomPercent), null)
+    }
+
     BackHandler(enabled = webView?.canGoBack() == true) {
         webView?.goBack()
     }
 
+    // 全屏时返回键先退出全屏；Compose 中后声明的 BackHandler 优先。
+    BackHandler(enabled = fullscreen) {
+        fullscreen = false
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = pageContentInsets(),
+        contentWindowInsets = if (fullscreen) WindowInsets.ime else pageContentInsets(),
         topBar = {
-            QwenTopBar(
-                title = appName.ifBlank { appId },
-                onBack = {
-                    if (webView?.canGoBack() == true) webView?.goBack() else onBack()
-                },
-                actions = {
-                    WebViewMoreButton(
-                        currentUrl = shareUrl,
-                        onRefresh = ::reload,
-                        onOpenBrowser = { url -> onOpenBrowser(url) },
-                    )
-                },
-            )
+            if (!fullscreen) {
+                QwenTopBar(
+                    title = appName.ifBlank { appId },
+                    onBack = {
+                        if (webView?.canGoBack() == true) webView?.goBack() else onBack()
+                    },
+                    actions = {
+                        WebViewMoreButton(onClick = { moreOpen = true })
+                    },
+                )
+            }
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -186,6 +207,7 @@ fun PawAppHostScreen(
 
                                         override fun onPageFinished(view: WebView, url: String?) {
                                             super.onPageFinished(view, url)
+                                            view.evaluateJavascript(WebViewZoom.injectJs(zoomPercent), null)
                                             val pageGeneration = generation
                                             if (!token.isNullOrBlank() && !tokenInjected &&
                                                 isSameOriginUrl(url, baseUrl)
@@ -359,6 +381,22 @@ fun PawAppHostScreen(
                 }
             }
         }
+    }
+
+    if (fullscreen) {
+        WebViewFullscreenBall(onTap = { moreOpen = true })
+    }
+    WebViewMoreSheet(
+        open = moreOpen,
+        onDismiss = { moreOpen = false },
+        currentUrl = shareUrl,
+        onRefresh = ::reload,
+        onOpenBrowser = { url -> onOpenBrowser(url) },
+        zoomPercent = zoomPercent,
+        onZoomPercent = { zoomPercent = it },
+        fullscreen = fullscreen,
+        onToggleFullscreen = { fullscreen = !fullscreen },
+    )
     }
 
     DisposableEffect(webView) {

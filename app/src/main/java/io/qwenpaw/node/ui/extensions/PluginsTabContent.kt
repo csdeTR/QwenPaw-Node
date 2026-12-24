@@ -40,6 +40,8 @@ import io.qwenpaw.node.data.model.localizedCategory
 import io.qwenpaw.node.data.model.localizedDescription
 import io.qwenpaw.node.data.model.pickLocalized
 import io.qwenpaw.node.localplugin.index.compareVersions
+import io.qwenpaw.node.ui.common.DestructiveActionDialog
+import io.qwenpaw.node.ui.design.QwenActionChip
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenChip
 import io.qwenpaw.node.ui.design.QwenDropdownField
@@ -87,8 +89,6 @@ internal fun PluginsTabContent(
     onInstallMarket: (PluginMarketEntryDto) -> Unit,
     onManage: (String) -> Unit,
     onSetEnabled: (String, Boolean) -> Unit,
-    onUninstall: (String) -> Unit,
-    onRepair: (String) -> Unit,
     onUpdateAll: () -> Unit,
     onRefresh: () -> Unit,
     onInstallFile: () -> Unit,
@@ -120,8 +120,6 @@ internal fun PluginsTabContent(
                 onQuery = onInstalledQuery,
                 onManage = onManage,
                 onSetEnabled = onSetEnabled,
-                onUninstall = onUninstall,
-                onRepair = onRepair,
                 onUpdateAll = onUpdateAll,
                 onRefresh = onRefresh,
                 onInstallFile = onInstallFile,
@@ -163,13 +161,37 @@ private fun InstalledPlugins(
     onQuery: (String) -> Unit,
     onManage: (String) -> Unit,
     onSetEnabled: (String, Boolean) -> Unit,
-    onUninstall: (String) -> Unit,
-    onRepair: (String) -> Unit,
     onUpdateAll: () -> Unit,
     onRefresh: () -> Unit,
     onInstallFile: () -> Unit,
     onInstallUrl: () -> Unit,
 ) {
+    var pendingToggle by remember { mutableStateOf<Pair<PluginListItemDto, Boolean>?>(null) }
+    pendingToggle?.let { (plugin, enable) ->
+        DestructiveActionDialog(
+            title = stringResource(
+                if (enable) R.string.extensions_plugins_confirm_enable_title
+                else R.string.extensions_plugins_confirm_disable_title,
+            ),
+            message = stringResource(
+                if (enable) R.string.extensions_plugins_confirm_enable_message
+                else R.string.extensions_plugins_confirm_disable_message,
+                plugin.name.ifBlank { plugin.id },
+            ),
+            impacts = emptyList(),
+            confirmLabel = stringResource(
+                if (enable) R.string.extensions_plugins_action_enable
+                else R.string.extensions_plugins_action_disable,
+            ),
+            undoable = false,
+            confirmDanger = false,
+            onConfirm = {
+                pendingToggle = null
+                onSetEnabled(plugin.id, enable)
+            },
+            onDismiss = { pendingToggle = null },
+        )
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = onInstallFile) { Text(stringResource(R.string.extensions_plugins_install_file)) }
         TextButton(onClick = onInstallUrl) { Text(stringResource(R.string.extensions_plugins_install_url)) }
@@ -221,9 +243,7 @@ private fun InstalledPlugins(
                     busy = state.pluginBusyId == plugin.id,
                     onClick = { onShowDetail(detail) },
                     onManage = { onManage(plugin.id) },
-                    onSetEnabled = { onSetEnabled(plugin.id, it) },
-                    onUninstall = { onUninstall(plugin.id) },
-                    onRepair = { onRepair(plugin.id) },
+                    onRequestToggle = { pendingToggle = plugin to !plugin.enabled },
                 )
             }
         } else {
@@ -236,9 +256,7 @@ private fun InstalledPlugins(
                         busy = state.pluginBusyId == plugin.id,
                         onClick = { onShowDetail(detail) },
                         onManage = { onManage(plugin.id) },
-                        onSetEnabled = { onSetEnabled(plugin.id, it) },
-                        onUninstall = { onUninstall(plugin.id) },
-                        onRepair = { onRepair(plugin.id) },
+                        onRequestToggle = { pendingToggle = plugin to !plugin.enabled },
                     )
                     if (index != plugins.lastIndex) {
                         io.qwenpaw.node.ui.design.QwenDivider()
@@ -250,15 +268,29 @@ private fun InstalledPlugins(
 }
 
 @Composable
+private fun PluginStatusChip(plugin: PluginListItemDto, busy: Boolean, onClick: () -> Unit) {
+    AssistChip(
+        onClick = { if (!busy) onClick() },
+        enabled = !busy,
+        label = {
+            Text(
+                stringResource(
+                    if (plugin.enabled) R.string.extensions_plugins_status_enabled
+                    else R.string.extensions_plugins_status_disabled,
+                ),
+            )
+        },
+    )
+}
+
+@Composable
 private fun InstalledPluginCard(
     plugin: PluginListItemDto,
     description: String,
     busy: Boolean,
     onClick: () -> Unit,
     onManage: () -> Unit,
-    onSetEnabled: (Boolean) -> Unit,
-    onUninstall: () -> Unit,
-    onRepair: () -> Unit,
+    onRequestToggle: () -> Unit,
 ) {
     QwenCard(onClick = onClick) {
         Column(
@@ -271,17 +303,7 @@ private fun InstalledPluginCard(
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.weight(1f),
                 )
-                AssistChip(
-                    onClick = {},
-                    label = {
-                        Text(
-                            stringResource(
-                                if (plugin.enabled) R.string.extensions_plugins_status_enabled
-                                else R.string.extensions_plugins_status_disabled,
-                            ),
-                        )
-                    },
-                )
+                PluginStatusChip(plugin = plugin, busy = busy, onClick = onRequestToggle)
             }
             if (description.isNotBlank()) {
                 Text(
@@ -297,19 +319,10 @@ private fun InstalledPluginCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(enabled = !busy, onClick = { onSetEnabled(!plugin.enabled) }) {
-                    Text(
-                        stringResource(
-                            if (plugin.enabled) R.string.extensions_plugins_action_disable
-                            else R.string.extensions_plugins_action_enable,
-                        ),
-                    )
-                }
-                TextButton(onClick = onManage) { Text(stringResource(R.string.extensions_plugins_action_manage)) }
-                TextButton(enabled = !busy, onClick = onRepair) { Text(stringResource(R.string.extensions_plugins_action_repair)) }
-                TextButton(enabled = !busy, onClick = onUninstall) { Text(stringResource(R.string.extensions_plugins_action_uninstall)) }
-            }
+            QwenActionChip(
+                text = stringResource(R.string.extensions_plugins_action_manage),
+                onClick = onManage,
+            )
         }
     }
 }
@@ -321,9 +334,7 @@ private fun InstalledPluginLine(
     busy: Boolean,
     onClick: () -> Unit,
     onManage: () -> Unit,
-    onSetEnabled: (Boolean) -> Unit,
-    onUninstall: () -> Unit,
-    onRepair: () -> Unit,
+    onRequestToggle: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
@@ -348,17 +359,12 @@ private fun InstalledPluginLine(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        TextButton(enabled = !busy, onClick = { onSetEnabled(!plugin.enabled) }) {
-            Text(
-                stringResource(
-                    if (plugin.enabled) R.string.extensions_plugins_action_disable
-                    else R.string.extensions_plugins_action_enable,
-                ),
-            )
-        }
-        TextButton(onClick = onManage) { Text(stringResource(R.string.extensions_plugins_action_manage)) }
-        TextButton(onClick = onUninstall) { Text(stringResource(R.string.extensions_plugins_action_uninstall)) }
-        TextButton(onClick = onRepair) { Text(stringResource(R.string.extensions_plugins_action_repair)) }
+        PluginStatusChip(plugin = plugin, busy = busy, onClick = onRequestToggle)
+        QwenActionChip(
+            text = stringResource(R.string.extensions_plugins_action_manage),
+            onClick = onManage,
+            modifier = Modifier.padding(start = 8.dp),
+        )
     }
 }
 
@@ -408,6 +414,9 @@ private fun OfficialPlugins(
                 OfficialPluginGroup(
                     versions = versions.sortedWith { a, b -> compareVersions(b.version, a.version) },
                     languageTag = languageTag,
+                    installedPlugin = state.installedPlugins.firstOrNull {
+                        it.id == pluginId || it.marketId == pluginId
+                    },
                     onInstall = onInstall,
                     onManage = { onManage(pluginId) },
                     onShowDetail = onShowDetail,
@@ -421,6 +430,7 @@ private fun OfficialPlugins(
 private fun OfficialPluginGroup(
     versions: List<PluginCatalogEntryDto>,
     languageTag: String,
+    installedPlugin: PluginListItemDto?,
     onInstall: (PluginCatalogEntryDto) -> Unit,
     onManage: () -> Unit,
     onShowDetail: (ExtensionDetailUi) -> Unit,
@@ -430,7 +440,7 @@ private fun OfficialPluginGroup(
     var selectedVersion by remember(versions) {
         mutableStateOf(versions.firstOrNull { it.upgradeAvailable } ?: versions.first())
     }
-    val detail = catalogPluginDetail(selectedVersion, languageTag)
+    val detail = catalogPluginDetail(selectedVersion, languageTag, installedPlugin)
     QwenCard(onClick = { onShowDetail(detail) }) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -571,7 +581,7 @@ private fun MarketPlugins(
         else -> {
             state.pluginResults.forEach { entry ->
                 val installed = installedForMarketEntry(state.installedPlugins, entry)
-                val detail = marketPluginDetail(entry, languageTag)
+                val detail = marketPluginDetail(entry, languageTag, installed)
                 MarketEntryCard(
                     entry = entry,
                     languageTag = languageTag,
@@ -638,10 +648,17 @@ private fun installedPluginDetail(
     ),
     platformUrl = buildPlatformPluginDetailUrl(plugin.installationOrigin)
         ?: buildPlatformPluginDetailUrlFromId(plugin.marketId),
+    kind = ExtensionKind.PLUGIN,
+    id = plugin.id,
+    enabled = plugin.enabled,
 )
 
 @Composable
-private fun catalogPluginDetail(entry: PluginCatalogEntryDto, languageTag: String): ExtensionDetailUi =
+private fun catalogPluginDetail(
+    entry: PluginCatalogEntryDto,
+    languageTag: String,
+    installed: PluginListItemDto?,
+): ExtensionDetailUi =
     ExtensionDetailUi(
         title = entry.name.ifBlank { entry.pluginId },
         subtitle = listOf(entry.version, entry.author, entry.kind).filter { it.isNotBlank() }.joinToString("，"),
@@ -653,10 +670,17 @@ private fun catalogPluginDetail(entry: PluginCatalogEntryDto, languageTag: Strin
             stringResource(R.string.extensions_detail_type) to entry.kind,
         ),
         platformUrl = buildCatalogDetailUrl(entry),
+        kind = installed?.let { ExtensionKind.PLUGIN },
+        id = installed?.id,
+        enabled = installed?.enabled,
     )
 
 @Composable
-private fun marketPluginDetail(entry: PluginMarketEntryDto, languageTag: String): ExtensionDetailUi =
+private fun marketPluginDetail(
+    entry: PluginMarketEntryDto,
+    languageTag: String,
+    installed: PluginListItemDto?,
+): ExtensionDetailUi =
     ExtensionDetailUi(
         title = entry.displayName.ifBlank { entry.id },
         subtitle = listOf(entry.developer.ifBlank { entry.owner }, entry.version)
@@ -669,6 +693,9 @@ private fun marketPluginDetail(entry: PluginMarketEntryDto, languageTag: String)
             stringResource(R.string.extensions_detail_source) to entry.id,
         ),
         platformUrl = buildMarketDetailUrl(entry),
+        kind = installed?.let { ExtensionKind.PLUGIN },
+        id = installed?.id,
+        enabled = installed?.enabled,
     )
 
 @Composable

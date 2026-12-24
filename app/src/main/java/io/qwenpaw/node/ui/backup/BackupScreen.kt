@@ -59,6 +59,7 @@ import io.qwenpaw.node.ui.TimeLabels
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.design.QwenCard
+import io.qwenpaw.node.ui.design.QwenActionChip
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSearchField
 import io.qwenpaw.node.ui.design.QwenSectionHeader
@@ -603,26 +604,30 @@ private fun BackupRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row {
-                TextButton(onClick = onRestore) { Text(stringResource(R.string.backup_restore)) }
-                TextButton(onClick = onExport, enabled = state.exportId == null) {
-                    Text(stringResource(R.string.backup_export))
-                }
-                TextButton(onClick = onDetail, enabled = state.detailLoadingId != backup.id) {
-                    Text(
-                        if (state.detailLoadingId == backup.id) {
-                            stringResource(R.string.backup_detail_loading)
-                        } else {
-                            stringResource(R.string.backup_detail)
-                        },
-                    )
-                }
-                TextButton(onClick = onDelete) {
-                    Text(
-                        stringResource(R.string.action_delete),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                QwenActionChip(text = stringResource(R.string.backup_restore), onClick = onRestore)
+                QwenActionChip(
+                    text = stringResource(R.string.backup_export),
+                    onClick = onExport,
+                    enabled = state.exportId == null,
+                )
+                QwenActionChip(
+                    text = if (state.detailLoadingId == backup.id) {
+                        stringResource(R.string.backup_detail_loading)
+                    } else {
+                        stringResource(R.string.backup_detail)
+                    },
+                    onClick = onDetail,
+                    enabled = state.detailLoadingId != backup.id,
+                )
+                QwenActionChip(
+                    text = stringResource(R.string.action_delete),
+                    onClick = onDelete,
+                    danger = true,
+                )
             }
         }
     }

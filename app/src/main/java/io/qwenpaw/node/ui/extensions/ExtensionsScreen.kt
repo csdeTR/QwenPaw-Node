@@ -220,8 +220,6 @@ fun ExtensionsScreen(
                     onInstallMarket = onInstallMarketPlugin,
                     onManage = onManagePlugin,
                     onSetEnabled = onSetPluginEnabled,
-                    onUninstall = { pendingPluginUninstall = it },
-                    onRepair = onRepairPlugin,
                     onUpdateAll = onUpdateAllPlugins,
                     onRefresh = onRefreshPlugins,
                     onInstallFile = { pluginFileLauncher.launch("application/zip") },
@@ -249,6 +247,11 @@ fun ExtensionsScreen(
         detail = detail,
         onDismiss = { detail = null },
         onOpenDetails = openPlatform,
+        onOpenApp = onOpenPawApp,
+        onManagePlugin = onManagePlugin,
+        onSetPluginEnabled = onSetPluginEnabled,
+        onRequestUninstallPlugin = { pendingPluginUninstall = it },
+        onRepairPlugin = onRepairPlugin,
     )
 
     if (pluginUrlDialog) {

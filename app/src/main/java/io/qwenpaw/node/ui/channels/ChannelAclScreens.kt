@@ -53,6 +53,7 @@ import io.qwenpaw.node.ui.acl.AclUiState
 import io.qwenpaw.node.ui.chat.OptionDialog
 import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.design.QwenDivider
+import io.qwenpaw.node.ui.design.QwenActionChip
 import io.qwenpaw.node.ui.design.QwenEmptyState
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSegment
@@ -492,10 +493,10 @@ private fun PendingStackedRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row {
-                TextButton(onClick = onApprove) { Text(stringResource(R.string.acl_action_approve)) }
-                TextButton(onClick = onDeny) { Text(stringResource(R.string.acl_action_deny)) }
-                TextButton(onClick = onRemark) { Text(stringResource(R.string.acl_action_remark)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QwenActionChip(text = stringResource(R.string.acl_action_approve), onClick = onApprove)
+                QwenActionChip(text = stringResource(R.string.acl_action_deny), onClick = onDeny, danger = true)
+                QwenActionChip(text = stringResource(R.string.acl_action_remark), onClick = onRemark)
             }
         }
     }
@@ -763,8 +764,13 @@ private fun AccessStackedRow(
                 )
             }
         }
-        TextButton(onClick = onEdit) { Text(stringResource(R.string.acl_action_edit)) }
-        TextButton(onClick = onRemove) { Text(stringResource(R.string.acl_action_remove)) }
+        QwenActionChip(text = stringResource(R.string.acl_action_edit), onClick = onEdit)
+        QwenActionChip(
+            text = stringResource(R.string.acl_action_remove),
+            onClick = onRemove,
+            danger = true,
+            modifier = Modifier.padding(start = 8.dp),
+        )
     }
 }
 

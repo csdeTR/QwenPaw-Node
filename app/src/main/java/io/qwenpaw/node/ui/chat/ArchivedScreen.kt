@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.model.ChatSpecDto
 import io.qwenpaw.node.ui.design.QwenBatchBar
+import io.qwenpaw.node.ui.design.QwenActionChip
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -323,10 +324,17 @@ private fun ArchivedRow(
             // 多选模式下隐藏单行按钮：批量操作条已经覆盖同样的动作，
             // 两套入口并存时用户很容易点错对象。
             if (!selecting) {
-                TextButton(onClick = onUnarchive) {
-                    Text(stringResource(R.string.chatarchive_restore))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QwenActionChip(
+                        text = stringResource(R.string.chatarchive_restore),
+                        onClick = onUnarchive,
+                    )
+                    QwenActionChip(
+                        text = stringResource(R.string.action_delete),
+                        onClick = onDelete,
+                        danger = true,
+                    )
                 }
-                TextButton(onClick = onDelete) { Text(stringResource(R.string.action_delete)) }
             }
         }
         Box(

@@ -69,6 +69,7 @@ import io.qwenpaw.node.ui.design.CollapsibleHeader
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
+import io.qwenpaw.node.ui.design.QwenActionChip
 import io.qwenpaw.node.ui.design.QwenTextAction
 import io.qwenpaw.node.ui.settings.SwitchRow
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -662,24 +663,24 @@ private fun AgentCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     if (!isDefault) {
-                        QwenTextAction(
-                            label = if (agent.pinned) {
+                        QwenActionChip(
+                            text = if (agent.pinned) {
                                 stringResource(R.string.agents_action_unpin)
                             } else {
                                 stringResource(R.string.agents_action_pin)
                             },
                             onClick = { onSetPinned(!agent.pinned) },
                         )
-                        QwenTextAction(
-                            label = stringResource(R.string.agents_action_move_up),
+                        QwenActionChip(
+                            text = stringResource(R.string.agents_action_move_up),
                             onClick = onMoveUp,
                         )
-                        QwenTextAction(
-                            label = stringResource(R.string.agents_action_move_down),
+                        QwenActionChip(
+                            text = stringResource(R.string.agents_action_move_down),
                             onClick = onMoveDown,
                         )
-                        QwenTextAction(
-                            label = if (agent.enabled) {
+                        QwenActionChip(
+                            text = if (agent.enabled) {
                                 stringResource(R.string.agents_action_disable)
                             } else {
                                 stringResource(R.string.agents_label_enabled)

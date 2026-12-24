@@ -43,6 +43,7 @@ import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenEmptyState
 import io.qwenpaw.node.ui.design.QwenGroupCard
+import io.qwenpaw.node.ui.design.QwenActionChip
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenSwitchRow
@@ -298,8 +299,8 @@ private fun InstalledPluginItem(
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (updateVersion != null) {
-                QwenTextAction(
-                    label = stringResource(R.string.local_plugin_action_update),
+                QwenActionChip(
+                    text = stringResource(R.string.local_plugin_action_update),
                     onClick = onUpdate,
                 )
                 Text(
@@ -309,8 +310,15 @@ private fun InstalledPluginItem(
                 )
             }
             Spacer(Modifier.weight(1f))
-            QwenTextAction(label = stringResource(R.string.local_plugin_action_details), onClick = onDetails)
-            QwenTextAction(label = stringResource(R.string.local_plugin_action_uninstall), onClick = onUninstall)
+            QwenActionChip(
+                text = stringResource(R.string.local_plugin_action_details),
+                onClick = onDetails,
+            )
+            QwenActionChip(
+                text = stringResource(R.string.local_plugin_action_uninstall),
+                onClick = onUninstall,
+                danger = true,
+            )
         }
     }
 }
@@ -342,12 +350,12 @@ private fun PluginDetailsDialog(
                 }
                 DetailLine(stringResource(R.string.local_plugin_detail_data), formatBytes(dataSize))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QwenTextAction(
-                        label = stringResource(R.string.local_plugin_data_upload),
+                    QwenActionChip(
+                        text = stringResource(R.string.local_plugin_data_upload),
                         onClick = onUploadData,
                     )
-                    QwenTextAction(
-                        label = stringResource(R.string.local_plugin_data_download),
+                    QwenActionChip(
+                        text = stringResource(R.string.local_plugin_data_download),
                         onClick = onDownloadData,
                     )
                 }

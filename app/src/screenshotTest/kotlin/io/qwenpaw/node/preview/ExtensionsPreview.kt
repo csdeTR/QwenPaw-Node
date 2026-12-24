@@ -16,6 +16,7 @@ import io.qwenpaw.node.ui.apps.AppCenterUiState
 import io.qwenpaw.node.ui.extensions.AppsTab
 import io.qwenpaw.node.ui.extensions.ExtensionDetailDialog
 import io.qwenpaw.node.ui.extensions.ExtensionDetailUi
+import io.qwenpaw.node.ui.extensions.ExtensionKind
 import io.qwenpaw.node.ui.extensions.ExtensionsScreen
 import io.qwenpaw.node.ui.extensions.ExtensionsTab
 import io.qwenpaw.node.ui.extensions.PluginsTab
@@ -135,6 +136,79 @@ private fun previewSkillState() = MarketUiState(
     ),
 )
 
+private fun previewInstalledPluginState() = MarketUiState(
+    pluginsTab = PluginsTab.INSTALLED,
+    installedPlugins = listOf(
+        PluginListItemDto(
+            id = "qwenpaw-mermaid",
+            name = "Mermaid Preview",
+            version = "1.3.0",
+            description = "Render Mermaid diagrams from chat code blocks.",
+            author = "QwenPaw",
+            enabled = true,
+        ),
+        PluginListItemDto(
+            id = "qwenpaw-weather",
+            name = "Weather Briefing",
+            version = "0.6.2",
+            description = "Adds a weather summary command.",
+            author = "QwenPaw",
+            enabled = false,
+        ),
+    ),
+)
+
+@PreviewTest
+@Preview(name = "Extensions installed plugins 360", widthDp = 360, heightDp = 900, showBackground = true)
+@Composable
+fun ExtensionsInstalledPluginsPreview() {
+    ExtensionsPreviewShell {
+        ExtensionsScreen(
+            marketState = previewInstalledPluginState(),
+            appState = AppCenterUiState(loaded = true),
+            serverVersion = "2.3.1",
+            initialTab = ExtensionsTab.PLUGINS,
+            onBack = {},
+            onEnsureMarketLoaded = {},
+            onSetMarketTab = {},
+            onQuery = {},
+            onCategory = {},
+            onSearch = {},
+            onPluginQuery = {},
+            onSearchPlugins = {},
+            onOpenResult = { _, _, _ -> },
+            onInstallPluginFile = {},
+            onInstallPluginUrl = {},
+            onForcePluginInstall = {},
+            onDismissPluginInstall = {},
+            onImportSkill = {},
+            onCancelHubInstall = {},
+            onDismissHubInstall = {},
+            onDismissNotice = {},
+            onStopHubPolling = {},
+            onConsumePrefill = {},
+            onManagePlugin = {},
+            onOpenDependency = {},
+            onDismissDependency = {},
+            onRefreshPlugins = {},
+            onAppsSetTab = {},
+            onAppsQuery = {},
+            onSearchOfficialApps = {},
+            onSearchAppMarket = {},
+            onAppsCategory = {},
+            onAppsMarketFilter = {},
+            onAppsMarketSort = {},
+            onLoadMoreApps = {},
+            onOpenPawApp = {},
+            onInstallApp = {},
+            onRequestUninstallApp = {},
+            onConfirmUninstallApp = {},
+            onDismissUninstallApp = {},
+            onDismissAppNotice = {},
+        )
+    }
+}
+
 @PreviewTest
 @Preview(name = "Extensions apps 360", widthDp = 360, heightDp = 900, showBackground = true)
 @Composable
@@ -204,6 +278,9 @@ fun ExtensionDetailPreview() {
                     "来源" to "@qwenpaw/mermaid",
                 ),
                 platformUrl = "https://platform.agentscope.io/plugins/mermaid",
+                kind = ExtensionKind.PLUGIN,
+                id = "qwenpaw-mermaid",
+                enabled = true,
             ),
             onDismiss = {},
             onOpenDetails = {},
