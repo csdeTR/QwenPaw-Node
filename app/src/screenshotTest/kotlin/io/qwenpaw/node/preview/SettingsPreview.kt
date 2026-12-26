@@ -45,6 +45,7 @@ private fun SettingsShell(
     initialDiagnosticsOpen: Boolean = false,
     pagePadding: Int = 16,
     cardRadius: Int = 16,
+    scanning: Boolean = false,
 ) {
     val resources = LocalContext.current.resources
     Texts.installResolver { id, args ->
@@ -87,6 +88,7 @@ private fun SettingsShell(
             initialAddMode = initialAddMode,
             initialEditing = initialEditing,
             initialDiagnosticsOpen = initialDiagnosticsOpen,
+            scanning = scanning,
         )
     }
 }
@@ -282,6 +284,13 @@ fun SettingsAddFormPreview() {
 @Composable
 fun SettingsAddWizardPreview() {
     SettingsShell(initialAdding = true, initialAddMode = AddMode.WIZARD)
+}
+
+@PreviewTest
+@Preview(name = "Settings add scan waiting 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun SettingsAddScanWaitingPreview() {
+    SettingsShell(initialAdding = true, initialAddMode = AddMode.SCAN, scanning = true)
 }
 
 @PreviewTest

@@ -48,7 +48,7 @@ class PluginSourceStoreTest {
     fun `official source has fixed id`() {
         val source = officialSource("https://example.com/plugins/index.json")
         assertEquals(OFFICIAL_SOURCE_ID, source.id)
-        assertEquals("QP Node", source.title)
+        assertEquals("QwenPaw Node", source.title)
         assertTrue(source.official)
         assertTrue(source.enabled)
     }
@@ -62,5 +62,39 @@ class PluginSourceStoreTest {
         assertFalse(isValidSourceUrl("content://x/y"))
         assertFalse(isValidSourceUrl("example.com/index.json"))
         assertFalse(isValidSourceUrl(""))
+    }
+
+    @Test
+    fun `ensure official migrates legacy title and keeps sort and added time`() {
+        val prefs = io.qwenpaw.node.data.terminal.FakeSharedPreferences()
+        val user = PluginSource(
+            id = "user-1",
+            title = "私有市场",
+            url = "https://example.com/user.json",
+            enabled = true,
+            sort = 0,
+            addedAt = 123L,
+        )
+        val legacy = PluginSource(
+            id = OFFICIAL_SOURCE_ID,
+            title = "QP Node",
+            url = "https://example.com/old.json",
+            enabled = true,
+            sort = 1,
+            addedAt = 456L,
+            official = true,
+        )
+        prefs.edit().putString("plugin_sources_json", PluginSourceCodec.encode(listOf(user, legacy))).commit()
+        val store = io.qwenpaw.node.localplugin.index.PluginSourceStore(prefs, now = { 999L })
+
+        val sources = store.ensureOfficial(officialSource("https://example.com/plugins/index.json"))
+
+        val migrated = sources.single { it.id == OFFICIAL_SOURCE_ID }
+        assertEquals("QwenPaw Node", migrated.title)
+        assertEquals("https://example.com/plugins/index.json", migrated.url)
+        assertEquals(1, migrated.sort)
+        assertEquals(456L, migrated.addedAt)
+        assertTrue(migrated.official)
+        assertEquals("私有市场", sources.single { it.id == "user-1" }.title)
     }
 }

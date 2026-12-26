@@ -653,7 +653,6 @@ fun InstanceForm(
     // 名称属于「这个实例叫什么」，别名属于「这条地址叫什么」。
             io.qwenpaw.node.ui.design.QwenFieldHeader(
                 label = stringResource(R.string.connect_server_name),
-                hint = stringResource(R.string.connect_optional),
             )
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(
@@ -1323,6 +1322,9 @@ fun ConnectScreen(
     ) -> List<AgentDto> = { _, _, _ -> emptyList() },
     /** 扫码页是否打开；用于取消后回到入口选择。 */
     scanning: Boolean = false,
+    /** 扫码弹窗里选了「交互式添加」；由宿主置位，本页消费。 */
+    goInteractive: Boolean = false,
+    onConsumeGoInteractive: () -> Unit = {},
     /** 为 SSH 隧道条目临时启动隧道，返回「地址 id → 本地 URL」。 */
     onEnsureTunnels: suspend (
         instanceId: String,
@@ -1336,6 +1338,11 @@ fun ConnectScreen(
     }
     var bridgeNoticeOpen by rememberSaveable { mutableStateOf(false) }
     val confirmBrowser = io.qwenpaw.node.ui.common.rememberBrowserConfirm()
+    androidx.compose.runtime.LaunchedEffect(goInteractive) {
+        if (!goInteractive) return@LaunchedEffect
+        entryStage = io.qwenpaw.node.ui.settings.ConnectEntryStage.WIZARD
+        onConsumeGoInteractive()
+    }
     // 扫到码先切到向导，再让向导消费配对码；取消扫码则回选择页。
     LaunchedEffect(scanning, scannedPair) {
         entryStage = nextEntryStage(
@@ -1359,31 +1366,36 @@ fun ConnectScreen(
             )
             .padding(horizontal = 16.dp),
     ) {
-        Image(
-            painter = painterResource(R.mipmap.ic_launcher),
-            contentDescription = "QwenPaw Node",
-            modifier = Modifier
-                .padding(top = 8.dp)
-                .size(72.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .align(Alignment.CenterHorizontally),
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = stringResource(R.string.connect_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = stringResource(R.string.connect_subtitle),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        )
-        Spacer(Modifier.height(8.dp))
+        // 图标与标题只属于入口选择页；进入交互式填写后整块让位给表单，
+        // 否则第一步的输入框会被压到屏幕下半部分。
+        val onChooser = entryStage != io.qwenpaw.node.ui.settings.ConnectEntryStage.WIZARD
+        if (onChooser) {
+            Image(
+                painter = painterResource(R.mipmap.ic_launcher),
+                contentDescription = "QwenPaw Node",
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .align(Alignment.CenterHorizontally),
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.connect_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.connect_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+            Spacer(Modifier.height(8.dp))
+        }
 
         when (entryStage) {
             io.qwenpaw.node.ui.settings.ConnectEntryStage.CHOOSER,
@@ -1463,50 +1475,12 @@ fun ConnectScreen(
         }
 
         if (bridgeNoticeOpen) {
-            AlertDialog(
-                onDismissRequest = { bridgeNoticeOpen = false },
-                title = {
-                    Text(
-                        text = stringResource(R.string.wizard_scan_bridge_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                },
-                text = {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.wizard_scan_bridge_body),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.wizard_scan_bridge_repo),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    confirmBrowser(io.qwenpaw.node.BuildConfig.BRIDGE_REPO_URL)
-                                }
-                                .padding(horizontal = 4.dp, vertical = 4.dp),
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            bridgeNoticeOpen = false
-                            entryStage =
-                                io.qwenpaw.node.ui.settings.ConnectEntryStage.SCANNING
-                            onOpenScanner?.invoke()
-                        },
-                    ) { Text(stringResource(R.string.connect_scan_continue)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { bridgeNoticeOpen = false }) {
-                        Text(stringResource(R.string.connect_scan_cancel))
-                    }
+            BridgeScanDialog(
+                onDismiss = { bridgeNoticeOpen = false },
+                onContinue = {
+                    bridgeNoticeOpen = false
+                    entryStage = io.qwenpaw.node.ui.settings.ConnectEntryStage.SCANNING
+                    onOpenScanner?.invoke()
                 },
             )
         }

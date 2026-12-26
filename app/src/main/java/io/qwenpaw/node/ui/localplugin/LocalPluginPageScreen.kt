@@ -55,6 +55,7 @@ import io.qwenpaw.node.localplugin.runtime.PluginPayloadHolder
 import io.qwenpaw.node.localplugin.store.PluginDataStore
 import io.qwenpaw.node.localplugin.store.PluginStore
 import io.qwenpaw.node.ui.common.WebViewErrorPane
+import io.qwenpaw.node.ui.common.WebViewBackGuard
 import io.qwenpaw.node.ui.common.WebViewFullscreenBall
 import io.qwenpaw.node.ui.common.WebViewFullscreenEffect
 import io.qwenpaw.node.ui.common.WebViewLoadState
@@ -164,6 +165,7 @@ fun LocalPluginPageScreen(
     var zoomPercent by rememberSaveable { mutableIntStateOf(WebViewZoom.DEFAULT) }
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
+    val backGuard = remember { WebViewBackGuard() }
 
     fun reload() {
         loadState = WebViewLoadState()
@@ -188,10 +190,23 @@ fun LocalPluginPageScreen(
         webView?.evaluateJavascript(WebViewZoom.injectJs(zoomPercent), null)
     }
 
-    BackHandler {
+    // 返回先走页面历史；多次返回仍停在同一地址时提示可用「强制退出」。
+    fun pressBack() {
         val view = webView
-        if (view?.canGoBack() == true) view.goBack() else onBack()
+        if (view?.canGoBack() == true) {
+            val before = view.url
+            view.goBack()
+            view.postDelayed({
+                if (view.url == before && backGuard.record(android.os.SystemClock.elapsedRealtime())) {
+                    Toast.makeText(context, R.string.webview_force_exit_hint, Toast.LENGTH_SHORT).show()
+                }
+            }, 600)
+        } else {
+            onBack()
+        }
     }
+
+    BackHandler { pressBack() }
 
     // 全屏时返回键先退出全屏；Compose 中后声明的 BackHandler 优先。
     BackHandler(enabled = fullscreen) {
@@ -447,6 +462,11 @@ fun LocalPluginPageScreen(
         onZoomPercent = { zoomPercent = it },
         fullscreen = fullscreen,
         onToggleFullscreen = { fullscreen = !fullscreen },
+        onForceExit = {
+            moreOpen = false
+            fullscreen = false
+            onBack()
+        },
     )
     }
 }

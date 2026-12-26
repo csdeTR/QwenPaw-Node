@@ -11,9 +11,6 @@ import io.qwenpaw.node.ui.console.ConsoleScopeScreen
 import io.qwenpaw.node.ui.apps.AppCenterScreen
 import io.qwenpaw.node.ui.apps.AppCenterUiState
 import io.qwenpaw.node.data.model.PawAppDto
-import io.qwenpaw.node.data.model.BrowserChromeStatusDto
-import io.qwenpaw.node.ui.browser.BrowserDiagnosticsScreen
-import io.qwenpaw.node.ui.browser.BrowserDiagnosticsUiState
 import io.qwenpaw.node.ui.localmodels.LocalModelsScreen
 import io.qwenpaw.node.ui.localmodels.LocalModelsUiState
 import io.qwenpaw.node.ui.plugins.DependencyUpgradeScreen
@@ -76,33 +73,6 @@ fun ConsoleHomePreview() {
             onOpenScope = {},
             onOpenLocalPlugins = {},
             onOpenAppSettings = {},
-        )
-    }
-}
-
-@PreviewTest
-@Preview(name = "Browser diagnostics 360", widthDp = 360, heightDp = 1000, showBackground = true)
-@Composable
-fun BrowserDiagnosticsPreview() {
-    PreviewShell {
-        BrowserDiagnosticsScreen(
-            state = BrowserDiagnosticsUiState(
-                loaded = true,
-                status = BrowserChromeStatusDto(
-                    connected = true,
-                    connectedSince = "2026-12-07T12:00:00",
-                    extensionVersion = "1.4.2",
-                    readinessState = "ready",
-                ),
-            ),
-            bridgeSupported = true,
-            onBack = {},
-            onEnsureLoaded = {},
-            onSelfTest = {},
-            onReadLogs = {},
-            onRepair = {},
-            onOpenMarket = {},
-            onConsumeMessage = {},
         )
     }
 }
@@ -420,6 +390,75 @@ fun PluginConfigEditPreview() {
                 config = io.qwenpaw.node.ui.plugins.PluginConfigUi(
                     draft = "{\n  \"theme\": \"light\",\n  \"maxWidth\": 900\n}",
                     savedText = "{}",
+                ),
+            ),
+            onBack = {},
+            onRefresh = {},
+            onSetEnabled = {},
+            onUnload = {},
+            onDelete = {},
+            onRepairDependencies = {},
+            onBeginConfigEdit = {},
+            onUpdateConfigDraft = {},
+            onSaveConfig = {},
+            onCancelConfigEdit = {},
+            onConfirmInterrupt = {},
+            onDismissInterrupt = {},
+            onConfirmLegacy = {},
+            onDismissLegacy = {},
+            onDismissNotice = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Plugin config loaded 360", widthDp = 360, heightDp = 900, showBackground = true)
+@Composable
+fun PluginConfigLoadedPreview() {
+    PreviewShell {
+        PluginManageScreen(
+            state = PluginManageUiState(
+                loaded = true,
+                pluginId = "qwenpaw-mermaid",
+                config = io.qwenpaw.node.ui.plugins.PluginConfigUi(
+                    draft = "{\n  \"theme\": \"light\",\n  \"maxWidth\": 900\n}",
+                    savedText = "{\n  \"theme\": \"light\",\n  \"maxWidth\": 900\n}",
+                    serverLoaded = true,
+                ),
+            ),
+            onBack = {},
+            onRefresh = {},
+            onSetEnabled = {},
+            onUnload = {},
+            onDelete = {},
+            onRepairDependencies = {},
+            onBeginConfigEdit = {},
+            onUpdateConfigDraft = {},
+            onSaveConfig = {},
+            onCancelConfigEdit = {},
+            onConfirmInterrupt = {},
+            onDismissInterrupt = {},
+            onConfirmLegacy = {},
+            onDismissLegacy = {},
+            onDismissNotice = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Plugin config empty 360", widthDp = 360, heightDp = 900, showBackground = true)
+@Composable
+fun PluginConfigEmptyPreview() {
+    PreviewShell {
+        PluginManageScreen(
+            state = PluginManageUiState(
+                loaded = true,
+                pluginId = "dingtalk",
+                config = io.qwenpaw.node.ui.plugins.PluginConfigUi(
+                    draft = "{}",
+                    savedText = "{}",
+                    serverLoaded = true,
+                    serverEmpty = true,
                 ),
             ),
             onBack = {},

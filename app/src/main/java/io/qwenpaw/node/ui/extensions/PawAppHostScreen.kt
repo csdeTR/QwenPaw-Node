@@ -3,6 +3,7 @@ package io.qwenpaw.node.ui.extensions
 import android.annotation.SuppressLint
 import android.net.http.SslError
 import android.os.Build
+import android.os.SystemClock
 import android.webkit.HttpAuthHandler
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
@@ -13,6 +14,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +45,9 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.isSameOriginUrl
 import io.qwenpaw.node.data.remote.BasicAuth
 import io.qwenpaw.node.data.resolvePawAppTargetUrl
+import io.qwenpaw.node.ui.common.WebViewBackGuard
+import io.qwenpaw.node.ui.common.WebViewCapsule
+import io.qwenpaw.node.ui.common.WebViewCapsulePrefs
 import io.qwenpaw.node.ui.common.WebViewErrorPane
 import io.qwenpaw.node.ui.common.WebViewFullscreenBall
 import io.qwenpaw.node.ui.common.WebViewFullscreenEffect
@@ -115,6 +120,12 @@ fun PawAppHostScreen(
     var zoomPercent by rememberSaveable { mutableIntStateOf(WebViewZoom.DEFAULT) }
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
+    val capsuleHost = remember(targetUrl) {
+        runCatching { android.net.Uri.parse(targetUrl).host.orEmpty() }.getOrDefault("")
+    }
+    val capsulePrefs = remember(context) { WebViewCapsulePrefs(context) }
+    var capsuleVisible by remember(capsuleHost) { mutableStateOf(capsulePrefs.visible(capsuleHost)) }
+    val backGuard = remember { WebViewBackGuard() }
     val resolutionNote = listOfNotNull(startupFailure, serverError).firstOrNull { it.isNotBlank() }
     val shareUrl = currentUrl.takeIf {
         it != bootUrl && isSameOriginUrl(it, baseUrl)
@@ -133,8 +144,28 @@ fun PawAppHostScreen(
         webView?.evaluateJavascript(WebViewZoom.injectJs(zoomPercent), null)
     }
 
+    LaunchedEffect(capsuleVisible, webView) {
+        webView?.evaluateJavascript(WebViewCapsule.injectJs(capsuleVisible), null)
+    }
+
+    // 返回先走页面历史；多次返回仍停在同一地址时提示可用「强制退出」。
+    fun pressBack() {
+        val view = webView
+        if (view?.canGoBack() == true) {
+            val before = view.url
+            view.goBack()
+            view.postDelayed({
+                if (view.url == before && backGuard.record(SystemClock.elapsedRealtime())) {
+                    Toast.makeText(context, R.string.webview_force_exit_hint, Toast.LENGTH_SHORT).show()
+                }
+            }, 600)
+        } else {
+            onBack()
+        }
+    }
+
     BackHandler(enabled = webView?.canGoBack() == true) {
-        webView?.goBack()
+        pressBack()
     }
 
     // 全屏时返回键先退出全屏；Compose 中后声明的 BackHandler 优先。
@@ -150,9 +181,7 @@ fun PawAppHostScreen(
             if (!fullscreen) {
                 QwenTopBar(
                     title = appName.ifBlank { appId },
-                    onBack = {
-                        if (webView?.canGoBack() == true) webView?.goBack() else onBack()
-                    },
+                    onBack = ::pressBack,
                     actions = {
                         WebViewMoreButton(onClick = { moreOpen = true })
                     },
@@ -208,6 +237,7 @@ fun PawAppHostScreen(
                                         override fun onPageFinished(view: WebView, url: String?) {
                                             super.onPageFinished(view, url)
                                             view.evaluateJavascript(WebViewZoom.injectJs(zoomPercent), null)
+                                            view.evaluateJavascript(WebViewCapsule.injectJs(capsuleVisible), null)
                                             val pageGeneration = generation
                                             if (!token.isNullOrBlank() && !tokenInjected &&
                                                 isSameOriginUrl(url, baseUrl)
@@ -396,6 +426,16 @@ fun PawAppHostScreen(
         onZoomPercent = { zoomPercent = it },
         fullscreen = fullscreen,
         onToggleFullscreen = { fullscreen = !fullscreen },
+        onForceExit = {
+            moreOpen = false
+            fullscreen = false
+            onBack()
+        },
+        capsuleVisible = capsuleVisible,
+        onToggleCapsule = {
+            capsuleVisible = !capsuleVisible
+            capsulePrefs.setVisible(capsuleHost, capsuleVisible)
+        },
     )
     }
 

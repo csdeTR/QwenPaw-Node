@@ -2184,7 +2184,7 @@ stdio_buffer_limit_bytes: int   # 默认 50 MB
 
 ---
 
-## 35、portability 导入与离线推送（插件 v0.3.0）
+## 35、portability 导入与事件流（插件 v0.3.0）
 
 **portability 只有导入，没有导出。** 2.2.2.post1 与 2.3.0b2 都只有 `/portability/imports/*`；客户端「导出智能体」走 0.3.2 的备份，导出成功后删除临时备份条目。
 
@@ -2204,13 +2204,13 @@ POST /api/plugins/qwenpaw-node-bridge/portability/jobs/{job_id}/cancel
 
 `ImportRun` 形状：`{job_id, agent_id, state, seq, providers:[{source,state,plan_id,sessions_total,sessions_processed,sessions_imported,selection,assets[],error}], logs[]}`；`state` 含 `scanning` / `ready` / `running` / `completed` / `completed_with_issues` / `failed` / `interrupted`。`ImportSelection` 字段：`sessions`、`memory`、`cron`、`skills`、`mcp`、`plugins`。含插件资产的导入必须显式传 `allow_plugin_execution=true`。
 
-**离线推送 channel**：插件注册 `qwenpaw_node_push`，把收件箱未读数与待审批数的上升推到 ntfy / Bark / Telegram。事件源与 `/events` 相同；启动时取一次基线，不补推历史。配置项：provider、target、token、server_url、notify_inbox、notify_approval、min_interval_seconds。令牌只写不读，日志不打印 URL 与 token。
+**离线推送已在 Bridge 1.1.0 移除。** 早期插件注册过 `qwenpaw_node_push` channel，把收件箱与待审批数的上升推到 ntfy / Bark / Telegram；该能力的职责不在配套插件范围内，`push` capability 与 channel 一并删除。客户端只有本地通知，事件源仍是 `/events` 的 SSE。
 
 **协议版本保持 1**：新增能力只追加 `capabilities`；旧客户端只按能力名开关功能。只有既有端点形状发生不兼容变化时才递增。
 
 ---
 
-## 36、浏览器控制链路诊断
+## 36、浏览器控制链路诊断（Bridge 侧已于 1.1.0 移除）
 
 **核心端点**（2.3.0.post1，2026-11-19 从局域网实测 200，非 localhost-only，受核心鉴权保护）：
 
@@ -2246,7 +2246,7 @@ Bridge 不应重写安装逻辑。
 - `status` 里的 `bridge_lifecycle`、`contract_health`、`last_self_test`、`last_extension_disconnect`、`backend` 都是**对象**，不是字符串；`readiness_state` 实测为 `ready` / `blocked`。客户端按对象解析，缺字段时按空值处理。
 - `self-test` 的 `status` 实测为 `pending`；检查项用 `passed` / `pending` / `failed`，`repair_action` 可能是 `none` 或 `reload_extension`；`contract_drift` 另可能带 `severity` 与 `detail`。
 - `traces` 固定为 `{events: [], status: "pending", code: "semantic_control_not_integrated"}`，客户端不应把它当成错误，也不展示假事件。
-- Bridge 0.5.0 已在 qp-test 安装验证：`/info` 回 `plugin_version: 0.5.0` 且 capabilities 含 `browser`；NM host 日志不存在时 `/browser/logs` 回 404 `{code:"log_not_found"}`。
+- Bridge 0.5.0 曾提供 `/browser/logs` 与 `/browser/repair`；客户端「浏览器诊断」页删除后，Bridge 1.1.0 同步移除 `browser` capability 与这两个端点。核心的 `/api/browser/chrome/*` 仍存在，但当前没有客户端消费者。
 - **核心对未匹配的 POST 回 405 而不是 404**（实测 `POST /api/chrome/setup` 与任意不存在的 POST 都是 405）。Bridge 判断「Chrome 插件未安装」时同时接受 404/405，再用 `/api/plugins` 列表确认插件是否存在；客户端不要把 405 直接显示成「方法不允许」。
 
 ---
@@ -2459,7 +2459,7 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
 ## 39、配套插件更新状态（插件 v0.5.1，客户端使用）
 
 客户端只使用 `GET /api/plugins/qwenpaw-node-bridge/update/status`，capability 名 `update`。
-它返回插件自己的设置与最近一次 GitHub release 检查结果，供 QP Node 在进入对话列表/聊天页时提示更新；插件未装或低于 0.5.0 时该路径回 404，客户端按「无更新能力」跳过，不报错。
+它返回插件自己的设置与最近一次 GitHub release 检查结果，供 QwenPaw Node 在进入对话列表/聊天页时提示更新；插件未装或低于 0.5.0 时该路径回 404，客户端按「无更新能力」跳过，不报错。
 
 ```json
 {"enabled":true,"check_time":"09:00","notify_console":true,"notify_client":true,
@@ -2639,3 +2639,41 @@ Bridge `1.0.2` 追加能力 `agent_data`（`protocol_version` 仍为 1），供 
 | DELETE | `/agent-data/{agentId}` | 删除该智能体数据，返回 `{deleted}` |
 
 客户端数据包（zip）由 Node 定义：`agent-local-data.json` 保存版本、来源 `agentId`、不透明度、模糊、深浅色取景与进入对话设置；另外包含可选的 `avatar`、`light-background`、`dark-background` 图片条目。导入或下载后写入当前实例当前智能体；本地已有背景图时先弹窗确认覆盖。Bridge 设置页的「智能体数据」块读取管理列表并可刷新与确认删除；关于页新增「前往更新」（复制 zip 链接并跳转 `/settings/marketplace?tab=plugins`）与「复制下载链接」。
+
+---
+
+## 43、配套插件配置读取、数据存储与 TCP 中继（Bridge 1.1.0）
+
+Bridge `1.1.0` 在同一 `protocol_version: 1` 上追加四个能力：`plugin_data`、`plugin_config`、`relay`，并移除 `push`、`browser`。所有端点沿用敏感端点访问策略：开启 Web 登录时只认有效令牌；未开启时只放行私有/回环来源或「受信任的连接」中的地址。
+
+### 插件配置读取（`plugin_config`）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/plugin-config/{plugin_id}` | 返回 `{version:1, plugin_id, config, configured}`，`config` 是服务端 `config.json` 的 `plugins.<id>` 去掉框架键 `enabled` 后的内容；`Cache-Control: no-store`。插件 id 只允许 `[A-Za-z0-9._-]{1,80}` |
+
+`config.plugins` 只记录保存过配置的插件，因此已安装但从未保存过配置的插件没有这一行。这种插件返回 200，`config` 为 `{}`、`configured` 为 `false`；只有插件目录与配置行都不存在时才返回 404 `plugin_config_not_found`（文案为服务端未安装该插件）。客户端据此区分「尚未保存配置」与「未安装」。
+
+客户端「插件配置编辑」先按 SSH 凭据闸门判定访问策略，允许时再读取并格式化预填；读不到时说明原因（Bridge 版本过旧、访问受限、插件未安装）并保留手工粘贴。
+
+### 数据存储（`GET /data`）
+
+返回 `{version:1, kinds:["agent","plugin"], items:[…]}`，按 `updated_at` 倒序。智能体条目为 `{kind:"agent", id, label, size, updated_at}`；插件条目另带 `plugin_id`、`scope`、`agent_id`。删除仍走既有 `DELETE /agent-data/{id}` 与 `DELETE /plugin-data/{id}?scope=…`；`agent` 作用域要带 `X-Agent-Id`。插件数据 `PUT` 的 meta 记录 `agent_id`，旧数据按 `agents.profiles` 的 id 反查目录 digest，归属不明的旧目录不展示。Bridge 设置页的「数据存储」块按类型与插件筛选。
+
+### OpenAPI（`GET /openapi.json`）
+
+返回本插件全部 HTTP 端点，以及 `/ssh`、`/relay/{service}` 的 `x-websocket` 扩展（协议、帧类型、关闭码）。`/events` 标 `text/event-stream`，`/agent-data/{id}` 标 `application/zip`，`/plugin-data/{id}` 标 `application/octet-stream`。后端按插件版本缓存；未带凭据的公网请求返回 401。
+
+### TCP 中继（`relay`）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET/PUT | `/relay/settings` | 服务列表 `{version:1, services:[{name, host, port, label}]}`；`relay_settings.json` 0600 原子写；最多 16 条，name 只允许小写字母、数字、点、下划线与短横线（1–32 字符），不允许重复 |
+| GET/POST | `/relay/services` | 单条资源的列表与新增：列表与 `/relay/settings` 同形；新增成功返回 201，请求体 `{name, host, port, label?}`，重名 400 `duplicate_relay_service`，满 16 条 400 `too_many_relay_services` |
+| GET/PUT/DELETE | `/relay/services/{service}` | 单条读取、整条替换与删除。`PUT` 的 `name` 省略时沿用路径名，改名重名返回 400；不存在统一 404 `relay_service_not_found`；删除返回 `{deleted:true, name}` |
+| POST | `/relay/{service}/ticket` | 签发一次性 ticket：`{ticket, expires_in:60, service}`，绑定来源地址，60 秒内有效 |
+| WS | `/relay/{service}` | 二进制帧转发到该服务的 `host:port`；优先用 `?ticket=`，也接受 Bearer/`?token=`；关闭码 1008（未授权/ticket 无效/未配置）、1011（目标不可达）、1013（并发已满，上限 8） |
+
+单条端点与整表 `PUT /relay/settings` 并存：设置页仍用整表保存，OpenAPI 调用方可以按单条资源增删改查。请求体使用 Pydantic 模型，字段说明随 `/openapi.json` 一起公开。
+
+端内插件通过 `QwenPawPlugin.bridge.relaySession(service)` 取连接地址，需要 `qwenpawApi` 权限。插件页面是 HTTPS 安全上下文，服务端为纯 HTTP 时 `ws://` 会被混合内容拦截，只能使用 `wss://`。详见 `docs/plugin-sdk/bridge-streaming.md`。

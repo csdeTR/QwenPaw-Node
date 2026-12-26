@@ -63,8 +63,6 @@
     <string name="console_entry_backup_sub">导出、恢复与迁移</string>
     <string name="console_entry_terminal">终端</string>
     <string name="console_entry_terminal_sub">服务端 PTY 与 SSH</string>
-    <string name="console_entry_browser">浏览器诊断</string>
-    <string name="console_entry_browser_sub">控制链路状态</string>
     <string name="console_entry_extensions">扩展</string>
     <string name="console_entry_extensions_sub">应用、插件与技能</string>
     <string name="console_entry_node_plugins">QwenPaw Node 插件</string>

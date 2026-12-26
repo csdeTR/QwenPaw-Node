@@ -146,4 +146,18 @@
     <string name="extensions_plugins_confirm_enable_message">启用「%1$s」？启用后它的页面与命令会立即可用。</string>
     <string name="extensions_plugins_confirm_disable_title">停用插件</string>
     <string name="extensions_plugins_confirm_disable_message">停用「%1$s」？停用后它的页面与命令会立即不可用。</string>
+
+    <string name="plugin_type_tool">工具</string>
+    <string name="plugin_type_provider">模型接入</string>
+    <string name="plugin_type_hook">生命周期 Hook</string>
+    <string name="plugin_type_command">命令</string>
+    <string name="plugin_type_frontend">前端</string>
+    <string name="plugin_type_app">应用</string>
+    <string name="plugin_type_channel">渠道</string>
+    <string name="plugin_type_memory">记忆</string>
+    <string name="plugin_type_hub">Hub</string>
+    <string name="plugin_type_general">通用</string>
+    <string name="plugin_kind_bundle">插件包</string>
+    <string name="plugin_kind_protocol">协议</string>
+    <string name="extensions_plugin_compat_label">QwenPaw %1$s</string>
 </resources>

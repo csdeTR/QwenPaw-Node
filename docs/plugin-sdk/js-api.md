@@ -52,6 +52,14 @@ await QwenPawPlugin.bridge.delete("io.example.notes", "global")
 
 只允许访问当前插件自己的数据；需要 `qwenpawApi` 权限。详见 [Bridge 数据](/plugin-sdk/bridge-data)。
 
+```js
+const { url, expiresIn } = await QwenPawPlugin.bridge.relaySession("vnc")
+const socket = new WebSocket(url)
+socket.binaryType = "arraybuffer"
+```
+
+`relaySession` 向 Bridge 换取一次性 ticket，并返回可直接连接的 WebSocket 地址（已带 `?ticket=`，不要再自行拼接查询参数）；需要 `qwenpawApi` 权限，且 Bridge 必须已配置同名的 TCP 中继服务。详见 [Bridge 流式端点](/plugin-sdk/bridge-streaming)。
+
 ## 其它
 
 | 方法 | 权限 | 说明 |

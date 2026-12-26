@@ -11,10 +11,12 @@ import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.ui.common.ScopedComponent
 import io.qwenpaw.node.ui.extensions.AppMarketFilter
 import io.qwenpaw.node.ui.extensions.AppsTab
+import io.qwenpaw.node.ui.extensions.InstallGate
 import io.qwenpaw.node.ui.extensions.MarketSort
 import io.qwenpaw.node.ui.i18n.Texts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -62,10 +64,14 @@ data class AppCenterUiState(
 class AppCenterViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
+    private val installGate: InstallGate = InstallGate(),
 ) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(AppCenterUiState())
     val state: StateFlow<AppCenterUiState> = _state.asStateFlow()
+
+    private var installLease: InstallGate.Lease? = null
+    private var installJob: Job? = null
 
     fun refresh(force: Boolean = false) {
         if (!force && (_state.value.loaded || _state.value.loading)) return
@@ -246,31 +252,39 @@ class AppCenterViewModel(
             return
         }
         if (_state.value.installingId != null) return
+        val lease = installGate.tryAcquire("app:${entry.id}") ?: return
+        installLease = lease
         _state.update { it.copy(installingId = entry.id, notice = null) }
-        scope.launch {
-            runCatching { withContext(Dispatchers.IO) { api.installPlugin(conn, url, force = true) } }
-                .onSuccess { result ->
-                    _state.update {
-                        it.copy(
-                            installingId = null,
-                            notice = Texts.get(
-                                R.string.extensions_app_installed_notice,
-                                result.name.ifBlank { result.id },
-                            ),
-                        )
+        installJob = scope.launch {
+            try {
+                runCatching { withContext(Dispatchers.IO) { api.installPlugin(conn, url, force = true) } }
+                    .onSuccess { result ->
+                        _state.update {
+                            it.copy(
+                                installingId = null,
+                                notice = Texts.get(
+                                    R.string.extensions_app_installed_notice,
+                                    result.name.ifBlank { result.id },
+                                ),
+                            )
+                        }
+                        refresh(force = true)
+                        loadOfficial(force = true)
+                        searchMarket(reset = true, force = true)
                     }
-                    refresh(force = true)
-                    loadOfficial(force = true)
-                    searchMarket(reset = true, force = true)
-                }
-                .onFailure { e ->
-                    _state.update {
-                        it.copy(
-                            installingId = null,
-                            notice = ErrorText.of(e),
-                        )
+                    .onFailure { e ->
+                        _state.update {
+                            it.copy(
+                                installingId = null,
+                                notice = ErrorText.of(e),
+                            )
+                        }
                     }
-                }
+            } finally {
+                installGate.release(lease)
+                if (installLease === lease) installLease = null
+                installJob = null
+            }
         }
     }
 
@@ -350,6 +364,10 @@ class AppCenterViewModel(
     }
 
     fun clear() {
+        installJob?.cancel()
+        installJob = null
+        installGate.release(installLease)
+        installLease = null
         _state.value = AppCenterUiState()
     }
 

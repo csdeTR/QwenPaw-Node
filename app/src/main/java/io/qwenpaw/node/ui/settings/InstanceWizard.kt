@@ -1007,7 +1007,6 @@ private fun StepServer(
     // 两处填的是同一批字段，排版不同会让人以为其中一个少填了什么。
     QwenFieldHeader(
         label = stringResource(R.string.wizard_server_name),
-        hint = stringResource(R.string.wizard_optional),
     )
     Spacer(Modifier.height(6.dp))
     OutlinedTextField(

@@ -71,6 +71,21 @@ class StreamAccumulatorTest {
     }
 
     @Test
+    fun `view image output keeps a thumbnail and drops the base64`() {
+        val acc = StreamAccumulator()
+        acc.onToolCall(ChatEvent.ToolCall("call_v", "view_image", """{"image_path":"/tmp/a.png"}""", 1))
+        val output = """[{"type":"data","source":{"type":"base64","data":"iVBORw0KGgo=",""" +
+            """"media_type":"image/png"}},{"type":"text","text":"Image loaded: a.png"}]"""
+        acc.onToolOutput(ChatEvent.ToolOutput("call_v", "view_image", output, 2))
+
+        val tool = acc.snapshot()[0].tool!!
+        assertEquals(1, tool.images.size)
+        assertEquals("data:image/png;base64,iVBORw0KGgo=", tool.images[0].source)
+        assertFalse(tool.output.orEmpty().contains("iVBORw0KGgo"))
+        assertTrue(tool.output.orEmpty().contains("Image loaded"))
+    }
+
+    @Test
     fun `duplicate tool call does not create extra card`() {
         val acc = StreamAccumulator()
         acc.onToolCall(ChatEvent.ToolCall("c", "t", "a", 1))

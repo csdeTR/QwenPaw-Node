@@ -2647,60 +2647,6 @@ data class LocalModelServerUpdateDto(
     @SerialName("has_update") val hasUpdate: Boolean = false,
 )
 
-/** 浏览器自检的单个检查项。`metadata` 的形状随检查项不同。 */
-@Serializable
-data class BrowserCheckDto(
-    val name: String = "",
-    val passed: Boolean = false,
-    val status: String = "",
-    val code: String = "",
-    val message: String = "",
-    @SerialName("repair_action") val repairAction: String? = null,
-    val metadata: JsonObject? = null,
-    /** 仅 contract_drift 可能出现。 */
-    val severity: String? = null,
-    val detail: String? = null,
-)
-
-/** 浏览器自检结果。 */
-@Serializable
-data class BrowserSelfTestDto(
-    val status: String = "",
-    @SerialName("checked_at") val checkedAt: String? = null,
-    @SerialName("duration_ms") val durationMs: Double = 0.0,
-    val checks: List<BrowserCheckDto> = emptyList(),
-)
-
-/** 浏览器桥生命周期。 */
-@Serializable
-data class BrowserBridgeLifecycleDto(
-    val connected: Boolean = false,
-    @SerialName("connected_since") val connectedSince: String? = null,
-)
-
-/** 浏览器控制链路状态，对应 `GET /api/browser/chrome/status`。 */
-@Serializable
-data class BrowserChromeStatusDto(
-    val connected: Boolean = false,
-    @SerialName("connected_since") val connectedSince: String? = null,
-    @SerialName("extension_version") val extensionVersion: String? = null,
-    @SerialName("bridge_lifecycle") val bridgeLifecycle: BrowserBridgeLifecycleDto? = null,
-    /** 断开记录是自由形状，界面只显示可识别的字段。 */
-    @SerialName("last_extension_disconnect") val lastExtensionDisconnect: JsonObject? = null,
-    @SerialName("contract_health") val contractHealth: BrowserCheckDto? = null,
-    @SerialName("last_self_test") val lastSelfTest: BrowserSelfTestDto? = null,
-    @SerialName("readiness_state") val readinessState: String = "",
-    val backend: JsonObject? = null,
-)
-
-/** Bridge 读取 NM host 日志的返回。 */
-@Serializable
-data class BridgeBrowserLogsDto(
-    val lines: List<String> = emptyList(),
-    val truncated: Boolean = false,
-    val path: String? = null,
-)
-
 /**
  * 服务端错误 detail 对象的保守映射。
  *
@@ -2733,6 +2679,29 @@ data class PluginDataMetaDto(
     val size: Long = 0,
     val etag: String = "",
     @SerialName("updated_at") val updatedAt: String = "",
+)
+
+/**
+ * `GET /api/plugins/qwenpaw-node-bridge/plugin-config/{id}` 的响应。
+ *
+ * `config` 是服务端 `config.json` 里该插件的整段配置，形状由插件自己决定，
+ * 因此按自由 JSON 解析，交由界面格式化。
+ */
+@Serializable
+data class BridgePluginConfigDto(
+    val version: Int = 1,
+    @SerialName("plugin_id") val pluginId: String = "",
+    val config: JsonElement = JsonObject(emptyMap()),
+    /** 服务端是否保存过该插件的配置；旧版 Bridge 不返回时按已保存处理。 */
+    val configured: Boolean = true,
+)
+
+/** `POST /api/plugins/qwenpaw-node-bridge/relay/{service}/ticket` 的响应。 */
+@Serializable
+data class BridgeRelayTicketDto(
+    val ticket: String = "",
+    @SerialName("expires_in") val expiresIn: Int = 60,
+    val service: String = "",
 )
 
 /** `GET /api/plugins/qwenpaw-node-bridge/plugin-data` 的响应。 */

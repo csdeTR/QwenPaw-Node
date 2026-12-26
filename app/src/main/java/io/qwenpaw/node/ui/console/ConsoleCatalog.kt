@@ -29,7 +29,6 @@ enum class ConsoleEntryId {
     DEBUG,
     VOICE,
     TERMINAL,
-    BROWSER,
     EXTENSIONS,
     LOCAL_PLUGINS,
     MARKET,
@@ -174,11 +173,6 @@ object ConsoleCatalog {
         ConsoleEntryId.TERMINAL,
         R.string.console_entry_terminal,
         R.string.console_entry_terminal_sub,
-    )
-    private val browser = ConsoleEntry(
-        ConsoleEntryId.BROWSER,
-        R.string.console_entry_browser,
-        R.string.console_entry_browser_sub,
     )
     private val extensions = ConsoleEntry(
         ConsoleEntryId.EXTENSIONS,

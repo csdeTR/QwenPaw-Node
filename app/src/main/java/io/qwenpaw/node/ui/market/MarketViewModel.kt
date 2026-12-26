@@ -6,6 +6,7 @@ import io.qwenpaw.node.data.model.MarketCategoryDto
 import io.qwenpaw.node.data.model.MarketProviderDto
 import io.qwenpaw.node.data.model.MarketResultDto
 import io.qwenpaw.node.data.model.PluginCatalogDto
+import io.qwenpaw.node.data.model.PluginCatalogEntryDto
 import io.qwenpaw.node.data.model.PluginListItemDto
 import io.qwenpaw.node.data.model.PluginMarketEntryDto
 import io.qwenpaw.node.data.remote.Connection
@@ -19,6 +20,7 @@ import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.data.remote.SafZipSource
 import io.qwenpaw.node.localplugin.index.compareVersions
 import io.qwenpaw.node.ui.extensions.AppMarketFilter
+import io.qwenpaw.node.ui.extensions.InstallGate
 import io.qwenpaw.node.ui.extensions.MarketSort
 import io.qwenpaw.node.ui.extensions.PluginViewMode
 import io.qwenpaw.node.ui.extensions.PluginsTab
@@ -50,6 +52,13 @@ data class PluginInstallUi(
     val total: Long? = null,
     val error: String? = null,
     val conflictSource: String? = null,
+    /**
+     * 安装来源对应的列表条目，用于在那一张卡片内显示进度。
+     *
+     * `official:<plugin_id>` 对应官方目录分组，`market:<id>` 对应市场卡片；
+     * 从文件或 URL 安装没有对应条目，保持 null，改在按钮行下方显示一行进度。
+     */
+    val targetId: String? = null,
 )
 
 /** 技能 URL 导入的异步任务。 */
@@ -149,6 +158,7 @@ class MarketViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
     private val linkResolver: MarketLinkResolver = MarketLinkResolver(),
+    private val installGate: InstallGate = InstallGate(),
 ) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -157,6 +167,10 @@ class MarketViewModel(
 
     private var pendingPluginSource: SafZipSource? = null
     private var pendingPluginUrl: String? = null
+    private var pendingPluginTargetId: String? = null
+    private var pendingPluginLabel: String? = null
+    private var installLease: InstallGate.Lease? = null
+    private var installJob: Job? = null
     private var hubPollJob: Job? = null
     private var skillNextPages: Map<String, Int> = emptyMap()
     private val skillServerTaskIds = mutableMapOf<String, String>()
@@ -356,28 +370,34 @@ class MarketViewModel(
             .groupBy { it.pluginId }
             .mapNotNull { (_, entries) -> entries.maxWithOrNull { a, b -> compareVersions(a.version, b.version) } }
         if (latest.isEmpty()) return
+        val lease = installGate.tryAcquire("plugin:update-all") ?: return
         _state.update { it.copy(updatingAll = true) }
-        scope.launch {
-            var failed = 0
-            for (entry in latest) {
-                val ok = runCatching {
-                    withContext(Dispatchers.IO) { api.installPlugin(conn, entry.installUrl, force = true) }
-                }.isSuccess
-                if (!ok) failed++
+        installJob = scope.launch {
+            try {
+                var failed = 0
+                for (entry in latest) {
+                    val ok = runCatching {
+                        withContext(Dispatchers.IO) { api.installPlugin(conn, entry.installUrl, force = true) }
+                    }.isSuccess
+                    if (!ok) failed++
+                }
+                _state.update {
+                    it.copy(
+                        updatingAll = false,
+                        notice = if (failed == 0) {
+                            Texts.get(R.string.extensions_plugins_updated_all, latest.size)
+                        } else {
+                            Texts.get(R.string.extensions_plugins_update_failed, failed)
+                        },
+                        catalogLoaded = false,
+                        installedLoaded = false,
+                    )
+                }
+                ensureLoaded()
+            } finally {
+                installGate.release(lease)
+                installJob = null
             }
-            _state.update {
-                it.copy(
-                    updatingAll = false,
-                    notice = if (failed == 0) {
-                        Texts.get(R.string.extensions_plugins_updated_all, latest.size)
-                    } else {
-                        Texts.get(R.string.extensions_plugins_update_failed, failed)
-                    },
-                    catalogLoaded = false,
-                    installedLoaded = false,
-                )
-            }
-            ensureLoaded()
         }
     }
 
@@ -388,7 +408,20 @@ class MarketViewModel(
             _state.update { it.copy(notice = Texts.get(R.string.extensions_app_error_url)) }
             return
         }
-        installPluginFromUrl(url)
+        startPluginInstall(
+            url = url,
+            targetId = "market:${entry.id}",
+            label = entry.displayName.ifBlank { entry.id },
+        )
+    }
+
+    /** 官方目录条目：按 `plugin_id` 定位分组，安装进度画在该组卡片里。 */
+    fun installCatalogPlugin(entry: PluginCatalogEntryDto) {
+        startPluginInstall(
+            url = entry.installUrl,
+            targetId = "official:${entry.pluginId}",
+            label = entry.name.ifBlank { entry.pluginId },
+        )
     }
 
     fun setTab(tab: MarketTab) {
@@ -650,8 +683,16 @@ class MarketViewModel(
     // ---------- 安装与导入 ----------
 
     fun installPluginFromFile(source: SafZipSource) {
+        val lease = installGate.tryAcquire("plugin:file:${source.fileName}")
+        if (lease == null) {
+            source.cleanup()
+            return
+        }
+        installLease = lease
         pendingPluginSource = source
         pendingPluginUrl = null
+        pendingPluginTargetId = null
+        pendingPluginLabel = source.fileName
         doPluginInstall(force = false)
     }
 
@@ -663,28 +704,78 @@ class MarketViewModel(
             }
             return
         }
+        startPluginInstall(url = url, targetId = null, label = url)
+    }
+
+    /**
+     * 所有安装入口的公共段：校验地址、抢许可、记住来源。
+     *
+     * [targetId] 指向列表里那张卡片（`official:*` / `market:*`）；文件与裸 URL
+     * 安装没有对应条目，传 null，界面改在按钮行下方显示一行进度。
+     */
+    private fun startPluginInstall(url: String, targetId: String?, label: String) {
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            _state.update {
+                it.copy(notice = Texts.get(R.string.market_error_install_url))
+            }
+            return
+        }
+        val lease = installGate.tryAcquire("plugin:url:$url") ?: return
+        installLease = lease
         pendingPluginSource = null
         pendingPluginUrl = url
+        pendingPluginTargetId = targetId
+        pendingPluginLabel = label
         doPluginInstall(force = false)
     }
 
     fun forcePluginInstall() {
+        // 冲突确认沿用安装时持有的租约，不再重新获取。
+        if (installLease == null) return
         doPluginInstall(force = true)
     }
 
+    private fun releaseInstallLease() {
+        installGate.release(installLease)
+        installLease = null
+    }
+
+    /** 只释放本任务持有的租约；字段可能已被后续安装换成新租约。 */
+    private fun releaseLease(lease: InstallGate.Lease?) {
+        installGate.release(lease)
+        if (installLease === lease) installLease = null
+    }
+
+    private fun clearPendingPlugin() {
+        pendingPluginSource?.cleanup()
+        pendingPluginSource = null
+        pendingPluginUrl = null
+        pendingPluginTargetId = null
+        pendingPluginLabel = null
+    }
+
     private fun doPluginInstall(force: Boolean) {
-        val conn = connection() ?: return
+        val conn = connection() ?: run {
+            clearPendingPlugin()
+            releaseInstallLease()
+            return
+        }
         val source = pendingPluginSource
         val url = pendingPluginUrl
-        if (source == null && url.isNullOrBlank()) return
-        val label = source?.fileName ?: url.orEmpty()
+        if (source == null && url.isNullOrBlank()) {
+            releaseInstallLease()
+            return
+        }
+        val label = pendingPluginLabel ?: source?.fileName ?: url.orEmpty()
+        val targetId = pendingPluginTargetId
+        val jobLease = installLease
         _state.update {
             it.copy(
-                pluginInstall = PluginInstallUi(label = label),
+                pluginInstall = PluginInstallUi(label = label, targetId = targetId),
                 notice = null,
             )
         }
-        scope.launch {
+        installJob = scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
                     if (source != null) {
@@ -702,9 +793,13 @@ class MarketViewModel(
                 source?.cleanup()
                 pendingPluginSource = null
                 pendingPluginUrl = null
+                pendingPluginTargetId = null
+                pendingPluginLabel = null
                 _state.update {
                     it.copy(
-                        pluginInstall = it.pluginInstall?.copy(stage = "done"),
+                        // 进度改在条目卡片里显示；安装结束就撤掉，成功与失败
+                        // 都由 notice 告知，不再需要一个不能关的进度弹窗。
+                        pluginInstall = null,
                         notice = if (result.loaded) {
                             Texts.get(
                                 R.string.market_notice_plugin_installed,
@@ -721,20 +816,28 @@ class MarketViewModel(
                     )
                 }
                 ensureLoaded()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 if (e is ApiException && e.code == 409) {
+                    // 同名冲突仍算占用：用户要在「覆盖 / 取消」之间选择。
+                    // 依赖升级冲突没有待确认安装，handleInstallConflict 内部会释放。
                     handleInstallConflict(e, label)
                 } else {
                     val message = ErrorText.of(e)
+                    clearPendingPlugin()
                     _state.update {
                         it.copy(
-                            pluginInstall = it.pluginInstall?.copy(
-                                stage = "failed",
-                                error = message,
-                            ),
+                            pluginInstall = null,
+                            notice = message,
                         )
                     }
                 }
+            } finally {
+                if (_state.value.pluginInstall?.conflictSource == null) {
+                    releaseLease(jobLease)
+                }
+                installJob = null
             }
         }
     }
@@ -752,6 +855,9 @@ class MarketViewModel(
         if (conflict is PluginConflict.DependencyUpgrade) {
             val message = detail?.message?.takeIf { it.isNotBlank() }
                 ?: Texts.get(R.string.plugin_admin_market_dependency_message)
+            clearPendingPlugin()
+            // 依赖冲突没有待确认安装，立即释放，不阻塞其它安装。
+            releaseInstallLease()
             if (conflict.operationId.isBlank()) {
                 // 没有操作 id 就没有可打开的升级页，直接说明要去 Web 控制台。
                 _state.update {
@@ -781,11 +887,13 @@ class MarketViewModel(
         _state.update { it.copy(dependencyOperationId = null, dependencyMessage = null) }
     }
 
+    /** 关闭安装结果弹窗。进行中的安装不允许关闭，避免状态被清掉而请求仍在跑。 */
     fun dismissPluginInstall() {
-        pendingPluginSource?.cleanup()
-        pendingPluginSource = null
-        pendingPluginUrl = null
+        val install = _state.value.pluginInstall ?: return
+        if (install.stage == "installing" && install.conflictSource == null) return
+        clearPendingPlugin()
         _state.update { it.copy(pluginInstall = null) }
+        releaseInstallLease()
     }
 
     /** 从技能市场导入当前智能体。异步任务，1 秒轮询，离开页面时调用 [stopHubPolling]。 */
@@ -1002,10 +1110,11 @@ class MarketViewModel(
     }
 
     fun clear() {
+        installJob?.cancel()
+        installJob = null
         hubPollJob?.cancel()
-        pendingPluginSource?.cleanup()
-        pendingPluginSource = null
-        pendingPluginUrl = null
+        clearPendingPlugin()
+        releaseInstallLease()
         _state.value = MarketUiState()
     }
 

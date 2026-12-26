@@ -92,7 +92,6 @@ object AppRoutes {
     const val CONSOLE_ACL = "console/acl"
     const val CONSOLE_BACKUP = "console/backup"
     const val CONSOLE_BACKUP_CREATE = "console/backup/create"
-    const val CONSOLE_BROWSER = "console/browser-diagnostics"
     const val CONSOLE_PLUGIN = "console/plugin/{id}"
     const val CONSOLE_DEPENDENCY = "console/plugin-dependency"
     const val CONSOLE_MARKET = "console/market"

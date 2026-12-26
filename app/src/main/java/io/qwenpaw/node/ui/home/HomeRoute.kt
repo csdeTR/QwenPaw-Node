@@ -374,7 +374,6 @@ private fun quickEntryIcon(id: ConsoleEntryId): androidx.compose.ui.graphics.vec
         ConsoleEntryId.DEBUG -> QwenIcons.receiptText
         ConsoleEntryId.VOICE -> QwenIcons.mic
         ConsoleEntryId.TERMINAL -> QwenIcons.terminal
-        ConsoleEntryId.BROWSER -> QwenIcons.globe
         ConsoleEntryId.EXTENSIONS -> QwenIcons.blocks
         ConsoleEntryId.LOCAL_PLUGINS -> QwenIcons.blocks
         ConsoleEntryId.MARKET -> QwenIcons.packageIcon

@@ -90,6 +90,10 @@ fun StepsGroup(
     onToolClose: () -> Unit = {},
     /** 倒计时归零后重取一次真实状态。 */
     onToolDeadline: () -> Unit = {},
+    /** 工具读入图片的解码与预览；预览不联网时传 null。 */
+    imageLoader: ChatImageLoader? = null,
+    connection: io.qwenpaw.node.data.remote.Connection? = null,
+    onImageClick: (String) -> Unit = {},
 ) {
     if (steps.isEmpty()) return
     // 用首条 id 记住手动展开状态：步骤追加进来时不会丢失用户的展开/收起选择。
@@ -119,6 +123,9 @@ fun StepsGroup(
         onToolOpen = onToolOpen,
         onToolClose = onToolClose,
         onToolDeadline = onToolDeadline,
+        imageLoader = imageLoader,
+        connection = connection,
+        onImageClick = onImageClick,
     )
 }
 
@@ -143,6 +150,9 @@ private fun StepColumn(
     onToolOpen: (String) -> Unit,
     onToolClose: () -> Unit,
     onToolDeadline: () -> Unit,
+    imageLoader: ChatImageLoader?,
+    connection: io.qwenpaw.node.data.remote.Connection?,
+    onImageClick: (String) -> Unit,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -172,6 +182,9 @@ private fun StepColumn(
                     onToolOpen = onToolOpen,
                     onToolClose = onToolClose,
                     onToolDeadline = onToolDeadline,
+                    imageLoader = imageLoader,
+                    connection = connection,
+                    onImageClick = onImageClick,
                 )
             }
         }
@@ -211,6 +224,9 @@ internal fun StepRow(
     onToolOpen: (String) -> Unit = {},
     onToolClose: () -> Unit = {},
     onToolDeadline: () -> Unit = {},
+    imageLoader: ChatImageLoader? = null,
+    connection: io.qwenpaw.node.data.remote.Connection? = null,
+    onImageClick: (String) -> Unit = {},
 ) {
     when (step.kind) {
         ChatMessage.Kind.REASONING -> ProcessReasoningRow(step, defaultOpen)
@@ -227,6 +243,9 @@ internal fun StepRow(
             onToolOpen = onToolOpen,
             onToolClose = onToolClose,
             onToolDeadline = onToolDeadline,
+            imageLoader = imageLoader,
+            connection = connection,
+            onImageClick = onImageClick,
         )
         // 中间正文折进组里也要能展开看到；有完整气泡时按 Single 的样式渲染，
         // 头像、操作行与聊天页保持一致。
@@ -398,6 +417,9 @@ private fun ProcessToolRow(
     onToolOpen: (String) -> Unit = {},
     onToolClose: () -> Unit = {},
     onToolDeadline: () -> Unit = {},
+    imageLoader: ChatImageLoader? = null,
+    connection: io.qwenpaw.node.data.remote.Connection? = null,
+    onImageClick: (String) -> Unit = {},
 ) {
     val tool = step.tool ?: return
     val chatScaleForCode = LocalChatFontScale.current
@@ -547,6 +569,14 @@ private fun ProcessToolRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        // 读入的图片在折叠时也要露出缩略图：用户要确认的正是「模型看到了什么」，
+        // 藏进展开区等于没给。点击打开聊天页共用的大图预览。
+        ToolImageStrip(
+            images = tool.images,
+            imageLoader = imageLoader,
+            connection = connection,
+            onImageClick = onImageClick,
+        )
         if (open) {
             if (toolDisplay == ToolDisplay.RAW && tool.arguments.isNotBlank()) {
                 Spacer(Modifier.height(5.dp))

@@ -161,7 +161,7 @@
     <string name="agents_backend_hint">第三方后端的模型在会话页选择；切换后需重启智能体会话。</string>
     <string name="agents_backend_unavailable">不可用</string>
     <string name="bridge_guide_title">安装配套插件</string>
-    <string name="bridge_guide_message">QwenPaw Node Bridge 提供全文检索、事件流、SSH 与浏览器诊断等能力。当前服务器尚未安装。</string>
+    <string name="bridge_guide_message">QwenPaw Node Bridge 提供全文检索、事件流、SSH 与数据存储等能力。当前服务器尚未安装。</string>
     <string name="bridge_guide_install">去安装</string>
     <string name="bridge_guide_later">暂不安装</string>
     <string name="bridge_guide_mute">不再提示</string>

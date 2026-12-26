@@ -165,6 +165,31 @@ class PluginJsBridge(
         }
     }
 
+    /**
+     * 取一张 Bridge TCP 中继的 ticket，并返回可直接连接的 WebSocket 地址。
+     *
+     * 只允许连本机配置的中继服务，服务名与目标地址都由 Bridge 设置页维护；
+     * 插件拿不到主机与端口，也无法指定任意目标。
+     */
+    @JavascriptInterface
+    fun relaySession(reqId: String, service: String) {
+        scope.launch {
+            val result = runCatching {
+                requireBridgePermission()
+                val conn = connection() ?: error("Not connected")
+                val name = service.trim()
+                if (!name.matches(Regex("^[a-z0-9][a-z0-9._-]{0,31}$"))) error("Invalid service name")
+                val ticket = api.bridgeRelayTicket(conn, name)
+                buildJsonObject {
+                    put("service", name)
+                    put("url", api.bridgeRelayUrl(conn, name, ticket.ticket))
+                    put("expiresIn", ticket.expiresIn)
+                }.toString()
+            }
+            respond(reqId, result.getOrElse { errorJson(it.message ?: "relay session failed") })
+        }
+    }
+
     @JavascriptInterface
     fun clipboardWrite(text: String): Boolean {
         if (Permission.CLIPBOARD !in permissions) return false

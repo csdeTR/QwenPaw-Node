@@ -859,7 +859,6 @@ private fun quickOptionIcon(entryId: String): ImageVector = when (entryId) {
         "SECURITY" -> QwenIcons.shieldCheck
         "BACKUP" -> QwenIcons.archive
         "TOKEN_USAGE" -> QwenIcons.barChart
-        "BROWSER" -> QwenIcons.globe
         "CRON" -> QwenIcons.calendarClock
         "EXTENSIONS", "LOCAL_PLUGINS", "MARKET" -> QwenIcons.blocks
         "APP_CENTER" -> QwenIcons.layers

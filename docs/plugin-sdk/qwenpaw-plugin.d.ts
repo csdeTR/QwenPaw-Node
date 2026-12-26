@@ -33,6 +33,13 @@ export interface QwenPawBridgeItem {
   updated_at: string;
 }
 
+export interface QwenPawBridgeRelaySession {
+  service: string;
+  /** 带一次性 ticket 的 ws:// 或 wss:// 地址，60 秒内有效。 */
+  url: string;
+  expiresIn: number;
+}
+
 export interface QwenPawBridgeList {
   version: number;
   items: QwenPawBridgeItem[];
@@ -79,6 +86,12 @@ export interface QwenPawPluginApi {
       ifMatch?: string | null,
     ): Promise<QwenPawBridgePutResult>;
     delete(pluginId: string, scope?: "global" | "agent"): Promise<Record<string, never>>;
+    /**
+     * 取一次性 ticket 并返回 Bridge TCP 中继的 WebSocket 地址。
+     *
+     * 需要 `qwenpawApi` 权限；Bridge 未安装、未配置该服务或访问策略不放行时抛错。
+     */
+    relaySession(service: string): Promise<QwenPawBridgeRelaySession>;
   };
 
   copyText(text: string): Promise<boolean>;

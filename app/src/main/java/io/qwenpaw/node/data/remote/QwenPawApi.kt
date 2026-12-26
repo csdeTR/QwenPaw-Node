@@ -33,11 +33,9 @@ import io.qwenpaw.node.data.model.BackupJobSnapshotDto
 import io.qwenpaw.node.data.model.BackupMetaDto
 import io.qwenpaw.node.data.model.BatchChatResultDto
 import io.qwenpaw.node.data.model.BridgeInfoDto
-import io.qwenpaw.node.data.model.BridgeBrowserLogsDto
+import io.qwenpaw.node.data.model.BridgePluginConfigDto
+import io.qwenpaw.node.data.model.BridgeRelayTicketDto
 import io.qwenpaw.node.data.model.BridgeUpdateStatusDto
-import io.qwenpaw.node.data.model.BrowserCheckDto
-import io.qwenpaw.node.data.model.BrowserChromeStatusDto
-import io.qwenpaw.node.data.model.BrowserSelfTestDto
 import io.qwenpaw.node.data.model.BrowseDirsDto
 import io.qwenpaw.node.data.model.ChatGroupDto
 import io.qwenpaw.node.data.model.ChatHistoryDto
@@ -4303,34 +4301,56 @@ class QwenPawApi(
         request(conn, "DELETE", "/api/local-models/server")
     }
 
-    // ---------- 浏览器诊断 ----------
+    // ---------- Bridge 插件配置 ----------
 
-    /** `GET /api/browser/chrome/status`。服务端低于 2.3.0 时回 404。 */
-    fun browserChromeStatus(conn: Connection): BrowserChromeStatusDto = decode(
-        request(conn, "GET", "/api/browser/chrome/status"),
-        BrowserChromeStatusDto.serializer(),
-    )
-
-    /** `POST /api/browser/chrome/self-test`；结果同时写进服务端的 last_self_test。 */
-    fun browserSelfTest(conn: Connection): BrowserSelfTestDto = decode(
-        request(conn, "POST", "/api/browser/chrome/self-test"),
-        BrowserSelfTestDto.serializer(),
-    )
-
-    /** Bridge 0.5.0 的 NM host 日志（插件侧已脱敏）。 */
-    fun bridgeBrowserLogs(conn: Connection, lines: Int = 200): BridgeBrowserLogsDto {
-        val url = workspaceUrl(
-            conn,
-            "/api/plugins/qwenpaw-node-bridge/browser/logs",
-            mapOf("lines" to lines.toString()),
-        )
-        return decode(getUrl(conn, url), BridgeBrowserLogsDto.serializer())
+    /**
+     * 读服务端保存的某个插件配置。
+     *
+     * 404 不在这里吞掉：Bridge 不存在或版本过旧时路由整体缺失，与「插件未安装」
+     * 的 `plugin_config_not_found` 是两种不同的处置，必须交给调用方按
+     * [ApiException.errorCode] 区分。其余失败照常抛出。
+     */
+    fun bridgePluginConfig(conn: Connection, pluginId: String): BridgePluginConfigDto {
+        val url = resolve(conn.baseUrl, BRIDGE_PLUGIN_CONFIG_PATH).newBuilder()
+            .addPathSegment(pluginId)
+            .build()
+        val request = baseBuilder(conn, applyToken(conn, url)).get().build()
+        return probeClient().newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw failureOf(response.code, text, response.header("WWW-Authenticate"), conn.token != null)
+            }
+            decode(text, BridgePluginConfigDto.serializer())
+        }
     }
 
-    /** Bridge 0.5.0 的修复端点；当前只接受 `setup`。 */
-    fun bridgeBrowserRepair(conn: Connection) {
-        val body = buildJsonObject { put("action", "setup") }
-        request(conn, "POST", "/api/plugins/qwenpaw-node-bridge/browser/repair", body)
+    // ---------- Bridge TCP 中继 ----------
+
+    /**
+     * 取一张一次性 ticket，用于连接 `WS /relay/{service}`。
+     *
+     * 连接地址由调用方按当前 [Connection] 拼出；ticket 只用于握手，过期 60 秒。
+     */
+    fun bridgeRelayTicket(conn: Connection, service: String): BridgeRelayTicketDto {
+        val url = resolve(conn.baseUrl, BRIDGE_RELAY_PATH).newBuilder()
+            .addPathSegment(service)
+            .addPathSegment("ticket")
+            .build()
+        val request = baseBuilder(conn, applyToken(conn, url)).post(ByteArray(0).toRequestBody(null)).build()
+        return decode(execute(request), BridgeRelayTicketDto.serializer())
+    }
+
+    /** 中继 WebSocket 的地址：带 ticket 查询参数，不把长期令牌写进 URL。 */
+    fun bridgeRelayUrl(conn: Connection, service: String, ticket: String): String {
+        val httpUrl = resolve(conn.baseUrl, BRIDGE_RELAY_PATH).newBuilder()
+            .addPathSegment(service)
+            .build()
+        val wsScheme = if (httpUrl.isHttps) "wss" else "ws"
+        return httpUrl.newBuilder()
+            .scheme(wsScheme)
+            .addQueryParameter("ticket", ticket)
+            .build()
+            .toString()
     }
 
     // ---------- 内部实现 ----------
@@ -5361,6 +5381,13 @@ class QwenPawApi(
         const val BRIDGE_SSH_PATH = "/api/plugins/qwenpaw-node-bridge/ssh"
         const val BRIDGE_SSH_CONFIG_PATH = "/api/plugins/qwenpaw-node-bridge/ssh/config"
         const val BRIDGE_SSH_CREDENTIAL_PATH = "/api/plugins/qwenpaw-node-bridge/ssh/credential"
+
+        /** 插件保存智能体本地数据的端点，按 agentId 分段。 */
+        /** 通用 TCP 中继：ticket 与设置端点。 */
+        const val BRIDGE_RELAY_PATH = "/api/plugins/qwenpaw-node-bridge/relay"
+
+        /** 插件配置读取端点，按 pluginId 分段。 */
+        const val BRIDGE_PLUGIN_CONFIG_PATH = "/api/plugins/qwenpaw-node-bridge/plugin-config"
 
         /** 插件保存智能体本地数据的端点，按 agentId 分段。 */
         const val BRIDGE_AGENT_DATA_PATH = "/api/plugins/qwenpaw-node-bridge/agent-data"

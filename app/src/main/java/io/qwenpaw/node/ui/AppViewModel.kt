@@ -2401,16 +2401,6 @@ class AppViewModel(
             connection = ::activeConnection,
         ).also { localModelsHolder = it; own(it) }
 
-    /** 浏览器控制链路诊断。 */
-    private var browserDiagnosticsHolder: io.qwenpaw.node.ui.browser.BrowserDiagnosticsViewModel? = null
-
-    val browserDiagnostics: io.qwenpaw.node.ui.browser.BrowserDiagnosticsViewModel
-        get() = browserDiagnosticsHolder ?: io.qwenpaw.node.ui.browser.BrowserDiagnosticsViewModel(
-            api = api,
-            connection = ::activeConnection,
-            trustedHosts = { _state.value.trustedHosts },
-        ).also { browserDiagnosticsHolder = it; own(it) }
-
     /** 单个插件的配置、启停与卸载。 */
     private var pluginManageHolder: io.qwenpaw.node.ui.plugins.PluginManageViewModel? = null
 
@@ -2418,6 +2408,7 @@ class AppViewModel(
         get() = pluginManageHolder ?: io.qwenpaw.node.ui.plugins.PluginManageViewModel(
             api = api,
             connection = ::activeConnection,
+            appState = { _state.value },
         ).also { pluginManageHolder = it; own(it) }
 
     /** 插件依赖升级。 */
@@ -2740,7 +2731,6 @@ class AppViewModel(
             channelHolder?.clear()
             channelConfigHolder?.clear()
             localModelsHolder?.clear()
-            browserDiagnosticsHolder?.clear()
             pluginManageHolder?.clear()
             dependencyUpgradeHolder?.clear()
             allowNoAuthHostsHolder?.clear()

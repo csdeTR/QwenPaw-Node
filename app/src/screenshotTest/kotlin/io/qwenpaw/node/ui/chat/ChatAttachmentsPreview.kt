@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
@@ -134,3 +135,55 @@ fun AttachmentPreviewSupportedPreview() {
         }
     }
 }
+
+@PreviewTest
+@Preview(name = "Tool image strip 360", widthDp = 360, heightDp = 420, showBackground = true)
+@Composable
+fun ToolImageStripPreview() {
+    AttachmentPreviewShell {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(16.dp),
+        ) {
+            StepsGroup(
+                steps = listOf(
+                    ChatMessage(
+                        id = "t1",
+                        role = Role.ASSISTANT,
+                        kind = ChatMessage.Kind.TOOL,
+                        tool = io.qwenpaw.node.data.stream.ToolCard(
+                            callId = "call_v",
+                            name = "view_image",
+                            arguments = """{"image_path":"/tmp/a.png"}""",
+                            output = """[{"type":"text","text":"Image loaded: a.png"}]""",
+                            done = true,
+                            images = listOf(
+                                io.qwenpaw.node.data.stream.ToolImage(
+                                    source = PREVIEW_PNG_DATA_URI,
+                                    name = "a.png",
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+                defaultExpanded = true,
+                // data URI 由真实 loader 本地解码，不需要联网。
+                imageLoader = remember { ChatImageLoader() },
+                connection = io.qwenpaw.node.data.remote.Connection(
+                    baseUrl = "http://127.0.0.1:8088",
+                    token = null,
+                ),
+                onImageClick = {},
+            )
+        }
+    }
+}
+
+/** 64×64 纯蓝 PNG，预览不联网。 */
+private const val PREVIEW_PNG_DATA_URI =
+    "data:image/png;base64," +
+        "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAeklEQVR4nO3PUQkAIBTAwBfROEY0liH8" +
+        "OITBAtxm7fN1wwUNaEEDWtCAFjSgBQ1oQQNa0IAWNKAFDWhBA1rQgBY0oAUNaEEDWtCAFjSgBQ1oQQNa" +
+        "0IAWNKAFDWhBA1rQgBY0oAUNaEEDWtCAFjSgBQ1oQQNa0IAWPHYBCMQBeLT8JuIAAAAASUVORK5CYII="

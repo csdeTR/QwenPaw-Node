@@ -142,7 +142,6 @@ class AppRoutesTest {
         assertTrue(destinations.contains(AppRoutes.CONSOLE_SECURITY))
         assertTrue(destinations.contains(AppRoutes.CONSOLE_ACL))
         assertTrue(destinations.contains(AppRoutes.CONSOLE_BACKUP))
-        assertTrue(destinations.contains(AppRoutes.CONSOLE_BROWSER))
         assertTrue(destinations.contains(AppRoutes.CONSOLE_PLUGIN))
         assertTrue(destinations.contains(AppRoutes.CONSOLE_DEPENDENCY))
         assertTrue(destinations.contains(AppRoutes.CONSOLE_MARKET))
@@ -150,6 +149,6 @@ class AppRoutesTest {
         assertTrue(destinations.contains(AppRoutes.CONSOLE_RUNTIME))
         assertTrue(destinations.contains(AppRoutes.CONSOLE_HEARTBEAT))
         // 目录里的每个入口在路由表里都能找到对应目标。
-        assertEquals(29, ConsoleEntryId.entries.size)
+        assertEquals(28, ConsoleEntryId.entries.size)
     }
 }

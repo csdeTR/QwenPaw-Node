@@ -63,6 +63,7 @@
       put: (pluginId, scope, base64, ifMatch) =>
         call("bridgePut", pluginId, scope || "global", base64, ifMatch || null),
       delete: (pluginId, scope) => call("bridgeDelete", pluginId, scope || "global"),
+      relaySession: (service) => call("relaySession", service),
     },
     copyText: (text) => Promise.resolve(native.clipboardWrite(text)),
     openPage: (pluginId, pageId) => native.openPage(pluginId, pageId),

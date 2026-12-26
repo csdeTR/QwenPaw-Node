@@ -57,6 +57,7 @@ internal fun AppsTabContent(
     onOpen: (String) -> Unit,
     onRequestInstall: (PluginMarketEntryDto) -> Unit,
     onRequestUninstall: (String) -> Unit,
+    installBusy: Boolean = false,
 ) {
     QwenPage(
         modifier = Modifier
@@ -93,6 +94,7 @@ internal fun AppsTabContent(
                 onSearch = onSearchOfficial,
                 onRequestInstall = onRequestInstall,
                 onShowDetail = onShowDetail,
+                installBusy = installBusy,
             )
             AppsTab.MARKET -> MarketApps(
                 state = state,
@@ -104,6 +106,7 @@ internal fun AppsTabContent(
                 onLoadMore = onLoadMore,
                 onRequestInstall = onRequestInstall,
                 onShowDetail = onShowDetail,
+                installBusy = installBusy,
             )
         }
     }
@@ -222,6 +225,7 @@ private fun OfficialApps(
     onSearch: () -> Unit,
     onRequestInstall: (PluginMarketEntryDto) -> Unit,
     onShowDetail: (ExtensionDetailUi) -> Unit,
+    installBusy: Boolean,
 ) {
     QwenSearchField(
         value = state.query,
@@ -247,6 +251,7 @@ private fun OfficialApps(
                 installing = state.installingId == entry.id,
                 onClick = { onShowDetail(detail) },
                 onInstall = { onRequestInstall(entry) },
+                installEnabled = !installBusy,
             )
         }
     }
@@ -263,6 +268,7 @@ private fun MarketApps(
     onLoadMore: () -> Unit,
     onRequestInstall: (PluginMarketEntryDto) -> Unit,
     onShowDetail: (ExtensionDetailUi) -> Unit,
+    installBusy: Boolean,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AppMarketFilter.entries.forEach { filter ->
@@ -319,6 +325,7 @@ private fun MarketApps(
                     installing = state.installingId == entry.id,
                     onClick = { onShowDetail(detail) },
                     onInstall = { onRequestInstall(entry) },
+                    installEnabled = !installBusy,
                 )
             }
             if (state.marketHasMore) {

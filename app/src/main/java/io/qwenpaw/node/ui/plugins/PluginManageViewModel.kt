@@ -7,6 +7,8 @@ import io.qwenpaw.node.data.remote.ApiException
 import io.qwenpaw.node.data.remote.Connection
 import io.qwenpaw.node.data.remote.ErrorText
 import io.qwenpaw.node.data.remote.QwenPawApi
+import io.qwenpaw.node.data.assessSshCredentialGate
+import io.qwenpaw.node.ui.AppState
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.common.ScopedComponent
 import kotlinx.coroutines.CoroutineScope
@@ -41,11 +43,42 @@ data class InterruptPrompt(
 /** 409 legacy 卸载钩子的确认框内容。 */
 data class LegacyHooksPrompt(val hooks: List<String>)
 
+/** 从 Bridge 读插件配置的结果。 */
+internal sealed interface ServerConfigResult {
+    /** 读到配置；`configured` 表示服务端是否保存过配置。 */
+    data class Loaded(
+        val config: kotlinx.serialization.json.JsonElement,
+        val configured: Boolean,
+    ) : ServerConfigResult
+
+    /** 访问策略不放行；`reason` 直接展示给用户。 */
+    data class Blocked(val reason: String?) : ServerConfigResult
+
+    /** Bridge 版本过旧，没有读取端点。 */
+    data object Unsupported : ServerConfigResult
+
+    /** Bridge 明确回复服务端没有安装该插件。 */
+    data object NotFound : ServerConfigResult
+}
+
+/**
+ * 读取失败时的分流：404 有两种含义，只有明确的 `plugin_config_not_found`
+ * 才代表插件未安装；其余 404 是旧版 Bridge 没有这个路由。
+ * 非 404 返回 null，由调用方按普通错误展示。
+ */
+internal fun serverConfigReadFailure(code: Int, errorCode: String?): ServerConfigResult? = when {
+    code != 404 -> null
+    errorCode == "plugin_config_not_found" -> ServerConfigResult.NotFound
+    else -> ServerConfigResult.Unsupported
+}
+
 /**
  * 配置编辑态。
  *
- * 服务端没有读取端点，因此「已保存文本」只能从本地记住：打开编辑器时是 `{}`，
- * 保存成功后是刚提交的那一段。`dirty` 只用来防止误退出，不代表服务端当前值。
+ * 打开编辑器时先用本地「已保存文本」占位，随后尝试从 Bridge 读取服务端当前配置：
+ * `loadingFromServer` 表示读取请求还没回来；`serverLoaded` 表示内容确实来自服务端；
+ * `loadNote` 是读不到时的原因（未装 Bridge、版本太旧或访问策略受限）。
+ * 读不到时退回手工粘贴，保存成功后以刚提交的内容作为本地副本。
  */
 data class PluginConfigUi(
     val draft: String = EMPTY_CONFIG,
@@ -56,6 +89,14 @@ data class PluginConfigUi(
     val syntaxError: String? = null,
     /** 400 的逐条错误，按服务端顺序展示。 */
     val errors: List<String> = emptyList(),
+    /** 正在从 Bridge 读服务端配置。 */
+    val loadingFromServer: Boolean = false,
+    /** 当前文本来自服务端，而非上次本地提交。 */
+    val serverLoaded: Boolean = false,
+    /** 服务端已安装该插件但从未保存过配置；此时内容为空对象。 */
+    val serverEmpty: Boolean = false,
+    /** 读不到服务端配置时的说明；为空表示没有需要提示的原因。 */
+    val loadNote: String? = null,
 ) {
     val dirty: Boolean get() = draft != savedText
 }
@@ -90,6 +131,7 @@ data class PluginManageUiState(
 class PluginManageViewModel(
     private val api: QwenPawApi,
     private val connection: () -> Connection?,
+    private val appState: () -> AppState,
 ) : ScopedComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -397,11 +439,103 @@ class PluginManageViewModel(
     // ---------- 配置编辑 ----------
 
     fun beginConfigEdit() {
-        // 从上次提交的文本继续，而不是每次都退回 `{}`：服务端读不到，用户输入过的那份
-        // 是唯一还能拿到的副本。
+        val conn = connection()
+        // 先用本地副本占位，读取服务端配置是异步的：慢网络下不能让编辑框空白等待。
         _state.update { current ->
             val base = current.config?.savedText ?: EMPTY_CONFIG
-            current.copy(config = PluginConfigUi(draft = base, savedText = base))
+            current.copy(
+                config = PluginConfigUi(
+                    draft = base,
+                    savedText = base,
+                    loadingFromServer = conn != null,
+                ),
+            )
+        }
+        val pluginId = _state.value.pluginId
+        if (conn == null || pluginId.isBlank()) {
+            _state.update { current ->
+                current.copy(
+                    config = current.config?.copy(
+                        loadingFromServer = false,
+                        loadNote = Texts.get(R.string.plugin_admin_config_no_bridge),
+                    ),
+                )
+            }
+            return
+        }
+        scope.launch {
+            val outcome = runCatching {
+                withContext(Dispatchers.IO) {
+                    val loginRequired = api.authStatus(conn.baseUrl).enabled
+                    val gate = assessSshCredentialGate(
+                        conn.baseUrl,
+                        loginRequired,
+                        appState().sshTrustedHosts,
+                    )
+                    when {
+                        !gate.allowed -> ServerConfigResult.Blocked(gate.reason)
+                        else -> try {
+                            val dto = api.bridgePluginConfig(conn, pluginId)
+                            ServerConfigResult.Loaded(dto.config, dto.configured)
+                        } catch (error: ApiException) {
+                            serverConfigReadFailure(error.code, error.errorCode) ?: throw error
+                        }
+                    }
+                }
+            }
+            _state.update { current ->
+                val config = current.config ?: return@update current
+                outcome.fold(
+                    onSuccess = { result ->
+                        when (result) {
+                            is ServerConfigResult.Loaded -> {
+                                val text = formatServerConfig(result.config)
+                                current.copy(
+                                    config = config.copy(
+                                        draft = text,
+                                        savedText = text,
+                                        loadingFromServer = false,
+                                        serverLoaded = true,
+                                        serverEmpty = !result.configured,
+                                        loadNote = null,
+                                        syntaxError = null,
+                                        errors = emptyList(),
+                                    ),
+                                )
+                            }
+
+                            is ServerConfigResult.Blocked -> current.copy(
+                                config = config.copy(
+                                    loadingFromServer = false,
+                                    loadNote = result.reason,
+                                ),
+                            )
+
+                            ServerConfigResult.Unsupported -> current.copy(
+                                config = config.copy(
+                                    loadingFromServer = false,
+                                    loadNote = Texts.get(R.string.plugin_admin_config_no_bridge),
+                                ),
+                            )
+
+                            ServerConfigResult.NotFound -> current.copy(
+                                config = config.copy(
+                                    loadingFromServer = false,
+                                    loadNote = Texts.get(R.string.plugin_admin_config_not_found),
+                                ),
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        current.copy(
+                            config = config.copy(
+                                loadingFromServer = false,
+                                loadNote = ErrorText.of(error),
+                            ),
+                        )
+                    },
+                )
+            }
         }
     }
 

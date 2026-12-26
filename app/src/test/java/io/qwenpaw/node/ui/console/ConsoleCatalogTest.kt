@@ -12,14 +12,13 @@ class ConsoleCatalogTest {
         val ids = ConsoleCatalog.entryIds
         assertEquals(ids.size, ids.toSet().size)
         // 本地模型已在模型与提供商页实现，不再单列控制台入口。
-        // Git/检查点已移到工作区，浏览器诊断移到本机设置，终端只保留底栏自选入口。
+        // Git/检查点已移到工作区，终端只保留底栏自选入口。
         assertEquals(
             ConsoleEntryId.entries.toSet() -
                 setOf(
                     ConsoleEntryId.LOCAL_MODELS,
                     ConsoleEntryId.GIT,
                     ConsoleEntryId.CHECKPOINT,
-                    ConsoleEntryId.BROWSER,
                     ConsoleEntryId.TERMINAL,
                 ),
             ids.toSet(),

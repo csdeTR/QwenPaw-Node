@@ -1,6 +1,6 @@
-# QP Node 端内插件开发
+# QwenPaw Node 端内插件开发
 
-端内插件是一段静态 HTML/CSS/JS，打包为 zip 后安装到 QP Node。插件在系统 WebView 中运行，通过 `window.QwenPawPlugin` 调用宿主能力。该体系与 QwenPaw 服务端插件互不相关。
+端内插件是一段静态 HTML/CSS/JS，打包为 zip 后安装到 QwenPaw Node。插件在系统 WebView 中运行，通过 `window.QwenPawPlugin` 调用宿主能力。该体系与 QwenPaw 服务端插件互不相关。
 
 ## 能做什么
 
@@ -19,6 +19,7 @@
 | [JavaScript API](/plugin-sdk/js-api) | `QwenPawPlugin` 方法、参数与返回形状 |
 | [权限与存储](/plugin-sdk/permissions-storage) | 四项权限、本地存储限制 |
 | [Bridge 数据](/plugin-sdk/bridge-data) | `plugin_data` 端点、ETag 与作用域 |
+| [Bridge 流式端点](/plugin-sdk/bridge-streaming) | OpenAPI、TCP 中继与 VNC 示例 |
 | [市场索引](/plugin-sdk/market-index) | `index.json` 格式与相对地址 |
 | [打包与发布](/plugin-sdk/packaging) | 打包脚本、大小限制与 SHA-256 |
 | [调试](/plugin-sdk/debugging) | 开发者模式、日志与常见错误码 |

@@ -65,7 +65,6 @@ class AppPageRouteCoverageTest {
         ConsoleEntryId.CHECKPOINT to "工作区页面的检查点入口",
         ConsoleEntryId.LOCAL_MODELS to "模型页选择本机供应商后进入",
         ConsoleEntryId.TERMINAL to "首页与聊天页的终端入口",
-        ConsoleEntryId.BROWSER to "浏览器设置页的诊断入口",
     )
 
     /**

@@ -174,6 +174,12 @@ fun isConfigDraftValid(text: String): Boolean {
     return runCatching { jsonParser.parseToJsonElement(trimmed) }.getOrNull() is JsonObject
 }
 
+/** 把服务端下发的配置格式化成可直接编辑的文本；空对象保持为 `{}`。 */
+fun formatServerConfig(config: kotlinx.serialization.json.JsonElement): String {
+    val pretty = kotlinx.serialization.json.Json { prettyPrint = true }
+    return pretty.encodeToString(kotlinx.serialization.json.JsonElement.serializer(), config)
+}
+
 /** 配置文本解析成对象；语法错误或不是对象时返回 null。 */
 fun configObjectOf(text: String): JsonObject? =
     runCatching { jsonParser.parseToJsonElement(text.trim()) as? JsonObject }.getOrNull()

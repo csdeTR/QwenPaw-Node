@@ -4,10 +4,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -53,6 +58,7 @@ import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSearchField
 import io.qwenpaw.node.ui.design.QwenSegment
 import io.qwenpaw.node.ui.design.QwenSegmented
+import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.market.MarketUiState
 
 private data class PluginCategoryOption(val wire: String?, val labelRes: Int)
@@ -93,6 +99,8 @@ internal fun PluginsTabContent(
     onRefresh: () -> Unit,
     onInstallFile: () -> Unit,
     onInstallUrl: () -> Unit,
+    installBusy: Boolean = false,
+    serverVersion: String? = null,
 ) {
     QwenPage(
         modifier = Modifier
@@ -124,6 +132,7 @@ internal fun PluginsTabContent(
                 onRefresh = onRefresh,
                 onInstallFile = onInstallFile,
                 onInstallUrl = onInstallUrl,
+                installBusy = installBusy,
             )
             PluginsTab.OFFICIAL -> OfficialPlugins(
                 state = state,
@@ -134,6 +143,7 @@ internal fun PluginsTabContent(
                 onManage = onManage,
                 onShowDetail = onShowDetail,
                 onRefresh = onRefresh,
+                installBusy = installBusy,
             )
             PluginsTab.MARKET -> MarketPlugins(
                 state = state,
@@ -147,11 +157,14 @@ internal fun PluginsTabContent(
                 onInstall = onInstallMarket,
                 onManage = onManage,
                 onShowDetail = onShowDetail,
+                installBusy = installBusy,
+                serverVersion = serverVersion,
             )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InstalledPlugins(
     state: MarketUiState,
@@ -165,6 +178,7 @@ private fun InstalledPlugins(
     onRefresh: () -> Unit,
     onInstallFile: () -> Unit,
     onInstallUrl: () -> Unit,
+    installBusy: Boolean,
 ) {
     var pendingToggle by remember { mutableStateOf<Pair<PluginListItemDto, Boolean>?>(null) }
     pendingToggle?.let { (plugin, enable) ->
@@ -193,9 +207,44 @@ private fun InstalledPlugins(
         )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = onInstallFile) { Text(stringResource(R.string.extensions_plugins_install_file)) }
-        TextButton(onClick = onInstallUrl) { Text(stringResource(R.string.extensions_plugins_install_url)) }
+        TextButton(enabled = !installBusy, onClick = onInstallFile) {
+            Text(stringResource(R.string.extensions_plugins_install_file))
+        }
+        TextButton(enabled = !installBusy, onClick = onInstallUrl) {
+            Text(stringResource(R.string.extensions_plugins_install_url))
+        }
         TextButton(onClick = onRefresh) { Text(stringResource(R.string.action_refresh)) }
+    }
+    // 文件与 URL 安装没有对应的列表条目，进度只能放在按钮下方。
+    // 市场与官方条目各自在自己卡片里转圈，不会走到这里。
+    val looseInstall = state.pluginInstall?.takeIf {
+        it.targetId == null && it.stage == "installing" && it.conflictSource == null
+    }
+    looseInstall?.let { install ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+            Text(
+                text = buildString {
+                    append(install.label)
+                    val total = install.total
+                    if (total != null && total > 0) {
+                        append("  ")
+                        append(
+                            Texts.get(
+                                R.string.market_install_uploaded,
+                                install.read,
+                                total,
+                            ),
+                        )
+                    }
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
     QwenSearchField(
         value = state.installedQuery,
@@ -218,7 +267,7 @@ private fun InstalledPlugins(
             onClick = { onSetViewMode(PluginViewMode.LIST) },
         )
         if (state.catalog?.plugins.orEmpty().any { it.upgradeAvailable }) {
-            TextButton(enabled = !state.updatingAll, onClick = onUpdateAll) {
+            TextButton(enabled = !state.updatingAll && !installBusy, onClick = onUpdateAll) {
                 Text(stringResource(R.string.extensions_plugins_update_all))
             }
         }
@@ -298,11 +347,22 @@ private fun InstalledPluginCard(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = plugin.name.ifBlank { plugin.id },
-                    style = MaterialTheme.typography.bodyLarge,
+                FlowRow(
                     modifier = Modifier.weight(1f),
-                )
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = plugin.name.ifBlank { plugin.id },
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (plugin.pluginType.isNotBlank()) {
+                        InstalledPluginTypeTag(plugin.pluginType)
+                    }
+                }
+                Spacer(Modifier.width(6.dp))
                 PluginStatusChip(plugin = plugin, busy = busy, onClick = onRequestToggle)
             }
             if (description.isNotBlank()) {
@@ -343,7 +403,20 @@ private fun InstalledPluginLine(
         Column(
             modifier = Modifier.weight(1f).clickable(onClick = onClick),
         ) {
-            Text(plugin.name.ifBlank { plugin.id }, style = MaterialTheme.typography.bodyMedium)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = plugin.name.ifBlank { plugin.id },
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (plugin.pluginType.isNotBlank()) {
+                    InstalledPluginTypeTag(plugin.pluginType)
+                }
+            }
             if (description.isNotBlank()) {
                 Text(
                     description,
@@ -378,6 +451,7 @@ private fun OfficialPlugins(
     onManage: (String) -> Unit,
     onShowDetail: (ExtensionDetailUi) -> Unit,
     onRefresh: () -> Unit,
+    installBusy: Boolean,
 ) {
     val query = state.officialQuery.trim()
     val entries = state.catalog?.plugins.orEmpty().filter { entry ->
@@ -420,12 +494,18 @@ private fun OfficialPlugins(
                     onInstall = onInstall,
                     onManage = { onManage(pluginId) },
                     onShowDetail = onShowDetail,
+                    installBusy = installBusy,
+                    installing = state.pluginInstall?.let {
+                        it.targetId == "official:$pluginId" &&
+                            it.stage == "installing" && it.conflictSource == null
+                    } == true,
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OfficialPluginGroup(
     versions: List<PluginCatalogEntryDto>,
@@ -434,6 +514,9 @@ private fun OfficialPluginGroup(
     onInstall: (PluginCatalogEntryDto) -> Unit,
     onManage: () -> Unit,
     onShowDetail: (ExtensionDetailUi) -> Unit,
+    installBusy: Boolean,
+    /** 这一组正在安装：在按钮左侧转圈，按钮本身置灰。 */
+    installing: Boolean = false,
 ) {
     val primary = versions.firstOrNull() ?: return
     val installed = versions.firstOrNull { it.installed }
@@ -446,7 +529,20 @@ private fun OfficialPluginGroup(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(primary.name.ifBlank { primary.pluginId }, style = MaterialTheme.typography.bodyLarge)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = primary.name.ifBlank { primary.pluginId },
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (primary.kind.isNotBlank()) {
+                    OfficialPluginKindTag(primary.kind)
+                }
+            }
             primary.localizedDescription(languageTag).takeIf { it.isNotBlank() }?.let {
                 Text(
                     it,
@@ -456,11 +552,13 @@ private fun OfficialPluginGroup(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = listOf(primary.author, primary.kind).filter { it.isNotBlank() }.joinToString("，"),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (primary.author.isNotBlank()) {
+                Text(
+                    text = primary.author,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -481,25 +579,38 @@ private fun OfficialPluginGroup(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 val canInstall = installed == null || compareVersions(selectedVersion.version, installed.version) > 0
                 if (canInstall) {
-                    TextButton(onClick = { onInstall(selectedVersion) }) {
-                        Text(
-                            stringResource(
-                                if (installed == null) R.string.extensions_plugins_install else R.string.extensions_plugins_update,
-                            ),
+                    if (installing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
                         )
+                        Spacer(Modifier.width(8.dp))
                     }
+                    QwenActionChip(
+                        text = stringResource(
+                            if (installed == null) R.string.extensions_plugins_install else R.string.extensions_plugins_update,
+                        ),
+                        onClick = { onInstall(selectedVersion) },
+                        enabled = !installBusy && !installing,
+                    )
                 } else {
                     Text(
                         text = stringResource(R.string.extensions_plugins_installed_badge),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (installed != null) {
-                    TextButton(onClick = onManage) { Text(stringResource(R.string.extensions_plugins_action_manage)) }
+                    QwenActionChip(
+                        text = stringResource(R.string.extensions_plugins_action_manage),
+                        onClick = onManage,
+                    )
                 }
             }
         }
@@ -519,6 +630,8 @@ private fun MarketPlugins(
     onInstall: (PluginMarketEntryDto) -> Unit,
     onManage: (String) -> Unit,
     onShowDetail: (ExtensionDetailUi) -> Unit,
+    installBusy: Boolean,
+    serverVersion: String?,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AppMarketFilter.entries.forEach { filter ->
@@ -586,10 +699,25 @@ private fun MarketPlugins(
                     entry = entry,
                     languageTag = languageTag,
                     installedVersion = installed?.version,
-                    installing = false,
+                    installing = state.pluginInstall?.let {
+                        it.targetId == "market:${entry.id}" &&
+                            it.stage == "installing" && it.conflictSource == null
+                    } == true,
                     onClick = { onShowDetail(detail) },
                     onInstall = { onInstall(entry) },
                     onManage = installed?.let { { onManage(it.id) } },
+                    installEnabled = !installBusy,
+                    showCategoryInMeta = false,
+                    infoTags = {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MarketPluginCategoryTag(entry.localizedCategory(languageTag))
+                            PluginCompatTag(entry.compatLabels, serverVersion)
+                        }
+                    },
                 )
             }
             if (state.pluginMarketHasMore) {

@@ -1199,6 +1199,9 @@ internal fun ChatTimelineItem(
             onToolOpen = onToolOpen,
             onToolClose = onToolClose,
             onToolDeadline = onToolDeadline,
+            imageLoader = imageLoader,
+            connection = connection,
+            onImageClick = onImageClick,
         )
 
         is ChatItem.Files -> DeliveredFilesCard(

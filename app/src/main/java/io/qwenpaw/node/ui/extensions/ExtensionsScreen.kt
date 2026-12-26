@@ -70,6 +70,8 @@ fun ExtensionsScreen(
     onOpenResult: (MarketResultDto, onOpen: (String) -> Unit, onNote: (String) -> Unit) -> Unit,
     onInstallPluginFile: (SafZipSource) -> Unit,
     onInstallPluginUrl: (String) -> Unit,
+    /** 官方目录条目：带 `plugin_id` 安装，进度显示在对应分组卡片里。 */
+    onInstallCatalogPlugin: (PluginCatalogEntryDto) -> Unit = {},
     onForcePluginInstall: () -> Unit,
     onDismissPluginInstall: () -> Unit,
     onImportSkill: (MarketResultDto) -> Unit,
@@ -116,6 +118,7 @@ fun ExtensionsScreen(
     onCancelSkillTask: (String) -> Unit = {},
     onRetrySkillTask: (String) -> Unit = {},
     onClearFinishedSkillTasks: () -> Unit = {},
+    installBusy: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -199,6 +202,7 @@ fun ExtensionsScreen(
                         else onInstallApp(entry)
                     },
                     onRequestUninstall = onRequestUninstallApp,
+                    installBusy = installBusy,
                 )
                 ExtensionsTab.PLUGINS -> PluginsTabContent(
                     state = marketState,
@@ -216,14 +220,16 @@ fun ExtensionsScreen(
                     onMarketSort = onPluginMarketSort,
                     onSearchMarket = onSearchPlugins,
                     onLoadMoreMarket = onLoadMorePlugins,
-                    onInstallCatalog = { entry -> onInstallPluginUrl(entry.installUrl) },
+                    onInstallCatalog = onInstallCatalogPlugin,
                     onInstallMarket = onInstallMarketPlugin,
                     onManage = onManagePlugin,
                     onSetEnabled = onSetPluginEnabled,
                     onUpdateAll = onUpdateAllPlugins,
                     onRefresh = onRefreshPlugins,
-                    onInstallFile = { pluginFileLauncher.launch("application/zip") },
+                    onInstallFile = { if (!installBusy) pluginFileLauncher.launch("application/zip") },
                     onInstallUrl = { pluginUrlDialog = true },
+                    installBusy = installBusy,
+                    serverVersion = serverVersion,
                 )
                 ExtensionsTab.SKILLS -> SkillsTabContent(
                     state = marketState,
@@ -268,7 +274,7 @@ fun ExtensionsScreen(
             },
             confirmButton = {
                 TextButton(
-                    enabled = pluginUrl.trim().startsWith("http"),
+                    enabled = !installBusy && pluginUrl.trim().startsWith("http"),
                     onClick = {
                         pluginUrlDialog = false
                         onInstallPluginUrl(pluginUrl)
@@ -283,6 +289,9 @@ fun ExtensionsScreen(
     }
 
     marketState.pluginInstall?.let { install ->
+        // 安装进度画在条目卡片里（没有对应条目时画在按钮行下方），这里只保留
+        // 同名冲突的覆盖确认。进度弹窗在请求进行中不可关闭，用户只能看着
+        // 所有按钮变灰而没有可操作的东西，已移除。
         if (install.conflictSource != null) {
             DestructiveActionDialog(
                 title = stringResource(R.string.market_install_conflict_title),
@@ -292,29 +301,6 @@ fun ExtensionsScreen(
                 undoable = false,
                 onConfirm = onForcePluginInstall,
                 onDismiss = onDismissPluginInstall,
-            )
-        } else {
-            AlertDialog(
-                onDismissRequest = onDismissPluginInstall,
-                title = {
-                    Text(
-                        if (install.stage == "done") stringResource(R.string.market_install_done_title)
-                        else if (install.stage == "failed") stringResource(R.string.market_install_failed_title)
-                        else stringResource(R.string.market_install_running_title),
-                    )
-                },
-                text = {
-                    Column {
-                        Text(install.label, style = MaterialTheme.typography.bodyMedium)
-                        install.error?.let {
-                            Spacer(Modifier.height(8.dp))
-                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = onDismissPluginInstall) { Text(stringResource(R.string.action_close)) }
-                },
             )
         }
     }
@@ -360,6 +346,7 @@ fun ExtensionsScreen(
             impacts = listOf(stringResource(R.string.extensions_compat_impact)),
             confirmLabel = stringResource(R.string.extensions_compat_confirm),
             undoable = false,
+            confirmEnabled = !installBusy,
             onConfirm = { pendingAppInstall = null; onInstallApp(entry) },
             onDismiss = { pendingAppInstall = null },
         )

@@ -11,10 +11,10 @@
     <string name="connect_recommended">推荐</string>
     <string name="connect_entry_scan_title">扫码配对</string>
     <string name="connect_entry_scan_sub">扫码后填入地址与令牌，需先安装 Bridge</string>
-    <string name="connect_entry_wizard_title">交互式配置</string>
+    <string name="connect_entry_wizard_title">交互式添加</string>
     <string name="connect_entry_wizard_sub">按步骤填写服务器地址与登录方式</string>
     <string name="connect_entry_back">返回选择</string>
-    <string name="connect_server_name">服务器名称</string>
+    <string name="connect_server_name">服务器名称（可选）</string>
     <string name="connect_server_address">服务器地址</string>
     <string name="connect_optional">可选</string>
     <string name="connect_required">必填</string>
@@ -57,6 +57,11 @@
     <string name="qr_scan_no_camera">本机没有可用摄像头，请改用相册导入。</string>
     <string name="qr_scan_no_permission">未获得相机权限，请改用相册导入，或在系统设置中允许使用相机。</string>
     <string name="qr_scan_invalid">这张二维码不是 QwenPaw Node 的配对码。</string>
+    <string name="qr_scan_not_pair_title">无法识别配对码</string>
+    <string name="qr_scan_agentscope_title">这是 QwenPaw 的「添加到手机」二维码</string>
+    <string name="qr_scan_agentscope_body">QwenPaw Node 不能处理这类二维码。若要将这台服务器添加到 QwenPaw Node，请使用 QwenPaw Node Bridge 在「设备配对」中生成的配对码。</string>
+    <string name="qr_scan_agentscope_open">用浏览器打开</string>
+    <string name="qr_scan_agentscope_interactive">交互式添加</string>
     <string name="qr_scan_unsupported">该二维码由更新版本的客户端生成，请升级应用。</string>
     <string name="qr_scan_empty">未能从图片中识别出二维码。</string>
     <string name="qr_scan_image_failed">读取图片失败，请换一张图片重试。</string>
@@ -141,7 +146,7 @@
     <string name="wizard_version_low_message">当前服务端为 %1$s，低于完整功能基线 %2$s。模型、技能与频道等部分功能可能不可用，仍可继续使用。升级服务端后可获得完整功能。</string>
     <string name="wizard_doc">文档</string>
     <string name="wizard_selected">已选择</string>
-    <string name="wizard_server_name">服务器名称</string>
+    <string name="wizard_server_name">服务器名称（可选）</string>
     <string name="wizard_server_address">服务器地址</string>
     <string name="wizard_optional">可选</string>
     <string name="wizard_required">必填</string>
@@ -196,7 +201,7 @@
     <string name="address_default">默认地址</string>
     <string name="address_backup">备用地址 %1$d</string>
     <string name="address_alias_placeholder">别名，例如「本地」「EasyTier」</string>
-    <string name="address_alias">地址别名</string>
+    <string name="address_alias">地址别名（可选）</string>
     <string name="address_usage">使用时机</string>
     <string name="address_prefer_none">不自动切换</string>
     <string name="address_prefer_vpn">VPN 时优先</string>

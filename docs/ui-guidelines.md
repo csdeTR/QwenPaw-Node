@@ -915,6 +915,8 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 
 **按用途只选一个壳。** 单选列表用 `OptionDialog`；动作菜单用 `QwenActionSheet`；破坏性确认用 `DestructiveActionDialog`，全部 `undoable = false` 并补一条写清实际后果的 `*_impact` 说明；并列选择用 `ChoiceDialog`；居中只读说明或表单用 `QwenDialog` 或 `QwenContentSheet`。全屏预览、全屏编辑、聊天输入条与表单下拉等已有专用交互保持现状，不要为统一而再套一层弹层。
 
+**横屏动作菜单由外壳自动改用居中卡片。** `QwenActionSheet` 在窗口宽度大于高度时渲染 480dp 限宽的居中 `QwenActionDialog`，竖屏仍用底部弹层；调用点只传动作列表，不要自己判断方向或另写弹层。原因是横屏容器只有约 384dp 高，640dp 限宽的底部弹层会被压成一条几乎满高的竖条，最后一项贴到屏幕边缘。方向判据必须用 `LocalWindowInfo.current.containerSize`，不能用 `LocalConfiguration`：`MainActivity` 声明了 `configChanges`，旋转不重建 Activity，`LocalConfiguration` 在旋转后可能仍是旧值，弹层会误走竖屏分支（设备实测复现）。`qwenSheetMaxHeight` 同理按窗口高度计算。
+
 **预览覆盖弹层表面。** 弹层预览用无窗口的 `QwenDialogSurface` / `QwenSheetSurface` 渲染，不在预览中打开 `Dialog` 或 `ModalBottomSheet` 窗口；新增或改动外壳时在 `app/src/screenshotTest` 补预览并更新本机参考图。
 
 ### 9.32 对话输出监控、SSH 监听与背景不透明度
@@ -936,3 +938,11 @@ minSdk 是 26，两条分支都必须留。静态 PNG 与 GIF 走同一个 `Asyn
 **展示名优先用服务端返回的原始名，只在回退时去掉存储前缀。** `ContentBlockDto` 同时识别 `file_name`（新字段）与 `filename`（2.3.1 历史消息字段）；`HistoryMapper` 优先 `file_name`，其次归一化后的 `filename`，都缺失时才从 URL 末段取文件名并仅移除 `^[0-9a-fA-F]{32}_`。显式原始名即使形如 `32 位 hex_` 也原样保留；旧 Room 缓存把 URL 末段当 `fileName` 的情况用 `normalizeAttachmentName` 归一。附件卡片、预览页顶栏和下载默认名都读 `ChatAttachment.displayName`，避免两处各自解析出现卡片正常而预览带前缀。
 
 **预览页只有一条滚动列，信息卡随正文滚动。** `AttachmentPreviewPage` 顶栏固定（返回、原始文件名与大小、下载），下面是 `verticalScroll` 的正文列：先放 `AttachmentMetadataCard`（完整文件名不截断、类型、大小），再按状态显示加载、失败重试、不支持提示、Markdown/CSV/文本/PDF 正文。支持预览与不支持预览共用同一张信息卡，不在页面外再弹「暂不支持预览」的 `AlertDialog`；提示文案为 `chat_attachment_preview_unsupported`，顶栏已有返回与下载，不重复放关闭/下载按钮。
+
+### 9.34 扩展页安装互斥与插件类型标签
+
+**应用与插件共用一次安装任务。** 两个页签各有一套状态机，但安装许可放在共同的 `InstallGate`（`ui/extensions/InstallGate.kt`）里，由 `ExtensionsViewModel` 注入同一个实例。许可按待安装项的对象身份释放而不是按名字：旧协程取消后的 `finally` 不能释放另一次同名安装。任一安装进行中，应用页与插件页的安装、更新、「全部更新」、「从本地安装」「从 URL 安装」与兼容性确认按钮全部置灰；同名冲突等待「覆盖 / 取消」期间仍算占用，依赖升级冲突则立即释放。安装进度画在发起安装的条目卡片内（`PluginInstallUi.targetId` 为 `official:<plugin_id>` 或 `market:<id>`，按钮左侧 18dp 环形进度），文件与裸 URL 安装没有条目，改在按钮行下方显示一行 14dp 进度与已上传字节；不使用不可关闭的进度弹窗，成功与失败统一走 notice 弹窗。
+
+**插件类型标签三套映射各自独立。** 已安装页按 `plugin_type` 分十种颜色（tool 蓝、provider / memory 紫、hook 橙、command 青、frontend 绿、app geekblue、channel / hub / general 中性），对应控制台 `PluginTypeTag`；官方页只有 `bundle` 紫、其余一律蓝，未知类型直接显示原始 `kind` 字符串，对应 `OfficialPluginList.renderKindTag`；插件市场类别恒蓝，另加 `qwenpaw_compat_labels` 的兼容标签，按当前服务端主版本显示绿色或橙色，对应 `MarketPluginList`。不要把其中一套映射抽成公用表：三套的语义本来就不同，合并后必然有一页的标签颜色出错。
+
+**标签配色取控制台 AntD preset 的浅/深两套值**，见 `PluginTags.kt` 的 `colorsOf`：背景、边框、文字三色都直接用计算值，不跟随应用 `surface`，因为控制台深色卡片底色是 #141414，应用是 #1F1F1F。标签用 6dp 圆角、1dp 边框、7dp 水平内边距；已安装页 12sp，官方与市场页 11sp，与控制台的字号差一致。`QwenTag` 固定 `surfaceVariant`，无法表达彩色边框与文字，不要为省事复用它。

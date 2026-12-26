@@ -1,7 +1,15 @@
 package io.qwenpaw.node.preview
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import io.qwenpaw.node.data.model.MarketCategoryDto
@@ -19,6 +27,8 @@ import io.qwenpaw.node.ui.extensions.ExtensionDetailUi
 import io.qwenpaw.node.ui.extensions.ExtensionKind
 import io.qwenpaw.node.ui.extensions.ExtensionsScreen
 import io.qwenpaw.node.ui.extensions.ExtensionsTab
+import io.qwenpaw.node.ui.extensions.PluginTag
+import io.qwenpaw.node.ui.extensions.PluginTagTone
 import io.qwenpaw.node.ui.extensions.PluginsTab
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.market.MarketUiState
@@ -71,10 +81,21 @@ private fun previewPluginState() = MarketUiState(
             version = "1.4.0",
             downloads = 8123,
             displayName = "Mermaid Preview",
-            locales = mapOf("zh" to PluginMarketLocaleDto(description = "在聊天中预览 Mermaid 图表。", category = "ui_extension")),
+            locales = mapOf("zh" to PluginMarketLocaleDto(description = "在聊天中预览 Mermaid 图表。", category = "Tool")),
+            compatLabels = listOf("1.x", "2.x"),
+        ),
+        PluginMarketEntryDto(
+            id = "qwenpaw/pdf",
+            developer = "QwenPaw",
+            owner = "qwenpaw",
+            version = "0.4.2",
+            downloads = 1967,
+            displayName = "PawGit",
+            locales = mapOf("zh" to PluginMarketLocaleDto(description = "为 QwenPaw 提供会话检查点与回滚。", category = "Command")),
+            compatLabels = listOf("1.x"),
         ),
     ),
-    pluginMarketTotal = 1,
+    pluginMarketTotal = 2,
     installedPlugins = listOf(
         PluginListItemDto(
             id = "qwenpaw-mermaid",
@@ -146,6 +167,7 @@ private fun previewInstalledPluginState() = MarketUiState(
             description = "Render Mermaid diagrams from chat code blocks.",
             author = "QwenPaw",
             enabled = true,
+            pluginType = "frontend",
         ),
         PluginListItemDto(
             id = "qwenpaw-weather",
@@ -154,6 +176,25 @@ private fun previewInstalledPluginState() = MarketUiState(
             description = "Adds a weather summary command.",
             author = "QwenPaw",
             enabled = false,
+            pluginType = "command",
+        ),
+        PluginListItemDto(
+            id = "qwenpaw-memory",
+            name = "Memory Vault",
+            version = "2.0.1",
+            description = "Persistent memory backend.",
+            author = "QwenPaw",
+            enabled = true,
+            pluginType = "memory",
+        ),
+        PluginListItemDto(
+            id = "qwenpaw-dingtalk",
+            name = "DingTalk Channel",
+            version = "1.0.2",
+            description = "DingTalk messaging channel.",
+            author = "QwenPaw",
+            enabled = true,
+            pluginType = "channel",
         ),
     ),
 )
@@ -386,6 +427,293 @@ fun ExtensionsSkillsPreview() {
             onConfirmUninstallApp = {},
             onDismissUninstallApp = {},
             onDismissAppNotice = {},
+        )
+    }
+}
+
+private fun previewOfficialPluginState() = MarketUiState(
+    pluginsTab = PluginsTab.OFFICIAL,
+    catalog = io.qwenpaw.node.data.model.PluginCatalogDto(
+        plugins = listOf(
+            PluginCatalogEntryDto(
+                id = "qwenpaw/demo/1.0.0",
+                pluginId = "qwenpaw/demo",
+                name = "Demo Bundle",
+                description = "A bundled plugin with several capabilities.",
+                version = "1.0.0",
+                author = "QwenPaw",
+                kind = "bundle",
+            ),
+            PluginCatalogEntryDto(
+                id = "qwenpaw/tools/2.1.0",
+                pluginId = "qwenpaw/tools",
+                name = "Tool Kit",
+                description = "Adds a set of agent tools.",
+                version = "2.1.0",
+                author = "QwenPaw",
+                kind = "tool",
+            ),
+            PluginCatalogEntryDto(
+                id = "qwenpaw/apps/1.2.0",
+                pluginId = "qwenpaw/apps",
+                name = "Apps Pack",
+                description = "A set of PawApps.",
+                version = "1.2.0",
+                author = "QwenPaw",
+                kind = "apps",
+            ),
+            PluginCatalogEntryDto(
+                id = "qwenpaw/hub/0.9.0",
+                pluginId = "qwenpaw/hub",
+                name = "Skill Hub",
+                description = "Adds an extra skill source.",
+                version = "0.9.0",
+                author = "QwenPaw",
+                kind = "hub",
+            ),
+        ),
+    ),
+)
+
+@PreviewTest
+@Preview(name = "Extensions official plugins 360", widthDp = 360, heightDp = 1000, showBackground = true)
+@Composable
+fun ExtensionsOfficialPluginsPreview() {
+    ExtensionsPreviewShell {
+        ExtensionsScreen(
+            marketState = previewOfficialPluginState(),
+            appState = AppCenterUiState(loaded = true),
+            serverVersion = "2.3.1",
+            initialTab = ExtensionsTab.PLUGINS,
+            onBack = {},
+            onEnsureMarketLoaded = {},
+            onSetMarketTab = {},
+            onQuery = {},
+            onCategory = {},
+            onSearch = {},
+            onPluginQuery = {},
+            onSearchPlugins = {},
+            onOpenResult = { _, _, _ -> },
+            onInstallPluginFile = {},
+            onInstallPluginUrl = {},
+            onForcePluginInstall = {},
+            onDismissPluginInstall = {},
+            onImportSkill = {},
+            onCancelHubInstall = {},
+            onDismissHubInstall = {},
+            onDismissNotice = {},
+            onStopHubPolling = {},
+            onConsumePrefill = {},
+            onManagePlugin = {},
+            onOpenDependency = {},
+            onDismissDependency = {},
+            onRefreshPlugins = {},
+            onAppsSetTab = {},
+            onAppsQuery = {},
+            onSearchOfficialApps = {},
+            onSearchAppMarket = {},
+            onAppsCategory = {},
+            onAppsMarketFilter = {},
+            onAppsMarketSort = {},
+            onLoadMoreApps = {},
+            onOpenPawApp = {},
+            onInstallApp = {},
+            onRequestUninstallApp = {},
+            onConfirmUninstallApp = {},
+            onDismissUninstallApp = {},
+            onDismissAppNotice = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Extensions install busy 360", widthDp = 360, heightDp = 900, showBackground = true)
+@Composable
+fun ExtensionsInstallBusyPreview() {
+    ExtensionsPreviewShell {
+        ExtensionsScreen(
+            marketState = previewOfficialPluginState(),
+            appState = AppCenterUiState(loaded = true),
+            serverVersion = "2.3.1",
+            initialTab = ExtensionsTab.PLUGINS,
+            onBack = {},
+            onEnsureMarketLoaded = {},
+            onSetMarketTab = {},
+            onQuery = {},
+            onCategory = {},
+            onSearch = {},
+            onPluginQuery = {},
+            onSearchPlugins = {},
+            onOpenResult = { _, _, _ -> },
+            onInstallPluginFile = {},
+            onInstallPluginUrl = {},
+            onForcePluginInstall = {},
+            onDismissPluginInstall = {},
+            onImportSkill = {},
+            onCancelHubInstall = {},
+            onDismissHubInstall = {},
+            onDismissNotice = {},
+            onStopHubPolling = {},
+            onConsumePrefill = {},
+            onManagePlugin = {},
+            onOpenDependency = {},
+            onDismissDependency = {},
+            onRefreshPlugins = {},
+            onAppsSetTab = {},
+            onAppsQuery = {},
+            onSearchOfficialApps = {},
+            onSearchAppMarket = {},
+            onAppsCategory = {},
+            onAppsMarketFilter = {},
+            onAppsMarketSort = {},
+            onLoadMoreApps = {},
+            onOpenPawApp = {},
+            onInstallApp = {},
+            onRequestUninstallApp = {},
+            onConfirmUninstallApp = {},
+            onDismissUninstallApp = {},
+            onDismissAppNotice = {},
+            installBusy = true,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Plugin tags palette 360", widthDp = 360, heightDp = 640, showBackground = true)
+@Composable
+fun PluginTagsPreview() {
+    val resources = LocalContext.current.resources
+    Texts.installResolver { id, args ->
+        if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
+    }
+    Column(modifier = Modifier.fillMaxSize()) {
+        listOf(ThemeMode.LIGHT, ThemeMode.DARK).forEach { mode ->
+            QwenPawTheme(mode = mode, uiScale = 1f) {
+                Column(
+                    modifier = Modifier
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PluginTagTone.entries.forEach { tone ->
+                        PluginTag(text = tone.name, tone = tone, small = false)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@PreviewTest
+@Preview(name = "Extensions official installing 360", widthDp = 360, heightDp = 900, showBackground = true)
+@Composable
+fun ExtensionsOfficialInstallingPreview() {
+    ExtensionsPreviewShell {
+        ExtensionsScreen(
+            marketState = previewOfficialPluginState().copy(
+                pluginInstall = io.qwenpaw.node.ui.market.PluginInstallUi(
+                    label = "Demo Bundle",
+                    targetId = "official:qwenpaw/demo",
+                ),
+            ),
+            appState = AppCenterUiState(loaded = true),
+            serverVersion = "2.3.1",
+            initialTab = ExtensionsTab.PLUGINS,
+            onBack = {},
+            onEnsureMarketLoaded = {},
+            onSetMarketTab = {},
+            onQuery = {},
+            onCategory = {},
+            onSearch = {},
+            onPluginQuery = {},
+            onSearchPlugins = {},
+            onOpenResult = { _, _, _ -> },
+            onInstallPluginFile = {},
+            onInstallPluginUrl = {},
+            onForcePluginInstall = {},
+            onDismissPluginInstall = {},
+            onImportSkill = {},
+            onCancelHubInstall = {},
+            onDismissHubInstall = {},
+            onDismissNotice = {},
+            onStopHubPolling = {},
+            onConsumePrefill = {},
+            onManagePlugin = {},
+            onOpenDependency = {},
+            onDismissDependency = {},
+            onRefreshPlugins = {},
+            onAppsSetTab = {},
+            onAppsQuery = {},
+            onSearchOfficialApps = {},
+            onSearchAppMarket = {},
+            onAppsCategory = {},
+            onAppsMarketFilter = {},
+            onAppsMarketSort = {},
+            onLoadMoreApps = {},
+            onOpenPawApp = {},
+            onInstallApp = {},
+            onRequestUninstallApp = {},
+            onConfirmUninstallApp = {},
+            onDismissUninstallApp = {},
+            onDismissAppNotice = {},
+            installBusy = true,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Extensions plugin installing 360", widthDp = 360, heightDp = 1000, showBackground = true)
+@Composable
+fun ExtensionsPluginInstallingPreview() {
+    ExtensionsPreviewShell {
+        ExtensionsScreen(
+            marketState = previewPluginState().copy(
+                pluginInstall = io.qwenpaw.node.ui.market.PluginInstallUi(
+                    label = "Mermaid Preview",
+                    targetId = "market:qwenpaw/mermaid",
+                ),
+            ),
+            appState = AppCenterUiState(loaded = true),
+            serverVersion = "2.3.1",
+            initialTab = ExtensionsTab.PLUGINS,
+            onBack = {},
+            onEnsureMarketLoaded = {},
+            onSetMarketTab = {},
+            onQuery = {},
+            onCategory = {},
+            onSearch = {},
+            onPluginQuery = {},
+            onSearchPlugins = {},
+            onOpenResult = { _, _, _ -> },
+            onInstallPluginFile = {},
+            onInstallPluginUrl = {},
+            onForcePluginInstall = {},
+            onDismissPluginInstall = {},
+            onImportSkill = {},
+            onCancelHubInstall = {},
+            onDismissHubInstall = {},
+            onDismissNotice = {},
+            onStopHubPolling = {},
+            onConsumePrefill = {},
+            onManagePlugin = {},
+            onOpenDependency = {},
+            onDismissDependency = {},
+            onRefreshPlugins = {},
+            onAppsSetTab = {},
+            onAppsQuery = {},
+            onSearchOfficialApps = {},
+            onSearchAppMarket = {},
+            onAppsCategory = {},
+            onAppsMarketFilter = {},
+            onAppsMarketSort = {},
+            onLoadMoreApps = {},
+            onOpenPawApp = {},
+            onInstallApp = {},
+            onRequestUninstallApp = {},
+            onConfirmUninstallApp = {},
+            onDismissUninstallApp = {},
+            onDismissAppNotice = {},
+            installBusy = true,
         )
     }
 }

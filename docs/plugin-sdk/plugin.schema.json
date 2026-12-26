@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://qwenpaw.node/plugin.schema.json",
-  "title": "QP Node plugin manifest",
+  "title": "QwenPaw Node plugin manifest",
   "type": "object",
   "additionalProperties": true,
   "required": [

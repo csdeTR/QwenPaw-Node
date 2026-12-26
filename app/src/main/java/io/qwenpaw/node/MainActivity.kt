@@ -437,8 +437,6 @@ private fun QwenPawNav(
     val openConsole: (() -> Unit)? = viewModel.activeBaseUrl()?.let { base ->
         { confirmBrowser(base) }
     }
-    val bridgeSupportsBrowser = (appState.bridgeStatus as? io.qwenpaw.node.data.plugin.BridgeStatus.Ready)
-        ?.info?.supports("browser") == true
     val chatVmState = chatState
     var pickingAgent by remember { mutableStateOf<io.qwenpaw.node.data.local.InstanceConfig?>(null) }
     // 「关闭检查更新」的两步跳转：先落到设置-关于，再在那里弹二次确认。
@@ -569,7 +567,6 @@ private fun QwenPawNav(
     val inboxState by viewModel.inbox.state.collectAsState()
     val channelState by viewModel.channels.state.collectAsState()
     val localModelsState by viewModel.localModels.state.collectAsState()
-    val browserState by viewModel.browserDiagnostics.state.collectAsState()
     val pluginManageState by viewModel.pluginManage.state.collectAsState()
     val dependencyUpgradeState by viewModel.dependencyUpgrade.state.collectAsState()
     val allowNoAuthHostsState by viewModel.allowNoAuthHosts.state.collectAsState()
@@ -803,6 +800,8 @@ private fun QwenPawNav(
     var showVoiceIntro by remember { mutableStateOf(false) }
     // 扫码页是全屏覆盖层，与头像裁剪同层：扫完回到原表单，输入不会丢。
     var scanningPair by remember { mutableStateOf(false) }
+    // 扫码弹窗里选了「交互式添加」：关掉取景框后让连接页与设置页直接落到向导。
+    var goInteractiveAfterScan by remember { mutableStateOf(false) }
     // 归档提示按自然日抑制。用 state 而非每次直接读 prefs，
     // 勾选后当次就能立刻生效，不必等下一次重组。
     var archiveTipVisible by remember { mutableStateOf(viewModel.shouldShowArchiveTip()) }
@@ -991,7 +990,6 @@ private fun QwenPawNav(
                 viewModel.terminal.open()
                 navigator.open(AppRoutes.TERMINAL)
             }
-            ConsoleEntryId.BROWSER -> navigator.open(AppRoutes.CONSOLE_BROWSER)
             ConsoleEntryId.EXTENSIONS -> navigator.open(AppRoutes.CONSOLE_EXTENSIONS)
             ConsoleEntryId.LOCAL_PLUGINS -> navigator.open(AppRoutes.LOCAL_PLUGIN_MANAGE)
             ConsoleEntryId.MARKET -> navigator.open(AppRoutes.CONSOLE_MARKET)
@@ -1042,6 +1040,10 @@ private fun QwenPawNav(
                     scanningPair = false
                     viewModel.applyScannedPair(pair)
                 },
+                onGoInteractive = {
+                    goInteractiveAfterScan = true
+                    scanningPair = false
+                },
             )
         }
     }
@@ -1090,6 +1092,8 @@ private fun QwenPawNav(
                 viewModel.loadAgentsWithToken(hosts, token, basic)
             },
             scanning = scanningPair,
+            goInteractive = goInteractiveAfterScan,
+            onConsumeGoInteractive = { goInteractiveAfterScan = false },
             onEnsureTunnels = { instanceId, entries ->
                 val urls = mutableMapOf<String, String>()
                 // 同时只保活一条隧道：按列表顺序试，第一条起来就停手；
@@ -1436,7 +1440,6 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onConsumePendingDisableUpdateCheck = { pendingDisableUpdateCheck = false },
                     onOpenHomeSettings = { navigator.open(AppRoutes.HOME_SETTINGS) },
                     onOpenTabBarSettings = { navigator.open(AppRoutes.SETTINGS_TABBAR) },
-                    onOpenBrowserDiagnostics = { navigator.open(AppRoutes.CONSOLE_BROWSER) },
                     onOpenSshKeys = { navigator.open(AppRoutes.sshKeys()) },
                 onEnsureTunnels = { instanceId, entries ->
                     val urls = mutableMapOf<String, String>()
@@ -1464,6 +1467,9 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     scannedPair = appState.scannedPair,
                     onConsumeScannedPair = viewModel::consumeScannedPair,
                     onOpenScanner = { scanningPair = true },
+                    scanning = scanningPair,
+                    goInteractive = goInteractiveAfterScan,
+                    onConsumeGoInteractive = { goInteractiveAfterScan = false },
                     onLoadAgentsWithToken = { hosts, token, basic ->
                         viewModel.loadAgentsWithToken(hosts, token, basic)
                     },
@@ -2101,18 +2107,6 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onRefreshPlugin = viewModel.localModels::refreshPlugin,
                 )
             }
-
-            AppPage.BROWSER_DIAGNOSTICS -> BrowserDiagnosticsPage(
-                viewModel = viewModel,
-                state = browserState,
-                bridgeSupported = bridgeSupportsBrowser,
-                onBack = { navigator.back() },
-                onOpenMarket = {
-                    viewModel.market.openInstallUrlDialog(BRIDGE_ZIP_URL)
-                    navigator.open(AppRoutes.CONSOLE_MARKET)
-                },
-                onOpenConsole = openConsole,
-            )
 
             AppPage.PLUGIN_MANAGE -> PluginManagePage(
                 viewModel = viewModel,
@@ -3231,30 +3225,6 @@ private fun shareText(context: android.content.Context, subject: String, text: S
     }
     context.startActivity(
         android.content.Intent.createChooser(send, context.getString(R.string.main_share_chooser)),
-    )
-}
-
-@Composable
-private fun BrowserDiagnosticsPage(
-    viewModel: AppViewModel,
-    state: io.qwenpaw.node.ui.browser.BrowserDiagnosticsUiState,
-    bridgeSupported: Boolean,
-    onBack: () -> Unit,
-    onOpenMarket: () -> Unit,
-    onOpenConsole: (() -> Unit)?,
-) {
-    io.qwenpaw.node.ui.browser.BrowserDiagnosticsScreen(
-        state = state,
-        bridgeSupported = bridgeSupported,
-        onBack = onBack,
-        onEnsureLoaded = viewModel.browserDiagnostics::ensureLoaded,
-        onSelfTest = viewModel.browserDiagnostics::selfTest,
-        onReadLogs = viewModel.browserDiagnostics::readLogs,
-        onRepair = viewModel.browserDiagnostics::repair,
-        onOpenMarket = onOpenMarket,
-        onConsumeMessage = viewModel.browserDiagnostics::consumeMessage,
-        onOpenConsole = onOpenConsole,
-        onReadBackendLogs = viewModel.browserDiagnostics::readBackendLogs,
     )
 }
 
@@ -4570,6 +4540,7 @@ private fun ExtensionsRoute(
     onOpenPluginManage: (String) -> Unit,
     onOpenDependency: (String) -> Unit,
 ) {
+    val installLease by viewModel.extensions.installGate.lease.collectAsState()
     io.qwenpaw.node.ui.extensions.ExtensionsScreen(
         marketState = marketState,
         appState = appState,
@@ -4586,6 +4557,7 @@ private fun ExtensionsRoute(
         onOpenResult = viewModel.market::openResult,
         onInstallPluginFile = viewModel.market::installPluginFromFile,
         onInstallPluginUrl = viewModel.market::installPluginFromUrl,
+        onInstallCatalogPlugin = viewModel.market::installCatalogPlugin,
         onForcePluginInstall = viewModel.market::forcePluginInstall,
         onDismissPluginInstall = viewModel.market::dismissPluginInstall,
         onImportSkill = { viewModel.market.enqueueSkillInstall(it, io.qwenpaw.node.ui.extensions.SkillInstallTarget.AGENT) },
@@ -4632,6 +4604,7 @@ private fun ExtensionsRoute(
         onCancelSkillTask = viewModel.market::cancelSkillTask,
         onRetrySkillTask = viewModel.market::retrySkillTask,
         onClearFinishedSkillTasks = viewModel.market::clearFinishedSkillTasks,
+        installBusy = installLease != null,
     )
 }
 

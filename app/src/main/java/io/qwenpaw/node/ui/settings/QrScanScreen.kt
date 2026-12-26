@@ -36,8 +36,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -68,6 +70,7 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.qr.PairParse
 import io.qwenpaw.node.data.qr.PairQr
 import io.qwenpaw.node.data.qr.TokenPair
+import io.qwenpaw.node.ui.common.openBrowser
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
@@ -90,6 +93,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 fun QrScanScreen(
     onBack: () -> Unit,
     onDecoded: (TokenPair) -> Unit,
+    /** 扫到 QwenPaw「添加到手机」二维码时，用户选择改用交互式添加。 */
+    onGoInteractive: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -104,6 +109,9 @@ fun QrScanScreen(
     }
     var message by remember { mutableStateOf<String?>(null) }
     var handled by remember { mutableStateOf(false) }
+    // 扫到非配对码时暂停取景，用弹窗说明；关闭后继续扫，避免一次误识别锁死页面。
+    var notPairNotice by remember { mutableStateOf(false) }
+    var agentScopeNotice by remember { mutableStateOf(false) }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var hasFlash by remember { mutableStateOf(false) }
     var torchOn by remember { mutableStateOf(false) }
@@ -136,8 +144,15 @@ fun QrScanScreen(
             }
 
             PairParse.NotPairQr -> {
-                message = context.getString(R.string.qr_scan_invalid)
-                false
+                // 扫到「添加到手机」的二维码时要说清这不是配对码、该去哪里生成；
+                // 其余二维码只说明无法识别。两者都用弹窗，行内红字放不下三句话。
+                if (io.qwenpaw.node.data.qr.isAgentScopeQrContent(text)) {
+                    agentScopeNotice = true
+                } else {
+                    notPairNotice = true
+                }
+                handled = true
+                true
             }
 
             is PairParse.Unsupported -> {
@@ -278,7 +293,58 @@ fun QrScanScreen(
             Spacer(Modifier.height(36.dp))
         }
     }
+
+    // 关闭说明后恢复取景，用户可以继续扫下一张。
+    fun dismissNotices() {
+        notPairNotice = false
+        agentScopeNotice = false
+        handled = false
+    }
+
+    if (notPairNotice) {
+        AlertDialog(
+            onDismissRequest = { dismissNotices() },
+            title = { Text(stringResource(R.string.qr_scan_not_pair_title)) },
+            text = { Text(stringResource(R.string.qr_scan_invalid)) },
+            confirmButton = {
+                TextButton(onClick = { dismissNotices() }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            },
+        )
+    }
+
+    if (agentScopeNotice) {
+        AlertDialog(
+            onDismissRequest = { dismissNotices() },
+            title = { Text(stringResource(R.string.qr_scan_agentscope_title)) },
+            text = { Text(stringResource(R.string.qr_scan_agentscope_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        dismissNotices()
+                        openBrowser(context, AGENTSCOPE_MOBILE_URL)
+                    },
+                ) { Text(stringResource(R.string.qr_scan_agentscope_open)) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            dismissNotices()
+                            onGoInteractive?.invoke() ?: onBack()
+                        },
+                    ) { Text(stringResource(R.string.qr_scan_agentscope_interactive)) }
+                    TextButton(onClick = { dismissNotices() }) {
+                        Text(stringResource(R.string.action_close))
+                    }
+                }
+            },
+        )
+    }
 }
+
+private const val AGENTSCOPE_MOBILE_URL = "https://platform.agentscope.io/m"
 
 @Composable
 private fun ScanButton(

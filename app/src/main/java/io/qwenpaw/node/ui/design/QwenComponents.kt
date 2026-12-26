@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
@@ -46,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,12 +59,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import io.qwenpaw.node.R
 import io.qwenpaw.node.ui.common.bottomBarInsets
 import io.qwenpaw.node.ui.theme.LocalCaptionColor
@@ -380,8 +385,155 @@ data class QwenSheetAction(
 
 /** 底部弹层的最高位置：内容最多占屏幕 90%，避免快速上滑时越界回弹。 */
 @Composable
-fun Modifier.qwenSheetMaxHeight(fraction: Float = 0.9f): Modifier =
-    heightIn(max = (LocalConfiguration.current.screenHeightDp * fraction).dp)
+fun Modifier.qwenSheetMaxHeight(fraction: Float = 0.9f): Modifier {
+    // 与 QwenActionSheet 同理，旋转后 LocalConfiguration 可能滞后；窗口高度实时更新。
+    val density = LocalDensity.current
+    val height = LocalWindowInfo.current.containerSize.height
+    return heightIn(max = with(density) { (height * fraction).toDp() })
+}
+
+/** 动作列表本体，底部弹层与横屏居中卡片共用。 */
+@Composable
+private fun QwenActionSheetBody(
+    title: String,
+    message: String?,
+    actions: List<QwenSheetAction>,
+    onDismiss: () -> Unit,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        message?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+        }
+        actions.forEachIndexed { index, action ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(enabled = action.enabled) {
+                        if (action.enabled) {
+                            onDismiss()
+                            action.onClick()
+                        }
+                    }
+                    .padding(horizontal = 6.dp, vertical = if (compact) 7.dp else 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val tint = when {
+                    !action.enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    action.danger -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
+                action.icon?.let {
+                    Icon(
+                        imageVector = it,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(if (compact) 18.dp else 19.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = action.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = tint,
+                    )
+                    action.subtitle?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (action.selected) {
+                    Icon(
+                        imageVector = QwenIcons.check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+            if (index != actions.lastIndex) {
+                QwenDivider()
+            }
+        }
+    }
+}
+
+/**
+ * 横屏下的动作菜单：居中卡片。
+ *
+ * 横屏容器只有约 384dp 高，640dp 限宽的底部弹层会被压成一条几乎满高的竖条，
+ * 最后一项贴到屏幕边缘。居中卡片的宽高由内容决定，动作多时在卡片内滚动。
+ */
+@Composable
+private fun QwenActionDialog(
+    title: String,
+    message: String?,
+    actions: List<QwenSheetAction>,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            QwenActionSheetSurface(
+                title = title,
+                message = message,
+                actions = actions,
+                onDismiss = onDismiss,
+                compact = true,
+                modifier = Modifier.fillMaxWidth().widthIn(max = 480.dp),
+            )
+        }
+    }
+}
+
+/** 无窗口的动作面板表面，供预览与 [QwenActionDialog] 共用。 */
+@Composable
+internal fun QwenActionSheetSurface(
+    title: String,
+    message: String? = null,
+    actions: List<QwenSheetAction>,
+    onDismiss: () -> Unit = {},
+    compact: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    QwenActionSheetBody(
+        title = title,
+        message = message,
+        actions = actions,
+        onDismiss = onDismiss,
+        compact = compact,
+        modifier = modifier
+            .qwenSheetMaxHeight()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .verticalScroll(rememberScrollState())
+            .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 12.dp),
+    )
+}
 
 /** 全项目统一的动作面板；用于替代无图标的 DropdownMenu 与长按菜单。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -392,87 +544,34 @@ fun QwenActionSheet(
     actions: List<QwenSheetAction>,
     onDismiss: () -> Unit,
 ) {
+    // MainActivity 声明了 configChanges，旋转不会重建 Activity，LocalConfiguration
+    // 在弹层打开这一刻仍可能是旋转前的值；窗口尺寸随旋转实时更新，用它判定横竖屏。
+    val containerSize = LocalWindowInfo.current.containerSize
+    val landscape = containerSize.width > containerSize.height
+    if (landscape) {
+        QwenActionDialog(title = title, message = message, actions = actions, onDismiss = onDismiss)
+        return
+    }
+    // 不设半屏锚点：内容高于容器一半时 Material3 会额外生成 PartiallyExpanded，
+    // 横屏下与全屏锚点相距很近，拖到顶松手会在两者之间跳变。
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        Column(
+        QwenActionSheetBody(
+            title = title,
+            message = message,
+            actions = actions,
+            onDismiss = onDismiss,
+            compact = false,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 560.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-            message?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
-            }
-            actions.forEachIndexed { index, action ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(enabled = action.enabled) {
-                            if (action.enabled) {
-                                onDismiss()
-                                action.onClick()
-                            }
-                        }
-                        .padding(horizontal = 6.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val tint = when {
-                        !action.enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                        action.danger -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurface
-                    }
-                    action.icon?.let {
-                        Icon(
-                            imageVector = it,
-                            contentDescription = null,
-                            tint = tint,
-                            modifier = Modifier.size(19.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = action.label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = tint,
-                        )
-                        action.subtitle?.let {
-                            Text(
-                                text = it,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    if (action.selected) {
-                        Icon(
-                            imageVector = QwenIcons.check,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    }
-                }
-                if (index != actions.lastIndex) {
-                    QwenDivider()
-                }
-            }
-        }
+        )
     }
 }
 

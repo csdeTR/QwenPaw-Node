@@ -26,8 +26,13 @@
     <string name="plugin_admin_action_repair">修复依赖</string>
     <string name="plugin_admin_hint_repair">重新检查并修复插件依赖。服务端要求先升级依赖时会转到依赖升级页。</string>
     <string name="plugin_admin_action_edit_config">编辑配置</string>
-    <string name="plugin_admin_hint_config">服务端不提供当前配置读取。保存会整段替换 config.plugins.%1$s，请先从 Web 控制台复制当前配置。</string>
-    <string name="plugin_admin_warning_config">服务端不提供当前配置读取，保存会整段替换 config.plugins.%1$s。未写入的键会丢失，请先从 Web 控制台复制当前配置。</string>
+    <string name="plugin_admin_hint_config">保存会整段替换 config.plugins.%1$s；可在 Web 控制台核对当前配置。</string>
+    <string name="plugin_admin_warning_config">未能读取服务端当前配置，保存会整段替换 config.plugins.%1$s。未写入的键会丢失，请先从 Web 控制台复制当前配置。</string>
+    <string name="plugin_admin_config_loading">正在从配套插件读取服务端配置。</string>
+    <string name="plugin_admin_config_loaded">已读取服务端配置，保存仍会整段替换 config.plugins.%1$s。</string>
+    <string name="plugin_admin_config_empty">服务端已安装该插件，但尚未保存配置。保存会写入 config.plugins.%1$s 的整段内容。</string>
+    <string name="plugin_admin_config_not_found">服务端未安装该插件，无法读取配置。请确认插件 id 后重试。</string>
+    <string name="plugin_admin_config_no_bridge">配套插件版本不支持读取配置，请手动粘贴或升级配套插件。</string>
     <string name="plugin_admin_error_config_syntax">JSON 语法错误，或顶层不是对象</string>
     <string name="plugin_admin_notice_title">提示</string>
     <string name="plugin_admin_action_got_it">知道了</string>

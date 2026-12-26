@@ -30,6 +30,13 @@ data class ToolCard(
      * 界面上要的是文件卡片，不是那一串字节。
      */
     val delivered: List<DeliveredFile> = emptyList(),
+    /**
+     * `view_image` 等工具读入的图片。
+     *
+     * 图片字节内联在工具输出里，解析成缩略图后 [output] 只剩文字说明，
+     * 与 [delivered] 同理：几十 MB 的 base64 不该留在界面状态里。
+     */
+    val images: List<ToolImage> = emptyList(),
     /** Shell 工具参数里的展示标题；缺失时为 null。 */
     val title: String? = null,
 )
@@ -214,7 +221,14 @@ object HistoryMapper {
                     } else {
                         emptyList()
                     }
-                    val output = if (delivered.isEmpty()) raw else null
+                    // 交付文件已把输出吃干净；其余工具里只有 view_image 这类
+                    // 会把图片内联在输出数组里，摘出来供工具卡画缩略图。
+                    val (images, restOutput) = if (delivered.isEmpty()) {
+                        ToolOutputImages.split(raw)
+                    } else {
+                        emptyList<ToolImage>() to raw
+                    }
+                    val output = if (delivered.isEmpty()) restOutput else null
                     val at = toolIndex[callId]
                     if (at != null) {
                         val existing = out[at]
@@ -223,6 +237,7 @@ object HistoryMapper {
                                 output = output,
                                 done = true,
                                 delivered = delivered,
+                                images = images,
                             ),
                         )
                     } else {
@@ -237,6 +252,7 @@ object HistoryMapper {
                                 output = output,
                                 done = true,
                                 delivered = delivered,
+                                images = images,
                                 title = shellToolTitle(name, argsByCallId[callId].orEmpty()),
                             ),
                         )

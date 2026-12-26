@@ -1,6 +1,6 @@
 # QwenPaw Node 插件目录
 
-这里存放 QP Node 官方插件市场的静态索引与插件包。
+这里存放 QwenPaw Node 官方插件市场的静态索引与插件包。
 
 - `index.json`：应用默认读取的索引；`BuildConfig.PLUGIN_INDEX_URL` 指向该文件的 raw 地址。
 - `packages/`：插件 zip 包，按 `<id>-<version>.zip` 命名。

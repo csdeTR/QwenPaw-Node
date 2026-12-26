@@ -9,4 +9,10 @@
     <string name="webview_zoom_reset">恢复默认</string>
     <string name="webview_fullscreen_enter">全屏显示</string>
     <string name="webview_fullscreen_exit">退出全屏</string>
+    <string name="webview_force_exit">强制退出</string>
+    <string name="webview_force_exit_subtitle">关闭当前页面并返回上一级</string>
+    <string name="webview_force_exit_hint">若页面无响应，可在更多菜单中使用「强制退出」关闭</string>
+    <string name="webview_capsule_title">控制台悬浮按钮</string>
+    <string name="webview_capsule_shown">当前显示</string>
+    <string name="webview_capsule_hidden">当前隐藏</string>
 </resources>

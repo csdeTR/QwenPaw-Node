@@ -94,17 +94,20 @@ class StreamAccumulator {
         if (existing != null) {
             val current = messages[existing]
             val delivered = deliveredOf(event, current.tool?.arguments.orEmpty())
+            val (images, restOutput) = imagesOf(event, delivered)
             messages[existing] = current.copy(
                 tool = current.tool?.copy(
-                    // 交付文件的输出是 base64，解析成文件后不再保留原文。
-                    output = if (delivered.isEmpty()) event.output else null,
+                    // 交付文件与读入图片的字节都内联在输出里，解析后不再保留原文。
+                    output = if (delivered.isEmpty()) restOutput else null,
                     done = true,
                     delivered = delivered,
+                    images = images,
                 ),
             )
         } else {
             toolIndexByCallId[event.callId] = messages.size
             val delivered = deliveredOf(event, arguments = "")
+            val (images, restOutput) = imagesOf(event, delivered)
             messages += ChatMessage(
                 id = event.msgId.ifBlank { "tool-${event.callId}" },
                 role = Role.ASSISTANT,
@@ -113,13 +116,21 @@ class StreamAccumulator {
                     callId = event.callId,
                     name = event.name,
                     arguments = "",
-                    output = if (delivered.isEmpty()) event.output else null,
+                    output = if (delivered.isEmpty()) restOutput else null,
                     done = true,
                     delivered = delivered,
+                    images = images,
                 ),
             )
         }
     }
+
+    /** 交付文件优先；没有交付文件时才尝试从输出里摘出读入的图片。 */
+    private fun imagesOf(
+        event: ChatEvent.ToolOutput,
+        delivered: List<DeliveredFile>,
+    ): Pair<List<ToolImage>, String?> =
+        if (delivered.isEmpty()) ToolOutputImages.split(event.output) else emptyList<ToolImage>() to event.output
 
     /**
      * 从工具输出里取交付文件。

@@ -155,6 +155,9 @@ fun WebViewMoreSheet(
     onZoomPercent: (Int) -> Unit,
     fullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
+    onForceExit: (() -> Unit)? = null,
+    capsuleVisible: Boolean? = null,
+    onToggleCapsule: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -203,6 +206,19 @@ fun WebViewMoreSheet(
                     )
                 }
             }
+            if (capsuleVisible != null && onToggleCapsule != null) {
+                add(
+                    QwenSheetAction(
+                        label = stringResource(R.string.webview_capsule_title),
+                        icon = QwenIcons.eye,
+                        subtitle = stringResource(
+                            if (capsuleVisible) R.string.webview_capsule_shown else R.string.webview_capsule_hidden,
+                        ),
+                        selected = capsuleVisible,
+                        onClick = onToggleCapsule,
+                    ),
+                )
+            }
             add(
                 QwenSheetAction(
                     label = stringResource(
@@ -212,6 +228,17 @@ fun WebViewMoreSheet(
                     onClick = onToggleFullscreen,
                 ),
             )
+            if (onForceExit != null) {
+                add(
+                    QwenSheetAction(
+                        label = stringResource(R.string.webview_force_exit),
+                        icon = QwenIcons.close,
+                        subtitle = stringResource(R.string.webview_force_exit_subtitle),
+                        danger = true,
+                        onClick = onForceExit,
+                    ),
+                )
+            }
         },
         onDismiss = onDismiss,
         )
@@ -440,3 +467,75 @@ fun Context.findActivity(): android.app.Activity? {
     }
     return current as? android.app.Activity
 }
+
+/**
+ * 返回键「按了却没离开页面」的计数。
+ *
+ * 判定只看两次采样之间的间隔，不猜页面为什么没动：WebView 卡死、页面自己吞掉
+ * 历史回退，都会表现为同一个 URL 仍在原页。达到阈值就提示用「强制退出」。
+ */
+class WebViewBackGuard(
+    private val windowMs: Long = 5_000,
+    private val threshold: Int = 3,
+) {
+    private var firstAt = 0L
+    private var count = 0
+
+    /** 记一次未离开页面的返回；达到阈值时返回 true 并重新计数。 */
+    fun record(now: Long): Boolean {
+        if (count == 0 || now - firstAt > windowMs) {
+            firstAt = now
+            count = 1
+            return false
+        }
+        count += 1
+        if (count < threshold) return false
+        count = 0
+        firstAt = 0
+        return true
+    }
+}
+
+/**
+ * PawApp 控制台右上角悬浮胶囊的显示控制。
+ *
+ * 控制台打包产物把胶囊硬编码在页面里，没有服务端开关与 URL 参数，只能注入 CSS。
+ * 类名带构建 hash，末尾的 `bCgHK` 会随版本变化，因此按前缀匹配。
+ */
+object WebViewCapsule {
+    private const val STYLE_ID = "qwenpaw-capsule-style"
+    private const val RULE = "[class*=\"floatingCapsule\"]{display:none !important;}"
+
+    fun injectJs(visible: Boolean): String {
+        val rule = if (visible) "" else RULE
+        return "(function(){try{" +
+            "var el=document.getElementById('$STYLE_ID');" +
+            "if(!el){el=document.createElement('style');el.id='$STYLE_ID';" +
+            "(document.head||document.documentElement).appendChild(el);}" +
+            "el.textContent='$rule';return '1';}catch(e){return '0';}})()"
+    }
+}
+
+/** 按站点记住控制台悬浮胶囊是否显示；默认隐藏。 */
+class WebViewCapsulePrefs(context: Context) {
+    private val prefs = context.getSharedPreferences("qwenpaw_ui", Context.MODE_PRIVATE)
+
+    fun visible(host: String): Boolean {
+        val key = host.trim().lowercase()
+        if (key.isEmpty()) return false
+        return prefs.getStringSet(KEY, emptySet()).orEmpty().contains(key)
+    }
+
+    fun setVisible(host: String, visible: Boolean) {
+        val key = host.trim().lowercase()
+        if (key.isEmpty()) return
+        val next = prefs.getStringSet(KEY, emptySet()).orEmpty().toMutableSet()
+        if (visible) next.add(key) else next.remove(key)
+        prefs.edit().putStringSet(KEY, next).apply()
+    }
+
+    private companion object {
+        const val KEY = "pawapp_capsule_sites"
+    }
+}
+

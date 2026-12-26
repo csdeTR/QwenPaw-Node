@@ -54,8 +54,6 @@
     </plurals>
                                                                                 <string name="settings_nav_workspace">工作区文件</string>
                                                             <string name="settings_nav_server_language">服务端界面语言</string>
-    <string name="settings_nav_browser_diagnostics">浏览器诊断</string>
-    <string name="settings_nav_browser_diagnostics_sub">检查浏览器控制链路与配套插件日志</string>
                         <string name="settings_nav_about">关于</string>
 
     <!-- 子页标题（sectionTitle） -->
@@ -73,7 +71,7 @@
     </plurals>
     <string name="settings_add_instance">添加实例</string>
     <string name="settings_add_instance_form">添加实例（填表）</string>
-    <string name="settings_add_instance_wizard">添加实例（引导式）</string>
+    <string name="settings_add_instance_wizard">添加实例（交互式）</string>
     <string name="settings_edit_instance">编辑实例</string>
     <string name="settings_server_summary_empty">尚未添加服务器</string>
     <string name="settings_server_summary_no_address">未设置地址</string>
@@ -297,9 +295,11 @@
     <string name="settings_trusted_ownership">我确认该地址/域名仅我可访问</string>
 
     <!-- 添加实例的方式选择 -->
+    <string name="settings_add_mode_scan_title">扫码配对</string>
+    <string name="settings_add_mode_scan_subtitle">扫描 QwenPaw Node Bridge 生成的配对码，自动填入地址与令牌</string>
     <string name="settings_add_mode_form_title">填表添加</string>
     <string name="settings_add_mode_form_subtitle">逐项填写地址、账号与智能体，可配置多个地址</string>
-    <string name="settings_add_mode_wizard_title">引导式添加</string>
+    <string name="settings_add_mode_wizard_title">交互式添加</string>
     <string name="settings_add_mode_wizard_subtitle">一步一条，先验证服务器再选智能体</string>
     <string name="settings_add_mode_ssh_note">SSH 直连在实例保存后，到该实例的编辑页配置。</string>
 

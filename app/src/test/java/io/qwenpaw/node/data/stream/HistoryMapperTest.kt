@@ -143,6 +143,23 @@ class HistoryMapperTest {
         assertEquals("http://host/a.png", messages[0].imageUrl)
     }
 
+    // view_image 的输出是「图片块 + 说明」，映射后应留下缩略图，不再带整段 base64。
+    @Test
+    fun `view image output keeps a thumbnail and drops the base64`() {
+        val raw = """
+            [
+              {"type":"plugin_call","role":"assistant","content":[{"type":"data","data":{"call_id":"v1","name":"view_image","arguments":"{\"image_path\":\"/tmp/a.png\"}"}}],"status":"completed"},
+              {"type":"plugin_call_output","role":"tool","content":[{"type":"data","data":{"call_id":"v1","name":"view_image","output":"[{\"type\":\"data\",\"source\":{\"type\":\"base64\",\"data\":\"iVBORw0KGgo=\",\"media_type\":\"image/png\"}},{\"type\":\"text\",\"text\":\"Image loaded: a.png\"}]"}}],"status":"completed"}
+            ]
+        """.trimIndent()
+        val tool = HistoryMapper.map(parse(raw)).single().tool!!
+
+        assertEquals(1, tool.images.size)
+        assertEquals("data:image/png;base64,iVBORw0KGgo=", tool.images[0].source)
+        assertFalse(tool.output.orEmpty().contains("iVBORw0KGgo"))
+        assertTrue(tool.output.orEmpty().contains("Image loaded"))
+    }
+
     @Test
     fun `shell tool title is kept on the tool card`() {
         val raw = """

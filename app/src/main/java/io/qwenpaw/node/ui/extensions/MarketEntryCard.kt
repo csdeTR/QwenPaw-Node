@@ -35,6 +35,9 @@ internal fun MarketEntryCard(
     onClick: () -> Unit,
     onInstall: () -> Unit,
     onManage: (() -> Unit)? = null,
+    installEnabled: Boolean = true,
+    infoTags: (@Composable () -> Unit)? = null,
+    showCategoryInMeta: Boolean = true,
 ) {
     val action = when {
         installedVersion == null -> R.string.extensions_plugins_install
@@ -54,11 +57,12 @@ internal fun MarketEntryCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                infoTags?.invoke()
                 Text(
                     text = listOf(
                         entry.developer.ifBlank { entry.owner },
                         entry.version,
-                        entry.localizedCategory(languageTag),
+                        if (showCategoryInMeta) entry.localizedCategory(languageTag) else "",
                     ).filter { it.isNotBlank() }.joinToString("，"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -83,7 +87,7 @@ internal fun MarketEntryCard(
                 QwenActionChip(
                     text = stringResource(action),
                     onClick = onInstall,
-                    enabled = !installing,
+                    enabled = installEnabled && !installing,
                 )
             } else {
                 Text(

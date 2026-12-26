@@ -191,7 +191,13 @@ fun PluginManageScreen(
             contentWindowInsets = pageContentInsets(),
         ) { padding ->
             Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-                ConfigWarning(state.pluginId)
+                ConfigWarning(
+                    pluginId = state.pluginId,
+                    serverLoaded = editorConfig.serverLoaded,
+                    serverEmpty = editorConfig.serverEmpty,
+                    loading = editorConfig.loadingFromServer,
+                    loadNote = editorConfig.loadNote,
+                )
                 state.actionError?.takeIf { it.isNotBlank() }?.let { message ->
                     Text(
                         text = message,
@@ -346,20 +352,48 @@ fun PluginManageScreen(
     }
 }
 
-/** 配置编辑前的黄条。整段替换是这一页唯一不可挽回的写入，说明必须常驻可见。 */
+/**
+ * 配置编辑前的黄条。整段替换是这一页唯一不可挽回的写入，说明必须常驻可见。
+ *
+ * 读取成功后要提醒「内容来自服务端、保存仍整段替换」；服务端没保存过配置时
+ * 说明这是空配置而不是读取失败；读不到时还要说明原因，避免用户以为输入框里的
+ * 空对象就是服务端当前值。
+ */
 @Composable
-private fun ConfigWarning(pluginId: String) {
+private fun ConfigWarning(
+    pluginId: String,
+    serverLoaded: Boolean,
+    serverEmpty: Boolean,
+    loading: Boolean,
+    loadNote: String?,
+) {
+    val text = when {
+        loading -> stringResource(R.string.plugin_admin_config_loading)
+        serverLoaded && serverEmpty -> stringResource(R.string.plugin_admin_config_empty, pluginId)
+        serverLoaded -> stringResource(R.string.plugin_admin_config_loaded, pluginId)
+        else -> stringResource(R.string.plugin_admin_warning_config, pluginId)
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.tertiaryContainer)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Text(
-            text = stringResource(R.string.plugin_admin_warning_config, pluginId),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onTertiaryContainer,
-        )
+        Column {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            if (!loading && !serverLoaded && !loadNote.isNullOrBlank()) {
+                Text(
+                    text = loadNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
     }
 }
 

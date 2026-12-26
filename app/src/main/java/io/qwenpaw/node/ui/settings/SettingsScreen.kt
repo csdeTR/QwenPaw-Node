@@ -141,7 +141,6 @@ internal fun SettingsScreen(
     onConsumePendingDisableUpdateCheck: () -> Unit = {},
     onOpenHomeSettings: () -> Unit = {},
     onOpenTabBarSettings: () -> Unit = {},
-    onOpenBrowserDiagnostics: () -> Unit = {},
     onOpenSshKeys: () -> Unit = {},
     /** 为 SSH 隧道条目临时启动隧道，返回「地址 id → 本地 URL」。 */
     onEnsureTunnels: suspend (
@@ -204,6 +203,11 @@ internal fun SettingsScreen(
     onConsumeScannedPair: () -> Unit = {},
     /** 打开扫码页；为 null 时不显示扫描按钮。 */
     onOpenScanner: (() -> Unit)? = null,
+    /** 扫码页是否打开；关闭且没有扫码结果时回到方式选择。 */
+    scanning: Boolean = false,
+    /** 扫码弹窗里选了「交互式添加」；由宿主置位，本页消费。 */
+    goInteractive: Boolean = false,
+    onConsumeGoInteractive: () -> Unit = {},
     /** 扫码登录时用令牌读智能体列表。 */
     onLoadAgentsWithToken: suspend (
         hosts: List<String>,
@@ -370,8 +374,28 @@ internal fun SettingsScreen(
     var logoutFor by remember { mutableStateOf<InstanceConfig?>(null) }
     // 正在修改账号密码的实例。
     var profileEditing by remember { mutableStateOf<InstanceConfig?>(null) }
-    // 添加实例的两种方式：null 表示在方式选择页，否则是具体形态。
+    // 添加实例的三种方式：null 表示在方式选择页，否则是具体形态。
     var addMode by remember { mutableStateOf(initialAddMode) }
+    // 扫码卡片的说明弹窗；确认后才真正打开取景框。
+    var bridgeNoticeOpen by remember { mutableStateOf(false) }
+    // 记录取景框是否真的打开过：首次组合时 scanning 为 false，不能据此复位。
+    var scanStarted by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(scanning) {
+        if (scanning) {
+            scanStarted = true
+        } else if (scanStarted) {
+            scanStarted = false
+            if (addMode == AddMode.SCAN && scannedPair == null) addMode = null
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(scannedPair) {
+        if (scannedPair != null && addMode == AddMode.SCAN) addMode = AddMode.WIZARD
+    }
+    androidx.compose.runtime.LaunchedEffect(goInteractive) {
+        if (!goInteractive || !adding) return@LaunchedEffect
+        addMode = AddMode.WIZARD
+        onConsumeGoInteractive()
+    }
     var editing by remember { mutableStateOf(initialEditing) }
     // 编辑表单的退出确认与地址子页状态由宿主掌握，表单只负责判断脏与提交。
     var editExitRequest by remember { mutableStateOf(0) }
@@ -451,7 +475,8 @@ internal fun SettingsScreen(
     // 表现为先瞬间跳到目标页，再两个相同的画面互推一遍。
     val nav = SettingsNav(
         page = when {
-            adding && addMode == null -> SettingsPage.ADD_MODE
+            // 扫码阶段仍留在方式选择页：卡片不消失，只是提示正在等待扫码。
+            adding && (addMode == null || addMode == AddMode.SCAN) -> SettingsPage.ADD_MODE
             adding && addMode == AddMode.FORM -> SettingsPage.ADD_FORM
             adding && addMode == AddMode.WIZARD -> SettingsPage.ADD_WIZARD
             editing != null -> SettingsPage.EDIT
@@ -492,6 +517,22 @@ internal fun SettingsScreen(
                 config.onSetServerLanguage(code)
             },
             onDismiss = { languagePicker = false },
+        )
+    }
+
+    // 扫码前的 Bridge 说明与首次启动页是同一份；确认后才打开取景框。
+    if (bridgeNoticeOpen) {
+        BridgeScanDialog(
+            onDismiss = { bridgeNoticeOpen = false },
+            onContinue = {
+                bridgeNoticeOpen = false
+                if (onOpenScanner == null) {
+                    addMode = null
+                } else {
+                    addMode = AddMode.SCAN
+                    onOpenScanner.invoke()
+                }
+            },
         )
     }
 
@@ -613,7 +654,7 @@ internal fun SettingsScreen(
                         statusBarsPadding = false,
                         onBack = goBack,
                         subtitle = when (current.addMode) {
-                            null -> stringResource(R.string.settings_add_instance)
+                            null, AddMode.SCAN -> stringResource(R.string.settings_add_instance)
                             AddMode.FORM -> stringResource(R.string.settings_add_instance_form)
                             AddMode.WIZARD -> stringResource(R.string.settings_add_instance_wizard)
                         },
@@ -621,9 +662,11 @@ internal fun SettingsScreen(
                 }
                 // 读 current 而不是外部 addMode：退出中的旧槽位要保留它自己那一页的内容。
                 when (current.addMode) {
-                    null -> AddModeChooser(
-                        onPickFill = { addMode = AddMode.FORM },
+                    null, AddMode.SCAN -> AddModeChooser(
+                        scanning = scanning && current.addMode == AddMode.SCAN,
+                        onPickScan = { bridgeNoticeOpen = true },
                         onPickWizard = { addMode = AddMode.WIZARD },
+                        onPickFill = { addMode = AddMode.FORM },
                     )
 
                     AddMode.FORM -> InstanceForm(
@@ -1005,13 +1048,6 @@ internal fun SettingsScreen(
                             title = stringResource(R.string.settings_nav_ssh_keys),
                             subtitle = stringResource(R.string.settings_nav_ssh_keys_sub),
                             onClick = onOpenSshKeys,
-                        )
-                        Divider()
-                        NavRow(
-                            icon = QwenIcons.globe,
-                            title = stringResource(R.string.settings_nav_browser_diagnostics),
-                            subtitle = stringResource(R.string.settings_nav_browser_diagnostics_sub),
-                            onClick = onOpenBrowserDiagnostics,
                         )
                     }
                     QwenSectionHeader(stringResource(R.string.settings_nav_about))
@@ -3107,26 +3143,45 @@ internal fun SwitchRow(
 }
 
 /** 设置页注释：与小节、卡片组件同处一文件。 */
-internal enum class AddMode { FORM, WIZARD }
+internal enum class AddMode { SCAN, WIZARD, FORM }
 
-/** 添加实例的方式选择：两种形态各自一句话说明，避免用户猜。 */
+/** 添加实例的方式选择：每种形态一句话说明，避免用户猜。 */
 @Composable
-private fun AddModeChooser(onPickFill: () -> Unit, onPickWizard: () -> Unit) {
+private fun AddModeChooser(
+    scanning: Boolean,
+    onPickScan: () -> Unit,
+    onPickWizard: () -> Unit,
+    onPickFill: () -> Unit,
+) {
     QwenPage(
         modifier = Modifier
             .verticalScroll(rememberScrollState())
             .padding(vertical = 12.dp),
     ) {
         ModeCard(
-            title = stringResource(R.string.settings_add_mode_form_title),
-            subtitle = stringResource(R.string.settings_add_mode_form_subtitle),
-            onClick = onPickFill,
+            title = stringResource(R.string.settings_add_mode_scan_title),
+            subtitle = stringResource(R.string.settings_add_mode_scan_subtitle),
+            onClick = onPickScan,
         )
+        if (scanning) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.connect_scan_waiting),
+                style = MaterialTheme.typography.labelSmall,
+                color = io.qwenpaw.node.ui.theme.LocalCaptionColor.current,
+            )
+        }
         Spacer(Modifier.height(10.dp))
         ModeCard(
             title = stringResource(R.string.settings_add_mode_wizard_title),
             subtitle = stringResource(R.string.settings_add_mode_wizard_subtitle),
             onClick = onPickWizard,
+        )
+        Spacer(Modifier.height(10.dp))
+        ModeCard(
+            title = stringResource(R.string.settings_add_mode_form_title),
+            subtitle = stringResource(R.string.settings_add_mode_form_subtitle),
+            onClick = onPickFill,
         )
         Spacer(Modifier.height(12.dp))
         Text(

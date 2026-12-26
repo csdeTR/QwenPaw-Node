@@ -93,7 +93,6 @@ private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.CONSOLE_ACL, AppPage.ACL),
     PageDestination(AppRoutes.CONSOLE_BACKUP, AppPage.BACKUP),
     PageDestination(AppRoutes.CONSOLE_BACKUP_CREATE, AppPage.BACKUP_CREATE),
-    PageDestination(AppRoutes.CONSOLE_BROWSER, AppPage.BROWSER_DIAGNOSTICS),
     PageDestination(AppRoutes.CONSOLE_PLUGIN, AppPage.PLUGIN_MANAGE, listOf("id")),
     PageDestination(AppRoutes.LOCAL_PLUGIN_MANAGE, AppPage.LOCAL_PLUGIN_MANAGE),
     PageDestination(AppRoutes.LOCAL_PLUGIN_MARKET, AppPage.LOCAL_PLUGIN_MARKET),
@@ -208,7 +207,6 @@ object AppPageRoutes {
         AppPage.ACL -> AppRoutes.CONSOLE_ACL
         AppPage.BACKUP -> AppRoutes.CONSOLE_BACKUP
         AppPage.BACKUP_CREATE -> AppRoutes.CONSOLE_BACKUP_CREATE
-        AppPage.BROWSER_DIAGNOSTICS -> AppRoutes.CONSOLE_BROWSER
         AppPage.LOCAL_PLUGIN_MANAGE -> AppRoutes.LOCAL_PLUGIN_MANAGE
         AppPage.LOCAL_PLUGIN_MARKET -> AppRoutes.LOCAL_PLUGIN_MARKET
         AppPage.LOCAL_PLUGIN_PAGE -> null
