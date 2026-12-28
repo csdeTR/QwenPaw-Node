@@ -68,7 +68,7 @@
     <string name="checkpoint_restore_loading_files">正在读取文件列表…</string>
     <string name="checkpoint_restore_no_files">该检查点没有可恢复的文件。</string>
     <string name="checkpoint_restore_impacts">影响范围</string>
-    <string name="checkpoint_restore_impact_line">· %1$s</string>
+    <string name="checkpoint_restore_impact_line">%1$s</string>
     <string name="checkpoint_restore_applying">回滚中…</string>
     <string name="checkpoint_restore_confirm">确认回滚</string>
     <string name="checkpoint_restore_refresh_preview">刷新预览</string>
@@ -135,7 +135,7 @@
     <string name="stats_activity_empty">所选时间范围内没有用量记录</string>
     <string name="stats_activity_calls">%1$d 次调用，%2$s tokens</string>
     <plurals name="stats_model_call_count">
-        <item quantity="other">%1$s · %2$d 次调用</item>
+        <item quantity="other">%1$s：%2$d 次调用</item>
     </plurals>
     <string name="stats_range_d7">近 7 天</string>
     <string name="stats_custom_start">开始日期</string>

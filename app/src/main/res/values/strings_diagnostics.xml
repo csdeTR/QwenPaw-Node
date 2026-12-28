@@ -8,7 +8,7 @@
     <string name="diag_network_ssid">网络：%1$s</string>
     <string name="diag_addresses_title">已配置的地址</string>
     <string name="diag_addresses_empty">这个实例还没有配置地址。</string>
-    <string name="diag_action_test_all">一键测试直连</string>
+    <string name="diag_action_test_all">测试全部直连地址</string>
     <string name="diag_action_copy_report">复制诊断报告</string>
     <string name="diag_action_tcp">连通性</string>
     <string name="diag_action_ssh">测试 SSH</string>

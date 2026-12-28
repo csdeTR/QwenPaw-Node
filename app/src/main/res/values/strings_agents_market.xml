@@ -33,7 +33,7 @@
     <string name="agents_action_use_current">设为当前</string>
     <string name="agents_state_disabled">已禁用</string>
     <plurals name="agents_status_running">
-        <item quantity="other">运行中 · %1$d 个任务</item>
+        <item quantity="other">运行中，%1$d 个任务</item>
     </plurals>
     <string name="agents_status_unknown">状态未知</string>
     <string name="agents_status_idle">空闲</string>
@@ -80,7 +80,7 @@
     <string name="portability_empty_running">没有正在进行的导入</string>
     <string name="portability_running_cancelling">正在取消…</string>
     <string name="portability_running_importing">正在导入…</string>
-    <string name="portability_provider_progress">会话 %1$d/%2$d · 状态 %3$s</string>
+    <string name="portability_provider_progress">会话 %1$d/%2$d，状态 %3$s</string>
     <string name="portability_section_recent_logs">最近日志</string>
     <string name="portability_action_cancel_import">取消导入</string>
     <string name="portability_section_result">结果</string>
@@ -89,7 +89,7 @@
     <plurals name="portability_failures_count">
         <item quantity="other">%1$d 个</item>
     </plurals>
-    <string name="portability_result_failure_item">%1$s · %2$s（%3$s）%4$s</string>
+    <string name="portability_result_failure_item">%1$s：%2$s（%3$s）%4$s</string>
     <string name="portability_action_retry_failed">重试失败项</string>
     <string name="portability_asset_memory">记忆</string>
     <string name="portability_asset_cron">定时任务</string>
@@ -216,7 +216,7 @@
     <string name="market_label_version">版本 %1$s</string>
     <string name="market_action_upgrade">升级</string>
     <string name="market_badge_installed">已安装</string>
-    <string name="market_badge_installed_upgradable">已安装 · 可升级</string>
+    <string name="market_badge_installed_upgradable">已安装，可升级</string>
     <string name="market_badge_not_installed">未安装</string>
     <plurals name="market_downloads">
         <item quantity="other">%1$d 次下载</item>
@@ -333,7 +333,7 @@
     <string name="mcp_state_load_failed">加载失败：%1$s</string>
     <string name="mcp_state_empty">服务端没有配置 MCP 客户端，可在 Web 控制台添加</string>
     <string name="mcp_label_default_policy">默认策略：</string>
-    <string name="mcp_suffix_oauth_required">" · 需要 OAuth 授权"</string>
+    <string name="mcp_suffix_oauth_required">"，需要 OAuth 授权"</string>
         <string name="mcp_tools_disabled">该客户端已停用，先启用后才能读取工具列表。</string>
     <string name="mcp_tools_hint_checked">只勾选的工具会被加载</string>
     <string name="mcp_tools_loading">正在读取工具列表</string>

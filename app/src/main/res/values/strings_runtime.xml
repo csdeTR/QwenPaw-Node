@@ -25,9 +25,9 @@
     <string name="runtime_node_path_label">Node 路径</string>
     <string name="runtime_node_path_hint">留空使用自动探测的结果</string>
     <string name="runtime_action_save_node_path">保存 Node 路径</string>
-    <string name="runtime_pair">%1$s · %2$s</string>
+    <string name="runtime_pair">%1$s，%2$s</string>
     <string name="runtime_node_version_unknown">版本未知</string>
-    <string name="runtime_node_candidate_unavailable">%1$s · %2$s · 不可用：%3$s</string>
+    <string name="runtime_node_candidate_unavailable">%1$s，%2$s，不可用：%3$s</string>
     <string name="runtime_section_builtin_agents">内置 ACP 智能体</string>
     <plurals name="runtime_item_count">
         <item quantity="other">%1$d 个</item>
@@ -119,7 +119,7 @@
     <string name="security_action_collapse">收起</string>
     <string name="security_action_view">查看</string>
     <string name="security_rule_severity_unknown">规则</string>
-    <string name="security_pair">%1$s · %2$s</string>
+    <string name="security_pair">%1$s，%2$s</string>
     <string name="security_rules_limited">仅显示前 30 条，完整规则请在 Web 控制台查看。</string>
     <string name="security_section_file_guard">文件防护</string>
     <string name="security_file_guard_title">启用文件防护</string>

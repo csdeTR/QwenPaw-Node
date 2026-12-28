@@ -116,7 +116,7 @@ class AcpHarnessApiTest {
         val models = Json.parseToJsonElement(
             """{"models":[{"id":"gpt-5","name":"GPT-5","description":"flagship"}]}""",
         ).jsonObject
-        assertEquals(listOf("GPT-5 · flagship"), harnessLines("models", models))
+        assertEquals(listOf("GPT-5，flagship"), harnessLines("models", models))
         val error = Json.parseToJsonElement("""{"message":"not installed"}""").jsonObject
         assertEquals(listOf("not installed"), harnessLines("models", error))
         val empty = Json.parseToJsonElement("""{"skills":[]}""").jsonObject

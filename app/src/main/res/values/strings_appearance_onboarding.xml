@@ -26,7 +26,7 @@
     <string name="appearance_onboarding_start">开始使用</string>
     <string name="appearance_onboarding_skip">稍后设置</string>
     <string name="appearance_onboarding_prompt_title">现在配置外观？</string>
-    <string name="appearance_onboarding_prompt_text">用三步定下界面、聊天与页面布局，也可以稍后在本机设置里调整。</string>
+    <string name="appearance_onboarding_prompt_text">分三步设置界面、聊天与页面布局，也可稍后在本机设置中调整。</string>
     <string name="appearance_onboarding_prompt_now">现在配置</string>
     <string name="appearance_onboarding_prompt_later">稍后</string>
     <string name="settings_appearance_onboarding_rerun">重新运行外观引导</string>

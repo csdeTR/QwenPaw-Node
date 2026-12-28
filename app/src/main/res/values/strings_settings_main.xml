@@ -300,7 +300,7 @@
     <string name="settings_add_mode_form_title">填表添加</string>
     <string name="settings_add_mode_form_subtitle">逐项填写地址、账号与智能体，可配置多个地址</string>
     <string name="settings_add_mode_wizard_title">交互式添加</string>
-    <string name="settings_add_mode_wizard_subtitle">一步一条，先验证服务器再选智能体</string>
+    <string name="settings_add_mode_wizard_subtitle">按步骤填写，先验证服务器再选择智能体</string>
     <string name="settings_add_mode_ssh_note">SSH 直连在实例保存后，到该实例的编辑页配置。</string>
 
     <!-- MiSans 字体包 -->

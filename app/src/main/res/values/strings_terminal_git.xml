@@ -189,8 +189,8 @@
     <string name="inbox_empty_filtered">没有符合条件的记录</string>
     <string name="inbox_empty">收件箱是空的</string>
     <string name="inbox_empty_hint">定时任务与记忆写入的结果会出现在这里</string>
-    <string name="inbox_filter_source">来源 · %1$s</string>
-    <string name="inbox_filter_agent">智能体 · %1$s</string>
+    <string name="inbox_filter_source">来源：%1$s</string>
+    <string name="inbox_filter_agent">智能体：%1$s</string>
     <string name="inbox_filter_clear">清除</string>
     <string name="inbox_filter_all">全部</string>
     <string name="inbox_filter_source_title">筛选来源</string>

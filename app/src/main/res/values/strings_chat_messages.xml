@@ -177,7 +177,7 @@
     <string name="thinking_follow_default_current">跟随默认（当前 %1$s）</string>
     <string name="thinking_effort_hint">仅显示当前模型支持的档位。</string>
     <string name="thinking_off">关闭思考</string>
-    <string name="thinking_budget_value">%1$d tokens · %2$s</string>
+    <string name="thinking_budget_value">%1$d tokens，%2$s</string>
     <string name="thinking_budget_hint">连续调节思考 Token 上限，文字随比例变化，不代表固定档位。</string>
 
     <!-- ApprovalBanner -->

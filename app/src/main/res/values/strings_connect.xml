@@ -170,14 +170,14 @@
     <string name="wizard_verify_ok_bridge">连接正常，%1$s</string>
     <string name="wizard_proxy_protected">该地址由反向代理保护，请填写反向代理账号与密码后重新验证</string>
     <string name="wizard_checking_login">正在检查该服务器是否需要登录</string>
-    <string name="wizard_no_login">无需填写凭据，可直接点下一步</string>
+    <string name="wizard_no_login">无需填写凭据，可直接进入下一步</string>
     <string name="wizard_auth_disabled_hint">该服务端未开启登录认证，凭据可留空</string>
     <string name="wizard_login_mode_scan">扫码登录</string>
     <string name="wizard_login_mode_password">账号密码</string>
     <string name="wizard_scan_bridge_title">扫码登录需要配套插件</string>
     <string name="wizard_scan_bridge_body">二维码与访问令牌由配套插件 QwenPaw Node Bridge 生成。完整配对码需要 1.0.0 及以上；0.4.3 仅提供仅令牌二维码。未安装插件时请先用账号密码登录，或先在 Web 控制台的插件页安装。</string>
     <string name="wizard_scan_bridge_repo">查看插件仓库与安装说明</string>
-    <string name="wizard_scan_placeholder">粘贴访问令牌，或点下方扫描</string>
+    <string name="wizard_scan_placeholder">粘贴访问令牌，或使用下方「扫描二维码」</string>
     <string name="wizard_token_manual">也可以手动粘贴访问令牌；令牌由 Web 控制台的「设备配对」生成。</string>
     <string name="wizard_scan_button">扫描二维码</string>
     <string name="wizard_scan_again">重新扫描</string>

@@ -12,8 +12,8 @@
     <string name="sshprofile_intro">只从本机直接连接目标 SSH，不经过配套插件；私钥与口令加密保存在本机。</string>
     <string name="sshprofile_addresses_title">连接地址</string>
     <string name="sshprofile_addresses_empty">还没有地址。添加 host、端口与用户名后，可用手机直连该 SSH。</string>
-    <string name="sshprofile_address_default_suffix">" · 默认"</string>
-    <string name="sshprofile_address_vpn_suffix">" · VPN 优先"</string>
+    <string name="sshprofile_address_default_suffix">"（默认）"</string>
+    <string name="sshprofile_address_vpn_suffix">"（VPN 优先）"</string>
     <string name="sshprofile_add_address">添加地址</string>
     <string name="sshprofile_auth_title">认证方式</string>
     <string name="sshprofile_auth_key">密钥</string>
