@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 频道配置页：分组、提示与文档链接，文案取自 Web 控制台 channels 命名空间 -->
+    <string name="channels_settings_title">%1$s 设置</string>
+    <string name="channels_unsaved_title">尚未保存</string>
+    <string name="channels_unsaved_message">频道配置有未保存的修改，返回前要保存吗？</string>
+    <string name="channels_group_manual_credentials">手动填写凭据</string>
+    <string name="channels_group_delivery">发送方式</string>
+    <string name="channels_group_presentation">消息呈现</string>
+    <string name="channels_group_advanced">高级设置</string>
+    <string name="channels_doc_link">%1$s Doc</string>
+    <string name="channels_voice_twilio_link">打开 Twilio 控制台</string>
+    <string name="channels_streaming_dingtalk_hint">仅在消息类型为 Card 时生效</string>
+
+    <string name="channels_alert_dingtalk_setup">使用钉钉扫码一键创建机器人。扫码后将自动创建钉钉应用并获取 Client ID 和 Client Secret。</string>
+    <string name="channels_qr_dingtalk_label">扫码创建机器人</string>
+    <string name="channels_qr_dingtalk_action">获取钉钉二维码</string>
+    <string name="channels_qr_dingtalk_hint">请使用钉钉扫描上方二维码，完成授权后 Client ID 与 Client Secret 将自动填入。</string>
+
+    <string name="channels_alert_wechat_setup">微信个人账号 Bot（iLink 协议）。首次启动时若未配置 Bot Token，系统将打印二维码链接，请扫码登录；Token 将自动保存到本地文件供后续使用。</string>
+    <string name="channels_alert_wechat_context">微信 iLink 平台限制：每条用户消息对应的 context_token 最多只能回复 10 条消息，这是平台侧的硬性限制。建议关闭思考及工具输出，或者使用消息合并功能以避免超出限制导致消息发送失败。</string>
+    <string name="channels_qr_wechat_label">扫码登录</string>
+    <string name="channels_qr_wechat_action">获取登录二维码</string>
+    <string name="channels_qr_wechat_hint">请用微信扫描二维码，扫码成功后点击保存</string>
+
+    <string name="channels_alert_voice_setup">请先注册 Twilio 账户并购买电话号码，然后在下方填写凭据。Account SID 和 Auth Token 可在 Twilio 控制台首页找到。Phone Number SID 在 Phone Numbers → Active Numbers 中查看。</string>
+</resources>

@@ -66,6 +66,8 @@ fun ChannelQrPanel(
     name: String,
     onRetry: () -> Unit,
     onClose: () -> Unit,
+    label: String? = null,
+    hint: String? = null,
 ) {
     val bitmap = remember(auth.qrBase64) {
         runCatching {
@@ -87,7 +89,7 @@ fun ChannelQrPanel(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = "${stringResource(R.string.channel_qr_title)} · $name",
+                text = "${label ?: stringResource(R.string.channel_qr_title)} · $name",
                 style = MaterialTheme.typography.titleMedium,
                 color = Color.White,
             )
@@ -104,14 +106,25 @@ fun ChannelQrPanel(
                     )
                 }
 
-                bitmap != null -> Image(
-                    bitmap = bitmap.asImageBitmap(),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(260.dp)
-                        .background(Color.White, RoundedCornerShape(8.dp))
-                        .padding(8.dp),
-                )
+                bitmap != null -> {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(260.dp)
+                            .background(Color.White, RoundedCornerShape(8.dp))
+                            .padding(8.dp),
+                    )
+                    hint?.let {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.85f),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
 
                 auth.phase == ChannelAuthPhase.WAITING -> Text(
                     text = stringResource(R.string.channel_qr_load_failed, ""),

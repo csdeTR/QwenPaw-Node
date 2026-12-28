@@ -100,6 +100,73 @@ private fun ChannelConfigPreviewBody(state: ChannelConfigUiState) {
 }
 
 @PreviewTest
+@Preview(name = "Channel config dingtalk 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun ChannelConfigDingtalkPreview() {
+    val text = mapOf(
+        "client_id" to "dingxxxxxxxx",
+        "message_type" to "card",
+        "cron_message_type" to "markdown",
+        "robot_code" to "dingxxxxxxxx",
+        "bot_prefix" to "",
+    )
+    val switches = mapOf(
+        "show_tool_calls" to true,
+        "show_tool_results" to false,
+        "show_thinking" to false,
+        "streaming_enabled" to true,
+        "access_control_dm" to false,
+        "access_control_group" to false,
+        "require_mention" to true,
+        "at_sender_on_reply" to false,
+        "share_session_in_group" to false,
+        "no_text_debounce" to false,
+    )
+    val values = ChannelFormValues(text = text, switches = switches)
+    val state = ChannelConfigUiState(
+        channelKey = "dingtalk",
+        label = "钉钉",
+        fields = listOf(
+            ChannelField("client_id", "Client ID", type = ChannelFieldType.TEXT),
+            ChannelField("client_secret", "Client Secret", type = ChannelFieldType.PASSWORD),
+            ChannelField(
+                "message_type",
+                "消息类型",
+                type = ChannelFieldType.SELECT,
+                options = listOf("markdown", "card"),
+            ),
+            ChannelField(
+                "cron_message_type",
+                "定时消息类型",
+                type = ChannelFieldType.SELECT,
+                options = listOf("markdown", "card"),
+            ),
+            ChannelField("card_template_id", "卡片模板 ID", type = ChannelFieldType.TEXT),
+            ChannelField("robot_code", "Robot Code", type = ChannelFieldType.TEXT),
+            ChannelField("endpoint", "Endpoint", type = ChannelFieldType.TEXT),
+            ChannelField("at_sender_on_reply", "回复时@发送者", type = ChannelFieldType.SWITCH),
+            ChannelField("share_session_in_group", "群内共享会话", type = ChannelFieldType.SWITCH),
+            ChannelField("bot_prefix", "机器人前缀", type = ChannelFieldType.TEXT),
+            ChannelField("show_tool_calls", "显示工具调用", type = ChannelFieldType.SWITCH),
+            ChannelField("tool_call_max_length", "工具调用长度", type = ChannelFieldType.NUMBER),
+            ChannelField("show_tool_results", "显示工具结果", type = ChannelFieldType.SWITCH),
+            ChannelField("tool_result_max_length", "工具结果长度", type = ChannelFieldType.NUMBER),
+            ChannelField("show_thinking", "显示思考", type = ChannelFieldType.SWITCH),
+            ChannelField("streaming_enabled", "流式输出", type = ChannelFieldType.SWITCH),
+            ChannelField("access_control_dm", "私聊访问控制", type = ChannelFieldType.SWITCH),
+            ChannelField("access_control_group", "群聊访问控制", type = ChannelFieldType.SWITCH),
+            ChannelField("require_mention", "仅响应@", type = ChannelFieldType.SWITCH),
+            ChannelField("no_text_debounce", "无文本防抖", type = ChannelFieldType.SWITCH),
+        ),
+        values = values,
+        initialValues = values,
+        availability = "running",
+        loaded = true,
+    )
+    Shell { ChannelConfigPreviewBody(state) }
+}
+
+@PreviewTest
 @Preview(name = "Channel config applying 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
 fun ChannelConfigApplyingPreview() {

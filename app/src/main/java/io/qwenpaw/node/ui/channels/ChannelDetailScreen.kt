@@ -44,6 +44,8 @@ fun ChannelDetailScreen(
     onOpenConfig: () -> Unit,
     onOpenAclPending: (() -> Unit)? = null,
     onOpenAclAccess: (() -> Unit)? = null,
+    onRefresh: () -> Unit = {},
+    refreshing: Boolean = false,
 ) {
     val builtin = row?.let { channelDisplayNameRes(it.key) != null } == true
     Scaffold(
@@ -55,8 +57,9 @@ fun ChannelDetailScreen(
                     if (builtin) R.string.channels_badge_builtin else R.string.channels_badge_custom,
                 ),
                 onBack = onBack,
-                action = stringResource(R.string.channels_action_config),
-                onAction = onOpenConfig,
+                action = stringResource(R.string.channels_refresh),
+                busy = refreshing,
+                onAction = onRefresh,
             )
         },
     ) { padding ->
@@ -191,12 +194,33 @@ fun ChannelDetailScreen(
                     }
                 }
             }
-            Text(
-                text = stringResource(R.string.channels_detail_note),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 10.dp),
-            )
+            QwenCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenConfig)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.channels_action_config),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            text = stringResource(R.string.channels_detail_config_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        imageVector = QwenIcons.chevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
         }
     }
 }

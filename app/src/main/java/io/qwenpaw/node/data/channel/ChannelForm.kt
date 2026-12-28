@@ -161,6 +161,7 @@ fun buildChannelPayload(
     original: JsonObject,
     fields: List<ChannelField>,
     values: ChannelFormValues,
+    channel: String = "",
 ): ChannelPayloadResult {
     val body = original.toMutableMap()
     val errors = linkedMapOf<String, ChannelFieldError>()
@@ -226,10 +227,49 @@ fun buildChannelPayload(
             }
         }
     }
+    if (errors.isEmpty()) stripUnusedChannelFields(channel, body)
     return if (errors.isEmpty()) {
         ChannelPayloadResult.Ok(JsonObject(body))
     } else {
         ChannelPayloadResult.Invalid(errors)
+    }
+}
+
+/**
+ * 提交前剥离当前模式下不生效的字段，避免上一模式留下的值在下次切换时复活。
+ * console 采用同样的做法：切换频道专属模式时只提交当前模式用得到的键。
+ */
+private fun stripUnusedChannelFields(channel: String, body: MutableMap<String, JsonElement>) {
+    when (channel) {
+        "dingtalk" -> {
+            val card = body["message_type"]?.jsonPrimitive?.contentOrNull == "card" ||
+                body["cron_message_type"]?.jsonPrimitive?.contentOrNull == "card"
+            if (!card) {
+                body.remove("card_template_id")
+                body.remove("card_template_key")
+                body.remove("card_auto_layout")
+            }
+        }
+
+        "matrix" -> {
+            when (body["auth_method"]?.jsonPrimitive?.contentOrNull) {
+                "password" -> body["access_token"] = JsonPrimitive("")
+                "token" -> {
+                    body["password"] = JsonPrimitive("")
+                    body["encryption"] = JsonPrimitive(false)
+                }
+            }
+            body.remove("auth_method")
+        }
+
+        "sip" -> {
+            if (body["sip_mode"]?.jsonPrimitive?.contentOrNull != "livekit") {
+                listOf(
+                    "livekit_url", "livekit_api_key", "livekit_api_secret",
+                    "livekit_sip_trunk_id", "livekit_room_name",
+                ).forEach(body::remove)
+            }
+        }
     }
 }
 
@@ -442,6 +482,8 @@ fun channelFieldHelpRes(name: String): Int? = when (name) {
     "tool_call_max_length" -> R.string.channels_help_tool_max_length
     "tool_result_max_length" -> R.string.channels_help_tool_max_length
     "show_thinking" -> R.string.channels_help_show_thinking
+    "bot_token" -> R.string.channels_help_bot_token
+    "message_merge_enabled" -> R.string.channels_help_message_merge_enabled
     "no_text_debounce" -> R.string.channels_help_no_text_debounce
     "auto_collapse_thinking" -> R.string.channels_help_auto_collapse_thinking
     "access_control_dm" -> R.string.channels_help_access_control_dm
@@ -488,6 +530,7 @@ fun channelFieldHelpRes(name: String): Int? = when (name) {
 @StringRes
 fun channelFieldPlaceholderRes(name: String): Int? = when (name) {
     "bot_prefix" -> R.string.channels_placeholder_bot_prefix
+    "bot_token" -> R.string.channels_placeholder_bot_token
     "http_proxy" -> R.string.channels_placeholder_http_proxy
     "http_proxy_auth" -> R.string.channels_placeholder_http_proxy_auth
     "proxy" -> R.string.channels_placeholder_proxy

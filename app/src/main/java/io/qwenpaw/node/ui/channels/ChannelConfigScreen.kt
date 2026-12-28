@@ -25,9 +25,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,17 +46,21 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.channel.ChannelField
 import io.qwenpaw.node.data.channel.ChannelFieldError
 import io.qwenpaw.node.data.channel.ChannelFieldType
+import io.qwenpaw.node.data.channel.ChannelFormCatalog
+import io.qwenpaw.node.data.channel.ChannelFormGroupSpec
 import io.qwenpaw.node.data.channel.channelAvailabilityRes
 import io.qwenpaw.node.data.channel.channelOptionLabelRes
 import io.qwenpaw.node.data.channel.isChannelFieldHidden
 import io.qwenpaw.node.ui.chat.OptionDialog
 import io.qwenpaw.node.ui.chat.OptionItem
+import io.qwenpaw.node.ui.common.ChoiceDialog
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.design.QwenActionChip
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenTopBar
+import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.theme.QwenIcons
 import io.qwenpaw.node.ui.workspace.IconCircle
 
@@ -82,10 +89,44 @@ fun ChannelConfigScreen(
     onRepair: () -> Unit = {},
     onUpdatePlugin: () -> Unit = {},
     onOpenConsole: (() -> Unit)? = null,
+    onOpenUrl: (String) -> Unit = {},
 ) {
-    var selectingField by remember { mutableStateOf<ChannelField?>(null) }
+    var selectingField by remember { mutableStateOf<Pair<ChannelField, List<String>>?>(null) }
     // 启用会拉起插件运行时并可能重建频道，先确认再发请求；安装与修复不弹。
     var confirmEnable by remember { mutableStateOf(false) }
+    var showUnsaved by remember { mutableStateOf(false) }
+    var pendingExit by remember { mutableStateOf(false) }
+    var sawSaving by remember { mutableStateOf(false) }
+    val dirty = state.values != state.initialValues
+    BackHandler(enabled = dirty) { showUnsaved = true }
+    LaunchedEffect(state.saving) {
+        if (pendingExit) {
+            if (state.saving) {
+                sawSaving = true
+            } else if (sawSaving && state.conflict == null && state.error == null) {
+                pendingExit = false
+                sawSaving = false
+                onBack()
+            }
+        }
+    }
+
+    val docUrl = ChannelFormCatalog.docUrl(
+        state.channelKey,
+        Texts.locale.language.startsWith("zh"),
+    )
+    val formSpec = ChannelFormCatalog.forChannel(state.channelKey)
+    val groupSpecs = buildList {
+        addAll(formSpec?.groups.orEmpty())
+        add(ChannelFormCatalog.presentationGroup(state.channelKey))
+        ChannelFormCatalog.advancedGroup(state.channelKey)?.let { add(it) }
+    }
+    val expandedGroups = remember(state.channelKey) {
+        mutableStateMapOf<String, Boolean>().apply {
+            groupSpecs.forEach { put(it.key, it.defaultExpanded) }
+        }
+    }
+    val fieldsByName = state.fields.associateBy { it.name }
 
 
     Scaffold(
@@ -93,9 +134,12 @@ fun ChannelConfigScreen(
         contentWindowInsets = pageContentInsets(),
         topBar = {
             QwenTopBar(
-                title = stringResource(R.string.channel_config_title),
-                subtitle = state.label.takeIf { it.isNotBlank() },
-                onBack = onBack,
+                title = state.label.takeIf { it.isNotBlank() }?.let {
+                    stringResource(R.string.channels_settings_title, it)
+                } ?: stringResource(R.string.channel_config_title),
+                onBack = {
+                    if (dirty) showUnsaved = true else onBack()
+                },
                 action = if (state.fields.isNotEmpty() && !state.missingPlugin) {
                     stringResource(R.string.channel_config_save)
                 } else {
@@ -164,6 +208,28 @@ fun ChannelConfigScreen(
                 ) {
                     // Web 提示放在滚动区里：它只是说明，不该长期占住顶部可视空间。
                     ConsoleHint(onOpenConsole = onOpenConsole, modifier = Modifier)
+                    if (docUrl != null || state.channelKey == "voice") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            docUrl?.let { url ->
+                                TextButton(onClick = { onOpenUrl(url) }) {
+                                    Text(
+                                        stringResource(
+                                            R.string.channels_doc_link,
+                                            state.label.ifBlank { state.channelKey },
+                                        ),
+                                    )
+                                }
+                            }
+                            if (state.channelKey == "voice") {
+                                TextButton(onClick = { onOpenUrl("https://console.twilio.com") }) {
+                                    Text(stringResource(R.string.channels_voice_twilio_link))
+                                }
+                            }
+                        }
+                    }
                     state.error?.let { message ->
                         NoticeRow(
                             text = message,
@@ -204,29 +270,47 @@ fun ChannelConfigScreen(
                             },
                         )
                     }
+                    if (!state.updateSource.isNullOrBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.channel_config_update_available,
+                                    state.updateInstalledVersion.orEmpty().ifBlank { "?" },
+                                    state.updateVersion.orEmpty(),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = onUpdatePlugin,
+                                enabled = !state.repairing,
+                            ) {
+                                Text(
+                                    if (state.repairing) {
+                                        stringResource(R.string.channel_config_busy)
+                                    } else {
+                                        stringResource(R.string.channel_config_update_action)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    state.availability?.let { availability ->
+                        ChannelAvailabilityCard(availability, state.diagnostic)
+                    }
                     HealthCard(
                         state = state,
                         onRefresh = onRefreshHealth,
                         onRestart = onRequestRestart,
                     )
-                    state.availability?.let { availability ->
-                        Text(
-                            text = stringResource(
-                                R.string.channel_config_availability,
-                                channelAvailabilityRes(availability)
-                                    ?.let { stringResource(it) } ?: availability,
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    state.diagnostic?.let { diagnostic ->
-                        Text(
-                            text = stringResource(R.string.channel_config_diagnostic, diagnostic),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
                     if (state.repairAction != null) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -254,36 +338,67 @@ fun ChannelConfigScreen(
                             }
                         }
                     }
-                    if (!state.updateSource.isNullOrBlank()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    R.string.channel_config_update_available,
-                                    state.updateInstalledVersion.orEmpty().ifBlank { "?" },
-                                    state.updateVersion.orEmpty(),
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(
-                                onClick = onUpdatePlugin,
-                                enabled = !state.repairing,
-                            ) {
+
+                    formSpec?.alerts?.forEach { alert -> ChannelFormAlertCard(alert) }
+                    fieldsByName["enabled"]?.takeIf {
+                        !isChannelFieldHidden(state.channelKey, it.name)
+                    }?.let { field ->
+                        FieldRow(
+                            field = field,
+                            state = state,
+                            onSetText = onSetText,
+                            onSetSwitch = onSetSwitch,
+                            onBeginSecret = onBeginSecret,
+                            onSetSecret = onSetSecret,
+                            onClearSecret = onClearSecret,
+                            onCancelSecret = onCancelSecret,
+                            onPickSelect = {},
+                        )
+                    }
+
+                    if (formSpec != null) {
+                        formSpec.qr?.takeIf { state.qrAvailable }?.let { qr ->
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = stringResource(qr.labelRes),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(onClick = onOpenQr) {
+                                        Text(stringResource(qr.actionRes))
+                                    }
+                                }
                                 Text(
-                                    if (state.repairing) {
-                                        stringResource(R.string.channel_config_busy)
-                                    } else {
-                                        stringResource(R.string.channel_config_update_action)
+                                    text = stringResource(qr.hintRes),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        formSpec.fields.forEach { spec ->
+                            if (spec.visibleWhen?.invoke(state.values) == false) return@forEach
+                            fieldsByName[spec.name]?.let { field ->
+                                ChannelFormFieldRow(
+                                    spec = spec,
+                                    field = field,
+                                    state = state,
+                                    onSetText = onSetText,
+                                    onSetSwitch = onSetSwitch,
+                                    onBeginSecret = onBeginSecret,
+                                    onSetSecret = onSetSecret,
+                                    onClearSecret = onClearSecret,
+                                    onCancelSecret = onCancelSecret,
+                                    onPickSelect = { picked, options ->
+                                        selectingField = picked to options
                                     },
                                 )
                             }
                         }
-                    }
-                    if (state.qrAvailable) {
+                    } else if (state.qrAvailable) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -298,22 +413,69 @@ fun ChannelConfigScreen(
                             }
                         }
                     }
-                    state.fields.forEach { field ->
-                        // console 的启用状态由保存逻辑强制为 true，不给用户改。
-                        if (!isChannelFieldHidden(state.channelKey, field.name)) {
-                            FieldRow(
-                                field = field,
+
+                    formSpec?.groups.orEmpty().forEach { group ->
+                        ChannelFormGroupCard(
+                            group = group,
+                            fieldsByName = fieldsByName,
+                            state = state,
+                            expanded = expandedGroups[group.key] == true,
+                            onToggle = {
+                                expandedGroups[group.key] = expandedGroups[group.key] != true
+                            },
+                            onSetText = onSetText,
+                            onSetSwitch = onSetSwitch,
+                            onBeginSecret = onBeginSecret,
+                            onSetSecret = onSetSecret,
+                            onClearSecret = onClearSecret,
+                            onCancelSecret = onCancelSecret,
+                            onPickSelect = { picked, options -> selectingField = picked to options },
+                        )
+                    }
+
+                    if (formSpec == null) {
+                        val commonNames = groupSpecs.flatMap { group ->
+                            group.fields.map { it.name }
+                        }.toSet() + "enabled"
+                        state.fields.forEach { field ->
+                            if (field.name !in commonNames) {
+                                FieldRow(
+                                    field = field,
+                                    state = state,
+                                    onSetText = onSetText,
+                                    onSetSwitch = onSetSwitch,
+                                    onBeginSecret = onBeginSecret,
+                                    onSetSecret = onSetSecret,
+                                    onClearSecret = onClearSecret,
+                                    onCancelSecret = onCancelSecret,
+                                    onPickSelect = { selectingField = field to field.options },
+                                )
+                            }
+                        }
+                    }
+
+                    groupSpecs.filter { it.key == "presentation" || it.key == "advanced" }
+                        .forEach { group ->
+                            ChannelFormGroupCard(
+                                group = group,
+                                fieldsByName = fieldsByName,
                                 state = state,
+                                expanded = expandedGroups[group.key] == true,
+                                onToggle = {
+                                    expandedGroups[group.key] = expandedGroups[group.key] != true
+                                },
                                 onSetText = onSetText,
                                 onSetSwitch = onSetSwitch,
                                 onBeginSecret = onBeginSecret,
                                 onSetSecret = onSetSecret,
                                 onClearSecret = onClearSecret,
                                 onCancelSecret = onCancelSecret,
-                                onPickSelect = { selectingField = field },
+                                onPickSelect = { picked, options ->
+                                    selectingField = picked to options
+                                },
                             )
                         }
-                    }
+
                     Spacer(Modifier.height(4.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -338,15 +500,17 @@ fun ChannelConfigScreen(
         ChannelQrPanel(
             auth = auth,
             name = state.label,
+            label = formSpec?.qr?.let { stringResource(it.labelRes) },
+            hint = formSpec?.qr?.let { stringResource(it.hintRes) },
             onRetry = onRetryQr,
             onClose = onCloseQr,
         )
     }
 
-    selectingField?.let { field ->
+    selectingField?.let { (field, options) ->
         OptionDialog(
             title = fieldLabel(field),
-            items = field.options.map { option ->
+            items = options.map { option ->
                 OptionItem(
                     key = option,
                     label = fieldOptionLabel(field, option),
@@ -420,6 +584,26 @@ fun ChannelConfigScreen(
                 onRepair()
             },
             onDismiss = { confirmEnable = false },
+        )
+    }
+    if (showUnsaved) {
+        ChoiceDialog(
+            title = stringResource(R.string.channels_unsaved_title),
+            message = stringResource(R.string.channels_unsaved_message),
+            choices = listOf(
+                stringResource(R.string.action_save),
+                stringResource(R.string.action_discard),
+            ),
+            onPick = { choice ->
+                showUnsaved = false
+                if (choice == 0) {
+                    pendingExit = true
+                    onSave()
+                } else {
+                    onBack()
+                }
+            },
+            onDismiss = { showUnsaved = false },
         )
     }
 }
@@ -510,27 +694,27 @@ private fun repairActionLabel(action: String): String = when (action) {
 }
 
 @Composable
-private fun fieldLabel(field: ChannelField): String =
+internal fun fieldLabel(field: ChannelField): String =
     field.labelRes?.let { stringResource(it) } ?: field.label
 
 /** 说明文字：资源优先，服务端原文只作回退。 */
 @Composable
-private fun fieldHelp(field: ChannelField): String? =
+internal fun fieldHelp(field: ChannelField): String? =
     field.helpRes?.let { stringResource(it) } ?: field.help
 
 /** 输入提示：资源优先，服务端原文只作回退。 */
 @Composable
-private fun fieldPlaceholder(field: ChannelField): String? =
+internal fun fieldPlaceholder(field: ChannelField): String? =
     field.placeholderRes?.let { stringResource(it) } ?: field.placeholder
 
 /** 选项显示名：已知选项翻成中文，未知协议值回退原文。 */
 @Composable
-private fun fieldOptionLabel(field: ChannelField, value: String): String =
+internal fun fieldOptionLabel(field: ChannelField, value: String): String =
     channelOptionLabelRes(field.name, value)?.let { stringResource(it) } ?: value
 
 /** 说明行的统一样式，四个分支共用。 */
 @Composable
-private fun FieldHelpText(text: String) {
+internal fun FieldHelpText(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall,
@@ -539,7 +723,7 @@ private fun FieldHelpText(text: String) {
 }
 
 @Composable
-private fun FieldRow(
+internal fun FieldRow(
     field: ChannelField,
     state: ChannelConfigUiState,
     onSetText: (String, String) -> Unit,
@@ -549,115 +733,198 @@ private fun FieldRow(
     onClearSecret: (String) -> Unit,
     onCancelSecret: (String) -> Unit,
     onPickSelect: () -> Unit,
+    spec: io.qwenpaw.node.data.channel.ChannelFormFieldSpec? = null,
 ) {
-    when (field.type) {
-        ChannelFieldType.SWITCH -> Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+    val helpText: @Composable () -> Unit = {
+        val text = spec?.helpRes?.let { stringResource(it) } ?: fieldHelp(field)
+        text?.let { FieldHelpText(it) }
+    }
+    when (spec?.control) {
+        io.qwenpaw.node.data.channel.ChannelFormControl.SLIDER -> Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(fieldLabel(field), style = MaterialTheme.typography.bodyMedium)
-                fieldHelp(field)?.let { FieldHelpText(it) }
-            }
-            Switch(
-                checked = state.values.switches[field.name] ?: false,
-                onCheckedChange = { onSetSwitch(field.name, it) },
-            )
-        }
-
-        ChannelFieldType.PASSWORD -> {
-            SecretField(
-                field = field,
-                state = state,
-                onBegin = { onBeginSecret(field.name) },
-                onSet = { onSetSecret(field.name, it) },
-                onClear = { onClearSecret(field.name) },
-                onCancel = { onCancelSecret(field.name) },
-            )
-        }
-
-        ChannelFieldType.SELECT -> Column {
-            Box {
-                OutlinedTextField(
-                    value = fieldOptionLabel(
-                        field,
-                        state.values.text[field.name].orEmpty(),
-                    ),
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text(fieldLabel(field)) },
-                    placeholder = fieldPlaceholder(field)?.let { { Text(it) } },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                // readOnly 文本框自身会消费点击，用透明层承接并打开选择器。
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .clip(RoundedCornerShape(4.dp))
-                        .clickable(onClick = onPickSelect),
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = state.values.text[field.name].orEmpty().ifBlank { "0" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            fieldHelp(field)?.let { FieldHelpText(it) }
-        }
-
-        ChannelFieldType.JSON -> Column {
-            OutlinedTextField(
-                value = state.values.text[field.name].orEmpty(),
-                onValueChange = { onSetText(field.name, it) },
-                label = { Text(fieldLabel(field)) },
-                placeholder = {
-                    Text(
-                        fieldPlaceholder(field)
-                            ?: if (field.jsonType == "array") "[]" else "{}",
-                    )
-                },
-                minLines = 3,
-                maxLines = 10,
-                textStyle = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                ),
-                isError = state.fieldErrors[field.name] == ChannelFieldError.JSON ||
-                    state.fieldErrors[field.name] == ChannelFieldError.JSON_TYPE,
-                modifier = Modifier.fillMaxWidth(),
+            androidx.compose.material3.Slider(
+                value = state.values.text[field.name]?.toFloatOrNull()
+                    ?.coerceIn(0f, 2000f) ?: 0f,
+                onValueChange = { onSetText(field.name, it.toInt().toString()) },
+                valueRange = 0f..2000f,
             )
             FieldError(field, state)
-            Text(
-                text = stringResource(
-                    when (field.jsonType) {
-                        "array" -> R.string.channel_config_json_array_hint
-                        "object" -> R.string.channel_config_json_object_hint
-                        else -> R.string.channel_config_json_any_hint
-                    },
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            fieldHelp(field)?.let { FieldHelpText(it) }
+            helpText()
         }
 
-        ChannelFieldType.NUMBER, ChannelFieldType.TEXT -> Column {
+        io.qwenpaw.node.data.channel.ChannelFormControl.TEXT -> Column {
             OutlinedTextField(
                 value = state.values.text[field.name].orEmpty(),
                 onValueChange = { onSetText(field.name, it) },
                 label = { Text(fieldLabel(field)) },
                 placeholder = fieldPlaceholder(field)?.let { { Text(it) } },
                 singleLine = true,
-                keyboardOptions = if (field.type == ChannelFieldType.NUMBER) {
-                    KeyboardOptions(keyboardType = KeyboardType.Number)
-                } else {
-                    KeyboardOptions.Default
-                },
-                isError = state.fieldErrors[field.name] == ChannelFieldError.NUMBER,
                 modifier = Modifier.fillMaxWidth(),
             )
             FieldError(field, state)
-            fieldHelp(field)?.let { FieldHelpText(it) }
+            helpText()
+        }
+
+        io.qwenpaw.node.data.channel.ChannelFormControl.TEXTAREA -> Column {
+            OutlinedTextField(
+                value = state.values.text[field.name].orEmpty(),
+                onValueChange = { onSetText(field.name, it) },
+                label = { Text(fieldLabel(field)) },
+                placeholder = fieldPlaceholder(field)?.let { { Text(it) } },
+                minLines = 2,
+                maxLines = 4,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            FieldError(field, state)
+            helpText()
+        }
+
+        io.qwenpaw.node.data.channel.ChannelFormControl.SELECT -> {
+            val shown = field.copy(
+                type = ChannelFieldType.SELECT,
+                options = spec.options,
+            )
+            Column {
+                Box {
+                    OutlinedTextField(
+                        value = fieldOptionLabel(
+                            shown,
+                            state.values.text[shown.name].orEmpty(),
+                        ),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(fieldLabel(shown)) },
+                        placeholder = fieldPlaceholder(shown)?.let { { Text(it) } },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable(onClick = onPickSelect),
+                    )
+                }
+                helpText()
+            }
+        }
+
+        else -> when (field.type) {
+            ChannelFieldType.SWITCH -> Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(fieldLabel(field), style = MaterialTheme.typography.bodyMedium)
+                    helpText()
+                }
+                Switch(
+                    checked = state.values.switches[field.name] ?: false,
+                    onCheckedChange = { onSetSwitch(field.name, it) },
+                )
+            }
+
+            ChannelFieldType.PASSWORD -> {
+                SecretField(
+                    field = field,
+                    state = state,
+                    onBegin = { onBeginSecret(field.name) },
+                    onSet = { onSetSecret(field.name, it) },
+                    onClear = { onClearSecret(field.name) },
+                    onCancel = { onCancelSecret(field.name) },
+                )
+            }
+
+            ChannelFieldType.SELECT -> Column {
+                Box {
+                    OutlinedTextField(
+                        value = fieldOptionLabel(
+                            field,
+                            state.values.text[field.name].orEmpty(),
+                        ),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(fieldLabel(field)) },
+                        placeholder = fieldPlaceholder(field)?.let { { Text(it) } },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    // readOnly 文本框自身会消费点击，用透明层承接并打开选择器。
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable(onClick = onPickSelect),
+                    )
+                }
+                helpText()
+            }
+
+            ChannelFieldType.JSON -> Column {
+                OutlinedTextField(
+                    value = state.values.text[field.name].orEmpty(),
+                    onValueChange = { onSetText(field.name, it) },
+                    label = { Text(fieldLabel(field)) },
+                    placeholder = {
+                        Text(
+                            fieldPlaceholder(field)
+                                ?: if (field.jsonType == "array") "[]" else "{}",
+                        )
+                    },
+                    minLines = 3,
+                    maxLines = 10,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                    ),
+                    isError = state.fieldErrors[field.name] == ChannelFieldError.JSON ||
+                        state.fieldErrors[field.name] == ChannelFieldError.JSON_TYPE,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                FieldError(field, state)
+                Text(
+                    text = stringResource(
+                        when (field.jsonType) {
+                            "array" -> R.string.channel_config_json_array_hint
+                            "object" -> R.string.channel_config_json_object_hint
+                            else -> R.string.channel_config_json_any_hint
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                helpText()
+            }
+
+            ChannelFieldType.NUMBER, ChannelFieldType.TEXT -> Column {
+                OutlinedTextField(
+                    value = state.values.text[field.name].orEmpty(),
+                    onValueChange = { onSetText(field.name, it) },
+                    label = { Text(fieldLabel(field)) },
+                    placeholder = fieldPlaceholder(field)?.let { { Text(it) } },
+                    singleLine = true,
+                    keyboardOptions = if (field.type == ChannelFieldType.NUMBER) {
+                        KeyboardOptions(keyboardType = KeyboardType.Number)
+                    } else {
+                        KeyboardOptions.Default
+                    },
+                    isError = state.fieldErrors[field.name] == ChannelFieldError.NUMBER,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                FieldError(field, state)
+                helpText()
+            }
         }
     }
 }
 
 @Composable
-private fun SecretField(
+internal fun SecretField(
     field: ChannelField,
     state: ChannelConfigUiState,
     onBegin: () -> Unit,
@@ -734,7 +1001,7 @@ private fun SecretField(
 }
 
 @Composable
-private fun FieldError(field: ChannelField, state: ChannelConfigUiState) {
+internal fun FieldError(field: ChannelField, state: ChannelConfigUiState) {
     when (state.fieldErrors[field.name]) {
         ChannelFieldError.NUMBER -> Text(
             text = stringResource(R.string.channel_config_error_number),

@@ -51,7 +51,7 @@
     <string name="channels_field_tool_result_max_length">工具结果最大显示长度</string>
     <string name="channels_field_show_thinking">显示思考过程</string>
     <string name="channels_field_streaming_enabled">流式输出</string>
-    <string name="channels_field_require_mention">需要 @ 提及</string>
+    <string name="channels_field_require_mention">需要 @提及</string>
     <string name="channels_field_access_control_dm">私聊访问控制</string>
     <string name="channels_field_access_control_group">群聊访问控制</string>
     <string name="channels_field_no_text_debounce">无文本消息防抖</string>
@@ -61,7 +61,7 @@
     <string name="channels_field_allow_from">允许来源</string>
     <string name="channels_field_deny_message">拒绝提示</string>
     <string name="channels_field_base_url">服务地址</string>
-    <string name="channels_field_bot_token">机器人令牌</string>
+    <string name="channels_field_bot_token">Bot Token</string>
     <string name="channels_field_app_id">应用 ID</string>
     <string name="channels_field_app_secret">应用密钥</string>
     <string name="channels_field_encrypt_key">加密密钥</string>
@@ -72,10 +72,10 @@
     <string name="channels_field_password">密码</string>
     <string name="channels_field_token">令牌</string>
     <string name="channels_field_aes_key">消息加密密钥</string>
-    <string name="channels_field_bot_token_file">机器人令牌文件</string>
-    <string name="channels_field_media_dir">媒体目录</string>
-    <string name="channels_field_message_merge_enabled">合并连续消息</string>
-    <string name="channels_field_message_merge_delay_ms">合并延迟（毫秒）</string>
+    <string name="channels_field_bot_token_file">Token 文件路径</string>
+    <string name="channels_field_media_dir">媒体文件目录</string>
+    <string name="channels_field_message_merge_enabled">消息合并</string>
+    <string name="channels_field_message_merge_delay_ms">合并延时（毫秒）</string>
 
     <!-- 频道配置字段：服务端 schema 只有英文 label 的字段，文案取自 Console 中文 -->
     <string name="channels_field_client_id">客户端 ID</string>
@@ -84,10 +84,10 @@
     <string name="channels_field_cron_message_type">定时任务消息类型</string>
     <string name="channels_field_card_template_id">卡片模板 ID</string>
     <string name="channels_field_card_template_key">卡片模板变量名</string>
-    <string name="channels_field_card_auto_layout">宽屏卡片</string>
+    <string name="channels_field_card_auto_layout">宽屏卡片（自动布局）</string>
     <string name="channels_field_robot_code">机器人编码</string>
     <string name="channels_field_endpoint">API 地址</string>
-    <string name="channels_field_at_sender_on_reply">回复时 @ 发送者</string>
+    <string name="channels_field_at_sender_on_reply">回复时@发送者</string>
     <string name="channels_field_share_session_in_group">群聊共享上下文</string>
     <string name="channels_field_ignore_mention_all">忽略 @所有人</string>
     <string name="channels_field_ws_host">WebSocket 主机</string>
@@ -173,16 +173,16 @@
     <string name="channels_help_show_tool_calls">向用户显示工具调用信息（关闭则隐藏）</string>
     <string name="channels_help_show_tool_results">向用户显示工具结果信息（关闭则隐藏）</string>
     <string name="channels_help_tool_max_length">设为 0 表示不截断</string>
-    <string name="channels_help_show_thinking">向用户显示模型的思考与推理内容（关闭则隐藏）</string>
-    <string name="channels_help_no_text_debounce">开启后，仅含图片、视频或文件的消息会暂存，等待后续文本消息合并处理；关闭则所有消息立即处理。语音消息始终立即处理</string>
+    <string name="channels_help_show_thinking">向用户显示模型的思考/推理内容（关闭则隐藏）</string>
+    <string name="channels_help_no_text_debounce">开启后，仅含媒体（图片/视频/文件）的消息会暂存，等待后续文本消息合并处理；关闭则所有消息立即处理。语音消息始终立即处理</string>
     <string name="channels_help_auto_collapse_thinking">思考内容流式输出结束后自动折叠，仍可手动展开。</string>
     <string name="channels_help_access_control_dm">开启后，只有白名单用户可以通过私聊与机器人互动</string>
     <string name="channels_help_access_control_group">开启后，只有白名单用户可以在群聊中与机器人互动</string>
     <string name="channels_help_dm_disabled">开启后，机器人将完全忽略所有私聊消息</string>
     <string name="channels_help_group_disabled">开启后，机器人将完全忽略所有群聊消息</string>
-    <string name="channels_help_require_mention">开启后，群聊中仅在被 @ 提及 时才会回复</string>
+    <string name="channels_help_require_mention">开启后，群聊中仅在被 @提及 时才会回复</string>
     <string name="channels_help_share_session_in_group">启用时，群内所有成员共享同一会话上下文；禁用时，每位成员维护各自独立的会话。</string>
-    <string name="channels_help_ignore_mention_all">开启后，群聊中收到 @所有人 消息时忽略，不触发回复</string>
+    <string name="channels_help_ignore_mention_all">开启后，群聊中包含 @所有人 且未单独 @ 机器人的消息会被忽略。</string>
     <string name="channels_help_accept_bot_messages">开启后，将接收来自其他机器人的消息</string>
     <string name="channels_help_allow_from">允许与机器人交互的用户 ID 列表。启用白名单后，用户私聊机器人即可在拒绝消息中看到自己的 ID</string>
     <string name="channels_help_dm_policy">控制谁可以通过私聊与机器人交互。开放：所有人；白名单：仅限授权用户</string>
@@ -191,10 +191,10 @@
     <string name="channels_help_message_type">markdown：普通消息；card：AI 交互卡片。</string>
     <string name="channels_help_cron_message_type">定时任务发送的消息类型，与聊天消息类型独立。</string>
     <string name="channels_help_card_template_key">必须与模板变量名完全一致。</string>
-    <string name="channels_help_card_auto_layout">开启后，钉钉将在桌面端以宽屏渲染 AI 卡片。仅消息类型为 card 时生效，卡片模板需已发布。</string>
+    <string name="channels_help_card_auto_layout">开启后，钉钉将在桌面端以宽屏渲染 AI 卡片。仅消息类型为 card 时生效。卡片模板需已发布。</string>
     <string name="channels_help_robot_code">群聊建议显式填写机器人编码。</string>
-    <string name="channels_help_endpoint">用于钉钉私有化部署的自定义 API 地址，留空则使用官方默认地址。</string>
-    <string name="channels_help_at_sender_on_reply">开启后，机器人在群聊中回复时会在第一条消息中 @ 发送者。卡片模式下该功能仅对企业内部成员生效。</string>
+    <string name="channels_help_endpoint">用于钉钉私有化部署的自定义 API 地址。留空则使用官方默认地址。</string>
+    <string name="channels_help_at_sender_on_reply">开启后，机器人在群聊中回复时会在第一条消息中@发送者。注意：卡片模式下，@功能仅对企业内部成员生效。</string>
     <string name="channels_help_domain">国内用户选择飞书，海外用户选择 Lark</string>
     <string name="channels_help_ack_message">收到消息后立即发送一条确认回复，在智能体处理之前。留空则禁用。</string>
     <string name="channels_help_proxy">用于连接 Slack API 的 HTTP 代理地址</string>
@@ -203,8 +203,10 @@
     <string name="channels_help_dashscope_api_key">阿里云 DashScope 语音识别与合成的 API Key，留空则回退到 DASHSCOPE_API_KEY 环境变量。</string>
     <string name="channels_help_livekit_room_name">智能体连入并等待 SIP 来电的 LiveKit 房间名称，需与 SIP Dispatch Rule 中配置的房间名一致。</string>
     <string name="channels_help_welcome_text">用户当天首次进入机器人单聊会话时自动发送的消息</string>
-    <string name="channels_help_bot_token_file">令牌文件路径。留空时使用当前智能体工作区下的 wechat/wechat_bot_token。</string>
-    <string name="channels_help_message_merge_delay_ms">相邻消息合并的时间窗口。设为 0 表示将所有消息合并为一条最终回复；设为正数（如 1000）则缓冲该时间段内的消息后发送。</string>
+    <string name="channels_help_bot_token">扫码登录后获取的 Bearer Token。留空时将在启动时引导扫码登录。</string>
+    <string name="channels_help_bot_token_file">Bot Token 文件路径。留空时使用当前智能体工作区下的 wechat/wechat_bot_token。</string>
+    <string name="channels_help_message_merge_enabled">将多条回复消息合并为更少的消息发送，避免触发微信 context_token 10 条消息的限制。开启并设置延时为 0 时，所有文本回复将在请求结束后合并为一条消息发送。设置正数延时（毫秒）则合并该时间窗口内的相邻消息。</string>
+    <string name="channels_help_message_merge_delay_ms">相邻消息合并的时间窗口。设为 0 表示将所有消息合并为一条最终回复。设为正数（如 1000）则缓冲该时间段内的消息后发送。</string>
     <string name="channels_help_api_domain">签名令牌认证的 REST API 域名，默认 bot.yuanbao.tencent.com。</string>
     <string name="channels_help_ws_host">反向 WebSocket 服务的监听地址。保持 127.0.0.1 时仅本机的 OneBot 客户端可连接；填写其他地址会把端口暴露到网络，此时必须设置访问令牌。</string>
     <string name="channels_help_media_download_max_mb">从 OneBot 下载的单个图片、音频、视频或文件的最大大小。</string>
@@ -216,6 +218,7 @@
 
     <!-- 频道配置字段的输入提示 -->
     <string name="channels_placeholder_bot_prefix">\@bot</string>
+    <string name="channels_placeholder_bot_token">扫码登录后自动填入，也可手动粘贴</string>
     <string name="channels_placeholder_http_proxy">http://127.0.0.1:18118</string>
     <string name="channels_placeholder_http_proxy_auth">用户名:密码</string>
     <string name="channels_placeholder_proxy">http://127.0.0.1:18118</string>
@@ -224,7 +227,7 @@
     <string name="channels_placeholder_card_template_id">dt_card_template_xxx</string>
     <string name="channels_placeholder_card_template_key">content</string>
     <string name="channels_placeholder_endpoint">https://api.dingtalk.com</string>
-    <string name="channels_placeholder_robot_code">机器人编码，默认与客户端 ID 相同</string>
+    <string name="channels_placeholder_robot_code">robot code (default client_id)</string>
     <string name="channels_placeholder_ws_host">127.0.0.1</string>
     <string name="channels_placeholder_ws_port">6199</string>
     <string name="channels_placeholder_homeserver">https://matrix.org</string>
@@ -328,7 +331,7 @@
     <string name="channels_detail_people">%1$d 人</string>
     <string name="channels_detail_not_configured">未配置</string>
     <string name="channels_detail_none">暂无</string>
-    <string name="channels_detail_note">频道配置展示启用、前缀与凭据代表字段；扫码和完整凭据仍在 Web 控制台配置。</string>
+    <string name="channels_detail_config_hint">启用状态、插件与消息呈现</string>
     <string name="channels_acl_title">访问控制</string>
     <string name="channels_acl_pending">待审批 %1$d</string>
     <string name="channels_acl_whitelist">白名单 %1$d</string>

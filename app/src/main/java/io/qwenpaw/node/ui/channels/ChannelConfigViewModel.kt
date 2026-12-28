@@ -2,6 +2,7 @@ package io.qwenpaw.node.ui.channels
 
 import io.qwenpaw.node.R
 import io.qwenpaw.node.data.channel.ChannelFieldError
+import io.qwenpaw.node.data.channel.ChannelFormCatalog
 import io.qwenpaw.node.data.channel.ChannelFormValues
 import io.qwenpaw.node.data.channel.ChannelPayloadResult
 import io.qwenpaw.node.data.channel.QrOutcome
@@ -44,6 +45,8 @@ data class ChannelConfigUiState(
     val label: String = "",
     val fields: List<io.qwenpaw.node.data.channel.ChannelField> = emptyList(),
     val values: ChannelFormValues = ChannelFormValues(),
+    /** 表单打开时的值，用于判断是否有未保存修改。 */
+    val initialValues: ChannelFormValues = ChannelFormValues(),
     val original: JsonObject = JsonObject(emptyMap()),
     val availability: String? = null,
     val diagnostic: String? = null,
@@ -171,6 +174,7 @@ class ChannelConfigViewModel(
         }
         val fields = parseChannelFields(schema)
         val defaults = channelDefaults(schema)
+        val initialValues = initialChannelValues(fields, config, defaults)
         _state.update {
             it.copy(
                 label = it.label.ifBlank {
@@ -179,7 +183,8 @@ class ChannelConfigViewModel(
                         ?: key
                 },
                 fields = fields,
-                values = initialChannelValues(fields, config, defaults),
+                values = initialValues,
+                initialValues = initialValues,
                 original = config,
                 availability = capability.availability,
                 diagnostic = capability.diagnostic,
@@ -276,7 +281,7 @@ class ChannelConfigViewModel(
     fun save() {
         val conn = connection() ?: return
         val current = _state.value
-        when (val payload = buildChannelPayload(current.original, current.fields, current.values)) {
+        when (val payload = buildChannelPayload(current.original, current.fields, current.values, current.channelKey)) {
             is ChannelPayloadResult.Invalid -> {
                 _state.update { it.copy(fieldErrors = payload.errors, error = null) }
             }
@@ -475,16 +480,22 @@ class ChannelConfigViewModel(
                     ),
                 )
             }
-            startPolling(conn, key, qr.pollToken)
+            val interval = ChannelFormCatalog.forChannel(key)?.qr?.pollIntervalMs ?: pollIntervalMs
+            startPolling(conn, key, qr.pollToken, interval)
         }
     }
 
     fun retryQr() = openQr()
 
-    private fun startPolling(conn: Connection, channel: String, pollToken: String) {
+    private fun startPolling(
+        conn: Connection,
+        channel: String,
+        pollToken: String,
+        intervalMs: Long,
+    ) {
         pollJob = scope.launch {
             repeat(maxPolls) {
-                delay(pollIntervalMs)
+                delay(intervalMs)
                 val auth = _state.value.auth ?: return@launch
                 if (auth.channel != channel) return@launch
                 val status = runCatching {

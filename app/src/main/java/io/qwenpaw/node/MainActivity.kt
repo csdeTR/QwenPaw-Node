@@ -2082,6 +2082,8 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onOpenAclAccess = {
                         navigator.open(AppRoutes.channelAclAccess(key))
                     },
+                    onRefresh = { viewModel.channels.refresh(force = true) },
+                    refreshing = channelState.loading,
                 )
             }
 
@@ -2105,6 +2107,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 },
                 retryKey = { channelConfigKey },
                 openConsole = openConsole,
+                onOpenUrl = { url -> navigator.open(AppRoutes.webPage(url)) },
             )
 
             AppPage.LOCAL_MODELS -> {
@@ -3365,6 +3368,7 @@ private fun ChannelConfigPage(
     onBack: () -> Unit,
     retryKey: () -> String?,
     openConsole: (() -> Unit)?,
+    onOpenUrl: (String) -> Unit,
 ) {
     val configState by viewModel.channelConfig.state.collectAsState()
     io.qwenpaw.node.ui.channels.ChannelConfigScreen(
@@ -3391,6 +3395,7 @@ private fun ChannelConfigPage(
         onRepair = viewModel.channelConfig::repairChannel,
         onUpdatePlugin = viewModel.channelConfig::updatePlugin,
         onOpenConsole = openConsole,
+        onOpenUrl = onOpenUrl,
     )
 }
 
