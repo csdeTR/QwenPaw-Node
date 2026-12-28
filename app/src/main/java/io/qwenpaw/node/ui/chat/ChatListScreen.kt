@@ -430,7 +430,7 @@ fun ChatListScreen(
                                         instanceId = instanceId,
                                         chat = chat,
                                         compact = compact,
-                                        preview = previews[chat.id],
+                                        preview = previews[chat.id]?.let(HeadlineFilter::stripHeadlines),
                                         selecting = selecting,
                                         checked = chat.id in selected,
                                         iconStore = iconStore,

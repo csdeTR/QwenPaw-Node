@@ -310,6 +310,8 @@ internal fun SettingsScreen(
     onShowMessageStats: (Boolean) -> Unit = {},
     showReasoning: Boolean = true,
     onShowReasoning: (Boolean) -> Unit = {},
+    showHeadline: Boolean = false,
+    onShowHeadline: (Boolean) -> Unit = {},
     toolDisplay: io.qwenpaw.node.ui.chat.ToolDisplay =
         io.qwenpaw.node.ui.chat.ToolDisplay.CARD,
     onToolDisplay: (io.qwenpaw.node.ui.chat.ToolDisplay) -> Unit = {},
@@ -1416,6 +1418,13 @@ internal fun SettingsScreen(
                         subtitle = stringResource(R.string.settings_show_reasoning_subtitle),
                         checked = showReasoning,
                         onCheckedChange = onShowReasoning,
+                    )
+                    Divider()
+                    SwitchRow(
+                        title = stringResource(R.string.settings_show_headline_title),
+                        subtitle = stringResource(R.string.settings_show_headline_subtitle),
+                        checked = showHeadline,
+                        onCheckedChange = onShowHeadline,
                     )
                     Divider()
                     SettingLabel(

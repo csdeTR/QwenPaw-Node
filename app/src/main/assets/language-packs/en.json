@@ -3676,6 +3676,8 @@
     "settings_server_avatar_loaded": "Loaded from the web console",
     "settings_show_reasoning_title": "Show reasoning",
     "settings_show_reasoning_subtitle": "Show the model's reasoning in the conversation without changing its actual reasoning.",
+    "settings_show_headline_title": "Background task wrap-up marker",
+    "settings_show_headline_subtitle": "Show the task wrap-up information the server appends to agent replies. Hidden by default.",
     "settings_notify_title": "Notifications",
     "settings_notify_subtitle": "Reply completion and background approval/message reminders; nothing is shown when system notifications are off.",
     "settings_notify_approval_title": "Approval alerts",

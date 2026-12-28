@@ -53,6 +53,7 @@ fun ConsoleHomeScreen(
     onOpenScope: (ConsoleScopeId) -> Unit,
     onOpenLocalPlugins: () -> Unit,
     onOpenAppSettings: () -> Unit,
+    onOpenSearch: () -> Unit = {},
 ) {
     var switching by remember { mutableStateOf(false) }
 
@@ -64,6 +65,9 @@ fun ConsoleHomeScreen(
                 collapsed = scrollState.value > 72,
                 title = stringResource(R.string.console_title),
                 subtitle = stringResource(R.string.console_subtitle),
+                actions = {
+                    io.qwenpaw.node.ui.design.QwenSearchButton(onClick = onOpenSearch)
+                },
             )
         },
     ) { padding ->

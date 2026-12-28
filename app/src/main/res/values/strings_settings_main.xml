@@ -165,6 +165,8 @@
     <!-- 消息显示页 -->
     <string name="settings_show_reasoning_title">思考过程展示</string>
     <string name="settings_show_reasoning_subtitle">在对话中展示模型思考过程，不影响模型实际推理。</string>
+    <string name="settings_show_headline_title">后台任务收尾标记</string>
+    <string name="settings_show_headline_subtitle">在智能体回复末尾显示服务端追加的任务收尾信息，默认隐藏。</string>
     <string name="settings_tool_display_title">工具展示</string>
     <string name="settings_tool_display_subtitle">选择工具卡片的展示方式。</string>
     <string name="settings_tool_display_card">卡片视图</string>

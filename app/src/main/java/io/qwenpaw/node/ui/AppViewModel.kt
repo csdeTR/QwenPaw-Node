@@ -155,6 +155,8 @@ data class AppState(
         io.qwenpaw.node.ui.chat.ToolDisplay.CARD,
     /** 是否在对话中展示模型思考过程。 */
     val showReasoning: Boolean = true,
+    /** 是否显示服务端追加在助手回复末尾的后台任务收尾标记；默认隐藏。 */
+    val showHeadline: Boolean = false,
     /** 需要授权时提醒。 */
     val notifyApproval: Boolean = true,
     /** 回复完成时提醒。 */
@@ -474,6 +476,7 @@ class AppViewModel(
                 )
             }.getOrDefault(io.qwenpaw.node.ui.chat.ToolDisplay.CARD),
             showReasoning = prefs.getBoolean(KEY_SHOW_REASONING, true),
+            showHeadline = prefs.getBoolean(KEY_SHOW_HEADLINE, false),
             notifyApproval = prefs.getBoolean(KEY_NOTIFY_APPROVAL, true),
             notifyReplyDone = prefs.getBoolean(KEY_NOTIFY_REPLY_DONE, true),
             notifyInbox = prefs.getBoolean(KEY_NOTIFY_INBOX, false),
@@ -2174,6 +2177,11 @@ class AppViewModel(
         _state.update { it.copy(showReasoning = enabled) }
     }
 
+    fun setShowHeadline(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_HEADLINE, enabled).apply()
+        _state.update { it.copy(showHeadline = enabled) }
+    }
+
     fun setNotifyApproval(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_NOTIFY_APPROVAL, enabled).apply()
         _state.update { it.copy(notifyApproval = enabled) }
@@ -2821,6 +2829,7 @@ class AppViewModel(
         private const val KEY_SHOW_STATS = "show_message_stats"
         private const val KEY_TOOL_DISPLAY = "tool_display"
         private const val KEY_SHOW_REASONING = "show_reasoning"
+        private const val KEY_SHOW_HEADLINE = "show_headline"
         private const val KEY_NOTIFY_APPROVAL = "notify_approval"
         private const val KEY_NOTIFY_REPLY_DONE = "notify_reply_done"
         private const val KEY_NOTIFY_INBOX = "notify_inbox"

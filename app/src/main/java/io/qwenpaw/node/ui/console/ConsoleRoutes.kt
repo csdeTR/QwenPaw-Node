@@ -28,6 +28,7 @@ data class ConsoleRouteCallbacks(
     val onOpenEntry: (ConsoleEntryId) -> Unit = {},
     val onOpenLocalPlugins: () -> Unit = {},
     val onOpenAppSettings: () -> Unit = {},
+    val onOpenSearch: () -> Unit = {},
     val onBackHome: () -> Unit = {},
     val onBackScope: () -> Unit = {},
     val onBackAgentList: () -> Unit = {},
@@ -104,6 +105,7 @@ fun ConsoleRoute(
                 onOpenScope = callbacks.onOpenScope,
                 onOpenLocalPlugins = callbacks.onOpenLocalPlugins,
                 onOpenAppSettings = callbacks.onOpenAppSettings,
+                onOpenSearch = callbacks.onOpenSearch,
             )
         }
 

@@ -104,19 +104,29 @@ fun buildItems(
     messages: List<ChatMessage>,
     mode: AssistantCollapse,
     showReasoning: Boolean = true,
+    showHeadline: Boolean = false,
 ): List<ChatItem> {
+    // 后台任务收尾标记只出现在助手消息末尾；隐藏时在进入折叠分组前就剥离，
+    // 避免纯标记消息留下空白气泡。
+    val display = if (showHeadline) {
+        messages
+    } else {
+        messages.map { msg ->
+            if (msg.role == Role.USER) msg else msg.copy(text = HeadlineFilter.stripHeadlines(msg.text))
+        }
+    }
     val out = mutableListOf<ChatItem>()
     var i = 0
-    while (i < messages.size) {
-        if (messages[i].role == Role.USER) {
-            out += ChatItem.Single(messages[i])
+    while (i < display.size) {
+        if (display[i].role == Role.USER) {
+            out += ChatItem.Single(display[i])
             i++
             continue
         }
         // 收集连续的非用户消息，直到下一个用户消息为止，作为一个智能体回合。
         var end = i
-        while (end < messages.size && messages[end].role != Role.USER) end++
-        out += buildTurn(messages.subList(i, end), mode, showReasoning)
+        while (end < display.size && display[end].role != Role.USER) end++
+        out += buildTurn(display.subList(i, end), mode, showReasoning)
         i = end
     }
     return out

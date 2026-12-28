@@ -69,6 +69,7 @@ import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenDivider
 import io.qwenpaw.node.ui.design.QwenEmptyState
 import io.qwenpaw.node.ui.design.QwenListRow
+import io.qwenpaw.node.ui.design.QwenSearchButton
 import io.qwenpaw.node.ui.design.QwenSectionHeader
 import io.qwenpaw.node.ui.design.QwenTag
 import io.qwenpaw.node.ui.design.QwenTextAction
@@ -490,7 +491,7 @@ private fun HomeHeader(
             }
         }
         Spacer(Modifier.width(8.dp))
-        HomeSearchButton(onClick = onSearch)
+        QwenSearchButton(onClick = onSearch)
         Spacer(Modifier.width(4.dp))
         UserAvatar(
             file = avatarFile,
@@ -576,6 +577,8 @@ private fun HomeCompactBar(
                         )
                     }
                 }
+                QwenSearchButton(onClick = onSearch, size = 34.dp)
+                Spacer(Modifier.width(4.dp))
                 UserAvatar(
                     file = avatarFile,
                     serverFile = serverAvatarFile,
@@ -993,24 +996,6 @@ private fun QuickEntry(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun HomeSearchButton(onClick: () -> Unit, size: Dp = 46.dp) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = QwenIcons.search,
-            contentDescription = stringResource(R.string.search_global_title),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(if (size > 40.dp) 22.dp else 19.dp),
         )
     }
 }
