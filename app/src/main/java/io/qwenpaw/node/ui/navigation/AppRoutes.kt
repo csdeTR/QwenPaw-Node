@@ -24,6 +24,8 @@ object AppRoutes {
     // 聊天与对话。
     const val CHAT = "chat"
     const val CHAT_SEARCH = "chat/search"
+    /** 首页全局搜索：功能入口、本机设置、快捷动作与最近对话。 */
+    const val GLOBAL_SEARCH = "search/global"
     const val CHAT_ARCHIVED = "chat/archived"
     const val CHAT_SOURCE = "chat/source"
     const val CHAT_FILES = "chat/files"
@@ -246,7 +248,13 @@ enum class SettingsOpen(val wire: String) {
     SERVER("server"),
     ABOUT("about"),
     MESSAGES("messages"),
-    APPEARANCE_PREVIEW("appearance_preview");
+    APPEARANCE_PREVIEW("appearance_preview"),
+    TRUSTED("trusted"),
+    APPEARANCE("appearance"),
+    VOICE("voice"),
+    BEHAVIOR("behavior"),
+    LOGS("logs"),
+    LANGUAGE("language");
 
     companion object {
         fun fromWire(value: String?): SettingsOpen? =

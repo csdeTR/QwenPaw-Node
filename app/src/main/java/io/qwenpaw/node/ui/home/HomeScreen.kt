@@ -130,6 +130,7 @@ fun HomeScreen(
                 useServerAvatar = state.useServerAvatar,
                 userName = state.userName,
                 onProfile = actions.onProfile,
+                onSearch = actions.onSearch,
             )
             Spacer(Modifier.height(6.dp))
             var currentCardRendered = false
@@ -209,6 +210,7 @@ fun HomeScreen(
                 userName = state.userName,
                 subtitle = subtitle,
                 onProfile = actions.onProfile,
+                onSearch = actions.onSearch,
             )
         }
     }
@@ -431,6 +433,7 @@ private fun HomeHeader(
     useServerAvatar: Boolean,
     userName: String,
     onProfile: () -> Unit,
+    onSearch: () -> Unit,
 ) {
     val uiScale = LocalUiScale.current
     Row(
@@ -486,7 +489,9 @@ private fun HomeHeader(
                 )
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(8.dp))
+        HomeSearchButton(onClick = onSearch)
+        Spacer(Modifier.width(4.dp))
         UserAvatar(
             file = avatarFile,
             serverFile = serverAvatarFile,
@@ -543,6 +548,7 @@ private fun HomeCompactBar(
     userName: String,
     subtitle: String,
     onProfile: () -> Unit,
+    onSearch: () -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.background) {
         Column {
@@ -987,6 +993,24 @@ private fun QuickEntry(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun HomeSearchButton(onClick: () -> Unit, size: Dp = 46.dp) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = QwenIcons.search,
+            contentDescription = stringResource(R.string.search_global_title),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(if (size > 40.dp) 22.dp else 19.dp),
         )
     }
 }

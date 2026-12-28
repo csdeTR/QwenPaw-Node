@@ -136,6 +136,9 @@ internal fun SettingsScreen(
     onConsumeOpenMessagesOnEnter: () -> Unit = {},
     openAppearancePreviewOnEnter: Boolean = false,
     onConsumeOpenAppearancePreviewOnEnter: () -> Unit = {},
+    /** 全局搜索等入口直接落到某个子页；消费后清空，避免返回时被再次拉回。 */
+    openPageOnEnter: SettingsPage? = null,
+    onConsumeOpenPageOnEnter: () -> Unit = {},
     /** 在「关于」页弹一次关闭自动检查的二次确认。 */
     pendingDisableUpdateCheck: Boolean = false,
     onConsumePendingDisableUpdateCheck: () -> Unit = {},
@@ -450,6 +453,12 @@ internal fun SettingsScreen(
             entryRootPage = SettingsPage.APPEARANCE_PREVIEW
             onConsumeOpenAppearancePreviewOnEnter()
         }
+    }
+    androidx.compose.runtime.LaunchedEffect(openPageOnEnter) {
+        val page = openPageOnEnter ?: return@LaunchedEffect
+        section = page
+        entryRootPage = page
+        onConsumeOpenPageOnEnter()
     }
 
     // 每一页上次离开时的滚动位置。

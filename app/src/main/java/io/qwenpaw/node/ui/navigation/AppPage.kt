@@ -35,6 +35,8 @@ enum class AppPage {
     ACL,
     CHANNEL_DETAIL,
     SEARCH,
+    /** 首页全局搜索；与消息全文搜索 [SEARCH] 独立。 */
+    GLOBAL_SEARCH,
     WORKSPACE,
     WORKSPACE_PICKER_AGENT,
     WORKSPACE_PICKER_CHAT,

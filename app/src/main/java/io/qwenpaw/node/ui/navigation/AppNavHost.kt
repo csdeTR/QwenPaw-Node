@@ -39,6 +39,7 @@ private data class PageDestination(
 private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.CHAT, AppPage.CHAT),
     PageDestination(AppRoutes.CHAT_SEARCH, AppPage.SEARCH),
+    PageDestination(AppRoutes.GLOBAL_SEARCH, AppPage.GLOBAL_SEARCH),
     PageDestination(AppRoutes.CHAT_ARCHIVED, AppPage.ARCHIVED),
     PageDestination(AppRoutes.CHAT_SOURCE, AppPage.MESSAGE_SOURCE),
     PageDestination(AppRoutes.CHAT_FILES, AppPage.CHAT_FILES),
@@ -162,6 +163,7 @@ object AppPageRoutes {
         AppPage.INBOX -> AppRoutes.INBOX_FULL
         AppPage.CHAT -> AppRoutes.CHAT
         AppPage.SEARCH -> AppRoutes.CHAT_SEARCH
+    AppPage.GLOBAL_SEARCH -> AppRoutes.GLOBAL_SEARCH
         AppPage.ARCHIVED -> AppRoutes.CHAT_ARCHIVED
         AppPage.MESSAGE_SOURCE -> AppRoutes.CHAT_SOURCE
         AppPage.CHAT_FILES -> AppRoutes.CHAT_FILES

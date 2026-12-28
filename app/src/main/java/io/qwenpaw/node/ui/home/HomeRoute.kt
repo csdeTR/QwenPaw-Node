@@ -52,6 +52,7 @@ fun HomeRoute(
     chatVm: ChatViewModel,
     onOpenSettings: () -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenSearch: () -> Unit,
     onOpenChat: (String) -> Unit,
     onOpenChats: () -> Unit,
     onNewChat: () -> Unit,
@@ -231,6 +232,7 @@ fun HomeRoute(
         ),
         actions = HomeActions(
             onProfile = onOpenProfile,
+            onSearch = onOpenSearch,
             onSwitchServer = onOpenSettings,
             onRefreshLink = viewModel::refreshServerLink,
             onOpenDiagnostics = onOpenDiagnostics,

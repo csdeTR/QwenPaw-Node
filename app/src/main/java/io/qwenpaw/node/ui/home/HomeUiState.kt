@@ -85,6 +85,8 @@ data class HomeUiState(
 
 data class HomeActions(
     val onProfile: () -> Unit = {},
+    /** 顶栏搜索：打开全局搜索页。 */
+    val onSearch: () -> Unit = {},
     val onSwitchServer: () -> Unit = {},
     /** 单击刷新连接状态；与首页停留期间的定时探测同一入口。 */
     val onRefreshLink: () -> Unit = {},

@@ -81,6 +81,7 @@ import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.settings.AgentPickerDialog
 import io.qwenpaw.node.ui.settings.ConnectScreen
 import io.qwenpaw.node.ui.settings.SettingsScreen
+import io.qwenpaw.node.ui.settings.toSettingsPage
 import io.qwenpaw.node.ui.shell.AppTab
 import io.qwenpaw.node.ui.shell.AppTabBar
 import io.qwenpaw.node.ui.shell.AppTabConfig
@@ -957,42 +958,13 @@ private fun QwenPawNav(
     }
 
     fun openConsoleEntry(entry: ConsoleEntryId) {
+        // 路由映射在 ConsoleEntryRoutes；这里只保留两处副作用。
         when (entry) {
-            ConsoleEntryId.RUNNING_CONFIG -> navigator.open(AppRoutes.CONSOLE_RUNNING)
-            ConsoleEntryId.TOOLS -> navigator.open(AppRoutes.CONSOLE_TOOLS)
-            ConsoleEntryId.SKILLS -> navigator.open(AppRoutes.CONSOLE_SKILLS)
-            ConsoleEntryId.MCP -> navigator.open(AppRoutes.CONSOLE_MCP)
-            ConsoleEntryId.ACP -> navigator.open(AppRoutes.CONSOLE_RUNTIME)
-            ConsoleEntryId.CHANNELS -> navigator.open(AppRoutes.CONSOLE_CHANNELS)
-            ConsoleEntryId.IMPORT -> navigator.open(AppRoutes.agentPortability())
-            ConsoleEntryId.WORKSPACE -> navigator.open(AppRoutes.CONSOLE_WORKSPACE)
-            ConsoleEntryId.GIT -> navigator.open(AppRoutes.CONSOLE_WORKSPACE_GIT)
-            ConsoleEntryId.CHECKPOINT -> navigator.open(AppRoutes.CONSOLE_CHECKPOINT)
-            ConsoleEntryId.CRON -> navigator.open(AppRoutes.CONSOLE_CRON)
-            ConsoleEntryId.HEARTBEAT -> navigator.open(AppRoutes.CONSOLE_HEARTBEAT)
-            ConsoleEntryId.AGENTS -> navigator.open(AppRoutes.AGENT_MANAGE)
-            ConsoleEntryId.MODELS -> navigator.open(AppRoutes.CONSOLE_MODELS)
-            ConsoleEntryId.LOCAL_MODELS -> navigator.open(AppRoutes.CONSOLE_LOCAL_MODELS)
-            ConsoleEntryId.SKILL_POOL -> navigator.open(AppRoutes.CONSOLE_SKILL_POOL)
-            ConsoleEntryId.SECURITY -> navigator.open(AppRoutes.CONSOLE_SECURITY)
-            ConsoleEntryId.ENVIRONMENTS -> navigator.open(AppRoutes.CONSOLE_ENVS)
-            ConsoleEntryId.OFFLOAD -> navigator.open(AppRoutes.CONSOLE_OFFLOAD)
-            ConsoleEntryId.TOKEN_USAGE -> {
-                viewModel.usage.ensureLoaded()
-                navigator.open(AppRoutes.TOKEN_USAGE)
-            }
-            ConsoleEntryId.BACKUP -> navigator.open(AppRoutes.CONSOLE_BACKUP)
-            ConsoleEntryId.DEBUG -> navigator.open(AppRoutes.CONSOLE_DEBUG)
-            ConsoleEntryId.VOICE -> navigator.open(AppRoutes.CONSOLE_VOICE)
-            ConsoleEntryId.TERMINAL -> {
-                viewModel.terminal.open()
-                navigator.open(AppRoutes.TERMINAL)
-            }
-            ConsoleEntryId.EXTENSIONS -> navigator.open(AppRoutes.CONSOLE_EXTENSIONS)
-            ConsoleEntryId.LOCAL_PLUGINS -> navigator.open(AppRoutes.LOCAL_PLUGIN_MANAGE)
-            ConsoleEntryId.MARKET -> navigator.open(AppRoutes.CONSOLE_MARKET)
-            ConsoleEntryId.APP_CENTER -> navigator.open(AppRoutes.CONSOLE_APP_CENTER)
+            ConsoleEntryId.TOKEN_USAGE -> viewModel.usage.ensureLoaded()
+            ConsoleEntryId.TERMINAL -> viewModel.terminal.open()
+            else -> Unit
         }
+        navigator.open(io.qwenpaw.node.ui.console.ConsoleEntryRoutes.routeOf(entry))
     }
 
     // 附件同时支持图片与文档。用 ACTION_GET_CONTENT 而不是 OpenDocument：
@@ -1255,6 +1227,7 @@ private fun QwenPawNav(
             chatVm = chatVm,
             onOpenSettings = { navigator.open(AppRoutes.settings(SettingsOpen.SERVER)) },
             onOpenProfile = { navigator.open(AppRoutes.settings(SettingsOpen.PROFILE)) },
+            onOpenSearch = { navigator.open(AppRoutes.GLOBAL_SEARCH) },
             onOpenDiagnostics = { navigator.open(AppRoutes.diagnostics(activeId ?: "")) },
             onOpenChat = { chatId ->
                 chatVm.openChat(chatId)
@@ -1433,6 +1406,8 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onConsumeOpenMessagesOnEnter = { settingsOpenConsumedEntry = currentEntry?.id },
                     openAppearancePreviewOnEnter = routeOpen == SettingsOpen.APPEARANCE_PREVIEW,
                     onConsumeOpenAppearancePreviewOnEnter = { settingsOpenConsumedEntry = currentEntry?.id },
+                    openPageOnEnter = routeOpen?.toSettingsPage(),
+                    onConsumeOpenPageOnEnter = { settingsOpenConsumedEntry = currentEntry?.id },
                     pendingDisableUpdateCheck = pendingDisableUpdateCheck,
                     onConsumePendingDisableUpdateCheck = { pendingDisableUpdateCheck = false },
                     onOpenHomeSettings = { navigator.open(AppRoutes.HOME_SETTINGS) },
@@ -1770,6 +1745,36 @@ settingsStateHolder.SaveableStateProvider("settings") {
                         chatVm.openChatAtMessage(hit.sessionId, hit.msgId)
                         navigator.open(AppRoutes.CHAT)
                     },
+                )
+            }
+
+            AppPage.GLOBAL_SEARCH -> {
+                io.qwenpaw.node.ui.search.GlobalSearchRoute(
+                    chats = chatVmState.chats,
+                    onBack = { navigator.back() },
+                    onOpenEntry = { openConsoleEntry(it) },
+                    onOpenRoute = { navigator.open(it) },
+                    onRunAction = { action ->
+                        when (action) {
+                            "new_chat" -> {
+                                chatVm.createChat()
+                                navigator.open(AppRoutes.CHAT)
+                            }
+                            "chat_search" -> navigator.open(AppRoutes.CHAT_SEARCH)
+                            "terminal" -> openConsoleEntry(ConsoleEntryId.TERMINAL)
+                            "inbox" -> {
+                                viewModel.inbox.refresh()
+                                navigator.open(AppRoutes.INBOX_FULL)
+                            }
+                            "workspace" -> navigator.open(AppRoutes.CONSOLE_WORKSPACE)
+                            "voice" -> navigator.open(AppRoutes.CONSOLE_VOICE)
+                        }
+                    },
+                    onOpenChat = { chatId ->
+                        chatVm.openChat(chatId)
+                        navigator.open(AppRoutes.CHAT)
+                    },
+                    onOpenAllChats = { navigator.openTab(TabSlot.Builtin(AppTab.CHATS)) },
                 )
             }
 

@@ -89,6 +89,18 @@ class AppRoutesTest {
             SettingsOpen.APPEARANCE_PREVIEW,
             SettingsOpen.fromWire("appearance_preview"),
         )
+        assertEquals("settings?open=trusted", AppRoutes.settings(SettingsOpen.TRUSTED))
+        assertEquals("settings?open=appearance", AppRoutes.settings(SettingsOpen.APPEARANCE))
+        assertEquals("settings?open=voice", AppRoutes.settings(SettingsOpen.VOICE))
+        assertEquals("settings?open=behavior", AppRoutes.settings(SettingsOpen.BEHAVIOR))
+        assertEquals("settings?open=logs", AppRoutes.settings(SettingsOpen.LOGS))
+        assertEquals("settings?open=language", AppRoutes.settings(SettingsOpen.LANGUAGE))
+        assertEquals(SettingsOpen.TRUSTED, SettingsOpen.fromWire("trusted"))
+        assertEquals(SettingsOpen.APPEARANCE, SettingsOpen.fromWire("appearance"))
+        assertEquals(SettingsOpen.VOICE, SettingsOpen.fromWire("voice"))
+        assertEquals(SettingsOpen.BEHAVIOR, SettingsOpen.fromWire("behavior"))
+        assertEquals(SettingsOpen.LOGS, SettingsOpen.fromWire("logs"))
+        assertEquals(SettingsOpen.LANGUAGE, SettingsOpen.fromWire("language"))
         assertNull(SettingsOpen.fromWire("unknown"))
         assertNull(SettingsOpen.fromWire(null))
     }
