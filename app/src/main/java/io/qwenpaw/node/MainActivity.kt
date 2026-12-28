@@ -800,8 +800,6 @@ private fun QwenPawNav(
     var showVoiceIntro by remember { mutableStateOf(false) }
     // 扫码页是全屏覆盖层，与头像裁剪同层：扫完回到原表单，输入不会丢。
     var scanningPair by remember { mutableStateOf(false) }
-    // 扫码弹窗里选了「交互式添加」：关掉取景框后让连接页与设置页直接落到向导。
-    var goInteractiveAfterScan by remember { mutableStateOf(false) }
     // 归档提示按自然日抑制。用 state 而非每次直接读 prefs，
     // 勾选后当次就能立刻生效，不必等下一次重组。
     var archiveTipVisible by remember { mutableStateOf(viewModel.shouldShowArchiveTip()) }
@@ -1040,9 +1038,9 @@ private fun QwenPawNav(
                     scanningPair = false
                     viewModel.applyScannedPair(pair)
                 },
-                onGoInteractive = {
-                    goInteractiveAfterScan = true
+                onOpenDocs = {
                     scanningPair = false
+                    navigator.open(AppRoutes.webPage(io.qwenpaw.node.ui.common.WebLinks.DOCS_CONNECT_URL))
                 },
             )
         }
@@ -1088,12 +1086,11 @@ private fun QwenPawNav(
             scannedPair = appState.scannedPair,
             onConsumeScannedPair = viewModel::consumeScannedPair,
             onOpenScanner = { scanningPair = true },
+            onOpenPair = { navigator.open(AppRoutes.webPage(io.qwenpaw.node.ui.common.WebLinks.PAIR_TOOL_URL)) },
             onLoadAgentsWithToken = { hosts, token, basic ->
                 viewModel.loadAgentsWithToken(hosts, token, basic)
             },
             scanning = scanningPair,
-            goInteractive = goInteractiveAfterScan,
-            onConsumeGoInteractive = { goInteractiveAfterScan = false },
             onEnsureTunnels = { instanceId, entries ->
                 val urls = mutableMapOf<String, String>()
                 // 同时只保活一条隧道：按列表顺序试，第一条起来就停手；
@@ -1467,9 +1464,8 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     scannedPair = appState.scannedPair,
                     onConsumeScannedPair = viewModel::consumeScannedPair,
                     onOpenScanner = { scanningPair = true },
+                    onOpenPair = { navigator.open(AppRoutes.webPage(io.qwenpaw.node.ui.common.WebLinks.PAIR_TOOL_URL)) },
                     scanning = scanningPair,
-                    goInteractive = goInteractiveAfterScan,
-                    onConsumeGoInteractive = { goInteractiveAfterScan = false },
                     onLoadAgentsWithToken = { hosts, token, basic ->
                         viewModel.loadAgentsWithToken(hosts, token, basic)
                     },
@@ -2464,6 +2460,12 @@ settingsStateHolder.SaveableStateProvider("settings") {
                 viewModel = viewModel,
                 appId = routeArgs?.getString("id").orEmpty(),
                 serverVersion = activeInstance?.serverVersion,
+                onBack = { navigator.back() },
+                onOpenBrowser = { url -> confirmBrowser(url) },
+            )
+
+            AppPage.WEB_VIEW -> io.qwenpaw.node.ui.common.WebViewScreen(
+                url = routeArgs?.getString("url").orEmpty(),
                 onBack = { navigator.back() },
                 onOpenBrowser = { url -> confirmBrowser(url) },
             )

@@ -28,6 +28,7 @@ class AppPageRouteCoverageTest {
         AppPage.PLUGIN_MANAGE,
         AppPage.LOCAL_PLUGIN_PAGE,
         AppPage.PAW_APP_HOST,
+        AppPage.WEB_VIEW,
     )
 
     @Test
@@ -54,6 +55,7 @@ class AppPageRouteCoverageTest {
         assertTrue(AppRoutes.modelProvider("x").startsWith("console/models/provider/"))
         assertTrue(AppRoutes.plugin("x").startsWith("console/plugin/"))
         assertTrue(AppRoutes.localPluginPage("x", "y").startsWith("plugin/page/"))
+        assertTrue(AppRoutes.webPage("https://a.example/b?x=1&y=2").startsWith("web?url=https%3A%2F%2Fa.example"))
     }
 
     /**

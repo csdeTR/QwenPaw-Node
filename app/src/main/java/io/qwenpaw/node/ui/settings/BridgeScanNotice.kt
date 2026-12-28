@@ -34,6 +34,7 @@ import io.qwenpaw.node.ui.theme.QwenIcons
 internal fun BridgeScanNotice(
     onOpenRepo: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPair: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -69,6 +70,17 @@ internal fun BridgeScanNotice(
             color = MaterialTheme.colorScheme.onSecondaryContainer,
         )
         Spacer(Modifier.height(6.dp))
+        if (onOpenPair != null) {
+            Text(
+                text = stringResource(R.string.wizard_scan_pair_link),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onOpenPair)
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+            )
+        }
         Text(
             text = stringResource(R.string.wizard_scan_bridge_repo),
             style = MaterialTheme.typography.labelLarge,

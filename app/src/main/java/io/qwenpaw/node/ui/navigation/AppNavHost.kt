@@ -101,6 +101,7 @@ private val PAGE_DESTINATIONS = listOf(
     PageDestination(AppRoutes.CONSOLE_MARKET, AppPage.CONSOLE_EXTENSIONS),
     PageDestination(AppRoutes.CONSOLE_APP_CENTER, AppPage.CONSOLE_EXTENSIONS),
     PageDestination(AppRoutes.PAW_APP, AppPage.PAW_APP_HOST, listOf("id")),
+    PageDestination(AppRoutes.WEB_PAGE, AppPage.WEB_VIEW, listOf("url")),
     PageDestination(AppRoutes.CONSOLE_RUNTIME, AppPage.RUNTIME),
     PageDestination(AppRoutes.CONSOLE_RUNTIME_ADVANCED, AppPage.RUNTIME_ADVANCED),
     PageDestination(AppRoutes.TOKEN_USAGE, AppPage.TOKEN_USAGE),
@@ -223,6 +224,7 @@ object AppPageRoutes {
         AppPage.CHANNEL_ACL_ACCESS,
         AppPage.MODEL_ADMIN,
         AppPage.PAW_APP_HOST,
+        AppPage.WEB_VIEW,
         AppPage.PLUGIN_MANAGE -> null
     }
 }

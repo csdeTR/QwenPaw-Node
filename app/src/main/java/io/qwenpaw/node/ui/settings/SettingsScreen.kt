@@ -205,9 +205,8 @@ internal fun SettingsScreen(
     onOpenScanner: (() -> Unit)? = null,
     /** 扫码页是否打开；关闭且没有扫码结果时回到方式选择。 */
     scanning: Boolean = false,
-    /** 扫码弹窗里选了「交互式添加」；由宿主置位，本页消费。 */
-    goInteractive: Boolean = false,
-    onConsumeGoInteractive: () -> Unit = {},
+    /** 扫码说明弹窗里的 QwenPaw Node Pair 链接。 */
+    onOpenPair: (() -> Unit)? = null,
     /** 扫码登录时用令牌读智能体列表。 */
     onLoadAgentsWithToken: suspend (
         hosts: List<String>,
@@ -391,11 +390,6 @@ internal fun SettingsScreen(
     androidx.compose.runtime.LaunchedEffect(scannedPair) {
         if (scannedPair != null && addMode == AddMode.SCAN) addMode = AddMode.WIZARD
     }
-    androidx.compose.runtime.LaunchedEffect(goInteractive) {
-        if (!goInteractive || !adding) return@LaunchedEffect
-        addMode = AddMode.WIZARD
-        onConsumeGoInteractive()
-    }
     var editing by remember { mutableStateOf(initialEditing) }
     // 编辑表单的退出确认与地址子页状态由宿主掌握，表单只负责判断脏与提交。
     var editExitRequest by remember { mutableStateOf(0) }
@@ -533,6 +527,7 @@ internal fun SettingsScreen(
                     onOpenScanner.invoke()
                 }
             },
+            onOpenPair = onOpenPair,
         )
     }
 
@@ -729,6 +724,7 @@ internal fun SettingsScreen(
                         scannedPair = scannedPair,
                         onConsumeScannedPair = onConsumeScannedPair,
                         onOpenScanner = onOpenScanner,
+                        onOpenPair = onOpenPair,
                         onLoadAgentsWithToken = onLoadAgentsWithToken,
                         onEnsureTunnels = onEnsureTunnels,
                         onStopTunnels = onStopTunnels,

@@ -1322,9 +1322,8 @@ fun ConnectScreen(
     ) -> List<AgentDto> = { _, _, _ -> emptyList() },
     /** 扫码页是否打开；用于取消后回到入口选择。 */
     scanning: Boolean = false,
-    /** 扫码弹窗里选了「交互式添加」；由宿主置位，本页消费。 */
-    goInteractive: Boolean = false,
-    onConsumeGoInteractive: () -> Unit = {},
+    /** 扫码说明弹窗里的 QwenPaw Node Pair 链接。 */
+    onOpenPair: (() -> Unit)? = null,
     /** 为 SSH 隧道条目临时启动隧道，返回「地址 id → 本地 URL」。 */
     onEnsureTunnels: suspend (
         instanceId: String,
@@ -1338,11 +1337,6 @@ fun ConnectScreen(
     }
     var bridgeNoticeOpen by rememberSaveable { mutableStateOf(false) }
     val confirmBrowser = io.qwenpaw.node.ui.common.rememberBrowserConfirm()
-    androidx.compose.runtime.LaunchedEffect(goInteractive) {
-        if (!goInteractive) return@LaunchedEffect
-        entryStage = io.qwenpaw.node.ui.settings.ConnectEntryStage.WIZARD
-        onConsumeGoInteractive()
-    }
     // 扫到码先切到向导，再让向导消费配对码；取消扫码则回选择页。
     LaunchedEffect(scanning, scannedPair) {
         entryStage = nextEntryStage(
@@ -1406,7 +1400,7 @@ fun ConnectScreen(
                         .weight(1f)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                // 首启先选路径：扫码需要服务端装配套插件，交互式不依赖任何插件。
+                // 首启先选路径：扫码的配对码可由 QwenPaw Node Pair 或 Bridge 生成，交互式不依赖任何工具。
                 QwenSectionHeader(stringResource(R.string.connect_section_choose))
                 val choosing = entryStage ==
                     io.qwenpaw.node.ui.settings.ConnectEntryStage.CHOOSER
@@ -1465,6 +1459,7 @@ fun ConnectScreen(
                 scannedPair = scannedPair,
                 onConsumeScannedPair = onConsumeScannedPair,
                 onOpenScanner = onOpenScanner,
+                onOpenPair = onOpenPair,
                 onLoadAgentsWithToken = onLoadAgentsWithToken,
                 onExit = {
                     entryStage = io.qwenpaw.node.ui.settings.ConnectEntryStage.CHOOSER
@@ -1482,6 +1477,7 @@ fun ConnectScreen(
                     entryStage = io.qwenpaw.node.ui.settings.ConnectEntryStage.SCANNING
                     onOpenScanner?.invoke()
                 },
+                onOpenPair = onOpenPair,
             )
         }
 

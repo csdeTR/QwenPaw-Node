@@ -144,6 +144,8 @@ fun InstanceWizard(
     onConsumeScannedPair: () -> Unit = {},
     /** 打开扫码页；为 null 时不显示扫描按钮。 */
     onOpenScanner: (() -> Unit)? = null,
+    /** 扫码说明里的 QwenPaw Node Pair 链接；为 null 时不显示。 */
+    onOpenPair: (() -> Unit)? = null,
     /** 用访问令牌读一次智能体列表，用于扫码登录的下一步。 */
     onLoadAgentsWithToken: suspend (
         hosts: List<String>,
@@ -561,6 +563,7 @@ fun InstanceWizard(
                 onToken = { accessToken = it },
                 canScan = onOpenScanner != null,
                 onScan = { onOpenScanner?.invoke() },
+                onOpenPair = onOpenPair,
             )
 
             else -> StepAgent(
@@ -1192,6 +1195,7 @@ private fun StepLogin(
     onToken: (String) -> Unit,
     canScan: Boolean,
     onScan: () -> Unit,
+    onOpenPair: (() -> Unit)? = null,
 ) {
     val confirmBrowser = io.qwenpaw.node.ui.common.rememberBrowserConfirm()
     val tokenVisibility = rememberSecretVisibility()
@@ -1221,7 +1225,10 @@ private fun StepLogin(
     if (mode == io.qwenpaw.node.data.CredentialMode.TOKEN) {
         // 首次使用的人容易以为 QwenPaw 本身就能发这枚令牌；把依赖放在最前面、
         // 用带底色与边框的提示卡，不依赖用户去读文档。
-        BridgeScanNotice(onOpenRepo = { confirmBrowser(io.qwenpaw.node.BuildConfig.BRIDGE_REPO_URL) })
+        BridgeScanNotice(
+            onOpenRepo = { confirmBrowser(io.qwenpaw.node.BuildConfig.BRIDGE_REPO_URL) },
+            onOpenPair = onOpenPair,
+        )
         Spacer(Modifier.height(12.dp))
         if (canScan) {
             OutlinedTextField(

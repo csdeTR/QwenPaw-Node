@@ -296,7 +296,7 @@
 
     <!-- 添加实例的方式选择 -->
     <string name="settings_add_mode_scan_title">扫码配对</string>
-    <string name="settings_add_mode_scan_subtitle">扫描 QwenPaw Node Bridge 生成的配对码，自动填入地址与令牌</string>
+    <string name="settings_add_mode_scan_subtitle">扫描 QwenPaw Node Pair 或 QwenPaw Node Bridge 生成的配对码，自动填入地址与令牌</string>
     <string name="settings_add_mode_form_title">填表添加</string>
     <string name="settings_add_mode_form_subtitle">逐项填写地址、账号与智能体，可配置多个地址</string>
     <string name="settings_add_mode_wizard_title">交互式添加</string>

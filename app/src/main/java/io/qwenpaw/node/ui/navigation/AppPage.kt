@@ -76,4 +76,6 @@ enum class AppPage {
     LOCAL_PLUGIN_PAGE,
     DEPENDENCY_UPGRADE,
     AGENT_CREATE,
+    /** 通用内置网页：文档、QwenPaw Node Pair 等静态站点。 */
+    WEB_VIEW,
 }

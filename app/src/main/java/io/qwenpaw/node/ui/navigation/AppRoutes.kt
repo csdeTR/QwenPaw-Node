@@ -97,6 +97,8 @@ object AppRoutes {
     const val CONSOLE_MARKET = "console/market"
     const val CONSOLE_APP_CENTER = "console/apps"
     const val PAW_APP = "pawapp/{id}"
+    /** 通用内置网页：URL 走查询参数并做百分号编码。 */
+    const val WEB_PAGE = "web?url={url}"
     const val CONSOLE_RUNTIME = "console/runtime"
     const val CONSOLE_RUNTIME_ADVANCED = "console/runtime/advanced"
 
@@ -192,6 +194,9 @@ object AppRoutes {
         "console/models/provider/${encodeArg(id)}"
 
     fun pawApp(id: String): String = "pawapp/${encodeArg(id)}"
+
+    /** 通用内置网页；URL 里可能带 `://`、`?`、`&`，必须整体编码。 */
+    fun webPage(url: String): String = "web?url=${encodeArg(url)}"
 
     fun plugin(id: String): String =
         "console/plugin/${encodeArg(id)}"

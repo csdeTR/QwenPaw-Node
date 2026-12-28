@@ -28,6 +28,7 @@ import io.qwenpaw.node.ui.common.rememberBrowserConfirm
 internal fun BridgeScanDialog(
     onDismiss: () -> Unit,
     onContinue: () -> Unit,
+    onOpenPair: (() -> Unit)? = null,
 ) {
     val confirmBrowser = rememberBrowserConfirm()
     AlertDialog(
@@ -47,6 +48,17 @@ internal fun BridgeScanDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
+                if (onOpenPair != null) {
+                    Text(
+                        text = stringResource(R.string.wizard_scan_pair_link),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onOpenPair)
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                    )
+                }
                 Text(
                     text = stringResource(R.string.wizard_scan_bridge_repo),
                     style = MaterialTheme.typography.labelLarge,

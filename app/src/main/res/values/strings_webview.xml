@@ -15,4 +15,7 @@
     <string name="webview_capsule_title">控制台悬浮按钮</string>
     <string name="webview_capsule_shown">当前显示</string>
     <string name="webview_capsule_hidden">当前隐藏</string>
+    <string name="webview_document_title">文档</string>
+    <string name="webview_invalid_url">这个地址无法在应用内打开。</string>
+    <string name="webview_load_failed">页面加载失败</string>
 </resources>

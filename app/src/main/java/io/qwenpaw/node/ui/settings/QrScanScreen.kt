@@ -70,7 +70,6 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.qr.PairParse
 import io.qwenpaw.node.data.qr.PairQr
 import io.qwenpaw.node.data.qr.TokenPair
-import io.qwenpaw.node.ui.common.openBrowser
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
@@ -93,8 +92,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 fun QrScanScreen(
     onBack: () -> Unit,
     onDecoded: (TokenPair) -> Unit,
-    /** 扫到 QwenPaw「添加到手机」二维码时，用户选择改用交互式添加。 */
-    onGoInteractive: (() -> Unit)? = null,
+    /** 扫到官方 Web App 二维码时，用户选择查看扫码配对的在线文档。 */
+    onOpenDocs: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -112,6 +111,8 @@ fun QrScanScreen(
     // 扫到非配对码时暂停取景，用弹窗说明；关闭后继续扫，避免一次误识别锁死页面。
     var notPairNotice by remember { mutableStateOf(false) }
     var agentScopeNotice by remember { mutableStateOf(false) }
+    // 挂在页面层，关闭说明弹窗时才能复位；放在 CameraPreview 内部时无人能清。
+    val handledScan = remember { AtomicBoolean(false) }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var hasFlash by remember { mutableStateOf(false) }
     var torchOn by remember { mutableStateOf(false) }
@@ -215,6 +216,7 @@ fun QrScanScreen(
             CameraPreview(
                 scanner = scanner,
                 onText = ::accept,
+                handledScan = handledScan,
                 onCamera = { camera = it },
                 onFlash = { available ->
                     hasFlash = available
@@ -299,6 +301,7 @@ fun QrScanScreen(
         notPairNotice = false
         agentScopeNotice = false
         handled = false
+        ScanGate.resume(handledScan)
     }
 
     if (notPairNotice) {
@@ -317,34 +320,25 @@ fun QrScanScreen(
     if (agentScopeNotice) {
         AlertDialog(
             onDismissRequest = { dismissNotices() },
-            title = { Text(stringResource(R.string.qr_scan_agentscope_title)) },
+            title = { Text(stringResource(R.string.qr_scan_not_pair_title)) },
             text = { Text(stringResource(R.string.qr_scan_agentscope_body)) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         dismissNotices()
-                        openBrowser(context, AGENTSCOPE_MOBILE_URL)
+                        onOpenDocs?.invoke()
                     },
-                ) { Text(stringResource(R.string.qr_scan_agentscope_open)) }
+                ) { Text(stringResource(R.string.qr_scan_agentscope_docs)) }
             },
             dismissButton = {
-                Row {
-                    TextButton(
-                        onClick = {
-                            dismissNotices()
-                            onGoInteractive?.invoke() ?: onBack()
-                        },
-                    ) { Text(stringResource(R.string.qr_scan_agentscope_interactive)) }
-                    TextButton(onClick = { dismissNotices() }) {
-                        Text(stringResource(R.string.action_close))
-                    }
+                TextButton(onClick = { dismissNotices() }) {
+                    Text(stringResource(R.string.action_close))
                 }
             },
         )
     }
 }
 
-private const val AGENTSCOPE_MOBILE_URL = "https://platform.agentscope.io/m"
 
 @Composable
 private fun ScanButton(
@@ -378,6 +372,7 @@ private fun ScanButton(
 private fun CameraPreview(
     scanner: BarcodeScanner,
     onText: (String) -> Boolean,
+    handledScan: AtomicBoolean,
     onCamera: (Camera?) -> Unit,
     onFlash: (Boolean) -> Unit,
     onCameraError: () -> Unit,
@@ -391,7 +386,6 @@ private fun CameraPreview(
     }
     val executor = remember { Executors.newSingleThreadExecutor() }
     val processingFrame = remember { AtomicBoolean(false) }
-    val handledScan = remember { AtomicBoolean(false) }
     val scanActive = remember { AtomicBoolean(true) }
     var cameraRef by remember { mutableStateOf<Camera?>(null) }
 
@@ -502,7 +496,7 @@ private fun analyzeFrame(
     scanActive: AtomicBoolean,
     onText: (String) -> Boolean,
 ) {
-    if (!scanActive.get() || handledScan.get() || !processingFrame.compareAndSet(false, true)) {
+    if (!ScanGate.shouldAnalyze(scanActive, handledScan, processingFrame)) {
         imageProxy.close()
         return
     }
