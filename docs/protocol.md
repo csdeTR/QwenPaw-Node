@@ -2270,6 +2270,8 @@ SSH 隧道。直连条目照旧输出 `addr`，并用 `ai` 记下其在整体列
 `tpass` 随码下发，与 `tun` 同序、一条隧道一个键，旧客户端忽略该键即可继续解析。
 **隧道密码等同于凭据**，二维码截图即泄露，控制台与文档均需明确提示。
 
+**后续版本变更：** 下一版本将移除 `pairing_v3`，Bridge 的配对码不再接受 SSH 隧道地址。SSH 隧道请在 QwenPaw Node 的实例地址中单独添加。
+
 | 方法 | 路径 | 请求 | 响应 |
 | --- | --- | --- | --- |
 | POST | `/pairing/tokens` | `{expires_in_days: 7/30/90/0, label?, addresses?: [str], token_only?: bool}` | `{token, jti, username, issued_at, expires_at, payload, qrcode_img}` |
@@ -2320,7 +2322,7 @@ qwenpaw-node://pair?v=1&name=<pct>&addr=<pct>&addr=<pct>&alias=<pct>&alias=<pct>
 - 仅令牌模式：`qwenpaw-node://pair?v=1&token=<pct>`，没有 `addr`；客户端返回空地址列表并预填令牌，
   由用户补填服务器地址（编辑实例时复用当前地址）。
 - 兼容：新键只追加，`v` 仍为 1；旧客户端忽略未知键，旧码（无新键）新客户端照常解析。
-  仅令牌码只依赖 0.4.3 起的 `pairing`；完整配对码要求 1.0.0 的 `pairing_v2`；含隧道条目时要求 1.0.1 的 `pairing_v3`。
+  仅令牌码只依赖 0.4.3 起的 `pairing`；完整配对码要求 1.0.0 的 `pairing_v2`；含隧道条目时要求 1.0.1 的 `pairing_v3`（该能力将在下一版本移除）。
 - 样例（与插件 `test_pairing.py`、客户端 `PairPayloadTest` 共用）：
 
 ```
