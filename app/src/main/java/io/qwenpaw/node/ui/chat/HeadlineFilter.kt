@@ -12,7 +12,7 @@ package io.qwenpaw.node.ui.chat
 object HeadlineFilter {
 
     private val FULL_LINE = Regex(
-        pattern = "^[ \\t]*(?:<!--)?[ \\t]*[⟦〚][ \\t]*(.+?)[ \\t]*[⟧〛][ \\t]*(?:-->)?[ \\t]*$",
+        pattern = "^[ \\t]*(?:<!--)?[ \\t]*[⟦〚][ \\t]*(.+?)[ \\t]*[⟧〛][ \\t]*(?:-->)?[ \\t]*(?:\\r?\\n|$)",
         options = setOf(RegexOption.MULTILINE),
     )
 
