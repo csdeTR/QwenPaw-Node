@@ -175,7 +175,10 @@ class ExtensionsInstallGateTest {
 
     @Test
     fun `app install releases the gate on failure`() {
-        server.enqueue(MockResponse().setResponseCode(500).setBody("""{"detail":"boom"}"""))
+        server.enqueue(
+            MockResponse().setResponseCode(500).setBody("""{"detail":"boom"}""")
+                .setHeadersDelay(2, TimeUnit.SECONDS),
+        )
         vm.apps.installApp(appEntry())
         awaitLease()
         awaitFree()
@@ -184,7 +187,10 @@ class ExtensionsInstallGateTest {
 
     @Test
     fun `plugin url install releases the gate on failure`() {
-        server.enqueue(MockResponse().setResponseCode(500).setBody("""{"detail":"boom"}"""))
+        server.enqueue(
+            MockResponse().setResponseCode(500).setBody("""{"detail":"boom"}""")
+                .setHeadersDelay(2, TimeUnit.SECONDS),
+        )
         vm.market.installPluginFromUrl("https://example.com/demo.zip")
         awaitLease()
         awaitFree()
