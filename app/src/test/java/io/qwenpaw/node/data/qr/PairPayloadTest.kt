@@ -237,4 +237,45 @@ class PairPayloadTest {
         assertEquals(null, pair.basicUser)
         assertEquals(null, pair.basicPassword)
     }
+
+    @Test
+    fun `legacy tunnel keys degrade to direct addresses`() {
+        // 旧版 Bridge 的混排码：ai/tun/tpass 现在都按未知键忽略，只保留直连地址。
+        val enc = { text: String -> java.net.URLEncoder.encode(text, Charsets.UTF_8.name()) }
+        val sample = buildString {
+            append("qwenpaw-node://pair?v=1")
+            append("&addr=").append(enc("http://10.0.0.2:8088"))
+            append("&alias=").append(enc("home"))
+            append("&ai=0")
+            append("&tun=").append(enc("1|ssh.example.com|22|alice|key|1|deploy"))
+            append("&tpass=").append(enc("secret"))
+            append("&token=tk")
+        }
+        val pair = (PairQr.parse(sample) as PairParse.Ok).pair
+        assertEquals(listOf("http://10.0.0.2:8088"), pair.addresses)
+        assertEquals(1, pair.entries.size)
+        assertEquals("http://10.0.0.2:8088", pair.entries.single().url)
+        assertEquals("home", pair.entries.single().alias)
+    }
+
+    @Test
+    fun `pure tunnel payload degrades to token only`() {
+        // 纯隧道码没有直连地址：解析通过，由向导/表单提示补充服务器地址。
+        val enc = { text: String -> java.net.URLEncoder.encode(text, Charsets.UTF_8.name()) }
+        val sample = "qwenpaw-node://pair?v=1" +
+            "&tun=" + enc("0|ssh.example.com|22|alice|key|0|") +
+            "&token=tk"
+        val pair = (PairQr.parse(sample) as PairParse.Ok).pair
+        assertTrue(pair.addresses.isEmpty())
+        assertTrue(pair.entries.isEmpty())
+        assertEquals("tk", pair.token)
+    }
+
+    @Test
+    fun `malformed legacy tunnel value is ignored`() {
+        val sample = "qwenpaw-node://pair?v=1&tun=not-a-tunnel&token=t"
+        val pair = (PairQr.parse(sample) as PairParse.Ok).pair
+        assertTrue(pair.addresses.isEmpty())
+        assertEquals("t", pair.token)
+    }
 }

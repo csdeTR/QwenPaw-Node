@@ -242,10 +242,6 @@
     <string name="tunnel_hostkey_title">确认主机指纹</string>
     <string name="tunnel_hostkey_body">主机 %1$s:%2$d 的指纹为 %3$s。确认后才会建立隧道。</string>
     <string name="tunnel_hostkey_confirm">信任并继续</string>
-    <string name="wizard_tunnel_keys_title">选择私钥</string>
-    <string name="wizard_tunnel_keys_intro">这些隧道使用密钥登录。手机端只选择本机私钥，私钥不会从二维码携带。</string>
-    <string name="wizard_tunnel_keys_pick">点击选择私钥</string>
-    <string name="wizard_tunnel_keys_ready">全部就绪</string>
     <string name="address_edit_title">地址信息</string>
     <string name="address_section_info">地址</string>
     <string name="address_section_ssh">SSH 连接</string>

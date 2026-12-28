@@ -241,7 +241,6 @@ fun InstanceWizard(
 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val keyStore = remember(context) { io.qwenpaw.node.data.terminal.SshKeyStore(context) }
 
     fun hosts(): List<String> = addresses.mapNotNull { entry ->
         when (entry.type) {
@@ -773,64 +772,6 @@ fun InstanceWizard(
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = { loginIssue = null }) {
                     Text(stringResource(R.string.wizard_got_it))
-                }
-            },
-        )
-    }
-
-    val keyTunnels = addresses.indices.filter { index ->
-        val entry = addresses.getOrNull(index) ?: return@filter false
-        entry.type == io.qwenpaw.node.data.local.AddressType.SSH &&
-            entry.tunnel?.auth == io.qwenpaw.node.data.terminal.SshAuthType.KEY &&
-            entry.tunnel?.keyId == null
-    }
-    if (scannedPair != null && keyTunnels.isNotEmpty()) {
-        val keys = keyStore.list()
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { onConsumeScannedPair() },
-            title = { Text(stringResource(R.string.wizard_tunnel_keys_title)) },
-            text = {
-                Column {
-                    Text(
-                        stringResource(R.string.wizard_tunnel_keys_intro),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    keyTunnels.forEach { index ->
-                        val entry = addresses[index]
-                        val copy = entry.tunnel ?: return@forEach
-                        Spacer(Modifier.height(8.dp))
-                        val currentId = copy.keyId
-                        val currentLabel = currentId?.let { keyStore.meta(it)?.label }
-                        Text(
-                            text = copy.host + "  " +
-                                (currentLabel ?: stringResource(R.string.wizard_tunnel_keys_pick)),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (keys.isEmpty()) return@clickable
-                                    val next = keys.getOrNull(
-                                        (keys.indexOfFirst { it.id == currentId } + 1).mod(keys.size),
-                                    ) ?: keys.first()
-                                    addresses = addresses.toMutableList().also { list ->
-                                        list[index] = entry.copy(tunnel = copy.copy(keyId = next.id))
-                                    }
-                                }
-                                .padding(vertical = 6.dp),
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(
-                    enabled = keyTunnels.all { addresses[it].tunnel?.keyId != null },
-                    onClick = { onConsumeScannedPair() },
-                ) { Text(stringResource(R.string.wizard_tunnel_keys_ready)) }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { onConsumeScannedPair() }) {
-                    Text(stringResource(R.string.action_cancel))
                 }
             },
         )
