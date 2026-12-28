@@ -271,6 +271,10 @@
     <string name="channels_enable_confirm_title">启用频道插件？</string>
     <string name="channels_enable_confirm_message">启用后会启动该频道的插件运行时，并重新校验频道配置。</string>
     <string name="channels_action_repair">修复频道插件</string>
+    <string name="channels_acl_plugin_row">频道插件</string>
+    <string name="channels_acl_repair_confirm_title">修复频道插件？</string>
+    <string name="channels_acl_repair_confirm_message">将重新安装插件依赖并校验配置，期间该频道可能短暂不可用。</string>
+    <string name="channel_config_repair_in_acl">请在「访问控制」中修复</string>
     <string name="channels_update_started">已开始更新频道插件，稍后会自动刷新</string>
     <string name="channels_status_update_available">插件有新版本 %1$s</string>
     <string name="channels_status_validation_pending">已安装，待校验</string>

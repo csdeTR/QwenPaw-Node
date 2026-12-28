@@ -72,6 +72,7 @@ private val previewActions = ChannelAclActions(
     addMember = { _, _, _, _, _ -> },
     removeMember = { _, _, _ -> },
     editEntry = { _, _, _, _, _ -> },
+    repairChannel = {},
 )
 
 @Composable

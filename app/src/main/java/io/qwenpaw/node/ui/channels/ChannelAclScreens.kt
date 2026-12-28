@@ -72,6 +72,7 @@ data class ChannelAclActions(
     val addMember: (String, String, String, String, Boolean) -> Unit,
     val removeMember: (String, String, Boolean) -> Unit,
     val editEntry: (String, String, String, String, Boolean) -> Unit,
+    val repairChannel: (String) -> Unit,
 )
 
 @Composable
@@ -167,10 +168,10 @@ private fun channelOptions(
 }
 
 /**
- * 访问控制只列 `/api/access-control` 已有渠道，与 console 同源。
+ * 访问控制列出配置里的全部频道，并补上 `/api/access-control` 独有渠道。
  *
- * console 的下拉禁用条件是选项为空；Node 早先把配置里的全部频道并进来，
- * 于是既能选出没有 ACL 数据的频道，也永远不会置灰。
+ * 待修复的频道可能还没有 ACL 数据，只按 ACL 结果取选项会看不到它，
+ * 修复入口也就无从选中；因此与待审批页一样合并配置频道。
  */
 @Composable
 private fun accessChannelOptions(
@@ -185,10 +186,10 @@ private fun accessChannelOptions(
                 ?: it.label?.takeIf { label -> label.isNotBlank() }
         } ?: channelDisplayNameRes(key)?.let { context.getString(it) } ?: key
     }
-    return state.chatChannels.keys
-        .filter { it.isNotBlank() }
-        .distinct()
-        .map { it to name(it) }
+    return buildList {
+        channels.forEach { add(it.key to name(it.key)) }
+        state.chatChannels.keys.forEach { add(it to name(it)) }
+    }.filter { it.first.isNotBlank() }.distinctBy { it.first }
 }
 
 @Composable
@@ -541,6 +542,8 @@ private fun ColumnScope.ChannelAclAccessBody(
     val currentPage = page.coerceIn(0, pageCount - 1)
     val visible = entries.drop(currentPage * pageSize).take(pageSize)
     val channelName = options.firstOrNull { it.first == channel }?.second ?: channel
+    val selectedRow = channels.firstOrNull { it.key == channel }
+    var confirmRepair by remember { mutableStateOf(false) }
 
     LaunchedEffect(channel, blacklist) { page = 0 }
 
@@ -591,6 +594,24 @@ private fun ColumnScope.ChannelAclAccessBody(
         Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = { adding = true }, enabled = channel.isNotBlank()) {
             Text(stringResource(R.string.channels_acl_add_user))
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.channels_acl_plugin_row),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(
+            onClick = { confirmRepair = true },
+            enabled = selectedRow?.repairAction == "repair" && !state.busy,
+        ) {
+            Text(stringResource(R.string.channels_action_repair))
         }
     }
     QwenDivider()
@@ -697,6 +718,22 @@ private fun ColumnScope.ChannelAclAccessBody(
                 removing = null
             },
             onDismiss = { removing = null },
+        )
+    }
+    if (confirmRepair) {
+        io.qwenpaw.node.ui.common.DestructiveActionDialog(
+            title = stringResource(R.string.channels_acl_repair_confirm_title),
+            message = stringResource(R.string.channels_acl_repair_confirm_message),
+            impacts = emptyList(),
+            confirmLabel = stringResource(R.string.channels_action_repair),
+            undoable = false,
+            confirmDanger = false,
+            confirmEnabled = !state.busy,
+            onConfirm = {
+                confirmRepair = false
+                actions.repairChannel(channel)
+            },
+            onDismiss = { confirmRepair = false },
         )
     }
 }

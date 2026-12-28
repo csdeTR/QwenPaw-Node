@@ -3771,6 +3771,7 @@ private fun channelAclActions(viewModel: AppViewModel): io.qwenpaw.node.ui.chann
                 mail = false,
             )
         },
+        repairChannel = viewModel.channels::repairChannel,
     )
 
 @Composable

@@ -91,14 +91,15 @@ class ChannelRepairTest {
     }
 
     @Test
-    fun `only install and repair keep an inline action, enable moves to the config page`() {
+    fun `only missing plugins keep an inline install action`() {
         viewModel.refresh()
         waitUntil { viewModel.state.value.loaded }
 
         val rows = viewModel.state.value.channels.associateBy { it.key }
-        assertTrue(rows.getValue("dingtalk").showsInlineRepair)
-        assertTrue(rows.getValue("feishu").showsInlineRepair)
-        assertFalse(rows.getValue("telegram").showsInlineRepair)
+        assertTrue(rows.getValue("dingtalk").showsInlineInstall)
+        assertFalse(rows.getValue("feishu").showsInlineInstall)
+        assertFalse(rows.getValue("telegram").showsInlineInstall)
+        assertEquals("repair", rows.getValue("feishu").repairAction)
         assertEquals("enable", rows.getValue("telegram").repairAction)
     }
 

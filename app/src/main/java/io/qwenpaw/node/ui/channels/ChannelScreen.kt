@@ -332,8 +332,11 @@ private fun ChannelRowView(
                     strokeWidth = 2.dp,
                 )
             }
-            if (row.showsInlineRepair && !busy) {
-                CompactTextButton(text = repairActionLabel(row), onClick = onRepair)
+            if (row.showsInlineInstall && !busy) {
+                CompactTextButton(
+                    text = stringResource(R.string.channels_install_plugin),
+                    onClick = onRepair,
+                )
             }
             Icon(
                 imageVector = QwenIcons.chevronRight,
@@ -380,12 +383,4 @@ private fun statusText(row: ChannelRow): String {
         else -> null
     }
     return listOfNotNull(enabled.takeIf { it.isNotBlank() }, plugin).joinToString("，")
-}
-
-/** 缺插件时主操作是安装；已安装但停用或待修复时沿用原动作名。 */
-@Composable
-private fun repairActionLabel(row: ChannelRow): String = when {
-    row.missingPlugin -> stringResource(R.string.channels_install_plugin)
-    row.repairAction == "enable" -> stringResource(R.string.channels_action_enable)
-    else -> stringResource(R.string.channels_action_repair)
 }

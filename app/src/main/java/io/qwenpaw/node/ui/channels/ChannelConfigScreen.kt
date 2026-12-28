@@ -238,12 +238,20 @@ fun ChannelConfigScreen(
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(
-                                onClick = {
-                                    if (state.repairAction == "enable") confirmEnable = true else onRepair()
-                                },
-                                enabled = !state.repairing,
-                            ) { Text(repairActionLabel(state.repairAction)) }
+                            if (state.repairAction == "repair") {
+                                Text(
+                                    text = stringResource(R.string.channel_config_repair_in_acl),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                TextButton(
+                                    onClick = {
+                                        if (state.repairAction == "enable") confirmEnable = true else onRepair()
+                                    },
+                                    enabled = !state.repairing,
+                                ) { Text(repairActionLabel(state.repairAction)) }
+                            }
                         }
                     }
                     if (!state.updateSource.isNullOrBlank()) {
