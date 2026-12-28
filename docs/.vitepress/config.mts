@@ -30,6 +30,13 @@ export default defineConfig({
     nav: [
       { text: '使用手册', link: '/guide' },
       {
+        text: '配套项目',
+        items: [
+          { text: 'QwenPaw Node Bridge', link: '/bridge' },
+          { text: 'QwenPaw Node Pair', link: '/pair' },
+        ],
+      },
+      {
         text: '开发文档',
         items: [
           { text: '架构说明', link: '/architecture' },
@@ -89,6 +96,13 @@ export default defineConfig({
         items: [
           { text: '常见问题', link: '/guide/faq' },
           { text: '功能边界', link: '/guide/limits' },
+        ],
+      },
+      {
+        text: '配套项目',
+        items: [
+          { text: 'QwenPaw Node Bridge', link: '/bridge' },
+          { text: 'QwenPaw Node Pair', link: '/pair' },
         ],
       },
       {
