@@ -62,6 +62,10 @@ enum class ChannelFieldError {
 
     /** 语法正确但形状不对：`json_type=array` 却填了对象，或反过来。 */
     JSON_TYPE,
+    REQUIRED,
+    RANGE,
+    NON_NEGATIVE,
+    MIN_ONE,
 }
 
 sealed interface ChannelPayloadResult {
@@ -252,9 +256,11 @@ private fun stripUnusedChannelFields(channel: String, body: MutableMap<String, J
         }
 
         "matrix" -> {
-            when (body["auth_method"]?.jsonPrimitive?.contentOrNull) {
-                "password" -> body["access_token"] = JsonPrimitive("")
-                "token" -> {
+            val password = body["password"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val token = body["access_token"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            when {
+                password.isNotBlank() -> body["access_token"] = JsonPrimitive("")
+                token.isNotBlank() -> {
                     body["password"] = JsonPrimitive("")
                     body["encryption"] = JsonPrimitive(false)
                 }
@@ -361,6 +367,7 @@ fun channelFieldLabelRes(name: String): Int? = when (name) {
     "media_dir" -> R.string.channels_field_media_dir
     "message_merge_enabled" -> R.string.channels_field_message_merge_enabled
     "message_merge_delay_ms" -> R.string.channels_field_message_merge_delay_ms
+    "auth_method" -> R.string.channels_field_auth_method
 
     // 钉钉
     "client_id" -> R.string.channels_field_client_id
@@ -593,6 +600,37 @@ fun channelOptionLabelRes(fieldName: String, option: String): Int? = when (field
     "message_type", "cron_message_type" -> when (option) {
         "markdown" -> R.string.channels_option_message_type_markdown
         "card" -> R.string.channels_option_message_type_card
+        else -> null
+    }
+
+    "domain" -> when (option) {
+        "feishu" -> R.string.channels_option_domain_feishu
+        "lark" -> R.string.channels_option_domain_lark
+        else -> null
+    }
+
+    "transport" -> when (option) {
+        "tcp" -> R.string.channels_option_mqtt_transport_tcp
+        "websockets" -> R.string.channels_option_mqtt_transport_websockets
+        else -> null
+    }
+
+    "qos" -> when (option) {
+        "0" -> R.string.channels_option_mqtt_qos_0
+        "1" -> R.string.channels_option_mqtt_qos_1
+        "2" -> R.string.channels_option_mqtt_qos_2
+        else -> null
+    }
+
+    "sip_mode" -> when (option) {
+        "dev" -> R.string.channels_option_sip_mode_dev
+        "livekit" -> R.string.channels_option_sip_mode_livekit
+        else -> null
+    }
+
+    "auth_method" -> when (option) {
+        "token" -> R.string.channels_option_auth_token
+        "password" -> R.string.channels_option_auth_password
         else -> null
     }
 

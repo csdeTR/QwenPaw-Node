@@ -55,19 +55,19 @@
     <string name="channels_field_access_control_dm">私聊访问控制</string>
     <string name="channels_field_access_control_group">群聊访问控制</string>
     <string name="channels_field_no_text_debounce">无文本消息防抖</string>
-    <string name="channels_field_show_typing">显示正在输入</string>
+    <string name="channels_field_show_typing">显示输入状态</string>
     <string name="channels_field_http_proxy">HTTP 代理</string>
     <string name="channels_field_http_proxy_auth">HTTP 代理认证</string>
     <string name="channels_field_allow_from">允许来源</string>
     <string name="channels_field_deny_message">拒绝提示</string>
-    <string name="channels_field_base_url">服务地址</string>
+    <string name="channels_field_base_url">API 基础地址</string>
     <string name="channels_field_bot_token">Bot Token</string>
     <string name="channels_field_app_id">应用 ID</string>
     <string name="channels_field_app_secret">应用密钥</string>
     <string name="channels_field_encrypt_key">加密密钥</string>
     <string name="channels_field_verification_token">校验令牌</string>
-    <string name="channels_field_port">端口</string>
-    <string name="channels_field_host">主机</string>
+    <string name="channels_field_port">MQTT 端口</string>
+    <string name="channels_field_host">MQTT 主机</string>
     <string name="channels_field_username">用户名</string>
     <string name="channels_field_password">密码</string>
     <string name="channels_field_token">令牌</string>
@@ -76,6 +76,7 @@
     <string name="channels_field_media_dir">媒体文件目录</string>
     <string name="channels_field_message_merge_enabled">消息合并</string>
     <string name="channels_field_message_merge_delay_ms">合并延时（毫秒）</string>
+    <string name="channels_field_auth_method">认证方式</string>
 
     <!-- 频道配置字段：服务端 schema 只有英文 label 的字段，文案取自 Console 中文 -->
     <string name="channels_field_client_id">客户端 ID</string>
@@ -108,7 +109,7 @@
     <string name="channels_field_sync_timeout_ms">同步超时（毫秒）</string>
     <string name="channels_field_mention_pill_in_body">正文内提及标记</string>
     <string name="channels_field_outbound_structured_mentions">结构化提及</string>
-    <string name="channels_field_transport">传输方式</string>
+    <string name="channels_field_transport">传输协议</string>
     <string name="channels_field_clean_session">清理会话</string>
     <string name="channels_field_qos">服务质量（QoS）</string>
     <string name="channels_field_subscribe_topic">订阅主题</string>
@@ -162,7 +163,7 @@
     <string name="channels_field_max_decoded_size">解码后大小上限</string>
     <string name="channels_field_url">Mattermost 地址</string>
     <string name="channels_field_thread_follow_without_mention">无需提及即可跟进话题</string>
-    <string name="channels_field_app_token">应用令牌</string>
+    <string name="channels_field_app_token">App Token</string>
     <string name="channels_field_app_password">应用密码</string>
     <string name="channels_field_tenant_id">租户 ID</string>
     <string name="channels_field_http_host">监听地址</string>

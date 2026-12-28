@@ -26,7 +26,8 @@ import io.qwenpaw.node.data.channel.ChannelFormAlertLevel
 import io.qwenpaw.node.data.channel.ChannelFormControl
 import io.qwenpaw.node.data.channel.ChannelFormFieldSpec
 import io.qwenpaw.node.data.channel.ChannelFormGroupSpec
-import io.qwenpaw.node.data.channel.channelAvailabilityRes
+import io.qwenpaw.node.data.channel.ChannelFieldType
+import io.qwenpaw.node.data.channel.channelFieldLabelRes
 import io.qwenpaw.node.ui.design.QwenGroupCard
 import io.qwenpaw.node.ui.theme.QwenIcons
 
@@ -105,11 +106,11 @@ internal fun ChannelAvailabilityCard(availability: String, diagnostic: String?) 
     }
 }
 
-/** 已知状态用既有译文；未知状态保留协议值的可读写法。 */
+/** console 只为 missing_code 提供译文，其余状态保留协议值的可读写法。 */
 @Composable
-internal fun availabilityText(value: String): String {
-    val res = channelAvailabilityRes(value)
-    return if (res != null) stringResource(res) else value.replace('_', ' ')
+internal fun availabilityText(value: String): String = when (value) {
+    "missing_code" -> stringResource(R.string.channels_runtime_missing_code)
+    else -> value.replace('_', ' ')
 }
 
 /** 一个可折叠的频道配置组。 */
@@ -130,7 +131,7 @@ internal fun ChannelFormGroupCard(
 ) {
     val visible = group.fields.mapNotNull { spec ->
         if (spec.visibleWhen?.invoke(state.values) == false) return@mapNotNull null
-        fieldsByName[spec.name]?.let { spec to it }
+        resolveChannelField(spec, fieldsByName)?.let { spec to it }
     }
     if (visible.isEmpty()) return
     QwenGroupCard {
@@ -175,6 +176,20 @@ internal fun ChannelFormGroupCard(
             }
         }
     }
+}
+
+/** schema 没有的 console 字段在目录里补类型，避免整行消失。 */
+internal fun resolveChannelField(
+    spec: ChannelFormFieldSpec,
+    fieldsByName: Map<String, ChannelField>,
+): ChannelField? = fieldsByName[spec.name] ?: spec.syntheticType?.let { type ->
+    ChannelField(
+        name = spec.name,
+        label = spec.name,
+        labelRes = channelFieldLabelRes(spec.name),
+        type = type,
+        options = spec.options,
+    )
 }
 
 /** 单个字段：把目录里的控件覆盖应用到 schema 字段上。 */

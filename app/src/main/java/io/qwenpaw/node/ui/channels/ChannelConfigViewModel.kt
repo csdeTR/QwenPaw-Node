@@ -281,6 +281,11 @@ class ChannelConfigViewModel(
     fun save() {
         val conn = connection() ?: return
         val current = _state.value
+        val catalogErrors = ChannelFormCatalog.validate(current.channelKey, current.values)
+        if (catalogErrors.isNotEmpty()) {
+            _state.update { it.copy(fieldErrors = catalogErrors, error = null) }
+            return
+        }
         when (val payload = buildChannelPayload(current.original, current.fields, current.values, current.channelKey)) {
             is ChannelPayloadResult.Invalid -> {
                 _state.update { it.copy(fieldErrors = payload.errors, error = null) }

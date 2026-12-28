@@ -381,7 +381,7 @@ fun ChannelConfigScreen(
                         }
                         formSpec.fields.forEach { spec ->
                             if (spec.visibleWhen?.invoke(state.values) == false) return@forEach
-                            fieldsByName[spec.name]?.let { field ->
+                            resolveChannelField(spec, fieldsByName)?.let { field ->
                                 ChannelFormFieldRow(
                                     spec = spec,
                                     field = field,
@@ -797,7 +797,7 @@ internal fun FieldRow(
                     OutlinedTextField(
                         value = fieldOptionLabel(
                             shown,
-                            state.values.text[shown.name].orEmpty(),
+                            state.values.text[shown.name].orEmpty().ifBlank { spec.defaultValue },
                         ),
                         onValueChange = {},
                         readOnly = true,
@@ -847,7 +847,7 @@ internal fun FieldRow(
                     OutlinedTextField(
                         value = fieldOptionLabel(
                             field,
-                            state.values.text[field.name].orEmpty(),
+                            state.values.text[field.name].orEmpty().ifBlank { spec?.defaultValue.orEmpty() },
                         ),
                         onValueChange = {},
                         readOnly = true,
@@ -997,6 +997,7 @@ internal fun SecretField(
             }
         }
         fieldHelp(field)?.let { FieldHelpText(it) }
+        FieldError(field, state)
     }
 }
 
@@ -1023,6 +1024,30 @@ internal fun FieldError(field: ChannelField, state: ChannelConfigUiState) {
                     R.string.channel_config_error_json_array
                 },
             ),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+
+        ChannelFieldError.REQUIRED -> Text(
+            text = stringResource(R.string.channel_config_error_required),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+
+        ChannelFieldError.RANGE -> Text(
+            text = stringResource(R.string.channel_config_error_port_range),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+
+        ChannelFieldError.NON_NEGATIVE -> Text(
+            text = stringResource(R.string.channel_config_error_non_negative),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+
+        ChannelFieldError.MIN_ONE -> Text(
+            text = stringResource(R.string.channel_config_error_min_one),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.error,
         )

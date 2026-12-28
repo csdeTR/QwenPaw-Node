@@ -1,6 +1,10 @@
 package io.qwenpaw.node.data.channel
 
 import io.qwenpaw.node.R
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -83,5 +87,89 @@ class ChannelFormCatalogTest {
         assertTrue(ChannelFormCatalog.docUrl("xiaoyi", zh = false)!!.contains("developer.huawei.com"))
         assertNull(ChannelFormCatalog.docUrl("console", zh = true))
         assertNull(ChannelFormCatalog.docUrl("voice", zh = false))
+    }
+
+    @Test
+    fun `all console channels have a catalog`() {
+        listOf(
+            "console", "feishu", "qq", "wecom", "matrix", "sip", "mqtt", "onebot",
+            "telegram", "discord", "slack", "mattermost", "imessage", "xiaoyi", "yuanbao",
+        ).forEach { assertNotNull(it, ChannelFormCatalog.forChannel(it)) }
+        assertNull(ChannelFormCatalog.forChannel("azure_bot"))
+        assertNull(ChannelFormCatalog.forChannel("qwenpaw_node_push"))
+    }
+
+    @Test
+    fun `onebot requires token outside loopback and validates port`() {
+        val missingToken = ChannelFormCatalog.validate(
+            "onebot",
+            ChannelFormValues(text = mapOf("ws_host" to "0.0.0.0", "ws_port" to "6199")),
+        )
+        assertEquals(ChannelFieldError.REQUIRED, missingToken["access_token"])
+
+        val loopback = ChannelFormCatalog.validate(
+            "onebot",
+            ChannelFormValues(text = mapOf("ws_host" to "127.0.0.1", "ws_port" to "6199")),
+        )
+        assertTrue(loopback.isEmpty())
+
+        val badPort = ChannelFormCatalog.validate(
+            "onebot",
+            ChannelFormValues(text = mapOf("ws_host" to "127.0.0.1", "ws_port" to "70000")),
+        )
+        assertEquals(ChannelFieldError.RANGE, badPort["ws_port"])
+    }
+
+    @Test
+    fun `wechat merge delay must be a non-negative integer`() {
+        val errors = ChannelFormCatalog.validate(
+            "wechat",
+            ChannelFormValues(
+                switches = mapOf("message_merge_enabled" to true),
+                text = mapOf("message_merge_delay_ms" to "-1"),
+            ),
+        )
+        assertEquals(ChannelFieldError.NON_NEGATIVE, errors["message_merge_delay_ms"])
+    }
+
+    @Test
+    fun `matrix token mode clears password and encryption`() {
+        val fields = listOf(
+            ChannelField("access_token", "Access Token", type = ChannelFieldType.PASSWORD),
+            ChannelField("password", "Password", type = ChannelFieldType.PASSWORD),
+            ChannelField("encryption", "Encryption", type = ChannelFieldType.SWITCH),
+        )
+        val original = JsonObject(
+            mapOf(
+                "access_token" to JsonPrimitive("token"),
+                "password" to JsonPrimitive(""),
+                "encryption" to JsonPrimitive(true),
+            ),
+        )
+        val values = initialChannelValues(fields, original, JsonObject(emptyMap()))
+        val body = (buildChannelPayload(original, fields, values, "matrix") as ChannelPayloadResult.Ok).body
+
+        assertEquals("token", body["access_token"]!!.jsonPrimitive.content)
+        assertEquals("", body["password"]!!.jsonPrimitive.content)
+        assertEquals(false, body["encryption"]!!.jsonPrimitive.boolean)
+    }
+
+    @Test
+    fun `sip dev mode drops livekit fields`() {
+        val fields = listOf(
+            ChannelField("sip_mode", "SIP Mode", type = ChannelFieldType.TEXT),
+            ChannelField("livekit_url", "LiveKit URL", type = ChannelFieldType.TEXT),
+        )
+        val original = JsonObject(
+            mapOf(
+                "sip_mode" to JsonPrimitive("dev"),
+                "livekit_url" to JsonPrimitive("ws://localhost:7880"),
+            ),
+        )
+        val values = initialChannelValues(fields, original, JsonObject(emptyMap()))
+        val body = (buildChannelPayload(original, fields, values, "sip") as ChannelPayloadResult.Ok).body
+
+        assertEquals("dev", body["sip_mode"]!!.jsonPrimitive.content)
+        assertFalse(body.containsKey("livekit_url"))
     }
 }

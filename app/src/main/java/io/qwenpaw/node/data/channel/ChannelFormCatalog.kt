@@ -2,6 +2,7 @@ package io.qwenpaw.node.data.channel
 
 import androidx.annotation.StringRes
 import io.qwenpaw.node.R
+import io.qwenpaw.node.ui.common.secretMergeValue
 
 enum class ChannelFormAlertLevel {
     INFO,
@@ -21,6 +22,12 @@ enum class ChannelFormControl {
     TEXTAREA,
 }
 
+enum class ChannelFormValidation {
+    PORT,
+    NON_NEGATIVE_INTEGER,
+    MIN_ONE,
+}
+
 data class ChannelFormFieldSpec(
     val name: String,
     val control: ChannelFormControl = ChannelFormControl.DEFAULT,
@@ -29,6 +36,13 @@ data class ChannelFormFieldSpec(
     /** 覆盖服务端或公共映射里的说明。 */
     @StringRes val helpRes: Int? = null,
     val visibleWhen: ((ChannelFormValues) -> Boolean)? = null,
+    val validation: ChannelFormValidation? = null,
+    /** 条件必填；console 里随其它字段变化而必填的字段用它表达。 */
+    val requiredWhen: ((ChannelFormValues) -> Boolean)? = null,
+    /** schema 未声明、只存在于 console 表单里的字段，用它补出控件类型。 */
+    val syntheticType: ChannelFieldType? = null,
+    /** 下拉字段没有值时显示默认值。 */
+    val defaultValue: String = "",
 )
 
 data class ChannelFormGroupSpec(
@@ -122,11 +136,73 @@ object ChannelFormCatalog {
 
     /** 频道专属目录；返回 null 表示该频道尚未登记，按 schema 平铺渲染。 */
     fun forChannel(channel: String): ChannelFormSpec? = when (channel) {
+        "console" -> ChannelFormSpec(channelKey = "console")
         "dingtalk" -> dingtalk()
-        "wechat" -> wechat()
+        "discord" -> discord()
+        "feishu" -> feishu()
+        "imessage" -> imessage()
+        "matrix" -> matrix()
+        "mattermost" -> mattermost()
+        "mqtt" -> mqtt()
+        "onebot" -> onebot()
+        "qq" -> qq()
+        "sip" -> sip()
+        "slack" -> slack()
+        "telegram" -> telegram()
         "voice" -> voice()
+        "wechat" -> wechat()
+        "wecom" -> wecom()
+        "xiaoyi" -> xiaoyi()
+        "yuanbao" -> yuanbao()
         else -> null
     }
+
+    /**
+     * 目录里声明的数值校验。
+     *
+     * 密码字段（如 OneBot 的访问令牌）在 [ChannelFormValues.secrets] 里，读值时要走
+     * [secretMergeValue]，否则用户刚输入的新值会被漏掉。
+     */
+    fun validate(channel: String, values: ChannelFormValues): Map<String, ChannelFieldError> {
+        val spec = forChannel(channel) ?: return emptyMap()
+        val errors = linkedMapOf<String, ChannelFieldError>()
+        val fields = spec.fields + spec.groups.flatMap { it.fields }
+        fields.forEach { field ->
+            val raw = fieldValue(field.name, values).trim()
+            if (field.requiredWhen?.invoke(values) == true && raw.isEmpty()) {
+                errors[field.name] = ChannelFieldError.REQUIRED
+                return@forEach
+            }
+            when (field.validation) {
+                ChannelFormValidation.PORT -> {
+                    val port = raw.toLongOrNull()
+                    if (raw.isNotEmpty() && (port == null || port !in 1..65_535)) {
+                        errors[field.name] = ChannelFieldError.RANGE
+                    }
+                }
+
+                ChannelFormValidation.NON_NEGATIVE_INTEGER -> {
+                    val number = raw.toLongOrNull()
+                    if (raw.isNotEmpty() && (number == null || number < 0)) {
+                        errors[field.name] = ChannelFieldError.NON_NEGATIVE
+                    }
+                }
+
+                ChannelFormValidation.MIN_ONE -> {
+                    val number = raw.toLongOrNull()
+                    if (raw.isNotEmpty() && (number == null || number < 1)) {
+                        errors[field.name] = ChannelFieldError.MIN_ONE
+                    }
+                }
+
+                null -> Unit
+            }
+        }
+        return errors
+    }
+
+    private fun fieldValue(name: String, values: ChannelFormValues): String =
+        values.text[name] ?: values.secrets[name]?.let(::secretMergeValue) ?: ""
 
     /**
      * 公共的「消息呈现」组。
@@ -280,6 +356,7 @@ object ChannelFormCatalog {
             ChannelFormFieldSpec(
                 name = "message_merge_delay_ms",
                 visibleWhen = { it.switches["message_merge_enabled"] == true },
+                validation = ChannelFormValidation.NON_NEGATIVE_INTEGER,
             ),
         ),
     )
@@ -299,6 +376,274 @@ object ChannelFormCatalog {
             ChannelFormFieldSpec("stt_provider"),
             ChannelFormFieldSpec("language"),
             ChannelFormFieldSpec("welcome_greeting", control = ChannelFormControl.TEXTAREA),
+        ),
+    )
+
+    private fun feishu() = ChannelFormSpec(
+        channelKey = "feishu",
+        alerts = listOf(ChannelFormAlert(R.string.channels_alert_feishu_setup)),
+        qr = ChannelQrSpec(
+            pollIntervalMs = 2_000,
+            labelRes = R.string.channels_qr_feishu_label,
+            actionRes = R.string.channels_qr_feishu_action,
+            hintRes = R.string.channels_qr_feishu_hint,
+        ),
+        fields = listOf(
+            ChannelFormFieldSpec(
+                name = "domain",
+                control = ChannelFormControl.SELECT,
+                options = listOf("feishu", "lark"),
+                helpRes = R.string.channels_help_domain,
+            ),
+            ChannelFormFieldSpec("app_id"),
+            ChannelFormFieldSpec("app_secret"),
+            ChannelFormFieldSpec("encrypt_key"),
+            ChannelFormFieldSpec("verification_token"),
+            ChannelFormFieldSpec("media_dir"),
+            ChannelFormFieldSpec("share_session_in_group"),
+        ),
+    )
+
+    private fun qq() = ChannelFormSpec(
+        channelKey = "qq",
+        alerts = listOf(ChannelFormAlert(R.string.channels_alert_qq_setup)),
+        qr = ChannelQrSpec(
+            pollIntervalMs = 2_000,
+            labelRes = R.string.channels_qr_qq_label,
+            actionRes = R.string.channels_qr_qq_action,
+            hintRes = R.string.channels_qr_qq_hint,
+        ),
+        fields = listOf(
+            ChannelFormFieldSpec("app_id"),
+            ChannelFormFieldSpec("client_secret"),
+            ChannelFormFieldSpec("ack_message"),
+        ),
+    )
+
+    private fun wecom() = ChannelFormSpec(
+        channelKey = "wecom",
+        alerts = listOf(
+            ChannelFormAlert(
+                R.string.channels_alert_wecom_setup,
+                ChannelFormAlertLevel.WARNING,
+            ),
+        ),
+        qr = ChannelQrSpec(
+            pollIntervalMs = 3_000,
+            labelRes = R.string.channels_qr_wecom_label,
+            actionRes = R.string.channels_qr_wecom_action,
+            hintRes = R.string.channels_qr_wecom_hint,
+        ),
+        fields = listOf(
+            ChannelFormFieldSpec("bot_id"),
+            ChannelFormFieldSpec("secret"),
+            ChannelFormFieldSpec("media_dir"),
+            ChannelFormFieldSpec("welcome_text"),
+            ChannelFormFieldSpec("share_session_in_group"),
+        ),
+    )
+
+    private fun matrix() = ChannelFormSpec(
+        channelKey = "matrix",
+        fields = listOf(
+            ChannelFormFieldSpec("homeserver"),
+            ChannelFormFieldSpec("user_id"),
+            ChannelFormFieldSpec(
+                name = "auth_method",
+                control = ChannelFormControl.SELECT,
+                options = listOf("token", "password"),
+                syntheticType = ChannelFieldType.SELECT,
+                defaultValue = "token",
+            ),
+            ChannelFormFieldSpec(
+                name = "access_token",
+                visibleWhen = { it.text["auth_method"].orEmpty().ifBlank { "token" } == "token" },
+            ),
+            ChannelFormFieldSpec(
+                name = "password",
+                visibleWhen = { it.text["auth_method"].orEmpty().ifBlank { "token" } == "password" },
+            ),
+            ChannelFormFieldSpec(
+                name = "encryption",
+                visibleWhen = { it.text["auth_method"].orEmpty().ifBlank { "token" } == "password" },
+            ),
+            ChannelFormFieldSpec("device_name"),
+            ChannelFormFieldSpec("dm_disabled"),
+            ChannelFormFieldSpec("group_disabled"),
+            ChannelFormFieldSpec("share_session_in_group"),
+        ),
+    )
+
+    private fun sip() = ChannelFormSpec(
+        channelKey = "sip",
+        alerts = listOf(ChannelFormAlert(R.string.channels_alert_sip_setup)),
+        fields = listOf(
+            ChannelFormFieldSpec(
+                name = "sip_mode",
+                control = ChannelFormControl.SELECT,
+                options = listOf("dev", "livekit"),
+                helpRes = R.string.channels_help_sip_mode,
+            ),
+            ChannelFormFieldSpec("sip_server"),
+            ChannelFormFieldSpec("sip_username"),
+            ChannelFormFieldSpec("sip_password"),
+            ChannelFormFieldSpec("sip_port", validation = ChannelFormValidation.PORT),
+            ChannelFormFieldSpec(
+                name = "sip_transport",
+                control = ChannelFormControl.SELECT,
+                options = listOf("UDP", "TCP", "TLS"),
+            ),
+            ChannelFormFieldSpec("dashscope_api_key"),
+            ChannelFormFieldSpec("tts_provider"),
+            ChannelFormFieldSpec("tts_voice"),
+            ChannelFormFieldSpec("stt_provider"),
+            ChannelFormFieldSpec("language"),
+            ChannelFormFieldSpec("welcome_greeting", control = ChannelFormControl.TEXTAREA),
+            ChannelFormFieldSpec(
+                name = "livekit_url",
+                visibleWhen = { it.text["sip_mode"] == "livekit" },
+            ),
+            ChannelFormFieldSpec(
+                name = "livekit_api_key",
+                visibleWhen = { it.text["sip_mode"] == "livekit" },
+            ),
+            ChannelFormFieldSpec(
+                name = "livekit_api_secret",
+                visibleWhen = { it.text["sip_mode"] == "livekit" },
+            ),
+            ChannelFormFieldSpec(
+                name = "livekit_sip_trunk_id",
+                visibleWhen = { it.text["sip_mode"] == "livekit" },
+            ),
+            ChannelFormFieldSpec(
+                name = "livekit_room_name",
+                visibleWhen = { it.text["sip_mode"] == "livekit" },
+            ),
+        ),
+    )
+
+    private fun mqtt() = ChannelFormSpec(
+        channelKey = "mqtt",
+        fields = listOf(
+            ChannelFormFieldSpec("host"),
+            ChannelFormFieldSpec("port", validation = ChannelFormValidation.PORT),
+            ChannelFormFieldSpec(
+                name = "transport",
+                control = ChannelFormControl.SELECT,
+                options = listOf("tcp", "websockets"),
+            ),
+            ChannelFormFieldSpec("clean_session"),
+            ChannelFormFieldSpec(
+                name = "qos",
+                control = ChannelFormControl.SELECT,
+                options = listOf("0", "1", "2"),
+            ),
+            ChannelFormFieldSpec("username"),
+            ChannelFormFieldSpec("password"),
+            ChannelFormFieldSpec("subscribe_topic"),
+            ChannelFormFieldSpec("publish_topic"),
+            ChannelFormFieldSpec("tls_enabled"),
+            ChannelFormFieldSpec("tls_ca_certs"),
+            ChannelFormFieldSpec("tls_certfile"),
+            ChannelFormFieldSpec("tls_keyfile"),
+        ),
+    )
+
+    private fun onebot() = ChannelFormSpec(
+        channelKey = "onebot",
+        fields = listOf(
+            ChannelFormFieldSpec("ws_host"),
+            ChannelFormFieldSpec("ws_port", validation = ChannelFormValidation.PORT),
+            ChannelFormFieldSpec(
+                name = "access_token",
+                requiredWhen = { values ->
+                    val host = values.text["ws_host"].orEmpty().trim()
+                    host.isNotEmpty() && host !in setOf("127.0.0.1", "localhost", "::1")
+                },
+            ),
+            ChannelFormFieldSpec("media_dir"),
+            ChannelFormFieldSpec(
+                name = "media_download_max_mb",
+                validation = ChannelFormValidation.MIN_ONE,
+            ),
+            ChannelFormFieldSpec("media_base64"),
+            ChannelFormFieldSpec(
+                name = "media_base64_max_mb",
+                visibleWhen = { it.switches["media_base64"] == true },
+                validation = ChannelFormValidation.MIN_ONE,
+            ),
+            ChannelFormFieldSpec("share_session_in_group"),
+        ),
+    )
+
+    private fun telegram() = ChannelFormSpec(
+        channelKey = "telegram",
+        fields = listOf(
+            ChannelFormFieldSpec("bot_token"),
+            ChannelFormFieldSpec("base_url"),
+            ChannelFormFieldSpec("http_proxy"),
+            ChannelFormFieldSpec("http_proxy_auth"),
+            ChannelFormFieldSpec("show_typing"),
+        ),
+    )
+
+    private fun discord() = ChannelFormSpec(
+        channelKey = "discord",
+        fields = listOf(
+            ChannelFormFieldSpec("bot_token"),
+            ChannelFormFieldSpec("http_proxy"),
+            ChannelFormFieldSpec("http_proxy_auth"),
+            ChannelFormFieldSpec("accept_bot_messages"),
+            ChannelFormFieldSpec("media_dir"),
+        ),
+    )
+
+    private fun slack() = ChannelFormSpec(
+        channelKey = "slack",
+        fields = listOf(
+            ChannelFormFieldSpec("bot_token"),
+            ChannelFormFieldSpec("app_token"),
+            ChannelFormFieldSpec("proxy"),
+        ),
+    )
+
+    private fun mattermost() = ChannelFormSpec(
+        channelKey = "mattermost",
+        fields = listOf(
+            ChannelFormFieldSpec("url"),
+            ChannelFormFieldSpec("bot_token"),
+            ChannelFormFieldSpec("media_dir"),
+            ChannelFormFieldSpec("show_typing"),
+            ChannelFormFieldSpec("thread_follow_without_mention"),
+        ),
+    )
+
+    private fun imessage() = ChannelFormSpec(
+        channelKey = "imessage",
+        fields = listOf(
+            ChannelFormFieldSpec("db_path"),
+            ChannelFormFieldSpec("poll_sec"),
+        ),
+    )
+
+    private fun xiaoyi() = ChannelFormSpec(
+        channelKey = "xiaoyi",
+        alerts = listOf(ChannelFormAlert(R.string.channels_alert_xiaoyi_setup)),
+        fields = listOf(
+            ChannelFormFieldSpec("ak"),
+            ChannelFormFieldSpec("sk"),
+            ChannelFormFieldSpec("agent_id"),
+        ),
+    )
+
+    private fun yuanbao() = ChannelFormSpec(
+        channelKey = "yuanbao",
+        fields = listOf(
+            ChannelFormFieldSpec("app_id"),
+            ChannelFormFieldSpec("app_secret"),
+            ChannelFormFieldSpec("api_domain"),
+            ChannelFormFieldSpec("media_dir"),
+            ChannelFormFieldSpec("accept_bot_messages"),
         ),
     )
 }

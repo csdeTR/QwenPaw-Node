@@ -10,6 +10,7 @@
     <string name="channels_group_advanced">高级设置</string>
     <string name="channels_doc_link">%1$s Doc</string>
     <string name="channels_voice_twilio_link">打开 Twilio 控制台</string>
+    <string name="channels_runtime_missing_code">插件未安装</string>
     <string name="channels_streaming_dingtalk_hint">仅在消息类型为 Card 时生效</string>
 
     <string name="channels_alert_dingtalk_setup">使用钉钉扫码一键创建机器人。扫码后将自动创建钉钉应用并获取 Client ID 和 Client Secret。</string>
@@ -24,4 +25,38 @@
     <string name="channels_qr_wechat_hint">请用微信扫描二维码，扫码成功后点击保存</string>
 
     <string name="channels_alert_voice_setup">请先注册 Twilio 账户并购买电话号码，然后在下方填写凭据。Account SID 和 Auth Token 可在 Twilio 控制台首页找到。Phone Number SID 在 Phone Numbers → Active Numbers 中查看。</string>
+    <string name="channels_alert_feishu_setup">使用飞书扫码一键创建机器人。扫码后将自动创建飞书应用并获取 App ID 和 App Secret。</string>
+    <string name="channels_qr_feishu_label">扫码创建机器人</string>
+    <string name="channels_qr_feishu_action">获取飞书二维码</string>
+    <string name="channels_qr_feishu_hint">请使用飞书扫描上方二维码，完成授权后 App ID 与 App Secret 将自动填入。</string>
+
+    <string name="channels_alert_qq_setup">使用 QQ 扫码授权机器人，扫码后将自动获取 APP ID 和 Client Secret 并填入。</string>
+    <string name="channels_qr_qq_label">扫码授权机器人</string>
+    <string name="channels_qr_qq_action">获取 QQ 二维码</string>
+    <string name="channels_qr_qq_hint">请使用 QQ 扫描上方二维码，完成授权后 APP ID 和 Client Secret 将自动填入。</string>
+
+    <string name="channels_alert_wecom_setup">使用二维码创建机器人时，授权机器人可使用的能力时请选择「暂不授权」。如果选择了「确认授权」，除了机器人创建者，其他用户可能无法与机器人交互。</string>
+    <string name="channels_qr_wecom_label">扫码授权</string>
+    <string name="channels_qr_wecom_action">获取企业微信二维码</string>
+    <string name="channels_qr_wecom_hint">请使用企业微信扫描上方二维码完成授权，授权成功后 Bot ID 与 Secret 将自动填入。</string>
+
+    <string name="channels_alert_sip_setup">配置 SIP 注册服务器（如 Asterisk、FreeSWITCH），然后在下方填写 SIP 凭据。Dev 模式使用 pyVoIP 在本地处理 SIP/RTP；Production 模式使用 LiveKit SIP Server。</string>
+    <string name="channels_alert_xiaoyi_setup">请在华为开发者平台创建智能体并获取 AK/SK 和 Agent ID。AK/SK 可在凭证管理页面找到。</string>
+
+    <string name="channels_option_domain_feishu">飞书（国内）</string>
+    <string name="channels_option_domain_lark">Lark（海外）</string>
+    <string name="channels_option_mqtt_transport_tcp">MQTT (tcp)</string>
+    <string name="channels_option_mqtt_transport_websockets">WS (websockets)</string>
+    <string name="channels_option_mqtt_qos_0">At Most Once (0)</string>
+    <string name="channels_option_mqtt_qos_1">At Least Once (1)</string>
+    <string name="channels_option_mqtt_qos_2">Exactly Once (2)</string>
+    <string name="channels_option_sip_mode_dev">开发（pyVoIP）</string>
+    <string name="channels_option_sip_mode_livekit">生产（LiveKit）</string>
+    <string name="channels_option_auth_token">访问令牌</string>
+    <string name="channels_option_auth_password">密码</string>
+
+    <string name="channel_config_error_required">必填</string>
+    <string name="channel_config_error_port_range">端口须在 1 至 65535 之间</string>
+    <string name="channel_config_error_non_negative">请输入有效的非负整数</string>
+    <string name="channel_config_error_min_one">至少为 1</string>
 </resources>

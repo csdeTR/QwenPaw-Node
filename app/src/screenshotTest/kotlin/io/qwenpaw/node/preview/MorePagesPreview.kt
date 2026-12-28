@@ -167,6 +167,67 @@ fun ChannelConfigDingtalkPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Channel config feishu 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun ChannelConfigFeishuPreview() {
+    val text = mapOf(
+        "domain" to "feishu",
+        "app_id" to "cli_xxxxxxxx",
+        "encrypt_key" to "",
+        "verification_token" to "",
+        "media_dir" to "",
+    )
+    val switches = mapOf(
+        "share_session_in_group" to false,
+        "show_tool_calls" to true,
+        "show_tool_results" to true,
+        "show_thinking" to false,
+        "streaming_enabled" to true,
+        "auto_collapse_thinking" to false,
+        "access_control_dm" to false,
+        "access_control_group" to false,
+        "require_mention" to false,
+        "no_text_debounce" to true,
+    )
+    val values = ChannelFormValues(text = text, switches = switches)
+    val state = ChannelConfigUiState(
+        channelKey = "feishu",
+        label = "飞书",
+        fields = listOf(
+            ChannelField(
+                "domain",
+                "地区",
+                type = ChannelFieldType.SELECT,
+                options = listOf("feishu", "lark"),
+            ),
+            ChannelField("app_id", "应用 ID", type = ChannelFieldType.TEXT),
+            ChannelField("app_secret", "应用密钥", type = ChannelFieldType.PASSWORD),
+            ChannelField("encrypt_key", "加密密钥", type = ChannelFieldType.TEXT),
+            ChannelField("verification_token", "校验令牌", type = ChannelFieldType.TEXT),
+            ChannelField("media_dir", "媒体文件目录", type = ChannelFieldType.TEXT),
+            ChannelField("share_session_in_group", "群聊共享上下文", type = ChannelFieldType.SWITCH),
+            ChannelField("show_tool_calls", "显示工具调用信息", type = ChannelFieldType.SWITCH),
+            ChannelField("tool_call_max_length", "工具调用最大显示长度", type = ChannelFieldType.NUMBER),
+            ChannelField("show_tool_results", "显示工具结果信息", type = ChannelFieldType.SWITCH),
+            ChannelField("tool_result_max_length", "工具结果最大显示长度", type = ChannelFieldType.NUMBER),
+            ChannelField("show_thinking", "显示思考过程", type = ChannelFieldType.SWITCH),
+            ChannelField("streaming_enabled", "流式输出", type = ChannelFieldType.SWITCH),
+            ChannelField("auto_collapse_thinking", "折叠思考内容", type = ChannelFieldType.SWITCH),
+            ChannelField("access_control_dm", "私聊访问控制", type = ChannelFieldType.SWITCH),
+            ChannelField("access_control_group", "群聊访问控制", type = ChannelFieldType.SWITCH),
+            ChannelField("require_mention", "需要 @提及", type = ChannelFieldType.SWITCH),
+            ChannelField("no_text_debounce", "无文本消息防抖", type = ChannelFieldType.SWITCH),
+        ),
+        values = values,
+        initialValues = values,
+        availability = "validated",
+        qrAvailable = true,
+        loaded = true,
+    )
+    Shell { ChannelConfigPreviewBody(state) }
+}
+
+@PreviewTest
 @Preview(name = "Channel config applying 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
 fun ChannelConfigApplyingPreview() {
