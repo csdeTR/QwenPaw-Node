@@ -72,6 +72,10 @@ data class ChannelConfigUiState(
     val updateVersion: String? = null,
     val updateInstalledVersion: String? = null,
     val updateSource: String? = null,
+    /** 保存后的配置应用状态：null 表示尚未轮询到结果。 */
+    val configApplyState: String? = null,
+    val configApplyError: String? = null,
+    val configApplyRolledBack: Boolean = false,
 )
 
 /**
@@ -147,6 +151,9 @@ class ChannelConfigViewModel(
                         updateVersion = capability.updateVersion,
                         updateInstalledVersion = capability.updateInstalledVersion,
                         updateSource = capability.updateSource,
+                        configApplyState = capability.configApplyState,
+                        configApplyError = capability.configApplyError,
+                        configApplyRolledBack = capability.configApplyRolledBack,
                     )
                 }
             } else {
@@ -183,6 +190,9 @@ class ChannelConfigViewModel(
                 updateVersion = capability.updateVersion,
                 updateInstalledVersion = capability.updateInstalledVersion,
                 updateSource = capability.updateSource,
+                configApplyState = capability.configApplyState,
+                configApplyError = capability.configApplyError,
+                configApplyRolledBack = capability.configApplyRolledBack,
                 health = fetched.third.getOrNull() ?: it.health,
                 loading = false,
                 loaded = true,
@@ -326,9 +336,46 @@ class ChannelConfigViewModel(
                     it.copy(
                         saving = false,
                         notice = Texts.get(R.string.channel_config_saved),
+                        configApplyState = null,
+                        configApplyError = null,
+                        configApplyRolledBack = false,
                     )
                 }
                 reload(conn)
+                awaitConfigApply(conn, channel)
+            }
+        }
+    }
+
+    /**
+     * 保存后观察 `config_apply`。
+     *
+     * 服务端从 2.3.1.post1 起改为按频道异步热应用：PUT 先落盘返回，真正应用到运行中的
+     * 频道实例要等管理器完成（可能需要排空在途请求）。这里按 2 秒间隔最多查 15 次，
+     * 查到 applied / failed 即停；超时则不给结论，保留「配置已保存」。
+     * 旧版服务端没有该字段，`state` 一直为 null，轮询自然空转后退出。
+     */
+    private fun awaitConfigApply(conn: Connection, channel: String) {
+        pollJob?.cancel()
+        pollJob = scope.launch {
+            repeat(15) {
+                delay(2_000)
+                val schema = runCatching {
+                    withContext(Dispatchers.IO) { api.channelSchemas(conn)[channel] }
+                }.getOrNull() ?: return@repeat
+                val capability = channelCapability(schema)
+                val state = capability.configApplyState ?: return@repeat
+                if (state == "idle") return@repeat
+                _state.update {
+                    it.copy(
+                        configApplyState = state,
+                        configApplyError = capability.configApplyError,
+                        configApplyRolledBack = capability.configApplyRolledBack,
+                    )
+                }
+                if (state == "applied" || state == "failed") {
+                    cancel()
+                }
             }
         }
     }

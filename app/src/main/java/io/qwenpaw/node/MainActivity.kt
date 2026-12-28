@@ -3298,6 +3298,7 @@ private fun McpAdminPage(
             onSelect = viewModel.mcp::select,
             onCloseDetail = viewModel.mcp::closeDetail,
             onToggle = viewModel.mcp::toggle,
+            onReconnect = viewModel.mcp::reconnect,
             onToggleTool = viewModel.mcp::toggleTool,
             onSaveTools = viewModel.mcp::saveTools,
             onSetDefaultEffect = viewModel.mcp::setDefaultEffect,

@@ -10,7 +10,10 @@ import io.qwenpaw.node.ui.console.ConsoleScopeId
 import io.qwenpaw.node.ui.console.ConsoleScopeScreen
 import io.qwenpaw.node.ui.apps.AppCenterScreen
 import io.qwenpaw.node.ui.apps.AppCenterUiState
+import io.qwenpaw.node.data.model.LocalModelConfigDto
+import io.qwenpaw.node.data.model.LocalModelServerDto
 import io.qwenpaw.node.data.model.PawAppDto
+import io.qwenpaw.node.ui.localmodels.LocalModelConfigDraft
 import io.qwenpaw.node.ui.localmodels.LocalModelsScreen
 import io.qwenpaw.node.ui.localmodels.LocalModelsUiState
 import io.qwenpaw.node.ui.plugins.DependencyUpgradeScreen
@@ -502,6 +505,42 @@ fun LocalModelsPreview() {
     PreviewShell {
         LocalModelsScreen(
             state = LocalModelsUiState(loaded = true),
+            onBack = {},
+            onEnsureLoaded = {},
+            onStopPolling = {},
+            onInstallRuntime = {},
+            onDownloadModel = {},
+            onCancel = {},
+            onConsumeMessage = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Local models switches 360", widthDp = 360, heightDp = 1200, showBackground = true)
+@Composable
+fun LocalModelsSwitchesPreview() {
+    PreviewShell {
+        LocalModelsScreen(
+            state = LocalModelsUiState(
+                loaded = true,
+                server = LocalModelServerDto(available = true, installed = true, port = 8080),
+                // 插件 1.1.1 起才会返回这两个键；original 同时决定开关是否渲染，
+                // 只给 draft 上的布尔值而不给 original，开关仍然隐藏。
+                configDraft = LocalModelConfigDraft(
+                    contextText = "65536",
+                    portText = "8080",
+                    kwargsText = "",
+                    gpuAcceleration = true,
+                    autoUpdate = false,
+                    original = LocalModelConfigDto(
+                        maxContextLength = 65536,
+                        port = 8080,
+                        gpuAcceleration = true,
+                        autoUpdate = false,
+                    ),
+                ),
+            ),
             onBack = {},
             onEnsureLoaded = {},
             onStopPolling = {},

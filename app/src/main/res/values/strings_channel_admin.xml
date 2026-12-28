@@ -38,6 +38,10 @@
     <string name="channel_config_install_hint">该频道插件未安装或不可用，无法配置。请先在频道列表安装或修复插件。</string>
     <string name="channel_config_load_failed">无法读取频道配置</string>
     <string name="channel_config_saved">已保存并重新加载配置</string>
+    <string name="channel_config_apply_in_progress">正在应用配置…</string>
+    <string name="channel_config_apply_applied">配置已生效</string>
+    <string name="channel_config_apply_rolled_back">配置应用失败，已回滚到上一版本</string>
+    <string name="channel_config_apply_failed">配置应用失败：%1$s</string>
     <string name="channel_config_restarted">频道已重启</string>
     <string name="channel_config_busy">正在提交</string>
     <string name="channel_config_update_available">频道插件有新版本：%1$s → %2$s</string>

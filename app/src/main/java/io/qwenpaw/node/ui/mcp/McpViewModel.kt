@@ -635,6 +635,36 @@ class McpViewModel(
         }
     }
 
+    /**
+     * 按已保存配置重连。2.3.1.post1 起。
+     *
+     * 与 [toggle] 同构：202 返回最新客户端对象，直接替换列表项并清掉该行错误。
+     * 客户端已禁用时服务端回 409，文案提示先启用。
+     */
+    fun reconnect(key: String) {
+        val conn = connection() ?: return
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { api.reconnectMcpClient(conn, key) } }
+                .onSuccess { updated ->
+                    _state.update { current ->
+                        current.copy(
+                            clients = current.clients.map { if (it.key == key) updated else it },
+                            rowErrors = current.rowErrors - key,
+                            notice = Texts.get(R.string.mcp_notice_reconnected, updated.name),
+                        )
+                    }
+                }
+                .onFailure { e ->
+                    val message = if (e is ApiException && e.code == 409) {
+                        Texts.get(R.string.mcp_reconnect_needs_enable)
+                    } else {
+                        ErrorText.of(e)
+                    }
+                    _state.update { it.copy(rowErrors = it.rowErrors + (key to message)) }
+                }
+        }
+    }
+
     /** 勾选或取消一个工具。只改本地草稿，点「保存」才提交。 */
     fun toggleTool(name: String) {
         _state.update { current ->

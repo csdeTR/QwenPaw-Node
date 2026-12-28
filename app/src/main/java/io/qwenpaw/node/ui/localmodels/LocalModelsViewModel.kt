@@ -375,6 +375,12 @@ class LocalModelsViewModel(
                 if (previous == null || draft.kwargsText != previous.kwargsText) {
                     add(LocalModelConfigField.KWARGS)
                 }
+                if (previous == null || draft.gpuAcceleration != previous.gpuAcceleration) {
+                    add(LocalModelConfigField.GPU)
+                }
+                if (previous == null || draft.autoUpdate != previous.autoUpdate) {
+                    add(LocalModelConfigField.AUTO_UPDATE)
+                }
             }
             current.copy(
                 configDraft = draft,
@@ -425,6 +431,8 @@ class LocalModelsViewModel(
                             maxContextLength = changes.maxContextLength,
                             port = changes.port,
                             generateKwargs = changes.generateKwargs,
+                            gpuAcceleration = changes.gpuAcceleration,
+                            autoUpdate = changes.autoUpdate,
                         ),
                         clearPort = changes.clearPort,
                     )

@@ -165,7 +165,8 @@ class ExtensionsInstallGateTest {
 
     @Test
     fun `app install releases the gate on success`() {
-        server.enqueue(installResponse())
+        // 快响应下安装可能先于断言完成，租约从未被观察到；用慢响应保证能读到占用态。
+        server.enqueue(slowInstallResponse())
         vm.apps.installApp(appEntry())
         awaitLease()
         awaitFree()

@@ -266,4 +266,48 @@ class LocalModelAdminEditTest {
         assertNull(LocalModelAdminEdit.parsePort(""))
         assertEquals("2", LocalModelAdminEdit.parseKwargs(""" {"a":2} """)?.get("a")?.jsonPrimitive?.content)
     }
+
+    // ---------- GPU 加速与自动更新（local-llamacpp 1.1.1 起） ----------
+
+    @Test
+    fun `old plugin without the two keys never sends them back`() {
+        // 旧插件 GET 不返回这两个键：original 两个布尔均为 null，开关隐藏。
+        val old = LocalModelConfigDto(maxContextLength = 65_536)
+        val draft = LocalModelAdminEdit.from(old)
+        assertNull(draft.gpuAcceleration)
+        assertNull(draft.autoUpdate)
+
+        // 即便草稿被写入了值，也不能回写（原值未知，服务端不支持该字段）。
+        val forced = draft.copy(gpuAcceleration = true, autoUpdate = true)
+        assertNull(LocalModelAdminEdit.changesOf(forced).gpuAcceleration)
+        assertNull(LocalModelAdminEdit.changesOf(forced).autoUpdate)
+        assertTrue(LocalModelAdminEdit.changesOf(forced).isEmpty)
+    }
+
+    @Test
+    fun `boolean switches are only sent when toggled`() {
+        val server = LocalModelConfigDto(
+            maxContextLength = 65_536,
+            gpuAcceleration = true,
+            autoUpdate = false,
+        )
+        val draft = LocalModelAdminEdit.from(server)
+        assertTrue(draft.gpuAcceleration == true)
+        assertFalse(draft.autoUpdate == true)
+        // 原样不改：不提交任何布尔。
+        assertNull(LocalModelAdminEdit.changesOf(draft).gpuAcceleration)
+        assertNull(LocalModelAdminEdit.changesOf(draft).autoUpdate)
+        assertFalse(draft.isDirty)
+
+        // 只改自动更新：只带回 auto_update。
+        val toggled = draft.copy(autoUpdate = true)
+        val changes = LocalModelAdminEdit.changesOf(toggled)
+        assertNull(changes.gpuAcceleration)
+        assertEquals(true, changes.autoUpdate)
+        assertTrue(toggled.isDirty)
+
+        // 关闭 GPU：带回 false（必须能与「未改」区分）。
+        val gpuOff = draft.copy(gpuAcceleration = false)
+        assertEquals(false, LocalModelAdminEdit.changesOf(gpuOff).gpuAcceleration)
+    }
 }

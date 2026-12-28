@@ -6,7 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
 /** 配置表单里的错误落在哪个字段上。 */
-enum class LocalModelConfigField { CONTEXT, PORT, KWARGS }
+enum class LocalModelConfigField { CONTEXT, PORT, KWARGS, GPU, AUTO_UPDATE }
 
 /**
  * 错误种类。
@@ -41,6 +41,9 @@ data class LocalModelConfigDraft(
     val contextText: String = "",
     val portText: String = "",
     val kwargsText: String = "",
+    /** null 表示服务端旧插件不返回该键，界面隐藏开关。 */
+    val gpuAcceleration: Boolean? = null,
+    val autoUpdate: Boolean? = null,
     val original: LocalModelConfigDto? = null,
 ) {
     /** 是否有改动需要提交。文本写错也算有改动，否则保存按钮一直灰着，用户看不到错误。 */
@@ -58,9 +61,12 @@ data class LocalModelConfigChanges(
     val port: Int? = null,
     val clearPort: Boolean = false,
     val generateKwargs: JsonObject? = null,
+    val gpuAcceleration: Boolean? = null,
+    val autoUpdate: Boolean? = null,
 ) {
     val isEmpty: Boolean
-        get() = maxContextLength == null && port == null && !clearPort && generateKwargs == null
+        get() = maxContextLength == null && port == null && !clearPort &&
+            generateKwargs == null && gpuAcceleration == null && autoUpdate == null
 }
 
 /**
@@ -93,6 +99,8 @@ object LocalModelAdminEdit {
         contextText = config.maxContextLength?.toString().orEmpty(),
         portText = config.port?.toString().orEmpty(),
         kwargsText = config.generateKwargs?.takeIf { it.isNotEmpty() }?.let(::format).orEmpty(),
+        gpuAcceleration = config.gpuAcceleration,
+        autoUpdate = config.autoUpdate,
         original = config,
     )
 
@@ -186,6 +194,18 @@ object LocalModelAdminEdit {
         val kwargs = parseKwargs(draft.kwargsText)
         if (kwargs != null && kwargs != original?.generateKwargs) {
             out = out.copy(generateKwargs = kwargs)
+        }
+
+        // 旧插件不返回这两个键（original 为 null），此时开关隐藏，草稿也保持 null，永不回写。
+        if (original?.gpuAcceleration != null && draft.gpuAcceleration != null &&
+            draft.gpuAcceleration != original.gpuAcceleration
+        ) {
+            out = out.copy(gpuAcceleration = draft.gpuAcceleration)
+        }
+        if (original?.autoUpdate != null && draft.autoUpdate != null &&
+            draft.autoUpdate != original.autoUpdate
+        ) {
+            out = out.copy(autoUpdate = draft.autoUpdate)
         }
         return out
     }

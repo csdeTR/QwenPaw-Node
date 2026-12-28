@@ -55,6 +55,7 @@ import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.design.QwenCard
 import io.qwenpaw.node.ui.design.QwenPage
 import io.qwenpaw.node.ui.design.QwenSectionHeader
+import io.qwenpaw.node.ui.design.QwenSwitchRow
 import io.qwenpaw.node.ui.workspace.DownloadPolicy
 
 /**
@@ -603,6 +604,26 @@ private fun ConfigFields(
         errors[LocalModelConfigField.KWARGS]?.let { issue ->
             FieldError(issue)
         }
+    }
+
+    Spacer(Modifier.height(12.dp))
+    draft.original?.gpuAcceleration?.let { originalGpu ->
+        QwenSwitchRow(
+            title = stringResource(R.string.local_models_admin_gpu_acceleration),
+            subtitle = stringResource(R.string.local_models_admin_gpu_acceleration_hint),
+            checked = draft.gpuAcceleration ?: originalGpu,
+            onCheckedChange = { onDraftChange(draft.copy(gpuAcceleration = it)) },
+            enabled = !saving,
+        )
+    }
+    draft.original?.autoUpdate?.let { originalAuto ->
+        QwenSwitchRow(
+            title = stringResource(R.string.local_models_admin_auto_update),
+            subtitle = stringResource(R.string.local_models_admin_auto_update_hint),
+            checked = draft.autoUpdate ?: originalAuto,
+            onCheckedChange = { onDraftChange(draft.copy(autoUpdate = it)) },
+            enabled = !saving,
+        )
     }
 
     error?.let { message ->

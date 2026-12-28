@@ -2128,6 +2128,9 @@ data class McpClientDto(
     val tools: List<String>? = null,
     @SerialName("oauth_status") val oauthStatus: McpOAuthStatusDto? = null,
     @SerialName("access_summary") val accessSummary: McpAccessSummaryDto = McpAccessSummaryDto(),
+    /** 2.3.1.post1 起：disabled/inactive/connecting/active/failed。 */
+    @SerialName("connection_status") val connectionStatus: String? = null,
+    @SerialName("connection_error") val connectionError: String? = null,
 )
 
 /** MCP 客户端的 OAuth 状态。未配置 OAuth 时服务端给 `null`。 */
@@ -2633,12 +2636,20 @@ data class AllowNoAuthHostsDto(
     val hosts: List<String> = emptyList(),
 )
 
-/** 本地模型配置。`port = null` 表示自动端口。 */
+/**
+ * 本地模型配置。`port = null` 表示自动端口。
+ *
+ * `gpuAcceleration` 与 `autoUpdate` 自 `local-llamacpp` 1.1.1 起才有；旧版插件
+ * 的 `GET` 不返回这两个键，因此为 null 时表示「服务端不支持」，界面应隐藏开关，
+ * 不能拿默认值兜底成 true/false 再回写。
+ */
 @Serializable
 data class LocalModelConfigDto(
     @SerialName("max_context_length") val maxContextLength: Int? = null,
     val port: Int? = null,
     @SerialName("generate_kwargs") val generateKwargs: JsonObject? = null,
+    @SerialName("gpu_acceleration") val gpuAcceleration: Boolean? = null,
+    @SerialName("auto_update") val autoUpdate: Boolean? = null,
 )
 
 /** 本地模型运行时更新检查。 */

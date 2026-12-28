@@ -36,49 +36,94 @@ private fun Shell(content: @Composable () -> Unit) {
 @Preview(name = "Channel config 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
 fun ChannelConfigPreview() {
+    Shell { ChannelConfigPreviewBody(channelConfigState()) }
+}
+
+/**
+ * 保存后的配置应用状态：服务端异步热应用，界面按 `config_apply.state` 分三档。
+ * 预览必须各自成图，否则「应用中」与「失败」两种文案在截图核对时看不到。
+ */
+private fun channelConfigState(
+    applyState: String? = null,
+    applyError: String? = null,
+    rolledBack: Boolean = false,
+) = ChannelConfigUiState(
+    channelKey = "console",
+    label = "控制台",
+    fields = listOf(
+        ChannelField(
+            name = "dm_policy",
+            label = "私聊策略",
+            type = ChannelFieldType.SELECT,
+            options = listOf("open", "allowlist", "closed"),
+        ),
+        ChannelField(
+            name = "group_policy",
+            label = "群聊策略",
+            type = ChannelFieldType.SELECT,
+            options = listOf("open", "allowlist", "closed"),
+        ),
+    ),
+    values = ChannelFormValues(
+        text = mapOf(
+            "dm_policy" to "open",
+            "group_policy" to "allowlist",
+        ),
+    ),
+    loaded = true,
+    configApplyState = applyState,
+    configApplyError = applyError,
+    configApplyRolledBack = rolledBack,
+)
+
+@Composable
+private fun ChannelConfigPreviewBody(state: ChannelConfigUiState) {
+    ChannelConfigScreen(
+        state = state,
+        onBack = {},
+        onRetry = {},
+        onSave = {},
+        onSetText = { _, _ -> },
+        onSetSwitch = { _, _ -> },
+        onBeginSecret = {},
+        onSetSecret = { _, _ -> },
+        onClearSecret = {},
+        onCancelSecret = {},
+        onRefreshHealth = {},
+        onRequestRestart = {},
+        onConfirmRestart = {},
+        onDismissRestart = {},
+        onConfirmConflict = {},
+        onDismissConflict = {},
+        onDismissNotice = {},
+    )
+}
+
+@PreviewTest
+@Preview(name = "Channel config applying 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun ChannelConfigApplyingPreview() {
+    Shell { ChannelConfigPreviewBody(channelConfigState(applyState = "in_progress")) }
+}
+
+@PreviewTest
+@Preview(name = "Channel config applied 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun ChannelConfigAppliedPreview() {
+    Shell { ChannelConfigPreviewBody(channelConfigState(applyState = "applied")) }
+}
+
+@PreviewTest
+@Preview(name = "Channel config apply failed 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun ChannelConfigApplyFailedPreview() {
     Shell {
-        ChannelConfigScreen(
-            state = ChannelConfigUiState(
-                channelKey = "console",
-                label = "控制台",
-                fields = listOf(
-                    ChannelField(
-                        name = "dm_policy",
-                        label = "私聊策略",
-                        type = ChannelFieldType.SELECT,
-                        options = listOf("open", "allowlist", "closed"),
-                    ),
-                    ChannelField(
-                        name = "group_policy",
-                        label = "群聊策略",
-                        type = ChannelFieldType.SELECT,
-                        options = listOf("open", "allowlist", "closed"),
-                    ),
-                ),
-                values = ChannelFormValues(
-                    text = mapOf(
-                        "dm_policy" to "open",
-                        "group_policy" to "allowlist",
-                    ),
-                ),
-                loaded = true,
+        ChannelConfigPreviewBody(
+            channelConfigState(
+                applyState = "failed",
+                applyError = "写入配置文件失败：权限不足",
+                rolledBack = true,
             ),
-            onBack = {},
-            onRetry = {},
-            onSave = {},
-            onSetText = { _, _ -> },
-            onSetSwitch = { _, _ -> },
-            onBeginSecret = {},
-            onSetSecret = { _, _ -> },
-            onClearSecret = {},
-            onCancelSecret = {},
-            onRefreshHealth = {},
-            onRequestRestart = {},
-            onConfirmRestart = {},
-            onDismissRestart = {},
-            onConfirmConflict = {},
-            onDismissConflict = {},
-            onDismissNotice = {},
         )
     }
 }

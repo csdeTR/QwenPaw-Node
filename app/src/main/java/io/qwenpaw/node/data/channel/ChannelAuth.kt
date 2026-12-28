@@ -75,6 +75,10 @@ data class ChannelCapability(
     val updateInstalledVersion: String? = null,
     val updateVersion: String? = null,
     val updateSource: String? = null,
+    /** 2.3.1.post1 起的配置应用状态：idle / applied / failed 等。 */
+    val configApplyState: String? = null,
+    val configApplyError: String? = null,
+    val configApplyRolledBack: Boolean = false,
 ) {
     /** 插件缺失时配置接口不可用，界面要引导安装而不是显示通用错误。 */
     val missingPlugin: Boolean get() = isMissingPlugin(availability, repairAction)
@@ -87,6 +91,7 @@ data class ChannelCapability(
 fun channelCapability(schema: JsonObject?): ChannelCapability {
     val repair = schema?.get("repair") as? JsonObject
     val update = schema?.get("update") as? JsonObject
+    val configApply = schema?.get("config_apply") as? JsonObject
     return ChannelCapability(
         qrAvailable = schema?.let { jsonBoolean(it, "qrcode_available") } ?: false,
         availability = schema?.let { jsonString(it, "availability") },
@@ -98,6 +103,9 @@ fun channelCapability(schema: JsonObject?): ChannelCapability {
         updateInstalledVersion = update?.let { jsonString(it, "installed_version") },
         updateVersion = update?.let { jsonString(it, "version") },
         updateSource = update?.let { jsonString(it, "source") },
+        configApplyState = configApply?.let { jsonString(it, "state") },
+        configApplyError = configApply?.let { jsonString(it, "error") },
+        configApplyRolledBack = configApply?.let { jsonBoolean(it, "rolled_back") } ?: false,
     )
 }
 

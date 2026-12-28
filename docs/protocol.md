@@ -2677,3 +2677,87 @@ Bridge `1.1.0` 在同一 `protocol_version: 1` 上追加四个能力：`plugin_d
 单条端点与整表 `PUT /relay/settings` 并存：设置页仍用整表保存，OpenAPI 调用方可以按单条资源增删改查。请求体使用 Pydantic 模型，字段说明随 `/openapi.json` 一起公开。
 
 端内插件通过 `QwenPawPlugin.bridge.relaySession(service)` 取连接地址，需要 `qwenpawApi` 权限。插件页面是 HTTPS 安全上下文，服务端为纯 HTTP 时 `ws://` 会被混合内容拦截，只能使用 `wss://`。详见 `docs/plugin-sdk/bridge-streaming.md`。
+
+---
+
+## 44、上游 2.3.1.post1 增量（客户端 1.1.x 评估）
+
+以下形状来自 2.3.1 与 2.3.1.post1 两版源码的 AST 对比（493 → 502 条路由）及 qp-test 实测。**1.1.0 已接入其中三项**（本地模型开关、MCP 状态与重连、频道 `config_apply`）；平台设备管理明确不接入，原因见文末。2.3.1 客户端在 post1 上不做改动即可运行。
+
+后台任务不接入。**2.3.1.post1 的 Web 控制台没有后台任务页面**：前端包内检索 `chat/tasks`、`caller_session_id`、`list_agent_tasks`、`result_summary` 等关键字均为 0 命中，29 条路由中无任务页；名字含「后台任务」的三处分别是工具转后台队列（`/offload-policy`，按 `toolCallId` 监听）、记忆工作器状态与 `submit_to_agent` 工具卡。该能力的入口只有 HTTP API、CLI（`qwenpaw agents chat --background`）与智能体工具（`submit_to_agent`/`check_agent_task`/`list_agent_tasks` 等）。客户端若在控制台与聊天页多出任务中心入口，会比 Web 控制台多一层功能，因此 1.1.0 不接。以下端点与形状记录保留，供 CLI 与工具侧排查使用。
+
+### 端点增量
+
+新增 9 条路由，无删除、无改名；`/console/*` 与 `/mcp/*` 的新路由同时挂在 `/agents/{agentId}` 作用域下。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/console/chat/tasks?caller_session_id=&state=&parent_task_id=&root_task_id=&limit=&cursor=` | 后台任务列表，`{tasks, next_cursor}`；`limit` 上限 200 |
+| POST | `/console/chat/tasks/wait` | body `{caller_session_id, task_ids, mode:"all"|"any", timeout}`，`timeout` 最多 60 秒 |
+| POST | `/console/chat/task/{task_id}/cancel?caller_session_id=&cascade=` | `cascade` 取 `abandon/request_cancel/terminate`；幂等 |
+| GET | `/console/chat/task/{task_id}/events?caller_session_id=` | SSE：`event: state` 快照，终态后 `event: end` |
+| GET | `/console/chat/task/{task_id}/artifacts/{name}` | 任务产物下载，仅允许白名单名 |
+| GET | `/remote-access/platform/nodes` | `{quota:{used,limit,can_bind}, nodes:[{id,name,created_at}]}`；需 Platform 登录 |
+| GET | `/remote-access/platform/nodes/status` | `{node_id: online}` |
+| DELETE | `/remote-access/platform/nodes/{node_id}` | 204；吊销其他节点 |
+| POST | `/mcp/reconnect/{client_key:path}` | 202，重连已保存配置不重写；客户端已禁用时 409 `Enable the MCP client to reconnect` |
+
+### 字段增量（全部向后兼容）
+
+- `GET /api/auth/status` 新增必填 `deployment_type`（`cloud`/`local`）与 `platform_origin`。本地部署为 `{"deployment_type":"local","platform_origin":null}`。客户端 `ignoreUnknownKeys=true`，无需改动。
+- `GET /api/mcp` 每项新增 `connection_status`（`disabled/inactive/connecting/active/failed`，默认 `inactive`）与 `connection_error`。可用于在 MCP 页展示连接状态与「重连」按钮。
+- `GET /api/config/channels/schemas` 每个频道新增 `config_apply {state, mode, deadline_at, interrupted_count, rolled_back, error, updated_at}`。`state` 至少含 `idle/applied/failed`；保存频道配置后由 `idle/none` 变为 `applied/graceful_replace`（实测 `console` 的 `show_tool_results` 改动）。客户端可轮询它以提示「配置已生效 / 应用失败」，不接也不影响保存。
+- `GET /api/plugins/catalog` 的内置插件条目 `install_url` 可能是 venv 内绝对路径（如 `local-llamacpp 1.1.1`），`upgrade_available: true`；`POST /api/plugins/install {source, force:true}` 可直接用它升级。
+- `PUT /api/local-models/config` 新增 `gpu_acceleration`（默认 true）与 `auto_update`（默认 false），仍是逐字段更新；不传不会清空。`GET` 只在 `local-llamacpp >= 1.1.1` 时返回这两个键。
+- `POST /api/agents/{id}/memory/reindex?scope=` 新增 `scope=tag`；冲突返回 409 `{code:"memory_reindex_conflict"}`，标签索引不可用返回 `{code:"tag_index_unavailable", rebuild:{scopes:["tag"]}}`。
+- `POST /api/console/upload` 的 `url` 经 `_normalize_resolved_path()`，Windows 为盘符路径，Linux 不变。
+
+### 后台任务实测形状
+
+`POST /api/console/chat/task` 返回 `{task_id, timeout}`（默认 3600 秒）。详情 `GET /api/console/chat/task/{id}` 含：
+
+```json
+{
+  "task_id": "task-9bedf7ead8f8",
+  "client_request_id": "smoke-req-1",
+  "parent_task_id": null,
+  "root_task_id": "task-9bedf7ead8f8",
+  "depth": 0,
+  "title": "…",
+  "metadata": {},
+  "state": "completed",
+  "result_summary": "…",
+  "error": null,
+  "artifacts": [],
+  "timeout_s": 3600,
+  "created_at": 0.0,
+  "started_at": 0.0,
+  "finished_at": 0.0,
+  "cancel_requested_at": null,
+  "notified_at": 0.0,
+  "status": "finished",
+  "result": { }
+}
+```
+
+`state` 取 `running/completed/failed/cancelled/timed_out`；列表项不含 `result`、`status`。`metadata` 上限 16 KiB、64 键、嵌套 3 层；`client_request_id` 与任务 id 最长 200 字符且禁止换行。`caller_session_id` 必须与创建时的会话一致，否则 403。
+
+**`caller_session_id` 就是提交请求里原样传入的 `session_id`，服务端不做换算。** 实测：以聊天记录的 `id` 作为 `session_id` 提交，列表按这个 id 查得到；按该对话 `ChatSpec.session_id` 的原始值查不到，两者在服务端是两个会话。客户端发消息时用的就是 `ChatSpec.session_id`（见 `chatSendIdentity`），因此任何按会话查询任务的调用方都必须用同一个值作为归属键，不能用 chat id。一个 `session_id` 在 `/api/chats` 里可能对应多个对话（Web 端在同一会话里反复新建就会出现），任务归属落在会话级别。缺参数返回 422，归属不符 403，已完成任务的取消幂等返回 `cancelled:false`。
+
+### 后台任务的完成通知（客户端需注意）
+
+任务进入终态且提交方会话空闲时，服务端会在**提交方聊天**里主动注入一轮新回合，这轮由服务端生成，不是用户发的。实测流程：
+
+1. `POST /api/console/chat/task` 用某个 `session_id` 提交任务后，目标智能体会**新开一个独立会话**执行（该会话的 `name` 取首条消息摘要，`session_id` 沿用提交时的值）。
+2. 任务完成后，提交方会话收到一条 `role=user` 的原始消息，`text` 以 `<task-notification>` 开头、`</task-notification>` 结尾，内容列出每个任务的 id、标题、终态与 `result_summary`，并提示模型用 `check_agent_task` 取完整结果。
+3. 随后同一会话多出一轮助手回复（服务端自动生成），向用户说明完成情况。多个任务同时完成会合并为一轮。
+
+对 QP Node 的影响：这条 `<task-notification>` 在历史接口里是普通 `role=user` 文本。Web 控制台与 QP Node 都按普通用户消息渲染，会看到一段 XML 原文。这是两边一致的表现，不属于客户端缺陷；1.1.0 不为此增加特殊渲染分支。若上游将来在 Web 控制台补上任务界面并同时处理这条通知，客户端再跟随。
+
+### 暂不接入
+
+- **平台设备管理**（`GET/DELETE /remote-access/platform/nodes*`）：属 Platform 云账号中心的能力，需要先绑定平台账号、经网关与中继远程访问；QP Node 通过 Bridge 令牌直连本地实例，不占平台节点配额，该功能在手机端没有实际用途。实测本地部署调用返回 409 `Sign in to Platform first`。
+- `QWENPAW_BASE_PATH`：服务端可选子路径部署，默认空/`/` 行为不变，本地客户端不受影响。
+- 插件 SDK `themeTokens` 能力：要求 SDK 1.2.0，属插件主题扩展。
+- `_trusted_tag`：服务端内部消息标记，请求体中的同名字段会被剥离。
+- exFAT/SQLite 与会话迁移修复：服务端存储层，接口形状不变。

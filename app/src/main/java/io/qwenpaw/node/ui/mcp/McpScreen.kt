@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,6 +76,7 @@ data class McpActions(
     val onSelect: (String) -> Unit = {},
     val onCloseDetail: () -> Unit = {},
     val onToggle: (String) -> Unit = {},
+    val onReconnect: (String) -> Unit = {},
     val onToggleTool: (String) -> Unit = {},
     val onSaveTools: () -> Unit = {},
     val onSetDefaultEffect: (String) -> Unit = {},
@@ -530,9 +532,38 @@ private fun McpList(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                client.connectionStatus?.takeIf { it != "disabled" && it != "active" }?.let { status ->
+                                    Text(
+                                        text = connectionStatusLabel(status),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (status == "failed") {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
+                                if (client.enabled && client.connectionError.isNullOrBlank().not()) {
+                                    Text(
+                                        text = client.connectionError.orEmpty(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                                 CredentialCounts(client)
                             }
                             Spacer(Modifier.width(8.dp))
+                            if (client.enabled && client.connectionStatus in setOf("failed", "inactive")) {
+                                TextButton(onClick = { actions.onReconnect(client.key) }) {
+                                    Text(
+                                        text = stringResource(R.string.action_retry),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                    )
+                                }
+                            }
                             Switch(
                                 checked = client.enabled,
                                 onCheckedChange = { actions.onToggle(client.key) },
@@ -937,6 +968,14 @@ private fun PolicySection(
 }
 
 /** 凭据条数。只给数量不打印值：请求头与环境变量里通常是密钥或令牌。 */
+@Composable
+private fun connectionStatusLabel(status: String): String = when (status) {
+    "inactive" -> stringResource(R.string.mcp_connection_status_inactive)
+    "connecting" -> stringResource(R.string.mcp_connection_status_connecting)
+    "failed" -> stringResource(R.string.mcp_connection_status_failed)
+    else -> status
+}
+
 @Composable
 private fun CredentialCounts(client: McpClientDto) {
     val headerCount = client.headers?.size ?: 0

@@ -32,6 +32,7 @@ class LocalModelsViewModelPluginTest {
     private var installed = false
     @Volatile
     private var installRequests = 0
+    private val configPuts = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     @Before
     fun setUp() {
@@ -50,8 +51,12 @@ class LocalModelsViewModelPluginTest {
                         )
                     path.startsWith("/api/local-models/models") == true && installed ->
                         MockResponse().setBody("[]")
-                    path.startsWith("/api/local-models/config") && installed ->
-                        MockResponse().setBody("{}")
+                    path.startsWith("/api/local-models/config") && installed -> {
+                        if (request.method == "PUT") configPuts += request.body.readUtf8()
+                        MockResponse().setBody(
+                            """{"max_context_length":65536,"port":null,"gpu_acceleration":true,"auto_update":false}""",
+                        )
+                    }
                     path.startsWith("/api/local-models/") ->
                         MockResponse().setResponseCode(404).setBody("""{"detail":"Not Found"}""")
                     path.startsWith("/api/plugins/catalog") ->
@@ -128,5 +133,36 @@ class LocalModelsViewModelPluginTest {
             true
         }
         assertTrue(gated == true)
+    }
+
+
+    /**
+     * 两个开关必须真的进 PUT 请求体。
+     *
+     * 这条用例来自设备验收：页面里开关能切、保存按钮也能亮，但 `saveConfig`
+     * 构造 DTO 时漏了 `gpuAcceleration`/`autoUpdate`，服务端值一直不变。
+     */
+    @Test
+    fun `saving the switches includes both flags in the PUT body`() = runBlocking {
+        installed = true
+        viewModel.refresh(force = true)
+        val ready = withTimeoutOrNull(5_000) {
+            while (viewModel.state.value.configDraft == null) delay(20)
+            true
+        }
+        assertTrue("配置未加载", ready == true)
+        val draft = viewModel.state.value.configDraft ?: error("config draft missing")
+        assertTrue(draft.isDirty.not())
+
+        viewModel.updateConfigDraft(draft.copy(gpuAcceleration = false, autoUpdate = true))
+        assertTrue(viewModel.state.value.configDraft!!.isDirty)
+
+        viewModel.saveConfig()
+        val saved = withTimeoutOrNull(5_000) {
+            while (configPuts.isEmpty()) delay(20)
+            configPuts.first()
+        }.orEmpty()
+        assertTrue("PUT body: $saved", saved.contains("\"gpu_acceleration\":false"))
+        assertTrue("PUT body: $saved", saved.contains("\"auto_update\":true"))
     }
 }

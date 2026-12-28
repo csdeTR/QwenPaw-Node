@@ -175,6 +175,32 @@ fun ChannelConfigScreen(
                             onDismiss = onDismissNotice,
                         )
                     }
+                    state.configApplyState?.let { applyState ->
+                        Text(
+                            text = when (applyState) {
+                                "applied" -> stringResource(
+                                    if (state.configApplyRolledBack) {
+                                        R.string.channel_config_apply_rolled_back
+                                    } else {
+                                        R.string.channel_config_apply_applied
+                                    },
+                                )
+                                "failed" -> stringResource(
+                                    R.string.channel_config_apply_failed,
+                                    state.configApplyError.orEmpty(),
+                                )
+                                else -> stringResource(
+                                    R.string.channel_config_apply_in_progress,
+                                )
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (applyState == "failed") {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
                     HealthCard(
                         state = state,
                         onRefresh = onRefreshHealth,

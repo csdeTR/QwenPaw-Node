@@ -143,4 +143,11 @@
     <string name="mcp_plugin_action_update">更新到 %1$s</string>
     <string name="mcp_plugin_busy">正在处理 MCP 插件…</string>
     <string name="mcp_plugin_failed_action">操作失败：%1$s</string>
+
+    <!-- 连接状态（服务端 2.3.1.post1 起） -->
+    <string name="mcp_connection_status_inactive">未连接</string>
+    <string name="mcp_connection_status_connecting">连接中</string>
+    <string name="mcp_connection_status_failed">连接失败</string>
+    <string name="mcp_notice_reconnected">已重连 %1$s</string>
+    <string name="mcp_reconnect_needs_enable">请先启用该 MCP 客户端再重连</string>
 </resources>

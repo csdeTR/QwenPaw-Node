@@ -36,6 +36,38 @@ class ChannelConfigLoadTest {
     @Volatile
     private var configAvailable = false
 
+    /** 保存后 `config_apply.state` 的返回值；null 表示模拟没有该键的旧服务端。 */
+    @Volatile
+    private var applyState: String? = null
+
+    @Volatile
+    private var applyError: String? = null
+
+    @Volatile
+    private var applyRolledBack = false
+
+    private fun consoleSchema(): String {
+        val apply = applyState?.let { state ->
+            val error = applyError?.let { "\"$it\"" } ?: "null"
+            ""","config_apply":{"state":"$state","mode":"graceful_replace",""" +
+                """"rolled_back":$applyRolledBack,"error":$error}"""
+        }.orEmpty()
+        return """{
+          "dingtalk":{"label":"DingTalk","availability":"missing_code",
+            "config_fields":[
+              {"name":"enabled","label":"Enabled","type":"switch"},
+              {"name":"bot_prefix","label":"Bot Prefix","type":"text"}],
+            "defaults":{"enabled":true,"bot_prefix":""},
+            "repair":{"action":"install","plugin_id":"dingtalk",
+                      "source":"bundled:dingtalk"}},
+          "console":{"label":"console","availability":"running",
+            "config_fields":[
+              {"name":"enabled","label":"Enabled","type":"switch"},
+              {"name":"bot_prefix","label":"Bot Prefix","type":"text"}],
+            "defaults":{"enabled":true,"bot_prefix":""}$apply}
+        }"""
+    }
+
     @Before
     fun setUp() {
         TestTexts.install()
@@ -50,22 +82,7 @@ class ChannelConfigLoadTest {
                         MockResponse().setBody("""{"ok":true}""")
                     }
 
-                    path == "/api/config/channels/schemas" -> MockResponse().setBody(
-                        """{
-                          "dingtalk":{"label":"DingTalk","availability":"missing_code",
-                            "config_fields":[
-                              {"name":"enabled","label":"Enabled","type":"switch"},
-                              {"name":"bot_prefix","label":"Bot Prefix","type":"text"}],
-                            "defaults":{"enabled":true,"bot_prefix":""},
-                            "repair":{"action":"install","plugin_id":"dingtalk",
-                                      "source":"bundled:dingtalk"}},
-                          "console":{"label":"console","availability":"running",
-                            "config_fields":[
-                              {"name":"enabled","label":"Enabled","type":"switch"},
-                              {"name":"bot_prefix","label":"Bot Prefix","type":"text"}],
-                            "defaults":{"enabled":true,"bot_prefix":""}}
-                        }""",
-                    )
+                    path == "/api/config/channels/schemas" -> MockResponse().setBody(consoleSchema())
 
                     path == "/api/config/channels/dingtalk" && configAvailable -> MockResponse()
                         .setBody("""{"enabled":true,"bot_prefix":"qp"}""")
@@ -158,5 +175,50 @@ class ChannelConfigLoadTest {
         val body = put.body.readUtf8()
         assertTrue(body, body.contains("\"enabled\":true"))
         assertFalse(body.contains("\"enabled\":false"))
+    }
+
+    @Test
+    fun `save polls config_apply until it reports applied`() {
+        viewModel.open("console", "控制台")
+        waitUntil("loaded") { viewModel.state.value.loaded }
+
+        // 保存前是 idle；保存后服务端异步热应用，第一次轮询仍可能是 idle，
+        // 第二次才变 applied。界面不能在第一轮就下结论。
+        applyState = "idle"
+        viewModel.save()
+        waitUntil("put request") {
+            requests.any { it.method == "PUT" && it.path == "/api/config/channels/console" }
+        }
+        applyState = "applied"
+        applyRolledBack = false
+
+        waitUntil("applied", timeoutMs = 9_000) {
+            viewModel.state.value.configApplyState == "applied"
+        }
+        assertNull(viewModel.state.value.configApplyError)
+        assertFalse(viewModel.state.value.configApplyRolledBack)
+        // 保存成功的提示要保留，不能因为轮询结果覆盖掉。
+        assertTrue(viewModel.state.value.notice != null)
+    }
+
+    @Test
+    fun `save surfaces the config_apply failure reason`() {
+        viewModel.open("console", "控制台")
+        waitUntil("loaded") { viewModel.state.value.loaded }
+
+        viewModel.save()
+        waitUntil("put request") {
+            requests.any { it.method == "PUT" && it.path == "/api/config/channels/console" }
+        }
+        // 保存返回后服务端才开始热应用，失败结果只能靠轮询拿到。
+        applyState = "failed"
+        applyError = "channel start failed"
+        applyRolledBack = true
+
+        waitUntil("failed", timeoutMs = 9_000) {
+            viewModel.state.value.configApplyState == "failed"
+        }
+        assertEquals("channel start failed", viewModel.state.value.configApplyError)
+        assertTrue(viewModel.state.value.configApplyRolledBack)
     }
 }

@@ -154,6 +154,44 @@ class ChannelAuthTest {
     }
 
     @Test
+    fun `config apply status is parsed from the schema row`() {
+        // 2.3.1.post1 起每个频道带 config_apply 块；旧服务端没有该键。
+        val ok = channelCapability(
+            JsonObject(
+                mapOf(
+                    "config_apply" to kotlinx.serialization.json.buildJsonObject {
+                        put("state", "applied")
+                        put("mode", "graceful_replace")
+                        put("rolled_back", false)
+                    },
+                ),
+            ),
+        )
+        assertEquals("applied", ok.configApplyState)
+        assertNull(ok.configApplyError)
+        assertFalse(ok.configApplyRolledBack)
+
+        val failed = channelCapability(
+            JsonObject(
+                mapOf(
+                    "config_apply" to kotlinx.serialization.json.buildJsonObject {
+                        put("state", "failed")
+                        put("rolled_back", true)
+                        put("error", "channel start failed")
+                    },
+                ),
+            ),
+        )
+        assertEquals("failed", failed.configApplyState)
+        assertEquals("channel start failed", failed.configApplyError)
+        assertTrue(failed.configApplyRolledBack)
+
+        val legacy = channelCapability(JsonObject(emptyMap()))
+        assertNull(legacy.configApplyState)
+        assertNull(legacy.configApplyError)
+    }
+
+    @Test
     fun `install repair carries action source and plugin id`() {
         val schema = JsonObject(
             mapOf(

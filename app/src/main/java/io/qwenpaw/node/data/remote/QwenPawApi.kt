@@ -2475,6 +2475,20 @@ class QwenPawApi(
         )
 
     /**
+     * `POST /api/mcp/reconnect/{client_key:path}`，2.3.1.post1 起。
+     *
+     * 按已保存配置重连，不重写配置；202 返回更新后的客户端对象。
+     * `client_key` 走 `{client_key:path}`，可能含 `/`，因此像 [deleteLocalModel] 一样
+     * 直接内插、不做分段编码（编码成 `%2F` 会与路径参数匹配不一致）。
+     * 客户端已禁用时服务端回 409「Enable the MCP client to reconnect」。
+     */
+    fun reconnectMcpClient(conn: Connection, key: String): McpClientDto =
+        decode(
+            request(conn, "POST", "/api/mcp/reconnect/$key"),
+            McpClientDto.serializer(),
+        )
+
+    /**
      * 某个 MCP 客户端的工具列表。
      *
      * **会实时连 MCP 服务端**，连不上回 502；客户端本身被禁用时服务端直接回 `[]`，
@@ -4275,6 +4289,8 @@ class QwenPawApi(
             config.maxContextLength?.let { put("max_context_length", it) }
             if (clearPort) put("port", JsonNull) else config.port?.let { put("port", it) }
             config.generateKwargs?.let { put("generate_kwargs", it) }
+            config.gpuAcceleration?.let { put("gpu_acceleration", it) }
+            config.autoUpdate?.let { put("auto_update", it) }
         }
         request(conn, "PUT", "/api/local-models/config", body)
     }

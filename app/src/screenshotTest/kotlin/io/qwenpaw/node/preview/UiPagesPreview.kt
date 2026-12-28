@@ -13,6 +13,7 @@ import io.qwenpaw.node.ui.agents.AgentProfileScreen
 import io.qwenpaw.node.ui.agents.PortabilityImportScreen
 import io.qwenpaw.node.ui.agents.PortabilityUiState
 import io.qwenpaw.node.ui.i18n.Texts
+import io.qwenpaw.node.data.model.McpClientDto
 import io.qwenpaw.node.ui.mcp.McpActions
 import io.qwenpaw.node.ui.mcp.McpScreen
 import io.qwenpaw.node.ui.mcp.McpUiState
@@ -206,6 +207,41 @@ fun McpPreview() {
     Shell {
         McpScreen(
             state = McpUiState(),
+            actions = McpActions(),
+            onBack = {},
+        )
+    }
+}
+
+/** 失败态：连不上时行内显示原因与「重连」，这是 2.3.1.post1 新增的一档。 */
+@PreviewTest
+@Preview(name = "Mcp failed 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun McpFailedPreview() {
+    Shell {
+        McpScreen(
+            state = McpUiState(
+                loaded = true,
+                clients = listOf(
+                    McpClientDto(
+                        key = "anysearch",
+                        name = "anysearch_mcp",
+                        enabled = true,
+                        transport = "http",
+                        url = "https://api.anysearch.com/mcp",
+                        connectionStatus = "failed",
+                        connectionError = "Connection refused after 3 retries",
+                    ),
+                    McpClientDto(
+                        key = "local-fs",
+                        name = "local_files",
+                        enabled = true,
+                        transport = "stdio",
+                        command = "npx",
+                        connectionStatus = "active",
+                    ),
+                ),
+            ),
             actions = McpActions(),
             onBack = {},
         )

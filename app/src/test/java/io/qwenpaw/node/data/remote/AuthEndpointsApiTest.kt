@@ -1,5 +1,6 @@
 package io.qwenpaw.node.data.remote
 
+import io.qwenpaw.node.TestTexts
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -26,6 +27,7 @@ class AuthEndpointsApiTest {
 
     @Before
     fun setUp() {
+        TestTexts.reinstall()
         server = MockWebServer()
         server.start()
         api = QwenPawApi()
