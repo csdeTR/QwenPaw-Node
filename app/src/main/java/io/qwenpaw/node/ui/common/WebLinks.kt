@@ -7,8 +7,8 @@ package io.qwenpaw.node.ui.common
  */
 object WebLinks {
 
-    /** QwenPaw Node Pair：在浏览器本地把令牌拼成配对码的网页工具。 */
-    const val PAIR_TOOL_URL = "https://csdetr.github.io/QwenPaw-Node-Pair/"
+    /** QwenPaw Node Pair 的在线文档页：说明配对码生成器并提供在线工具入口。 */
+    const val PAIR_TOOL_URL = "https://csdetr.github.io/QwenPaw-Node/pair.html"
 
     /** 在线文档里的第一次连接页，含扫码登录与扫码配对两节。 */
     const val DOCS_CONNECT_URL = "https://csdetr.github.io/QwenPaw-Node/guide/connect.html"

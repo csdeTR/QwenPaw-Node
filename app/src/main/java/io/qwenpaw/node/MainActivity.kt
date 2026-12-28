@@ -801,6 +801,8 @@ private fun QwenPawNav(
     var showVoiceIntro by remember { mutableStateOf(false) }
     // 扫码页是全屏覆盖层，与头像裁剪同层：扫完回到原表单，输入不会丢。
     var scanningPair by remember { mutableStateOf(false) }
+    // 未连接时导航图尚未建立，内置网页不能走路由，改用覆盖层；已连接路径保持不变。
+    var webOverlayUrl by remember { mutableStateOf<String?>(null) }
     // 归档提示按自然日抑制。用 state 而非每次直接读 prefs，
     // 勾选后当次就能立刻生效，不必等下一次重组。
     var archiveTipVisible by remember { mutableStateOf(viewModel.shouldShowArchiveTip()) }
@@ -1012,8 +1014,25 @@ private fun QwenPawNav(
                 },
                 onOpenDocs = {
                     scanningPair = false
-                    navigator.open(AppRoutes.webPage(io.qwenpaw.node.ui.common.WebLinks.DOCS_CONNECT_URL))
+                    webOverlayUrl = io.qwenpaw.node.ui.common.WebLinks.DOCS_CONNECT_URL
                 },
+            )
+        }
+    }
+
+    // 内置网页同样用覆盖层呈现：未连接时没有导航图，已连接时也无需为文档单开路由。
+    webOverlayUrl?.let { url ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { webOverlayUrl = null },
+            properties = androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+        ) {
+            io.qwenpaw.node.ui.common.WebViewScreen(
+                url = url,
+                onBack = { webOverlayUrl = null },
+                onOpenBrowser = { target -> confirmBrowser(target) },
             )
         }
     }
@@ -1058,7 +1077,7 @@ private fun QwenPawNav(
             scannedPair = appState.scannedPair,
             onConsumeScannedPair = viewModel::consumeScannedPair,
             onOpenScanner = { scanningPair = true },
-            onOpenPair = { navigator.open(AppRoutes.webPage(io.qwenpaw.node.ui.common.WebLinks.PAIR_TOOL_URL)) },
+            onOpenPair = { webOverlayUrl = io.qwenpaw.node.ui.common.WebLinks.PAIR_TOOL_URL },
             onLoadAgentsWithToken = { hosts, token, basic ->
                 viewModel.loadAgentsWithToken(hosts, token, basic)
             },
