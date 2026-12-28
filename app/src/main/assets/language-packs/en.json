@@ -5320,7 +5320,9 @@
     "wizard_scan_pair_link": "Open QwenPaw Node Pair",
     "webview_document_title": "Documentation",
     "webview_invalid_url": "This address cannot be opened inside the app.",
-    "webview_load_failed": "Failed to load the page"
+    "webview_load_failed": "Failed to load the page",
+    "channels_enable_confirm_title": "Enable channel plugin?",
+    "channels_enable_confirm_message": "Enabling starts the plugin runtime for this channel and revalidates its configuration."
   },
   "plurals": {
     "notification_approval_count": {

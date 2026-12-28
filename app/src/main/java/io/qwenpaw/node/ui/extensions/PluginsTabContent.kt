@@ -101,7 +101,14 @@ internal fun PluginsTabContent(
     onInstallUrl: () -> Unit,
     installBusy: Boolean = false,
     serverVersion: String? = null,
+    isRefreshing: Boolean = false,
+    onPullRefresh: () -> Unit = {},
 ) {
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onPullRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     QwenPage(
         modifier = Modifier
             .fillMaxSize()
@@ -161,6 +168,7 @@ internal fun PluginsTabContent(
                 serverVersion = serverVersion,
             )
         }
+    }
     }
 }
 

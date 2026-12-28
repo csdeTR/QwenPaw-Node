@@ -332,7 +332,7 @@ private fun ChannelRowView(
                     strokeWidth = 2.dp,
                 )
             }
-            if (row.needsRepair && !busy) {
+            if (row.showsInlineRepair && !busy) {
                 CompactTextButton(text = repairActionLabel(row), onClick = onRepair)
             }
             Icon(

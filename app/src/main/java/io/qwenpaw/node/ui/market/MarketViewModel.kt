@@ -283,8 +283,16 @@ class MarketViewModel(
 
     /** 已安装段与目录的手动刷新。管理页里改过状态后回到市场用这个。 */
     fun refreshPlugins() {
-        _state.update { it.copy(installedLoaded = false, catalogLoaded = false) }
+        _state.update { it.copy(installedLoaded = false, catalogLoaded = false, metaLoaded = false) }
         ensureLoaded()
+    }
+
+    /** 技能页下拉刷新：来源与分类重新拉取；已搜过则按当前条件重搜。 */
+    fun refreshSkills() {
+        val searched = _state.value.searched
+        _state.update { it.copy(metaLoaded = false) }
+        loadMarketMeta()
+        if (searched) search()
     }
 
     fun setPluginEnabled(pluginId: String, enabled: Boolean) {

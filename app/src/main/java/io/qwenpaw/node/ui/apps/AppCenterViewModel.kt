@@ -108,7 +108,12 @@ class AppCenterViewModel(
 
     fun setTab(tab: AppsTab) {
         _state.update { it.copy(tab = tab) }
-        when (tab) {
+        refreshCurrent()
+    }
+
+    /** 下拉刷新：按当前子页签重拉，忽略已加载守卫。 */
+    fun refreshCurrent() {
+        when (_state.value.tab) {
             AppsTab.INSTALLED -> refresh(force = true)
             AppsTab.OFFICIAL -> loadOfficial(force = true)
             AppsTab.MARKET -> searchMarket(reset = true, force = true)

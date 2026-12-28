@@ -49,6 +49,7 @@ import io.qwenpaw.node.data.channel.isChannelFieldHidden
 import io.qwenpaw.node.ui.chat.OptionDialog
 import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.common.ConsoleHint
+import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.design.QwenActionChip
 import io.qwenpaw.node.ui.design.QwenPage
@@ -83,6 +84,8 @@ fun ChannelConfigScreen(
     onOpenConsole: (() -> Unit)? = null,
 ) {
     var selectingField by remember { mutableStateOf<ChannelField?>(null) }
+    // 启用会拉起插件运行时并可能重建频道，先确认再发请求；安装与修复不弹。
+    var confirmEnable by remember { mutableStateOf(false) }
 
 
     Scaffold(
@@ -236,7 +239,9 @@ fun ChannelConfigScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(
-                                onClick = onRepair,
+                                onClick = {
+                                    if (state.repairAction == "enable") confirmEnable = true else onRepair()
+                                },
                                 enabled = !state.repairing,
                             ) { Text(repairActionLabel(state.repairAction)) }
                         }
@@ -391,6 +396,22 @@ fun ChannelConfigScreen(
                     Text(stringResource(R.string.action_cancel))
                 }
             },
+        )
+    }
+
+    if (confirmEnable) {
+        DestructiveActionDialog(
+            title = stringResource(R.string.channels_enable_confirm_title),
+            message = stringResource(R.string.channels_enable_confirm_message),
+            impacts = emptyList(),
+            confirmLabel = stringResource(R.string.channels_action_enable),
+            undoable = false,
+            confirmDanger = false,
+            onConfirm = {
+                confirmEnable = false
+                onRepair()
+            },
+            onDismiss = { confirmEnable = false },
         )
     }
 }

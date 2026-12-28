@@ -129,6 +129,13 @@ fun ChannelConfigApplyFailedPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Channel config enable 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun ChannelConfigEnablePreview() {
+    Shell { ChannelConfigPreviewBody(channelConfigState().copy(repairAction = "enable")) }
+}
+
+@PreviewTest
 @Preview(name = "Skill config 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
 fun SkillConfigPreview() {

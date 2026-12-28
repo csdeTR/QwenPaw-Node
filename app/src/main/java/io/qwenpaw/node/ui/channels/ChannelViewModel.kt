@@ -47,6 +47,13 @@ data class ChannelRow(
     /** 需要安装/启用/修复时才显示动作按钮。 */
     val needsRepair: Boolean get() = repairAction != null
 
+    /**
+     * 列表行是否渲染行内动作按钮。
+     *
+     * 「启用」要读插件说明并确认影响，统一放配置页；行内只保留安装与修复。
+     */
+    val showsInlineRepair: Boolean get() = needsRepair && repairAction != "enable"
+
     /** 插件没装或运行时缺失：主操作改为安装，配置仍可打开（面板里给安装入口）。 */
     val missingPlugin: Boolean get() = isMissingPlugin(availability, repairAction)
 }

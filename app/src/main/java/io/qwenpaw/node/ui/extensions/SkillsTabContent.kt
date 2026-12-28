@@ -56,10 +56,17 @@ internal fun SkillsTabContent(
     onCancelTask: (String) -> Unit,
     onRetryTask: (String) -> Unit,
     onClearFinished: () -> Unit,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
 ) {
     var detail by remember { mutableStateOf<MarketResultDto?>(null) }
     var sourcesDialog by remember { mutableStateOf(false) }
 
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     QwenPage(
         modifier = Modifier
             .fillMaxSize()
@@ -162,6 +169,7 @@ internal fun SkillsTabContent(
                 }
             }
         }
+    }
     }
 
     detail?.let { result ->

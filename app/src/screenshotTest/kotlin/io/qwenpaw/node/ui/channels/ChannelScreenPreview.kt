@@ -33,6 +33,17 @@ private val previewRows = listOf(
         repairSource = null,
         diagnostic = null,
     ),
+    ChannelRow(
+        key = "telegram",
+        enabled = false,
+        qrAvailable = false,
+        label = "Telegram",
+        availability = "disabled",
+        repairAction = "enable",
+        pluginId = "telegram-plugin",
+        repairSource = null,
+        diagnostic = null,
+    ),
 )
 
 private val previewAcl = AclUiState(

@@ -4607,6 +4607,9 @@ private fun ExtensionsRoute(
         onCancelSkillTask = viewModel.market::cancelSkillTask,
         onRetrySkillTask = viewModel.market::retrySkillTask,
         onClearFinishedSkillTasks = viewModel.market::clearFinishedSkillTasks,
+        onRefreshApps = viewModel.appCenter::refreshCurrent,
+        onRefreshPluginsTab = viewModel.market::refreshPlugins,
+        onRefreshSkills = viewModel.market::refreshSkills,
         installBusy = installLease != null,
     )
 }

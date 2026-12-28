@@ -91,6 +91,18 @@ class ChannelRepairTest {
     }
 
     @Test
+    fun `only install and repair keep an inline action, enable moves to the config page`() {
+        viewModel.refresh()
+        waitUntil { viewModel.state.value.loaded }
+
+        val rows = viewModel.state.value.channels.associateBy { it.key }
+        assertTrue(rows.getValue("dingtalk").showsInlineRepair)
+        assertTrue(rows.getValue("feishu").showsInlineRepair)
+        assertFalse(rows.getValue("telegram").showsInlineRepair)
+        assertEquals("enable", rows.getValue("telegram").repairAction)
+    }
+
+    @Test
     fun `install action calls plugin install with bundled source`() {
         viewModel.refresh()
         waitUntil { viewModel.state.value.loaded }

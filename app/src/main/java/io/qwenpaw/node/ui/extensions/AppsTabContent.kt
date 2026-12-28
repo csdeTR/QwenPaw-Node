@@ -58,7 +58,14 @@ internal fun AppsTabContent(
     onRequestInstall: (PluginMarketEntryDto) -> Unit,
     onRequestUninstall: (String) -> Unit,
     installBusy: Boolean = false,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
 ) {
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     QwenPage(
         modifier = Modifier
             .fillMaxSize()
@@ -109,6 +116,7 @@ internal fun AppsTabContent(
                 installBusy = installBusy,
             )
         }
+    }
     }
 }
 

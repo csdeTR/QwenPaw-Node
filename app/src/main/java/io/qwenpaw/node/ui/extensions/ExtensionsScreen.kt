@@ -118,6 +118,9 @@ fun ExtensionsScreen(
     onCancelSkillTask: (String) -> Unit = {},
     onRetrySkillTask: (String) -> Unit = {},
     onClearFinishedSkillTasks: () -> Unit = {},
+    onRefreshApps: () -> Unit = {},
+    onRefreshPluginsTab: () -> Unit = {},
+    onRefreshSkills: () -> Unit = {},
     installBusy: Boolean = false,
 ) {
     val context = LocalContext.current
@@ -203,6 +206,12 @@ fun ExtensionsScreen(
                     },
                     onRequestUninstall = onRequestUninstallApp,
                     installBusy = installBusy,
+                    isRefreshing = when (appState.tab) {
+                        AppsTab.INSTALLED -> appState.loading
+                        AppsTab.OFFICIAL -> appState.officialLoading
+                        AppsTab.MARKET -> appState.marketLoading
+                    },
+                    onRefresh = onRefreshApps,
                 )
                 ExtensionsTab.PLUGINS -> PluginsTabContent(
                     state = marketState,
@@ -230,6 +239,12 @@ fun ExtensionsScreen(
                     onInstallUrl = { pluginUrlDialog = true },
                     installBusy = installBusy,
                     serverVersion = serverVersion,
+                    isRefreshing = when (marketState.pluginsTab) {
+                        PluginsTab.INSTALLED -> marketState.installedLoading
+                        PluginsTab.OFFICIAL -> marketState.catalogLoading
+                        PluginsTab.MARKET -> marketState.pluginSearching
+                    },
+                    onPullRefresh = onRefreshPluginsTab,
                 )
                 ExtensionsTab.SKILLS -> SkillsTabContent(
                     state = marketState,
@@ -244,6 +259,8 @@ fun ExtensionsScreen(
                     onCancelTask = onCancelSkillTask,
                     onRetryTask = onRetrySkillTask,
                     onClearFinished = onClearFinishedSkillTasks,
+                    isRefreshing = marketState.searching || marketState.metaLoading,
+                    onRefresh = onRefreshSkills,
                 )
             }
         }
