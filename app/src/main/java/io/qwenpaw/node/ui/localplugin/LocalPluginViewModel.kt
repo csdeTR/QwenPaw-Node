@@ -68,6 +68,7 @@ data class InstallProgress(
     val total: Long? = null,
     val error: String? = null,
     val conflict: InstalledPlugin? = null,
+    val conflictCode: String? = null,
 )
 
 /** 安装前的权限确认。用户同意后才真正调用安装器。 */
@@ -371,7 +372,7 @@ class LocalPluginViewModel(
                 }
                 is InstallResult.NeedsConfirmation -> {
                     pendingInstall = pending
-                    _state.update { s -> s.copy(installing = s.installing?.copy(conflict = result.existing)) }
+                    _state.update { s -> s.copy(installing = s.installing?.copy(conflict = result.existing, conflictCode = result.code)) }
                 }
             }
         }

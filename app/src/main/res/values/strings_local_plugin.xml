@@ -42,6 +42,8 @@
     <string name="local_plugin_install_done">插件已安装</string>
     <string name="local_plugin_install_failed">安装失败：%1$s</string>
     <string name="local_plugin_install_conflict">该插件已从其他来源安装。继续会用当前来源的版本替换它。</string>
+    <string name="local_plugin_install_same_version">已安装相同版本，但安装包内容不同。继续会用当前安装包覆盖它。</string>
+    <string name="local_plugin_install_same_version_impact">已安装版本 %1$s，包内容不同</string>
     <string name="local_plugin_install_sha_mismatch">安装包校验失败，文件可能不完整或已被修改。</string>
     <string name="local_plugin_uninstall_confirm">卸载 %1$s？插件页面和应用数据将被删除。</string>
     <string name="local_plugin_disable_confirm">禁用 %1$s？相关入口会从控制台、首页和底栏隐藏。</string>

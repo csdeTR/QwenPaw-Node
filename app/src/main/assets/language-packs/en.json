@@ -5072,6 +5072,8 @@
     "local_plugin_install_done": "Plugin installed",
     "local_plugin_install_failed": "Installation failed: %1$s",
     "local_plugin_install_conflict": "This plugin is installed from another source. Continuing will replace it with the version from the current source.",
+    "local_plugin_install_same_version": "The same version is installed, but the package content differs. Continuing will overwrite it with the current package.",
+    "local_plugin_install_same_version_impact": "Installed version %1$s, package content differs",
     "local_plugin_install_sha_mismatch": "Package checksum failed. The file may be incomplete or modified.",
     "local_plugin_uninstall_confirm": "Uninstall %1$s? Plugin pages and app data will be deleted.",
     "local_plugin_disable_confirm": "Disable %1$s? Its entries will be hidden from Console, Home and the tab bar.",

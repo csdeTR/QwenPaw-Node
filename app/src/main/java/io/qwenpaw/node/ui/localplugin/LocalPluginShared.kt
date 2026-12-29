@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
 import io.qwenpaw.node.R
+import io.qwenpaw.node.localplugin.install.PluginInstaller
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.theme.QwenIcons
 import java.io.File
@@ -139,11 +140,16 @@ internal fun PluginInstallProgressDialog(
 ) {
     val conflict = progress.conflict
     if (conflict != null) {
+        val sameVersion = progress.conflictCode == PluginInstaller.CONFIRM_SAME_VERSION
         DestructiveActionDialog(
-            title = stringResource(R.string.local_plugin_install_conflict),
+            title = stringResource(
+                if (sameVersion) R.string.local_plugin_install_same_version
+                else R.string.local_plugin_install_conflict,
+            ),
             message = conflict.name.ifBlank { conflict.id },
             impacts = listOf(
-                stringResource(R.string.local_plugin_status_update_available, conflict.version),
+                if (sameVersion) stringResource(R.string.local_plugin_install_same_version_impact, conflict.version)
+                else stringResource(R.string.local_plugin_status_update_available, conflict.version),
             ),
             confirmLabel = stringResource(R.string.local_plugin_action_update),
             undoable = false,
