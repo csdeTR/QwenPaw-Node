@@ -87,9 +87,9 @@ The following limitations apply to the current release:
 
 The client supports a UI language picker, and all UI text lives in resource files.
 
-The APK includes Simplified Chinese and English: Chinese is compiled into resources, while English ships as a bundled language pack. Other languages come as language packs downloaded from the repository's `language-packs/` directory or imported from a file under Settings → Interface language; the repository does not publish any packs yet, so import from a file while the download list is empty. Packs match by resource name and fall back to Chinese for missing keys. Format and validation rules are in [docs/language-packs.md](docs/language-packs.md).
+The APK includes Simplified Chinese and English: Chinese is compiled into resources, while English ships as a bundled language pack. Other languages come as language packs downloaded from the repository's `language-packs/` directory or imported from a file under Settings → Interface language; the repository currently publishes a Japanese pack, which appears in the download list. Packs match by resource name and fall back to Chinese for missing keys. Format and validation rules are in [docs/language-packs.md](docs/language-packs.md).
 
-Simplified Chinese is maintained by the author; English is adapted from the upstream web console's official English copy, and community packs for other languages carry no guarantee of consistent terminology.
+Simplified Chinese is maintained by the author; English is adapted from the upstream web console's official English copy, the Japanese pack uses the console's Japanese terminology and fills in Node-specific copy, and community packs for other languages carry no guarantee of consistent terminology.
 
 The picker is under Settings → Interface language. A fresh install also asks for the language on first launch, preselected from the system language.
 

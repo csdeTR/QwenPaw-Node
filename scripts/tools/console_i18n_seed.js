@@ -39,11 +39,11 @@ function argValue(name, fallback) {
 const target = argValue("--target", "en");
 const outFile = argValue("--out", path.join(ROOT, "draft", `console-seed-${target}.json`));
 
-/** 中文词条所在的数据块（文件名前缀随构建哈希变化，用前缀匹配）。 */
-const ZH_CHUNK = /^zh-[A-Za-z0-9_-]+\.js$/;
+/** 中文词条所在的数据块（文件名前缀随构建哈希变化，用前缀匹配；排除 dayjs 的 zh-cn 语言包）。 */
+const ZH_CHUNK = /^zh-(?!cn-)[A-Za-z0-9_-]+\.js$/;
 
 function lxd(command) {
-  return execFileSync("scripts/lxd.sh", ["exec", "qp-test", "--", "bash", "-c", command], {
+  return execFileSync("internal/scripts/lxd.sh", ["exec", "qp-test", "--", "bash", "-c", command], {
     cwd: ROOT,
     maxBuffer: 256 * 1024 * 1024,
   }).toString();

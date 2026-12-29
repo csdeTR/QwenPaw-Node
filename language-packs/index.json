@@ -1,4 +1,14 @@
 {
   "format": 1,
-  "packs": []
+  "packs": [
+    {
+      "tag": "ja",
+      "nativeName": "日本語",
+      "version": "1",
+      "file": "ja.json",
+      "sha256": "070d30f4d5d912751c8ef2a233a75e2a6f47310bbf037db42b4f1c970089def8",
+      "sizeBytes": 456164,
+      "minAppVersionCode": 36
+    }
+  ]
 }
