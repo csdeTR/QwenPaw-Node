@@ -15,6 +15,20 @@
       "size": 4129,
       "category": "预览",
       "tags": ["plantuml", "diagram"]
+    },
+    {
+      "id": "io.qwenpaw.selftest",
+      "name": "插件功能自测",
+      "description": "逐项自测端内插件体系能力：页面呈现、本地存储、剪贴板、宿主交互、网络代理、桥接数据、WS 中继、聊天载荷与主题上下文，并输出通过、失败、受限结论报告。",
+      "version": "1.0.0",
+      "minAppVersion": "1.1.0",
+      "author": "QwenPaw Node",
+      "icon": "https://raw.githubusercontent.com/csdeTR/QwenPaw-Node-SelfTest/master/icon.svg",
+      "url": "https://raw.githubusercontent.com/csdeTR/QwenPaw-Node-SelfTest/master/packages/io.qwenpaw.selftest-1.0.0.zip",
+      "sha256": "b62d105c6afb2c133c5578899defe330bc2b3720591f9502f4b717b7f5c0a47f",
+      "size": 11307,
+      "category": "工具",
+      "tags": ["selftest", "diagnostics"]
     }
   ]
 }
