@@ -1,6 +1,7 @@
 package io.qwenpaw.node.ui.channels
 
 import io.qwenpaw.node.R
+import io.qwenpaw.node.data.channel.CONSOLE_CHANNEL_KEY
 import io.qwenpaw.node.data.channel.ChannelCapability
 import io.qwenpaw.node.data.channel.channelCapability
 import io.qwenpaw.node.data.channel.isMissingPlugin
@@ -168,7 +169,7 @@ class ChannelViewModel(
         channels: Map<String, JsonObject>,
         schemas: Map<String, JsonObject>,
     ): List<ChannelRow> {
-        val rows = channels.map { (key, obj) ->
+        val rows = channels.filterKeys { it != CONSOLE_CHANNEL_KEY }.map { (key, obj) ->
             val capability: ChannelCapability = channelCapability(schemas[key])
             ChannelRow(
                 key = key,

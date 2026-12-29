@@ -12,17 +12,6 @@ import io.qwenpaw.node.ui.theme.ThemeMode
 
 private val previewRows = listOf(
     ChannelRow(
-        key = "console",
-        enabled = true,
-        qrAvailable = false,
-        label = "控制台",
-        availability = "running",
-        repairAction = null,
-        pluginId = "console",
-        repairSource = null,
-        diagnostic = null,
-    ),
-    ChannelRow(
         key = "qwr",
         enabled = false,
         qrAvailable = false,
@@ -42,6 +31,17 @@ private val previewRows = listOf(
         repairAction = "enable",
         pluginId = "telegram-plugin",
         repairSource = null,
+        diagnostic = null,
+    ),
+    ChannelRow(
+        key = "slack",
+        enabled = false,
+        qrAvailable = false,
+        label = "Slack",
+        availability = "missing_code",
+        repairAction = "install",
+        pluginId = "slack",
+        repairSource = "bundled:slack",
         diagnostic = null,
     ),
 )
@@ -82,8 +82,8 @@ fun ChannelScreenPreview() {
 fun ChannelDetailScreenPreview() {
     QwenPawTheme(mode = ThemeMode.LIGHT) {
         ChannelDetailScreen(
-            title = "控制台",
-            row = previewRows.first(),
+            title = "Telegram",
+            row = previewRows.first { it.key == "telegram" },
             pending = 1,
             aclCount = 2,
             onBack = {},

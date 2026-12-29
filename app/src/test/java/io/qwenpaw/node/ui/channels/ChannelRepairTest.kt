@@ -86,8 +86,8 @@ class ChannelRepairTest {
         waitUntil { viewModel.state.value.loaded }
 
         val keys = viewModel.state.value.channels.map { it.key }
-        assertEquals(listOf("wechat", "console", "dingtalk", "feishu", "telegram"), keys)
-        assertEquals("install", viewModel.state.value.channels[2].repairAction)
+        assertEquals(listOf("wechat", "dingtalk", "feishu", "telegram"), keys)
+        assertEquals("install", viewModel.state.value.channels[1].repairAction)
     }
 
     @Test
