@@ -2369,6 +2369,15 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
 | `update` | 2.3.1 起：`{installed_version, version, source}`，有新版本时出现，见第 41 节 |
 | `diagnostic` | 2.3.1 起：插件诊断信息 |
 
+**`schemas` 的元数据边界（2.3.1.post1 实测）：** 每行只提供字段级 9 个键
+`name/label/type/options/json_type/help/placeholder/required/default`（后三键主要出现在插件频道；
+`label/help/placeholder` 可为 `{zh-CN,en-US,…}` 多语言对象），以及频道级
+`form_kind/config_schema/doc_url`。**不提供**分组（消息呈现、高级设置）、提示条文案、
+逐频道文档锚点与枚举选项——Web 控制台自身按频道硬编码这些内容，`doc_url` 是所有频道
+共用的无锚点地址。客户端因此保留一层声明式目录用于对齐控制台；未登记目录的插件频道按
+`config_fields` 兜底渲染，公共分组仍会显示。`availability` 另有 `validation_pending` 与
+`disabled`；`repair.action` 取值 `install/enable/repair`，只有 `repair` 表示需要修复。
+
 **2.3.0 起内置频道也是插件**：qp-test 初始所有频道 `availability=missing_code`、
 `qrcode_available=false`。硬编码「微信/企业微信/钉钉/飞书/QQ 可扫码」在 2.3.0 上会全部失效。
 客户端的判定顺序是：`schemas` 里有 `qrcode_available` 就按它；没有（2.2.2）才回落到上述五频道名单。
