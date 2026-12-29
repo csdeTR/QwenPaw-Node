@@ -23,7 +23,6 @@ import io.qwenpaw.node.R
 import io.qwenpaw.node.data.channel.ChannelField
 import io.qwenpaw.node.data.channel.ChannelFormAlert
 import io.qwenpaw.node.data.channel.ChannelFormAlertLevel
-import io.qwenpaw.node.data.channel.ChannelFormControl
 import io.qwenpaw.node.data.channel.ChannelFormFieldSpec
 import io.qwenpaw.node.data.channel.ChannelFormGroupSpec
 import io.qwenpaw.node.data.channel.ChannelFieldType
@@ -127,7 +126,6 @@ internal fun ChannelFormGroupCard(
     onSetSecret: (String, String) -> Unit,
     onClearSecret: (String) -> Unit,
     onCancelSecret: (String) -> Unit,
-    onPickSelect: (ChannelField, List<String>) -> Unit,
 ) {
     val visible = group.fields.mapNotNull { spec ->
         if (spec.visibleWhen?.invoke(state.values) == false) return@mapNotNull null
@@ -170,7 +168,6 @@ internal fun ChannelFormGroupCard(
                         onSetSecret = onSetSecret,
                         onClearSecret = onClearSecret,
                         onCancelSecret = onCancelSecret,
-                        onPickSelect = onPickSelect,
                     )
                 }
             }
@@ -204,9 +201,7 @@ internal fun ChannelFormFieldRow(
     onSetSecret: (String, String) -> Unit,
     onClearSecret: (String) -> Unit,
     onCancelSecret: (String) -> Unit,
-    onPickSelect: (ChannelField, List<String>) -> Unit,
 ) {
-    val options = if (spec.control == ChannelFormControl.SELECT) spec.options else field.options
     FieldRow(
         field = field,
         state = state,
@@ -216,7 +211,6 @@ internal fun ChannelFormFieldRow(
         onSetSecret = onSetSecret,
         onClearSecret = onClearSecret,
         onCancelSecret = onCancelSecret,
-        onPickSelect = { onPickSelect(field, options) },
         spec = spec,
     )
 }

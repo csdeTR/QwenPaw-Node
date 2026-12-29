@@ -43,6 +43,7 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -310,6 +311,53 @@ fun QwenSearchField(
 }
 
 data class QwenDropdownOption(val key: String?, val label: String)
+
+/** 表单内联下拉：只读描边框 + 锚定菜单，与其它字段的 OutlinedTextField 同高。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QwenSelectField(
+    label: String,
+    value: String,
+    options: List<QwenDropdownOption>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    enabled: Boolean = true,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { if (enabled) expanded = it },
+        modifier = modifier,
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            enabled = enabled,
+            label = { Text(label) },
+            placeholder = placeholder?.let { { Text(it) } },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label) },
+                    onClick = {
+                        onSelect(option.key.orEmpty())
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
 
 /** 与 QwenSearchField 同高的紧凑下拉，用于分类、类型等单选筛选。 */
 @OptIn(ExperimentalMaterial3Api::class)

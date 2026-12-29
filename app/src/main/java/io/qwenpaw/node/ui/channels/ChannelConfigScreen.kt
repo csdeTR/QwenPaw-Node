@@ -1,7 +1,6 @@
 package io.qwenpaw.node.ui.channels
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,14 +50,14 @@ import io.qwenpaw.node.data.channel.ChannelFormGroupSpec
 import io.qwenpaw.node.data.channel.channelAvailabilityRes
 import io.qwenpaw.node.data.channel.channelOptionLabelRes
 import io.qwenpaw.node.data.channel.isChannelFieldHidden
-import io.qwenpaw.node.ui.chat.OptionDialog
-import io.qwenpaw.node.ui.chat.OptionItem
 import io.qwenpaw.node.ui.common.ChoiceDialog
 import io.qwenpaw.node.ui.common.ConsoleHint
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.common.pageContentInsets
 import io.qwenpaw.node.ui.design.QwenActionChip
+import io.qwenpaw.node.ui.design.QwenDropdownOption
 import io.qwenpaw.node.ui.design.QwenPage
+import io.qwenpaw.node.ui.design.QwenSelectField
 import io.qwenpaw.node.ui.design.QwenTopBar
 import io.qwenpaw.node.ui.i18n.Texts
 import io.qwenpaw.node.ui.theme.QwenIcons
@@ -91,7 +90,6 @@ fun ChannelConfigScreen(
     onOpenConsole: (() -> Unit)? = null,
     onOpenUrl: (String) -> Unit = {},
 ) {
-    var selectingField by remember { mutableStateOf<Pair<ChannelField, List<String>>?>(null) }
     // 启用会拉起插件运行时并可能重建频道，先确认再发请求；安装与修复不弹。
     var confirmEnable by remember { mutableStateOf(false) }
     var showUnsaved by remember { mutableStateOf(false) }
@@ -352,7 +350,6 @@ fun ChannelConfigScreen(
                             onSetSecret = onSetSecret,
                             onClearSecret = onClearSecret,
                             onCancelSecret = onCancelSecret,
-                            onPickSelect = {},
                         )
                     }
 
@@ -392,9 +389,6 @@ fun ChannelConfigScreen(
                                     onSetSecret = onSetSecret,
                                     onClearSecret = onClearSecret,
                                     onCancelSecret = onCancelSecret,
-                                    onPickSelect = { picked, options ->
-                                        selectingField = picked to options
-                                    },
                                 )
                             }
                         }
@@ -429,7 +423,6 @@ fun ChannelConfigScreen(
                             onSetSecret = onSetSecret,
                             onClearSecret = onClearSecret,
                             onCancelSecret = onCancelSecret,
-                            onPickSelect = { picked, options -> selectingField = picked to options },
                         )
                     }
 
@@ -448,7 +441,6 @@ fun ChannelConfigScreen(
                                     onSetSecret = onSetSecret,
                                     onClearSecret = onClearSecret,
                                     onCancelSecret = onCancelSecret,
-                                    onPickSelect = { selectingField = field to field.options },
                                 )
                             }
                         }
@@ -470,9 +462,6 @@ fun ChannelConfigScreen(
                                 onSetSecret = onSetSecret,
                                 onClearSecret = onClearSecret,
                                 onCancelSecret = onCancelSecret,
-                                onPickSelect = { picked, options ->
-                                    selectingField = picked to options
-                                },
                             )
                         }
 
@@ -504,23 +493,6 @@ fun ChannelConfigScreen(
             hint = formSpec?.qr?.let { stringResource(it.hintRes) },
             onRetry = onRetryQr,
             onClose = onCloseQr,
-        )
-    }
-
-    selectingField?.let { (field, options) ->
-        OptionDialog(
-            title = fieldLabel(field),
-            items = options.map { option ->
-                OptionItem(
-                    key = option,
-                    label = fieldOptionLabel(field, option),
-                )
-            },
-            onPick = { option ->
-                onSetText(field.name, option)
-                selectingField = null
-            },
-            onDismiss = { selectingField = null },
         )
     }
 
@@ -732,7 +704,6 @@ internal fun FieldRow(
     onSetSecret: (String, String) -> Unit,
     onClearSecret: (String) -> Unit,
     onCancelSecret: (String) -> Unit,
-    onPickSelect: () -> Unit,
     spec: io.qwenpaw.node.data.channel.ChannelFormFieldSpec? = null,
 ) {
     val helpText: @Composable () -> Unit = {
@@ -793,25 +764,18 @@ internal fun FieldRow(
                 options = spec.options,
             )
             Column {
-                Box {
-                    OutlinedTextField(
-                        value = fieldOptionLabel(
-                            shown,
-                            state.values.text[shown.name].orEmpty().ifBlank { spec.defaultValue },
-                        ),
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(fieldLabel(shown)) },
-                        placeholder = fieldPlaceholder(shown)?.let { { Text(it) } },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .clip(RoundedCornerShape(4.dp))
-                            .clickable(onClick = onPickSelect),
-                    )
-                }
+                QwenSelectField(
+                    label = fieldLabel(shown),
+                    value = fieldOptionLabel(
+                        shown,
+                        state.values.text[shown.name].orEmpty().ifBlank { spec.defaultValue },
+                    ),
+                    options = shown.options.map { option ->
+                        QwenDropdownOption(option, fieldOptionLabel(shown, option))
+                    },
+                    onSelect = { onSetText(field.name, it) },
+                    placeholder = fieldPlaceholder(shown),
+                )
                 helpText()
             }
         }
@@ -843,26 +807,18 @@ internal fun FieldRow(
             }
 
             ChannelFieldType.SELECT -> Column {
-                Box {
-                    OutlinedTextField(
-                        value = fieldOptionLabel(
-                            field,
-                            state.values.text[field.name].orEmpty().ifBlank { spec?.defaultValue.orEmpty() },
-                        ),
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(fieldLabel(field)) },
-                        placeholder = fieldPlaceholder(field)?.let { { Text(it) } },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    // readOnly 文本框自身会消费点击，用透明层承接并打开选择器。
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .clip(RoundedCornerShape(4.dp))
-                            .clickable(onClick = onPickSelect),
-                    )
-                }
+                QwenSelectField(
+                    label = fieldLabel(field),
+                    value = fieldOptionLabel(
+                        field,
+                        state.values.text[field.name].orEmpty().ifBlank { spec?.defaultValue.orEmpty() },
+                    ),
+                    options = field.options.map { option ->
+                        QwenDropdownOption(option, fieldOptionLabel(field, option))
+                    },
+                    onSelect = { onSetText(field.name, it) },
+                    placeholder = fieldPlaceholder(field),
+                )
                 helpText()
             }
 
