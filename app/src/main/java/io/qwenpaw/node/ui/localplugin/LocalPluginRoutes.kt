@@ -61,8 +61,7 @@ fun LocalPluginManageRoute(
         onDismissInstall = viewModel::dismissInstall,
         onDismissNotice = viewModel::dismissNotice,
         onDismissError = viewModel::dismissError,
-        onUploadData = viewModel::uploadPluginData,
-        onDownloadData = viewModel::downloadPluginData,
+        onSetDefaultPage = viewModel::setDefaultPage,
     )
     // onOpenTabBarSettings 由宿主在需要「添加到我的底栏」流程时接入，这里仅透传占位。
 }

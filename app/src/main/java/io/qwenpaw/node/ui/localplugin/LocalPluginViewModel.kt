@@ -4,8 +4,6 @@ import android.content.Context
 import android.net.Uri
 import io.qwenpaw.node.BuildConfig
 import io.qwenpaw.node.R
-import io.qwenpaw.node.data.remote.Connection
-import io.qwenpaw.node.data.remote.QwenPawApi
 import io.qwenpaw.node.localplugin.index.IndexFetchResult
 import io.qwenpaw.node.localplugin.index.PluginIndexClient
 import io.qwenpaw.node.localplugin.index.PluginIndexEntry
@@ -98,8 +96,8 @@ data class LocalPluginUiState(
  * 安装器返回 NeedsConfirmation 时缓存同一份 bytes，用户确认后以 isUpdate=true 重试，
  * 不再重复下载。
  *
- * 不持有 payload（管理页用不到）；Bridge 数据上传 / 恢复依赖 QwenPawApi 的连接信息，
- * 当前构造不注入，暂以提示「只能保存在本机」占位，待主流程接线后再落地。
+ * 不持有 payload（管理页用不到）；Bridge 数据由插件页通过 `QwenPawPlugin.bridge`
+ * 自行读写，管理页只展示本地数据体积。
  */
 class LocalPluginViewModel(
     private val context: Context,
@@ -109,8 +107,6 @@ class LocalPluginViewModel(
     private val installer: PluginInstaller,
     private val indexClient: PluginIndexClient,
     private val dataStore: PluginDataStore,
-    private val connection: () -> Connection? = { null },
-    private val api: QwenPawApi? = null,
     private val zipSource: ZipSource = ZipSource(context),
     private val client: OkHttpClient = newPluginHttpClient(),
 ) : ScopedComponent {
@@ -436,76 +432,10 @@ class LocalPluginViewModel(
         _state.update { it.copy(dataSizes = sizes) }
     }
 
-    // ---------- 插件数据（Bridge 待接入） ----------
-
-    fun uploadPluginData(pluginId: String, scopeName: String) {
-        val api = api
-        val conn = connection()
-        if (api == null || conn == null) {
-            _state.update { it.copy(notice = context.getString(R.string.local_plugin_data_bridge_unavailable)) }
-            return
-        }
-        scope.launch {
-            val result = runCatching {
-                val bytes = withContext(Dispatchers.IO) { dataStore.exportJson(pluginId).toByteArray() }
-                withContext(Dispatchers.IO) { api.uploadBridgePluginData(conn, pluginId, scopeName, bytes) }
-            }
-            _state.update {
-                it.copy(
-                    notice = if (result.isSuccess) {
-                        context.getString(R.string.local_plugin_data_upload_done)
-                    } else {
-                        null
-                    },
-                    error = result.exceptionOrNull()?.message
-                        ?: if (result.isSuccess) null else context.getString(R.string.local_plugin_data_bridge_unavailable),
-                )
-            }
-        }
-    }
-
-    fun downloadPluginData(pluginId: String, scopeName: String) {
-        val api = api
-        val conn = connection()
-        if (api == null || conn == null) {
-            _state.update { it.copy(notice = context.getString(R.string.local_plugin_data_bridge_unavailable)) }
-            return
-        }
-        scope.launch {
-            val result = runCatching {
-                val request = api.bridgePluginDataRequest(conn, pluginId, scopeName)
-                withContext(Dispatchers.IO) {
-                    client.newCall(request).execute().use { response ->
-                        if (response.code == 404) return@use null
-                        if (!response.isSuccessful) error("HTTP ${response.code}")
-                        response.body?.bytes() ?: error("empty body")
-                    }
-                }
-            }
-            val bytes = result.getOrNull()
-            if (bytes == null) {
-                _state.update {
-                    it.copy(
-                        notice = null,
-                        error = if (result.isSuccess) {
-                            context.getString(R.string.local_plugin_data_bridge_empty)
-                        } else {
-                            result.exceptionOrNull()?.message
-                        },
-                    )
-                }
-                return@launch
-            }
-            val imported = withContext(Dispatchers.IO) {
-                dataStore.importJson(pluginId, bytes.toString(Charsets.UTF_8))
-            }
-            refreshDataSizes()
-            _state.update {
-                it.copy(
-                    notice = if (imported) context.getString(R.string.local_plugin_data_download_done) else null,
-                    error = if (imported) null else context.getString(R.string.local_plugin_data_invalid),
-                )
-            }
+    /** 记录详情弹窗里选定的默认页面；空串表示清除。 */
+    fun setDefaultPage(pluginId: String, pageId: String) {
+        if (!store.setDefaultPage(pluginId, pageId)) {
+            _state.update { it.copy(error = context.getString(R.string.local_plugin_error_default_page)) }
         }
     }
 

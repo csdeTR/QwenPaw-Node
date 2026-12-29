@@ -77,15 +77,15 @@ fun LocalPluginManageScreen(
     onDismissInstall: () -> Unit,
     onDismissNotice: () -> Unit,
     onDismissError: () -> Unit,
-    onUploadData: (String, String) -> Unit = { _, _ -> },
-    onDownloadData: (String, String) -> Unit = { _, _ -> },
+    onSetDefaultPage: (String, String) -> Unit,
 ) {
     val zipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) onInstallZip(uri)
     }
 
     var urlDialog by remember { mutableStateOf(false) }
-    var detailsTarget by remember { mutableStateOf<InstalledPlugin?>(null) }
+    var detailsTargetId by remember { mutableStateOf<String?>(null) }
+    var pagePickerPluginId by remember { mutableStateOf<String?>(null) }
     var uninstallTarget by remember { mutableStateOf<InstalledPlugin?>(null) }
     var disableTarget by remember { mutableStateOf<InstalledPlugin?>(null) }
 
@@ -155,15 +155,30 @@ fun LocalPluginManageScreen(
                 QwenGroupCard {
                     state.installed.forEachIndexed { index, plugin ->
                         val update = bestUpdateFor(state, plugin.id)
+                        val pages = distinctPluginPages(pagesFor(plugin.id))
                         InstalledPluginItem(
                             plugin = plugin,
                             sourceLabel = sourceLabelOf(state, plugin.sourceId),
                             updateVersion = update?.second?.version,
+                            canOpen = pages.isNotEmpty(),
+                            onOpen = {
+                                val target = resolveDefaultPluginPage(pages, plugin.defaultPageId)
+                                if (target != null) {
+                                    onOpenPluginPage(plugin.id, target.pageId)
+                                } else {
+                                    pagePickerPluginId = plugin.id
+                                }
+                            },
+                            onOpenLongPress = if (pages.size > 1) {
+                                { pagePickerPluginId = plugin.id }
+                            } else {
+                                null
+                            },
                             onToggleEnabled = { checked ->
                                 if (checked) onSetEnabled(plugin.id, true) else disableTarget = plugin
                             },
                             onUpdate = { update?.let { onInstallIndex(it.first, it.second) } },
-                            onDetails = { detailsTarget = plugin },
+                            onDetails = { detailsTargetId = plugin.id },
                             onUninstall = { uninstallTarget = plugin },
                         )
                         if (index != state.installed.lastIndex) QwenDividerFill()
@@ -201,23 +216,43 @@ fun LocalPluginManageScreen(
         )
     }
 
+    val detailsTarget = detailsTargetId?.let { id -> state.installed.firstOrNull { it.id == id } }
     detailsTarget?.let { plugin ->
+        val pages = distinctPluginPages(pagesFor(plugin.id))
         PluginDetailsDialog(
             plugin = plugin,
             sourceLabel = sourceLabelOf(state, plugin.sourceId),
             dataSize = state.dataSizes[plugin.id] ?: 0L,
-            pages = pagesFor(plugin.id),
-            onUploadData = { onUploadData(plugin.id, "global") },
-            onDownloadData = { onDownloadData(plugin.id, "global") },
+            pages = pages,
+            defaultPageId = plugin.defaultPageId,
+            onSetDefaultPage = { pageId -> onSetDefaultPage(plugin.id, pageId) },
             onOpenPage = { ref ->
-                detailsTarget = null
+                detailsTargetId = null
                 onOpenPluginPage(ref.pluginId, ref.pageId)
             },
             onUninstall = {
-                detailsTarget = null
+                detailsTargetId = null
                 uninstallTarget = plugin
             },
-            onDismiss = { detailsTarget = null },
+            onDismiss = { detailsTargetId = null },
+        )
+    }
+
+    val pagePickerPages = pagePickerPluginId
+        ?.let { id -> distinctPluginPages(pagesFor(id)) }
+        .orEmpty()
+    if (pagePickerPages.isNotEmpty()) {
+        PluginPagePickerDialog(
+            pages = pagePickerPages,
+            defaultPageId = state.installed
+                .firstOrNull { it.id == pagePickerPluginId }
+                ?.defaultPageId
+                .orEmpty(),
+            onPick = { ref ->
+                pagePickerPluginId = null
+                onOpenPluginPage(ref.pluginId, ref.pageId)
+            },
+            onDismiss = { pagePickerPluginId = null },
         )
     }
 
@@ -263,6 +298,9 @@ private fun InstalledPluginItem(
     plugin: InstalledPlugin,
     sourceLabel: String,
     updateVersion: String?,
+    canOpen: Boolean,
+    onOpen: () -> Unit,
+    onOpenLongPress: (() -> Unit)?,
     onToggleEnabled: (Boolean) -> Unit,
     onUpdate: () -> Unit,
     onDetails: () -> Unit,
@@ -297,8 +335,11 @@ private fun InstalledPluginItem(
             Switch(checked = plugin.enabled, onCheckedChange = onToggleEnabled)
         }
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (updateVersion != null) {
+        if (updateVersion != null) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 QwenActionChip(
                     text = stringResource(R.string.local_plugin_action_update),
                     onClick = onUpdate,
@@ -309,7 +350,20 @@ private fun InstalledPluginItem(
                     color = MaterialTheme.colorScheme.secondary,
                 )
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(6.dp))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (canOpen) {
+                QwenActionChip(
+                    text = stringResource(R.string.local_plugin_action_open),
+                    onClick = onOpen,
+                    onLongClick = onOpenLongPress,
+                )
+            }
             QwenActionChip(
                 text = stringResource(R.string.local_plugin_action_details),
                 onClick = onDetails,
@@ -325,13 +379,13 @@ private fun InstalledPluginItem(
 
 /** 详情弹窗：来源、权限、数据体积与可打开的页面入口。 */
 @Composable
-private fun PluginDetailsDialog(
+internal fun PluginDetailsDialog(
     plugin: InstalledPlugin,
     sourceLabel: String,
     dataSize: Long,
     pages: List<PluginPageRef>,
-    onUploadData: () -> Unit,
-    onDownloadData: () -> Unit,
+    defaultPageId: String,
+    onSetDefaultPage: (String) -> Unit,
     onOpenPage: (PluginPageRef) -> Unit,
     onUninstall: () -> Unit,
     onDismiss: () -> Unit,
@@ -349,16 +403,6 @@ private fun PluginDetailsDialog(
                     DetailLine(stringResource(R.string.local_plugin_detail_source), sourceLabel)
                 }
                 DetailLine(stringResource(R.string.local_plugin_detail_data), formatBytes(dataSize))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QwenActionChip(
-                        text = stringResource(R.string.local_plugin_data_upload),
-                        onClick = onUploadData,
-                    )
-                    QwenActionChip(
-                        text = stringResource(R.string.local_plugin_data_download),
-                        onClick = onDownloadData,
-                    )
-                }
                 if (plugin.grantedPermissions.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -385,11 +429,11 @@ private fun PluginDetailsDialog(
                 if (pages.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = stringResource(R.string.local_plugin_action_open),
+                        text = stringResource(R.string.local_plugin_detail_pages),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    pages.distinctBy { it.pageId }.forEach { ref ->
+                    pages.forEach { ref ->
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -400,6 +444,20 @@ private fun PluginDetailsDialog(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
+                            if (pages.size > 1) {
+                                if (ref.pageId == defaultPageId) {
+                                    Text(
+                                        text = stringResource(R.string.local_plugin_status_default),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                    )
+                                } else {
+                                    QwenTextAction(
+                                        label = stringResource(R.string.local_plugin_action_set_default),
+                                        onClick = { onSetDefaultPage(ref.pageId) },
+                                    )
+                                }
+                            }
                             QwenTextAction(label = stringResource(R.string.local_plugin_action_open), onClick = { onOpenPage(ref) })
                         }
                     }

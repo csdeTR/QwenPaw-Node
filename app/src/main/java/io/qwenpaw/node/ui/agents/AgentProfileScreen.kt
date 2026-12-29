@@ -2,7 +2,6 @@ package io.qwenpaw.node.ui.agents
 
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -234,7 +233,7 @@ fun AgentProfileScreen(
         }
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val kind = pendingKind
         pendingKind = null
         if (uri == null || kind == null) return@rememberLauncherForActivityResult
@@ -304,7 +303,7 @@ fun AgentProfileScreen(
     }
 
     val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
+        ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -346,7 +345,7 @@ fun AgentProfileScreen(
                 removeLabel = stringResource(R.string.agent_profile_restore),
                 onPick = {
                     pendingKind = AgentPresentationStore.Kind.AVATAR
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    picker.launch("image/*")
                 },
                 onRemove = {
                     presentationStore.clearImage(instanceId, agent.id, AgentPresentationStore.Kind.AVATAR)
@@ -369,7 +368,7 @@ fun AgentProfileScreen(
                 onAdjust = { openAdjust(AgentPresentationStore.Kind.LIGHT_BACKGROUND) },
                 onPick = {
                     pendingKind = AgentPresentationStore.Kind.LIGHT_BACKGROUND
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    picker.launch("image/*")
                 },
                 onRemove = {
                     presentationStore.clearImage(instanceId, agent.id, AgentPresentationStore.Kind.LIGHT_BACKGROUND)
@@ -384,7 +383,7 @@ fun AgentProfileScreen(
                 onAdjust = { openAdjust(AgentPresentationStore.Kind.DARK_BACKGROUND) },
                 onPick = {
                     pendingKind = AgentPresentationStore.Kind.DARK_BACKGROUND
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    picker.launch("image/*")
                 },
                 onRemove = {
                     presentationStore.clearImage(instanceId, agent.id, AgentPresentationStore.Kind.DARK_BACKGROUND)
@@ -446,7 +445,7 @@ fun AgentProfileScreen(
                     QwenListRow(
                         title = stringResource(R.string.agent_local_data_import),
                         subtitle = stringResource(R.string.agent_local_data_import_hint),
-                        onClick = { importLauncher.launch(arrayOf("application/zip")) },
+                        onClick = { importLauncher.launch("application/zip") },
                     ) {
                         Icon(
                             imageVector = QwenIcons.chevronRight,

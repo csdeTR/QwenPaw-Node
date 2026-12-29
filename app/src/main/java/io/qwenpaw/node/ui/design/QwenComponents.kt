@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -769,7 +770,13 @@ fun QwenActionChip(
     modifier: Modifier = Modifier,
     danger: Boolean = false,
     enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
 ) {
+    val interaction = if (onLongClick != null) {
+        Modifier.combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick)
+    } else {
+        Modifier.clickable(enabled = enabled, onClick = onClick)
+    }
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
@@ -780,7 +787,7 @@ fun QwenActionChip(
                     else -> MaterialTheme.colorScheme.secondaryContainer
                 },
             )
-            .clickable(enabled = enabled, onClick = onClick)
+            .then(interaction)
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Text(

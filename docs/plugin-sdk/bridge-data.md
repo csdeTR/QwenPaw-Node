@@ -1,6 +1,8 @@
 # Bridge 数据
 
-QwenPaw Node Bridge 1.1.0 起提供 `plugin_data` 能力，用于让端内插件把自己的导入/导出数据保存到 QwenPaw 所在机器。插件通过 `QwenPawPlugin.bridge` 调用，不直接拼接 HTTP。
+QwenPaw Node Bridge 1.1.0 起提供 `plugin_data` 能力，用于让端内插件把任意字节数据保存到 QwenPaw 所在机器。它可以作为插件的远端备份（例如 VNC 连接信息）、内容保存（例如 Mermaid 渲染源码）或云盘；插件通过 `QwenPawPlugin.bridge` 调用，不直接拼接 HTTP。
+
+数据按插件 id 隔离，每个插件只能读写自己的条目；Bridge 设置页的「数据存储」按类型与插件筛选，可查看和删除。QwenPaw Node 的插件详情不提供单独的备份与恢复入口。
 
 ## 端点
 

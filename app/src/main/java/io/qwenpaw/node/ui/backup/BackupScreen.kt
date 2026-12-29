@@ -164,7 +164,7 @@ fun BackupScreen(
         }
     }
     val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
+        ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -221,9 +221,7 @@ fun BackupScreen(
                         enabled = state.import is ImportState.Idle ||
                             state.import is ImportState.Done,
                         onClick = {
-                            importLauncher.launch(
-                                arrayOf("application/zip", "application/octet-stream"),
-                            )
+                            importLauncher.launch("application/zip")
                         },
                     )
                     IconCircle(

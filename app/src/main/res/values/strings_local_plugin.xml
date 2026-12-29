@@ -22,6 +22,7 @@
     <string name="local_plugin_action_update">更新</string>
     <string name="local_plugin_action_uninstall">卸载</string>
     <string name="local_plugin_action_open">打开</string>
+    <string name="local_plugin_action_set_default">设为默认</string>
     <string name="local_plugin_action_details">详情</string>
     <string name="local_plugin_action_add_tab">添加到我的底栏</string>
     <string name="local_plugin_action_retry">重试</string>
@@ -30,6 +31,7 @@
     <string name="local_plugin_status_enabled">已启用</string>
     <string name="local_plugin_status_disabled">已禁用</string>
     <string name="local_plugin_status_installed">已安装</string>
+    <string name="local_plugin_status_default">默认页面</string>
     <string name="local_plugin_status_update_available">有新版本 %1$s</string>
     <string name="local_plugin_status_dev">开发模式</string>
     <string name="local_plugin_source_official">官方</string>
@@ -52,7 +54,7 @@
     <string name="local_plugin_permission_storage">保存插件自己的数据</string>
     <string name="local_plugin_permission_network">访问网络</string>
     <string name="local_plugin_permission_clipboard">读取和写入剪贴板</string>
-    <string name="local_plugin_permission_qwenpaw_api">访问当前 QwenPaw 服务端的数据</string>
+    <string name="local_plugin_permission_qwenpaw_api">通过 Bridge 读写本插件的数据</string>
     <string name="local_plugin_permission_unknown">未知权限：%1$s</string>
 
     <string name="local_plugin_dev_mode">开发者模式</string>
@@ -63,18 +65,13 @@
     <string name="local_plugin_log_empty">暂无日志。</string>
 
     <string name="local_plugin_data_size">本地数据：%1$s</string>
-    <string name="local_plugin_data_upload">上传到 Bridge</string>
-    <string name="local_plugin_data_download">从 Bridge 恢复</string>
     <string name="local_plugin_data_clear">清除本地数据</string>
-    <string name="local_plugin_data_bridge_unavailable">配套插件未提供数据能力，当前只能保存在本机。</string>
-    <string name="local_plugin_data_upload_done">已上传到 Bridge</string>
-    <string name="local_plugin_data_download_done">已从 Bridge 恢复</string>
-    <string name="local_plugin_data_bridge_empty">Bridge 上没有该插件的数据</string>
-    <string name="local_plugin_data_invalid">Bridge 数据不是合法的插件数据</string>
 
     <string name="local_plugin_detail_version">版本</string>
     <string name="local_plugin_detail_source">来源</string>
-    <string name="local_plugin_detail_data">数据</string>
+    <string name="local_plugin_detail_data">本地数据</string>
+    <string name="local_plugin_detail_pages">页面</string>
+    <string name="local_plugin_page_picker_title">选择要打开的页面</string>
     <string name="local_plugin_source_local">本地</string>
     <string name="local_plugin_error_read">读取失败</string>
     <string name="local_plugin_error_download">下载失败</string>
@@ -83,6 +80,7 @@
     <string name="local_plugin_error_zip_too_large">安装包超过 20MB</string>
     <string name="local_plugin_error_toggle">无法更新插件状态</string>
     <string name="local_plugin_error_uninstall">无法卸载插件</string>
+    <string name="local_plugin_error_default_page">无法保存默认页面</string>
     <string name="local_plugin_page_placeholder">插件页面</string>
 
     <string name="local_plugin_page_missing">插件或页面不存在，可能已被卸载或禁用。</string>

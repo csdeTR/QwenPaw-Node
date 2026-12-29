@@ -23,6 +23,8 @@ data class InstalledPlugin(
     val installedAt: Long = 0L,
     val updatedAt: Long = 0L,
     val iconPath: String? = null,
+    /** 详情弹窗里选定的默认页面；空串表示未设置。 */
+    val defaultPageId: String = "",
 )
 
 @Serializable
@@ -76,9 +78,13 @@ class PluginStore(context: Context) {
             if (!isSafePluginId(entry.id) || !isSafeVersion(entry.version) || !isSafeVersion(activeVersion)) {
                 return@synchronized false
             }
-            val normalized = entry.copy(activeVersion = activeVersion)
             val current = readRegistryLocked().toMutableList()
             val index = current.indexOfFirst { it.id == entry.id }
+            val existing = current.getOrNull(index)
+            val normalized = entry.copy(
+                activeVersion = activeVersion,
+                defaultPageId = entry.defaultPageId.ifBlank { existing?.defaultPageId.orEmpty() },
+            )
             if (index >= 0) current[index] = normalized else current += normalized
             if (!writeRegistryLocked(current)) return@synchronized false
             _state.value = sortPlugins(current)
@@ -92,6 +98,21 @@ class PluginStore(context: Context) {
             if (current.none { it.id == id }) return@synchronized false
             val updated = current.map {
                 if (it.id == id) it.copy(enabled = enabled, updatedAt = System.currentTimeMillis()) else it
+            }
+            if (!writeRegistryLocked(updated)) return@synchronized false
+            _state.value = sortPlugins(updated)
+            true
+        }
+    }
+
+    /** 设置详情弹窗里的默认页面；[pageId] 为空表示清除。 */
+    fun setDefaultPage(id: String, pageId: String): Boolean {
+        if (!isSafePluginId(id)) return false
+        return synchronized(lock) {
+            val current = readRegistryLocked()
+            if (current.none { it.id == id }) return@synchronized false
+            val updated = current.map {
+                if (it.id == id) it.copy(defaultPageId = pageId.trim()) else it
             }
             if (!writeRegistryLocked(updated)) return@synchronized false
             _state.value = sortPlugins(updated)

@@ -194,6 +194,7 @@ class PluginInstaller(
                 installedAt = existing?.installedAt ?: now(),
                 updatedAt = now(),
                 iconPath = iconPath,
+                defaultPageId = existing?.defaultPageId.orEmpty(),
             )
             if (!store.install(entry)) {
                 versionDir.deleteRecursively()

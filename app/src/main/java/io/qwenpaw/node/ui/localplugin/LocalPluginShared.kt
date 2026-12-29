@@ -2,6 +2,7 @@ package io.qwenpaw.node.ui.localplugin
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,9 +11,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -36,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
 import io.qwenpaw.node.R
 import io.qwenpaw.node.localplugin.install.PluginInstaller
+import io.qwenpaw.node.localplugin.registry.PluginPageRef
 import io.qwenpaw.node.ui.common.DestructiveActionDialog
 import io.qwenpaw.node.ui.theme.QwenIcons
 import java.io.File
@@ -180,6 +185,75 @@ internal fun PluginInstallProgressDialog(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
                     )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        },
+    )
+}
+
+/** 多 placement 会让同一页面重复出现，按 pageId 去重后才是用户可选的页面。 */
+internal fun distinctPluginPages(pages: List<PluginPageRef>): List<PluginPageRef> =
+    pages.distinctBy { it.pageId }
+
+/** 单页插件直接打开；多页时只有默认页有效才直接打开，否则返回 null 交给页面选择器。 */
+internal fun resolveDefaultPluginPage(
+    pages: List<PluginPageRef>,
+    defaultPageId: String,
+): PluginPageRef? {
+    val distinct = distinctPluginPages(pages)
+    if (distinct.size == 1) return distinct.single()
+    return distinct.firstOrNull { it.pageId == defaultPageId }
+}
+
+/** 多页面插件的页面选择器；默认页带标记，但不在这里修改默认值。 */
+@Composable
+internal fun PluginPagePickerDialog(
+    pages: List<PluginPageRef>,
+    defaultPageId: String,
+    onPick: (PluginPageRef) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.local_plugin_page_picker_title)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                distinctPluginPages(pages).forEach { ref ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onPick(ref) }
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = QwenIcons.blocks,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = ref.title.ifBlank { ref.pageId },
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (ref.pageId == defaultPageId) {
+                            Text(
+                                text = stringResource(R.string.local_plugin_status_default),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                        }
+                    }
                 }
             }
         },

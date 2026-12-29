@@ -12,7 +12,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
@@ -538,7 +537,7 @@ private fun QwenPawNav(
             )
         }
     }
-    val localPluginViewModel = remember(app, connection) {
+    val localPluginViewModel = remember(app) {
         io.qwenpaw.node.ui.localplugin.LocalPluginViewModel(
             context = context,
             store = app.pluginStore,
@@ -547,8 +546,6 @@ private fun QwenPawNav(
             installer = app.pluginInstaller,
             indexClient = app.pluginIndexClient,
             dataStore = app.pluginDataStore,
-            connection = { connection },
-            api = app.api,
         )
     }
     DisposableEffect(localPluginViewModel) {
@@ -649,7 +646,7 @@ private fun QwenPawNav(
 
     // 日志导入：读外部文本后替换日志页内容，用于查看别人分享的日志。
     val logImportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
+        ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri == null) {
             toast(context, context.getString(R.string.main_import_cancelled))
@@ -694,7 +691,7 @@ private fun QwenPawNav(
     // 对话图标只接受静态图：列表行是 34dp 的小方块，动图在那里看不出动画，
     // 只会让滚动时每一行都在解码。因此这条链路不走 GIF 分支。
     val pickChatIcon = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia(),
+        ActivityResultContracts.GetContent(),
     ) { uri ->
         val chatId = pendingIconChatId
         pendingIconChatId = null
@@ -728,8 +725,8 @@ private fun QwenPawNav(
     }
 
     val pickAvatar = rememberLauncherForActivityResult(
-        // 头像只要静态图或 GIF，不要视频，所以是 ImageOnly。
-        ActivityResultContracts.PickVisualMedia(),
+        // 与其它本机选择统一走 ACTION_GET_CONTENT，只限制图片 MIME。
+        ActivityResultContracts.GetContent(),
     ) { uri ->
         val kind = avatarTarget
         avatarTarget = null
@@ -777,7 +774,7 @@ private fun QwenPawNav(
     }
     // 服务端头像上传：与本地头像裁剪分开，直接读原图原样上传（服务端只校验格式与 2 MB 上限）。
     val pickServerAvatar = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia(),
+        ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -1610,9 +1607,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     avatarVersion = avatarVersion,
                     onPickAvatar = { kind ->
                         avatarTarget = kind
-                        pickAvatar.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
+                        pickAvatar.launch("image/*")
                     },
                     onRemoveAvatar = { kind ->
                         app.avatarStore.clear(kind)
@@ -1625,9 +1620,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     serverAvatarHistory = serverAvatarHistory,
                     onSelectServerAvatar = viewModel::selectServerAvatar,
                     onUploadServerAvatar = {
-                        pickServerAvatar.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
+                        pickServerAvatar.launch("image/*")
                     },
                     actionStyle = appState.actionStyle,
                     onActionStyle = viewModel::setActionStyle,
@@ -1735,9 +1728,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     onPickIconImage = { chatId ->
                         pendingIconChatId = chatId
                         pendingIconInstanceId = activeId
-                        pickChatIcon.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
+                        pickChatIcon.launch("image/*")
                     },
                     onOpenGlobalSearch = run {
                         // 判定标准集中在这里：插件在 info 里声明 search 即自动开放。
@@ -2817,7 +2808,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                             viewModel.exportLog(),
                         )
                     },
-                    onImport = { logImportLauncher.launch(arrayOf("text/plain", "*/*")) },
+                    onImport = { logImportLauncher.launch("*/*") },
                     // 日志页从设置进入，返回也回设置，比直接跳聊天页更符合层级。
                     onBack = { navigator.back() },
                 )

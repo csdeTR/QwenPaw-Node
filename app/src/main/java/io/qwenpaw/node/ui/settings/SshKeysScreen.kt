@@ -75,7 +75,7 @@ fun SshKeysScreen(
     }
 
     val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
+        ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -175,9 +175,7 @@ fun SshKeysScreen(
                         text = stringResource(R.string.sshkeys_import_file),
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            importLauncher.launch(
-                                arrayOf("application/octet-stream", "text/plain", "*/*"),
-                            )
+                            importLauncher.launch("*/*")
                         },
                     )
                 }

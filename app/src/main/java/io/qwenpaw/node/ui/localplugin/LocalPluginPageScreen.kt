@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -36,10 +37,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.doOnAttach
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -139,6 +142,7 @@ fun LocalPluginPageScreen(
 
     val dark = LocalQwenDarkTheme.current
     val chatScale = LocalChatFontScale.current
+    val pageBackground = MaterialTheme.colorScheme.background
     var title by remember(reference.pluginId, reference.pageId) { mutableStateOf(reference.title) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     val allowMixed = pluginAllowsMixedContent(connection()?.baseUrl, trustedHosts)
@@ -168,12 +172,24 @@ fun LocalPluginPageScreen(
     var currentUrl by remember { mutableStateOf(pageUrl) }
     var reloadNonce by remember { mutableIntStateOf(0) }
     var generation by remember { mutableIntStateOf(0) }
+    var autoReloadUsed by remember { mutableStateOf(false) }
+    val softwareHost = remember { isSoftwareRenderedHost() }
     var zoomPercent by rememberSaveable { mutableIntStateOf(WebViewZoom.DEFAULT) }
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
     val backGuard = remember { WebViewBackGuard() }
 
     fun reload() {
+        autoReloadUsed = false
+        loadState = WebViewLoadState()
+        currentUrl = pageUrl
+        reloadNonce += 1
+    }
+
+    // 软件渲染环境首帧偶发不合成：自动重建一次旧 WebView，等价于用户点「更多 → 刷新」。
+    fun autoReloadOnce() {
+        if (autoReloadUsed) return
+        autoReloadUsed = true
         loadState = WebViewLoadState()
         currentUrl = pageUrl
         reloadNonce += 1
@@ -261,7 +277,12 @@ fun LocalPluginPageScreen(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                             )
-                            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                            setBackgroundColor(pageBackground.toArgb())
+                            if (softwareHost) {
+                                // redroid 等软件渲染环境没有可用的 GPU 合成层，透明背景的
+                                // WebView 首帧可能永不产出；软件层与 Mermaid 离屏渲染同款。
+                                setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                            }
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.allowFileAccess = false
@@ -271,6 +292,7 @@ fun LocalPluginPageScreen(
                             settings.mixedContentMode =
                                 if (allowMixed) WebSettings.MIXED_CONTENT_ALWAYS_ALLOW else WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             settings.cacheMode = if (devActive) WebSettings.LOAD_DEFAULT else WebSettings.LOAD_NO_CACHE
+                            var pageCommitVisible = false
                             webViewClient = object : WebViewClient() {
                                 override fun shouldInterceptRequest(
                                     view: WebView,
@@ -304,8 +326,15 @@ fun LocalPluginPageScreen(
                                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                                     super.onPageStarted(view, url, favicon)
                                     generation += 1
+                                    pageCommitVisible = false
                                     currentUrl = url
                                     loadState = WebViewLoadState(loading = true)
+                                }
+
+                                override fun onPageCommitVisible(view: WebView, url: String) {
+                                    super.onPageCommitVisible(view, url)
+                                    pageCommitVisible = true
+                                    Log.d("LocalPlugin", "pageCommitVisible url=$url")
                                 }
 
                                 override fun onPageFinished(view: WebView, url: String) {
@@ -314,6 +343,21 @@ fun LocalPluginPageScreen(
                                     view.evaluateJavascript(WebViewZoom.injectJs(zoomPercent), null)
                                     loadState = WebViewLoadState(loading = false, progress = 100)
                                     val pageGeneration = generation
+                                    Log.d(
+                                        "LocalPlugin",
+                                        "pageFinished gen=$pageGeneration committed=$pageCommitVisible software=$softwareHost",
+                                    )
+                                    if (softwareHost) {
+                                        view.postDelayed({
+                                            if (generation == pageGeneration &&
+                                                !pageCommitVisible &&
+                                                loadState.error == null
+                                            ) {
+                                                Log.d("LocalPlugin", "first frame missing; auto reload")
+                                                autoReloadOnce()
+                                            }
+                                        }, 1500)
+                                    }
                                     view.postDelayed({
                                         if (generation != pageGeneration || loadState.error != null) return@postDelayed
                                         view.evaluateJavascript(LOCAL_PLUGIN_BLANK_PROBE) { raw ->
@@ -426,10 +470,16 @@ fun LocalPluginPageScreen(
                         },
                     )
                     view.addJavascriptInterface(jsBridge, "QwenPawNative")
-                    bridge = jsBridge
-                    webView = view
                     installHostScript(view, ctx, pageOrigin)
-                    view.loadUrl(pageUrl)
+                    view.loadAfterFirstLayout(pageUrl)
+                    // factory 在组合/布局阶段执行，直接写 Compose 状态会让这一帧被丢弃，
+                    // WebView 随即销毁，表现为首次打开白屏、手动刷新才出现。
+                    view.post {
+                        if (view.isAttachedToWindow) {
+                            bridge = jsBridge
+                            webView = view
+                        }
+                    }
                     view
                 },
             )
@@ -514,6 +564,53 @@ private fun injectTheme(view: WebView, dark: Boolean, scale: Float) {
         "document.documentElement.style.setProperty('--qwen-bg','$bg');" +
         "document.documentElement.style.setProperty('--qwen-text','$fg');"
     view.evaluateJavascript(script, null)
+}
+
+/** redroid / 模拟器没有可用的 GPU 合成层，WebView 需要走软件层；真实设备保持硬件层。 */
+internal fun isSoftwareRenderedHost(
+    hardware: String = Build.HARDWARE,
+    fingerprint: String = Build.FINGERPRINT,
+): Boolean {
+    val softwareTokens = listOf(
+        "redroid",
+        "ranchu",
+        "goldfish",
+        "sdk_gphone",
+        "sdk_phone",
+        "generic_x86",
+        "emulator",
+    )
+    return softwareTokens.any { token ->
+        hardware.contains(token, ignoreCase = true) || fingerprint.contains(token, ignoreCase = true)
+    }
+}
+
+/** WebView 在 AndroidView factory 里创建时尚未 attach/测量；0×0 视口加载不会生成可绘制图层。 */
+private fun WebView.loadAfterFirstLayout(url: String) {
+    fun loadWhenSized(): Boolean {
+        if (width <= 0 || height <= 0) return false
+        loadUrl(url)
+        return true
+    }
+    doOnAttach {
+        if (loadWhenSized()) return@doOnAttach
+        val listener = object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(
+                v: View,
+                left: Int,
+                top: Int,
+                right: Int,
+                bottom: Int,
+                oldLeft: Int,
+                oldTop: Int,
+                oldRight: Int,
+                oldBottom: Int,
+            ) {
+                if (loadWhenSized()) removeOnLayoutChangeListener(this)
+            }
+        }
+        addOnLayoutChangeListener(listener)
+    }
 }
 
 private fun pluginDomain(pluginId: String): String {

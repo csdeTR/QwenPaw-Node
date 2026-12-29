@@ -17,6 +17,8 @@ import io.qwenpaw.node.ui.localplugin.LocalPluginManageScreen
 import io.qwenpaw.node.ui.localplugin.LocalPluginMarketScreen
 import io.qwenpaw.node.ui.localplugin.LocalPluginUiState
 import io.qwenpaw.node.ui.localplugin.PermissionPrompt
+import io.qwenpaw.node.ui.localplugin.PluginDetailsDialog
+import io.qwenpaw.node.ui.localplugin.PluginPagePickerDialog
 import io.qwenpaw.node.ui.localplugin.PluginSendTargetDialog
 import io.qwenpaw.node.ui.localplugin.SourceMarketState
 import io.qwenpaw.node.ui.theme.QwenPawTheme
@@ -86,6 +88,8 @@ private val previewPage = PluginPageRef(
     sourceId = "official",
 )
 
+private val previewPageDocs = previewPage.copy(pageId = "docs", title = "文档")
+
 @PreviewTest
 @Preview(name = "Local plugin manage 360", widthDp = 360, heightDp = 900, showBackground = true)
 @Composable
@@ -103,7 +107,7 @@ fun LocalPluginManagePreview() {
             onBack = {},
             onOpenMarket = {},
             onOpenPluginPage = { _, _ -> },
-            pagesFor = { listOf(previewPage) },
+            pagesFor = { id -> if (id == "io.qwenpaw.plantuml") listOf(previewPage, previewPageDocs) else emptyList() },
             onSetEnabled = { _, _ -> },
             onUninstall = {},
             onInstallIndex = { _, _ -> },
@@ -114,6 +118,7 @@ fun LocalPluginManagePreview() {
             onDismissInstall = {},
             onDismissNotice = {},
             onDismissError = {},
+            onSetDefaultPage = { _, _ -> },
         )
     }
 }
@@ -174,6 +179,40 @@ fun PluginPermissionPreview() {
             onDismissInstall = {},
             onDismissNotice = {},
             onDismissError = {},
+            onSetDefaultPage = { _, _ -> },
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Plugin page picker 360", widthDp = 360, heightDp = 560, showBackground = true)
+@Composable
+fun PluginPagePickerPreview() {
+    PluginPreviewShell {
+        PluginPagePickerDialog(
+            pages = listOf(previewPage, previewPageDocs),
+            defaultPageId = previewPage.pageId,
+            onPick = {},
+            onDismiss = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Plugin details default page 360", widthDp = 360, heightDp = 640, showBackground = true)
+@Composable
+fun PluginDetailsDefaultPreview() {
+    PluginPreviewShell {
+        PluginDetailsDialog(
+            plugin = previewInstalled.first(),
+            sourceLabel = "QwenPaw",
+            dataSize = 2048,
+            pages = listOf(previewPage, previewPageDocs),
+            defaultPageId = previewPage.pageId,
+            onSetDefaultPage = {},
+            onOpenPage = {},
+            onUninstall = {},
+            onDismiss = {},
         )
     }
 }
