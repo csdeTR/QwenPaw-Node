@@ -179,10 +179,13 @@ fun LocalPluginPageScreen(
         reloadNonce += 1
     }
 
+    // bridge 必须与 webView 同帧快照：onDispose 触发时可变 bridge 已指向新实例，
+    // 直接读它会取消新桥的协程作用域，使全部异步 API 永久挂起。
+    val activeBridge = remember(webView) { bridge }
     DisposableEffect(webView) {
         val active = webView
         onDispose {
-            bridge?.close()
+            activeBridge?.close()
             active?.stopLoading()
             active?.loadUrl("about:blank")
             active?.destroy()
