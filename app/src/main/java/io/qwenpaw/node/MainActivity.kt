@@ -2173,6 +2173,7 @@ settingsStateHolder.SaveableStateProvider("settings") {
                     payloadHolder = app.pluginPayloadHolder,
                     api = app.api,
                     connection = { connection },
+                    trustedHosts = appState.trustedHosts,
                     onBack = { navigator.back() },
                     onOpenPage = { nextPluginId, nextPageId ->
                         navigator.open(AppRoutes.localPluginPage(nextPluginId, nextPageId))

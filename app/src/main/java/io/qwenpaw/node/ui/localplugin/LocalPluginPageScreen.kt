@@ -111,6 +111,7 @@ fun LocalPluginPageScreen(
     payloadHolder: PluginPayloadHolder,
     api: QwenPawApi,
     connection: () -> Connection?,
+    trustedHosts: Set<String> = emptySet(),
     onBack: () -> Unit,
     onOpenPage: (String, String) -> Unit,
     onOpenBrowser: (String) -> Unit,
@@ -140,6 +141,11 @@ fun LocalPluginPageScreen(
     val chatScale = LocalChatFontScale.current
     var title by remember(reference.pluginId, reference.pageId) { mutableStateOf(reference.title) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    val allowMixed = pluginAllowsMixedContent(connection()?.baseUrl, trustedHosts)
+    LaunchedEffect(allowMixed) {
+        webView?.settings?.mixedContentMode =
+            if (allowMixed) WebSettings.MIXED_CONTENT_ALWAYS_ALLOW else WebSettings.MIXED_CONTENT_NEVER_ALLOW
+    }
     var bridge by remember { mutableStateOf<PluginJsBridge?>(null) }
     val domain = remember(pluginId) { pluginDomain(pluginId) }
     val devPrefs = remember(context) {
@@ -259,7 +265,8 @@ fun LocalPluginPageScreen(
                             settings.allowContentAccess = false
                             settings.allowFileAccessFromFileURLs = false
                             settings.allowUniversalAccessFromFileURLs = false
-                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            settings.mixedContentMode =
+                                if (allowMixed) WebSettings.MIXED_CONTENT_ALWAYS_ALLOW else WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             settings.cacheMode = if (devActive) WebSettings.LOAD_DEFAULT else WebSettings.LOAD_NO_CACHE
                             webViewClient = object : WebViewClient() {
                                 override fun shouldInterceptRequest(
