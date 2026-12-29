@@ -26,7 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
 class ChatOfflineSendViewModelTest {
@@ -37,7 +37,8 @@ class ChatOfflineSendViewModelTest {
     private lateinit var server: MockWebServer
     private lateinit var db: AppDatabase
     private lateinit var viewModel: ChatViewModel
-    private val requests = Collections.synchronizedList(mutableListOf<String>())
+    // 记录线程在 MockWebServer 调度器上追加，断言线程遍历；synchronizedList 的遍历不加外部锁会 CME。
+    private val requests = CopyOnWriteArrayList<String>()
     @Volatile
     private var createChatStatus = 200
 
