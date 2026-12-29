@@ -278,6 +278,54 @@ fun ChannelConfigAzureBotPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Channel config wechat 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun ChannelConfigWechatPreview() {
+    val fields = listOf(
+        ChannelField("bot_token", "Bot Token", type = ChannelFieldType.PASSWORD),
+        ChannelField("bot_token_file", "Token 文件路径", type = ChannelFieldType.TEXT),
+        ChannelField("base_url", "Base URL", type = ChannelFieldType.TEXT),
+        ChannelField("media_dir", "媒体文件目录", type = ChannelFieldType.TEXT),
+        ChannelField("message_merge_enabled", "消息合并", type = ChannelFieldType.SWITCH),
+        ChannelField("message_merge_delay_ms", "合并延迟", type = ChannelFieldType.NUMBER),
+        ChannelField("bot_prefix", "机器人前缀", type = ChannelFieldType.TEXT),
+        ChannelField("show_tool_calls", "显示工具调用信息", type = ChannelFieldType.SWITCH),
+        ChannelField("tool_call_max_length", "工具调用最大显示长度", type = ChannelFieldType.NUMBER),
+        ChannelField("show_tool_results", "显示工具结果信息", type = ChannelFieldType.SWITCH),
+        ChannelField("tool_result_max_length", "工具结果最大显示长度", type = ChannelFieldType.NUMBER),
+        ChannelField("show_thinking", "显示思考过程", type = ChannelFieldType.SWITCH),
+        ChannelField("access_control_dm", "私聊访问控制", type = ChannelFieldType.SWITCH),
+        ChannelField("access_control_group", "群聊访问控制", type = ChannelFieldType.SWITCH),
+        ChannelField("require_mention", "需要 @提及", type = ChannelFieldType.SWITCH),
+        ChannelField("no_text_debounce", "无文本消息防抖", type = ChannelFieldType.SWITCH),
+    )
+    val values = ChannelFormValues(
+        switches = mapOf(
+            "show_tool_calls" to true,
+            "show_tool_results" to true,
+            "show_thinking" to false,
+            "message_merge_enabled" to true,
+            "no_text_debounce" to true,
+        ),
+        text = mapOf("message_merge_delay_ms" to "500"),
+    )
+    Shell {
+        ChannelConfigPreviewBody(
+            ChannelConfigUiState(
+                channelKey = "wechat",
+                label = "微信",
+                fields = fields,
+                values = values,
+                initialValues = values,
+                availability = "validated",
+                qrAvailable = true,
+                loaded = true,
+            ),
+        )
+    }
+}
+
+@PreviewTest
 @Preview(name = "Channel config applying 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
 fun ChannelConfigApplyingPreview() {

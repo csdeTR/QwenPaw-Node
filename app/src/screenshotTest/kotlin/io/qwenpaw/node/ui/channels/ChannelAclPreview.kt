@@ -10,6 +10,18 @@ import io.qwenpaw.node.ui.acl.AclUiState
 import io.qwenpaw.node.ui.theme.QwenPawTheme
 import io.qwenpaw.node.ui.theme.ThemeMode
 
+private val previewRepairChannel = ChannelRow(
+    key = "feishu",
+    enabled = false,
+    qrAvailable = false,
+    label = "Feishu",
+    availability = "validation_pending",
+    repairAction = "repair",
+    pluginId = "feishu-plugin",
+    repairSource = null,
+    diagnostic = null,
+)
+
 private val previewChannels = listOf(
     ChannelRow(
         key = "console",
@@ -33,6 +45,7 @@ private val previewChannels = listOf(
         repairSource = null,
         diagnostic = null,
     ),
+    previewRepairChannel,
 )
 
 private val previewPending = AclPendingDto(
@@ -179,6 +192,21 @@ fun ChannelAclAccessEmptyPreview() {
             state = AclUiState(),
             channels = previewChannels,
             initialChannel = "qwr",
+            actions = previewActions,
+            onBack = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Access repair 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun ChannelAclAccessRepairPreview() {
+    PreviewShell {
+        ChannelAclAccessScreen(
+            state = AclUiState(),
+            channels = listOf(previewRepairChannel),
+            initialChannel = "feishu",
             actions = previewActions,
             onBack = {},
         )
