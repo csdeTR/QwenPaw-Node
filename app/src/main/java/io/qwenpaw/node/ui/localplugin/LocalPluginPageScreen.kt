@@ -395,10 +395,13 @@ fun LocalPluginPageScreen(
                                 view.post { view.evaluateJavascript(script, null) }
                             }
 
-                            override fun openPage(pluginId: String, pageId: String) =
-                                onOpenPage(pluginId, pageId)
+                            override fun openPage(pluginId: String, pageId: String) {
+                                view.post { onOpenPage(pluginId, pageId) }
+                            }
 
-                            override fun close() = onBack()
+                            override fun close() {
+                                view.post { onBack() }
+                            }
 
                             override fun setTitle(next: String) {
                                 view.post { title = next }
