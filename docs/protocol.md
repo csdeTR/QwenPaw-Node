@@ -328,7 +328,7 @@ QwenPaw 网页版的分组三态（按时间 / 按来源 / 不分组）来自其
 
 ### 渲染
 
-客户端没有引入 Coil。理由是只需要支持三种地址形态（data URI、HTTP、服务端本地路径），引入图片库带来的依赖体积与配置成本不成正比，而 `BitmapFactory` 已足够。
+聊天图片没有引入 Coil。理由是只需要支持三种地址形态（data URI、HTTP、服务端本地路径），引入图片库带来的依赖体积与配置成本不成正比，而 `BitmapFactory` 已足够。**头像另走 Coil**：`AvatarStore` 用 `coil-compose` 与 `coil-gif` 逐帧解码 GIF（见第 12.1 节），两套加载路径互不替代。
 
 `ChatImageLoader` 的行为：
 
@@ -363,7 +363,7 @@ QwenPaw 网页版的分组三态（按时间 / 按来源 / 不分组）来自其
 三个要点：
 
 1. **`output` 里没有文件名。** 文件名只能取 `arguments.file_path` 的 basename，调用与输出必须按 `call_id` 配对。SSE 的 `plugin_call_output` 事件同样带`name` 与 `output`，两条路径可以共用一个解析器（`DeliveredFiles.parse`）。
-2. **`output` 是 JSON 字符串里再套一段 JSON。** 第一次解析得到的是字符串，还需要再解一层，取 `[0].source.data`，`source.type` 不是 `base64` 时忽略。
+2. **`output` 是 JSON 字符串里再套一段 JSON。** 第一次解析得到的是字符串，还需要再解一层：`source.type=base64` 时取 `[0].source.data`；`source.type=url` 时取 `[0].source.url`（通常是 `file://` 路径），交给预览端点；其余类型忽略。整段输出没有任何可识别条目时仍保留一张无预览的卡片。
 3. **`arguments.file_path` 由服务端写入，可能是绝对路径**，且不同工作区前缀不同。客户端只用它取文件名与展示路径，不据此拼接任何下载地址。
 
 非图片类型不解码字节：客户端只显示文件名、路径与「已发送」，把几 MB 到几十 MB 的 base64 解进内存没有用途。图片拼成 `data:<mime>;base64,<data>`，交给 `ChatImageLoader` 的 data URI 分支解码。
@@ -532,7 +532,7 @@ QwenPaw 没有推送通道，客户端只实现**本地**通知。
 
 ---
 
-## 12.2、服务端不提供的两类数据
+## 12.1、服务端不提供的两类数据
 
 有两类数据看起来应当由服务端提供，实际没有接口，客户端已按本地实现处理。
 
@@ -556,7 +556,7 @@ QwenPaw 没有推送通道，客户端只实现**本地**通知。
 
 - **离线自动补发仅处理明确未离开设备的纯文本。** 断网或连接建立前失败（无网络、DNS 失败、连接被拒绝等）的纯文本消息会保存为待发记录并显示「等待网络」气泡；网络恢复或回到在线前台后提示发送或丢弃。带附件、超时、HTTP 非 2xx、响应后断流等不确定是否送达的失败仍显示失败气泡，由用户点「重试」并先与服务端历史对账，避免重复消息。
 - **聊天不做实时推送与常驻后台长连接。** 终端会话另有前台服务保活；聊天只在进程存活时维持流，进程被杀即失联。
-- **不做 Mermaid 渲染。** 代码块降级为可复制的源码文本。
+- **Mermaid 渲染依赖 WebView。** 回复结束后 Mermaid 代码块内联渲染为图表，生成过程中仍显示源码；点按图表可全屏查看，全屏页顶部可在「图表」与「源码」之间切换。关闭「使用 WebView 渲染聊天内容」或渲染失败时保留源码并提示。
 - **L3 深度管理面只提供部分能力。** 智能体配置、技能管理、本机运行日志与服务端后端日志已在手机端提供；安全规则 JSON 等其余能力仍留在 Web 控制台。
 
 ---
@@ -588,7 +588,7 @@ QwenPaw 没有推送通道，客户端只实现**本地**通知。
 
 端上引擎是 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 的流式识别，模型为 `sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30`（tar.bz2，约 150MB），由用户按需下载到应用私有目录后解压。识别全程在手机上，不需要网络。
 
-它支持边说边出字（浮层实时显示已识别片段），也支持「说完自动停止」：靠 `OnlineRecognizer` 的 `isEndpoint` 判定，静音一段时间后自动收尾，只在「转写来源＝本地识别」且「触发方式＝点一下」时可用。
+它支持边说边出字（浮层实时显示已识别片段），也支持「说完自动停止」：靠 `OnlineRecognizer` 的 `isEndpoint` 判定，静音一段时间后自动收尾，只在「转写来源＝本地识别」且「触发方式＝点击开始」时可用。
 
 ### 采集与封装
 
@@ -861,7 +861,7 @@ GET /api/plugins/qwenpaw-node-bridge/info      → 404 {"detail":"Not Found"}
 GET /api/plugins/qwenpaw-node-bridge/search    → 404 {"detail":"Not Found"}
 ```
 
-前两条的参数化 detail 说明请求已进入核心 router；后两条连核心路由都没匹配上，落到通用 404。因此 `/status` 与 `/files/**` 这两个子路径**不能给插件用**，插件定义同名路由也收不到请求。插件只用 `/info`、`/search`、`/events` 这类子路径。
+前两条的参数化 detail 说明请求已进入核心 router；后两条连核心路由都没匹配上，落到通用 404。因此 `/status` 与 `/files/**` 是核心为每个插件保留的子路径，**不能给插件自定义**，插件定义同名路由也收不到请求；其余子路径不受此限制。Bridge 实际使用的子路径包括 `/info`、`/search`、`/events`、`/portability/*`、`/ssh`、`/pairing/*`、`/update/*`、`/agent-data/*`、`/plugin-data/*`、`/data`、`/relay/*`、`/plugin-config/*`、`/trusted-addresses`、`/language` 与 `/openapi.json`。
 
 ### 禁用与未安装不可区分
 
@@ -875,9 +875,9 @@ GET /api/plugins/qwenpaw-node-bridge/search    → 404 {"detail":"Not Found"}
 
 ```
 GET /api/plugins/qwenpaw-node-bridge/info
-{"plugin_version":"0.1.1","protocol_version":1,
- "server_version":"2.2.2.post1",
- "capabilities":["info","search"]}
+{"plugin_version":"1.1.0","protocol_version":1,
+ "server_version":"2.3.1",
+ "capabilities":["info","search","sse","portability","ssh","pairing","update","pairing_v2","agent_data","plugin_data","plugin_config","relay"]}
 ```
 
 客户端按 capability 名开关功能，不按插件版本推断。端点挂在插件自己的 router 上（`api.register_http_router(prefix="/plugins/qwenpaw-node-bridge")`），返回 404 即视为不可用。`protocol_version` 用于将来契约变更时拒绝不兼容的旧插件，客户端只接受 `1`。
@@ -1168,8 +1168,8 @@ GET /api/plugins/qwenpaw-node-bridge/info
 ```
 
 ```json
-{"plugin_version":"0.1.3","protocol_version":1,
- "server_version":"2.2.2.post1","capabilities":["info","search","sse"]}
+{"plugin_version":"1.1.0","protocol_version":1,
+ "server_version":"2.3.1","capabilities":["info","search","sse","portability","ssh","pairing","update","pairing_v2","agent_data","plugin_data","plugin_config","relay"]}
 ```
 
 未安装返回 **404**；服务端开启登录而请求没带 token 返回 **401**。两者含义完全不同：前者是「没装」，后者是「现在问不了」。
@@ -1186,7 +1186,7 @@ GET /api/plugins/qwenpaw-node-bridge/search?q=<关键词>&limit=20&cursor=<偏�
  "next_cursor":20,"total":31}
 ```
 
-`q` 为空白时返回 **400**；`limit` 默认 20、上限 100；`cursor` 是**偏移量**而不是记录 id，因为 `seq` 只在单个 `history.db` 内唯一。
+`q` 为空白时返回 **400**；`limit` 默认 20、上限 50；`cursor` 是**偏移量**而不是记录 id，因为 `seq` 只在单个 `history.db` 内唯一。
 
 两条取值规则都由实测确定，都与直觉相反：
 
@@ -1235,7 +1235,7 @@ data: {"pending":1}
 
 ### 插件侧的路径约束
 
-核心 `plugins.py` 已经注册了同前缀下的 `/status` 与 `/files` 下任意子路径，且**先于插件 router 匹配**：请求 `/api/plugins/qwenpaw-node-bridge/status` 时核心会返回 `{"detail":"Plugin 'qwenpaw-node-bridge' not found."}` 的 404，请求根本到不了插件。可安全使用的子路径是 `/info`、`/search`、`/events`。
+核心 `plugins.py` 已经注册了同前缀下的 `/status` 与 `/files` 下任意子路径，且**先于插件 router 匹配**：请求 `/api/plugins/qwenpaw-node-bridge/status` 时核心会返回 `{"detail":"Plugin 'qwenpaw-node-bridge' not found."}` 的 404，请求根本到不了插件。核心保留的只有 `/status` 与 `/files/**` 这两类；`/info`、`/search`、`/events` 以及后续新增的 `/portability`、`/ssh`、`/pairing`、`/update`、`/agent-data`、`/plugin-data`、`/data`、`/relay`、`/plugin-config`、`/trusted-addresses`、`/language`、`/openapi.json` 等子路径都可以安全使用。
 
 三条加载器约束（`qwenpaw/plugins/loader.py` 与 `architecture.py` 核对）：
 
@@ -1532,13 +1532,13 @@ webp 这种没有内联字节，客户端要自己把 `file://` 绝对路径换�
 
 ## 28、语音转写
 
-五个端点，2026-11-14 在 2.2.2.post1 与 2.3.0b2 上逐条实测，形状一致。两版唯一差异：`/transcription-providers` 在 2.3.0b2 上多一项 `opencode`，属新增可选条目。
+六个路径、八个方法，2026-11-14 在 2.2.2.post1 与 2.3.0b2 上逐条实测，形状一致。两版唯一差异：`/transcription-providers` 在 2.3.0b2 上多一项 `opencode`，属新增可选条目。
 
 | 方法 | 路径 | 作用 |
 | --- | --- | --- |
 | POST | `/api/workspace/transcribe` | multipart，字段 `file`；成功返回 `{"text":"..."}` |
-| GET | `/api/workspace/transcription-provider-type` | `{"transcription_provider_type":"disabled"\|"whisper_api"\|"local_whisper"}` |
-| GET/PUT | `/api/workspace/transcription-provider` | `{"provider_id":""}`，空串表示未选定 |
+| GET/PUT | `/api/workspace/transcription-provider-type` | `{"transcription_provider_type":"disabled"\|"whisper_api"\|"local_whisper"}` |
+| PUT | `/api/workspace/transcription-provider` | `{"provider_id":""}`，空串表示未选定 |
 | GET | `/api/workspace/transcription-providers` | `{"providers":[{id,name,available}],"configured_provider_id":""}` |
 | GET | `/api/workspace/local-whisper-status` | `{"available":false,"ffmpeg_installed":false,"whisper_installed":false}`；2.3.1 起另含插件字段，见第 41 节 |
 | GET/PUT | `/api/workspace/audio-mode` | `{"audio_mode":"auto"\|"native"}` |
@@ -1688,7 +1688,7 @@ PUT /api/workspace/transcription-provider-type  {"transcription_provider_type":"
 
 ### 29.7 模型级测试单独一条路径
 
-服务端没有 `POST /api/models/{id}/test` 这个「模型级」端点：`/{provider_id}/test` 测的是**提供商**连通性。模型级是`POST /api/models/{provider_id}/models/test`，body `{model_id}`，返回同一个 `TestConnectionResponse`。客户端本期只接提供商级。
+服务端没有 `POST /api/models/{id}/test` 这个「模型级」端点：`/{provider_id}/test` 测的是**提供商**连通性。模型级是`POST /api/models/{provider_id}/models/test`，body `{model_id}`，返回同一个 `TestConnectionResponse`。客户端当前只提供模型级测试入口（body 必填 `{"model_id": …}`）；提供商级端点仍存在，但不再提供界面入口。
 
 ### 29.8 模型池端点不能当列表数据源
 
@@ -2037,7 +2037,7 @@ stdio_buffer_limit_bytes: int   # 默认 50 MB
 
 **设置目录**：`~/.qwenpaw/plugin_data/qwenpaw-node-bridge/`，目录 `0700`；`ssh_settings.json`、内联 `ssh_key`、`pairing_tokens.json` 与 `trusted_addresses.json` 都是创建即 `0600` 并原子替换。私钥优先用服务端已有路径；粘贴方式才落盘。
 
-**控制台设置面板**：`ui/index.js` 通过 `window.QwenPaw.registerRoutes("qwenpaw-node-bridge", …)` 挂到 Settings →「扩展设置」→「QwenPaw Node Bridge」（「扩展设置」是宿主固定分组）；使用宿主注入的 `React` / `antd` / `getApiUrl` / `getApiToken`。**传给 `getApiUrl` 的路径不要带 `/api` 前缀**：宿主会自行补上，带前缀会变成 `/api/api/plugins/...` 并返回 404（v0.4.1 修过这个缺陷）。**菜单图标要传 React 元素**：宿主对 `icon` 先做 `isValidElement` 判断，是元素就原样渲染，否则包成 `<span style="font-size:16px">` 只显示文字（v0.4.2 起传 SVG）。**页面按功能分块**（v0.4.2）：菜单项只有一个，页内是可折叠卡片，Bridge 0.5.2 起包含「设备配对」「SSH 中继」「受信任的连接」「插件日志」「语言」「关于」六块，新增设置只改 `BLOCKS`、不新增路由。「受信任的连接」面板只维护地址或域名，并说明必须与 App 侧同时配置及受限条件。语言存于 `bridge_settings.json`（0600），端点为 `GET/PUT /api/plugins/qwenpaw-node-bridge/language`，与 Console 语言分开；当前仅 `zh`。页面使用 HTTP 时显示明文传输警告。
+**控制台设置面板**：`ui/index.js` 通过 `window.QwenPaw.registerRoutes("qwenpaw-node-bridge", …)` 挂到 Settings →「扩展设置」→「QwenPaw Node Bridge」（「扩展设置」是宿主固定分组）；使用宿主注入的 `React` / `antd` / `getApiUrl` / `getApiToken`。**传给 `getApiUrl` 的路径不要带 `/api` 前缀**：宿主会自行补上，带前缀会变成 `/api/api/plugins/...` 并返回 404（v0.4.1 修过这个缺陷）。**菜单图标要传 React 元素**：宿主对 `icon` 先做 `isValidElement` 判断，是元素就原样渲染，否则包成 `<span style="font-size:16px">` 只显示文字（v0.4.2 起传 SVG）。**页面按功能分块**（v0.4.2）：菜单项只有一个，页内是可折叠卡片，Bridge 1.1.0 起包含「设备配对」「数据存储」「SSH 中继」「TCP 中继」「受信任的连接」「插件日志」「语言」「关于」八块，新增设置只改 `BLOCKS`、不新增路由。「受信任的连接」面板只维护地址或域名，并说明必须与 App 侧同时配置及受限条件。语言存于 `bridge_settings.json`（0600），端点为 `GET/PUT /api/plugins/qwenpaw-node-bridge/language`，与 Console 语言分开；当前支持 `zh` 与 `en`。页面使用 HTTP 时显示明文传输警告。
 
 **四条硬约束**：
 
@@ -2079,7 +2079,7 @@ stdio_buffer_limit_bytes: int   # 默认 50 MB
 
 **沙箱的 `enabled` 与 `effective` 是两件事**：前者是配置值，后者是当前机器上真正生效的结果；宿主机缺少所需能力时 `reason` 会给出原因，界面必须分开显示。
 
-**服务端界面语言不是客户端语言。** 客户端文案只有中文；这一项只改 Web 控制台。
+**服务端界面语言不是客户端语言。** 客户端界面语言由应用内语言设置与语言包控制，与服务端界面语言无关；这一项只改 Web 控制台。
 
 ---
 
@@ -2259,9 +2259,9 @@ Bridge 不应重写安装逻辑。
 
 ### 端点
 
-前缀 `/api/plugins/qwenpaw-node-bridge`，基础能力名 `pairing`；1.0.0 追加 `pairing_v2`，
-客户端以它判断是否提供完整配对码（名称、多地址、别名与反代凭据）。`pairing_v2` 只进
-`capabilities`，`protocol_version` 仍为 1。
+前缀 `/api/plugins/qwenpaw-node-bridge`，基础能力名 `pairing`；Bridge 1.0.0 追加 `pairing_v2`。
+客户端只用 `pairing` 判断插件能否生成配对码，不按 `pairing_v2` 判断完整配对码；`pairing_v2` 只作为
+`capabilities` 里的能力标记，`protocol_version` 仍为 1。
 
 **隧道能力已移除（Bridge 1.1.0）：** 1.0.1 曾追加 `pairing_v3`，让配对码混排直连与 SSH 隧道。
 隧道条目会让二维码携带隧道登录密码，而手机端仍需逐条选择本地私钥，因此 1.1.0 起移除该能力：
@@ -2276,13 +2276,13 @@ Bridge 不应重写安装逻辑。
 | PATCH | `/pairing/tokens/{jti}` | `{label: str}` | `{renamed: true, label}`；已吊销的条目回 409 |
 | DELETE | `/pairing/tokens/{jti}` | — | `{deleted: true}`；未吊销的条目回 409 |
 
-- `expires_in_days` 只接受 `7`、`30`、`90`、`0`；`0` 表示长期，到期日由插件固定（不是核心的一百年默认值）。其余取值回 400。
+- `expires_in_days` 只接受 `7`、`30`、`90`、`0`；`0` 表示长期：正常由插件按固定到期日签发，核心私有签名接口不可用时回退核心默认的一百年。其余取值回 400。
 - `addresses` 完整模式至少一条、至多 8 条，必须以 `http://` 或 `https://` 开头，尾斜杠会被去掉。
   `token_only=true` 时地址、名称、别名与反代凭据全部忽略，转为「仅令牌」模式，配对码只剩 `v` 与 `token`。
 - 签发与列表都带 `Cache-Control: no-store`。**`token` 只在签发响应里出现一次**，列表与登记文件都不含令牌原文。
 - 服务端未启用 Web 登录（`auth_status.enabled=false` 或无用户）时，签发回 **409**，列表返回空数组——
   这时令牌不会被执行链校验，签了也没有意义。
-- 三个端点都自行校验访问策略（与第 31 节的 SSH 端点同一套）：开了鉴权只认有效 token，
+- 五个方法都自行校验访问策略（与第 31 节的 SSH 端点同一套）：开了鉴权只认有效 token，
   没开只放行私有/回环来源、组网网段，或两侧都命中受信任的连接的来源。不能只靠核心中间件，原因见第 31.6 节的热切换记录。
 
 ### 按 jti 吊销
@@ -2290,7 +2290,7 @@ Bridge 不应重写安装逻辑。
 核心只公开 `revoke_token(token)`，它需要令牌原文；把原文存进插件数据目录等于多一处凭据存储。
 插件改用核心吊销表内部使用的 `_add_to_revocation_list(jti, exp)`，`verify_token` 用同一个
 `_is_token_revoked` 检查。这是私有符号：核心升级后若改名，插件把 `immediate` 置为 `false`，
-本地记录仍标记吊销，界面说明「该令牌将在到期时间失效」。插件依赖核心 ≥ 2.2.2。
+本地记录仍标记吊销，但核心侧要到到期时间才失效；界面只显示「已吊销」，不代表立即失效。插件依赖核心 ≥ 2.2.2。
 
 ### 登记文件
 
@@ -2315,7 +2315,7 @@ qwenpaw-node://pair?v=1&name=<pct>&addr=<pct>&addr=<pct>&alias=<pct>&alias=<pct>
 - 仅令牌模式：`qwenpaw-node://pair?v=1&token=<pct>`，没有 `addr`；客户端返回空地址列表并预填令牌，
   由用户补填服务器地址（编辑实例时复用当前地址）。
 - 兼容：新键只追加，`v` 仍为 1；旧客户端忽略未知键，旧码（无新键）新客户端照常解析。
-  仅令牌码只依赖 0.4.3 起的 `pairing`；完整配对码要求 1.0.0 的 `pairing_v2`。
+  仅令牌码只依赖 0.4.3 起的 `pairing`；完整配对码从 Bridge 1.0.0 起可用（`pairing_v2` 只是能力标记）。
   旧版含 `ai`/`tun`/`tpass` 的隧道码会被按未知键忽略，只保留其中的直连地址。
 - 样例（与插件 `test_pairing.py`、客户端 `PairPayloadTest` 共用）：
 
@@ -2325,6 +2325,21 @@ qwenpaw-node://pair?v=1&name=%E5%AE%B6%E5%BA%AD%E6%9C%8D%E5%8A%A1%E5%99%A8&addr=
 
 插件侧拼装见 `_pair_payload`，客户端见 `PairQr`；二维码 PNG 由插件用 `segno` 生成（`qrcode_img`，
 base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
+
+#### v2：未开启 Web 登录认证（`auth=none`）
+
+```
+qwenpaw-node://pair?v=2&auth=none&name=<pct>&addr=<pct>&alias=<pct>&buser=<pct>&bpass=<pct>
+```
+
+- 键序固定：`v` → `auth` → `name` → 全部 `addr` → 全部 `alias` → `buser`/`bpass`；不含 `token`。
+- `v=2` 必须与 `auth=none` 同时出现；缺少 `auth` 或值不是 `none` 时按损坏的配对码处理。
+- 不含 QwenPaw 账号密码；`buser`/`bpass` 仍是反向代理 Basic 凭据，必须成对。Pair 表单用 `maxlength`
+  把账号与密码各限制在 128 字符，生成实现不校验该上限；客户端解析时仍按 128 字符拒绝超长值。
+- `addr` 由 QwenPaw Node Pair 生成时一条以上、最多 5 条（表单上限）；客户端解析上限仍是 8 条，
+  `alias` 与 `addr` 同数量、同序按位置配对。
+- **客户端尚未支持该版本**：当前客户端把 `v` 大于 1 判为「二维码由更新版本的客户端生成」，提示升级应用，
+  不会误报缺少令牌。Bridge 不生成无认证码，生成端见 QwenPaw Node Pair（[pair.md](pair.md)）。
 
 ### 客户端校验与反代
 
@@ -2341,8 +2356,8 @@ base64），网页优先用宿主注入的 `antd.QRCode` 直接画 `payload`。
 - 验证连接时若没检测到插件，或插件版本低于 0.4.3（`Ready` 但缺 `pairing` capability），
   弹窗说明配对码也可由 QwenPaw Node Pair 生成（纯网页，无需插件），并给出另一种取得令牌的途径
   （在服务器上对登录接口发起请求）。**不阻断保存**。
-- 插件有 `pairing` 但缺 `pairing_v2`（0.4.3 至 0.5.x）时，仅令牌二维码仍可用；选择扫码配对会提示
-  「扫码配对需要 Bridge 1.0.0 及以上」，并建议粘贴令牌或改用交互式配置。
+- 插件有 `pairing`（0.4.3 起）即可使用配对码；完整配对码从 Bridge 1.0.0 起支持，客户端不按 `pairing_v2` 判断或拒绝。
+  0.4.3 至 0.5.x 只能生成仅令牌二维码，需要完整配对码时提示升级插件或改用 QwenPaw Node Pair。
 - 令牌过期后普通请求 401，提示指向网页控制台重新生成，而不是「重新输入账号密码」。
 - 开启反向代理时令牌会出现在 `?token=`，可能落进访问日志；配对页已写明，客户端 `RunLog` 已脱敏。
 
@@ -2644,7 +2659,7 @@ Bridge `1.0.2` 追加能力 `agent_data`（`protocol_version` 仍为 1），供 
 
 ## 43、配套插件配置读取、数据存储与 TCP 中继（Bridge 1.1.0）
 
-Bridge `1.1.0` 在同一 `protocol_version: 1` 上追加四个能力：`plugin_data`、`plugin_config`、`relay`，并移除 `push`、`browser`。所有端点沿用敏感端点访问策略：开启 Web 登录时只认有效令牌；未开启时只放行私有/回环来源或「受信任的连接」中的地址。
+Bridge `1.1.0` 在同一 `protocol_version: 1` 上追加三个能力：`plugin_data`、`plugin_config`、`relay`，并移除 `push`、`browser`。所有端点沿用敏感端点访问策略：开启 Web 登录时只认有效令牌；未开启时只放行私有/回环来源或「受信任的连接」中的地址。
 
 ### 插件配置读取（`plugin_config`）
 

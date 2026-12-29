@@ -75,7 +75,7 @@ Compose 不会重组，界面停在「自动选择」。`AppViewModel.chooseSess
 界面会直接报连接失败，备用地址没有机会被尝试。
 
 因此 `AppViewModel` 在冷启动绑定后调用 `probeReachable()`：按解析顺序用
-`probeClient()`（8 秒 `callTimeout`）逐个探测 `GET /api/version`，
+`probeClient()`（`DEFAULT` 档，8 秒 `callTimeout`）逐个探测 `GET /api/version`，
 命中地址与当前绑定不同就重绑并重载。全部失败则保持原状，由用户手动处理。
 
 ## 网络感知
@@ -101,10 +101,7 @@ Compose 不会重组，界面停在「自动选择」。`AppViewModel.chooseSess
 这对正常请求合适（生成可能很久），但「连上但对端不回包」（隧道或 VPN 半开连接）
 会让验证界面干等十分钟。
 
-因此新增 `probeClient()`：connect 4s / read 5s / `callTimeout 8s` /
-`retryOnConnectionFailure = false`，作为 lazy 单例复用连接池。
-验证只发一个 `GET /api/version`——验证的目的是回答「这个地址现在通不通」，
-不需要同时判断是否要登录，鉴权交给真正连接时的流程。
+因此新增 `probeClient(policy)`：按 `AddressProbePlan.ProbePolicy` 分档创建客户端。默认档 `DEFAULT` 为 connect 4s / read 5s / `callTimeout 8s`，用于冷启动探测、诊断以及插件与检索等其他探测；验证连接时按主机地址分为 `LAN`（connect 1.5s / read 2.5s / `callTimeout 3s`）与 `WAN`（connect 2.5s / read 3.5s / `callTimeout 4.5s`）两档。验证采用并行探测，相邻地址间隔 200ms、总预算 5s。同一档位的客户端实例按 `ProbePolicy` 缓存复用，但内部使用 `ConnectionPool(0, 1, TimeUnit.NANOSECONDS)`，连接池不保留空闲连接，每次探测都重新握手。原因是 QwenPaw（uvicorn）的 keep-alive 只有 5 秒，两次验证的间隔通常远超它，复用旧连接只会读到 EOF，把可用地址误报为网络中断。探测同时设置 `retryOnConnectionFailure = false`，一次失败即为真实失败。验证只发一个 `GET /api/version`：验证的目的是回答「这个地址现在通不通」，不需要同时判断是否要登录，鉴权交给真正连接时的流程。
 
 ## 地址规范化：协议、端口与托管平台
 

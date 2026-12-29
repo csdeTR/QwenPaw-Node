@@ -2,11 +2,9 @@
 
 ## 发送一条消息
 
-1. `ChatViewModel.send()` 首先检查 `_state.value.running`。若为真，直接拦截，不再发起请求。
-   服务端在这种情况下会返回 409，提前拦截可以省掉一次无效往返，也能在离线状态下立即给出反馈。
+1. `ChatViewModel.send()` 先检查 `_state.value.pendingOffline` 与 `_state.value.running`。有等待网络的待发消息时直接拦截并提示；运行中则调用 `sendSteer(trimmed)`，向当前轮次追加修正消息，不再丢弃输入。`sendSteer()` 先查 `chatSteerStatus` 的 `canSteer` 与 `turnId`，不可用时提示「当前回复暂不支持运行中修正，请稍候或先停止」；可用时以 `mobile-steer-<随机串>` 为 clientId 在本地追加一条 `submitting` 状态的用户消息，再调用 `sendChatSteer`，并按回执把状态更新为服务端返回的 `accepted` / `applied` / `failed`（网络失败记为 `unknown`）。运行中发送只支持文本，附件不参与 steer。
 
-2. `StreamAccumulator.appendUser()` 把用户气泡立即塞进消息列表，实现本地乐观渲染。
-   这一步是必要的：若等待服务端确认再显示，用户在弱网下会感到输入后毫无反应。
+2. `ChatViewModel.beginSend()` 在发起网络请求前调用 `echoUser()`，由 `StreamAccumulator.appendUserMessage()` 把用户气泡与附件立即插入消息列表，实现本地乐观渲染。这一步是必要的：若等待服务端确认再显示，用户在弱网下会感到输入后毫无反应。
 
 3. `ChatStreamClient` 建立 SSE 连接，将逐帧数据交给 `ChatEventParser`。
 
@@ -14,18 +12,16 @@
    类型由先前到达的 `object=message` 帧声明，`StreamAccumulator` 据此维护
    `msg_id → Kind` 的映射表，后续增量按 `msg_id` 查表。
 
-5. 每收到一批事件，执行
-   `_state.update { it.copy(messages = accumulator.snapshot()) }`，
+5. 每收到一批事件，`pushSnapshot()` 执行
+   `_state.update { it.copy(messages = mergedMessages()) }`；
+   `mergedMessages()` 拼接 `historyPrefix` 与 `accumulator.snapshot()`，
    Compose 侧的 `collectAsState` 随之触发重组。
 
-## `snapshot()` 必须是新列表
+## `snapshot()` 必须过滤空占位并返回新列表
 
-`StreamAccumulator.snapshot()` 的实现是 `messages.toList()`，也就是每次推送都生成一个新列表。
+`StreamAccumulator.snapshot()` 返回 `messages.filter { ... }`，每次调用都生成一个新列表。过滤只隐藏没有内容的智能体消息：角色不是助手的消息全部保留；助手消息在 `hasError`、`kind == IMAGE`、`tool != null` 或 `text` 非空时保留。因此空的 `object=message` start 帧不会留下空白思考行或空回复，而工具卡、图片与错误气泡仍会显示。
 
-这一条不是风格选择，而是正确性要求。Compose 判断状态是否变化依赖引用比较：
-若换成原地修改同一个可变列表并直接返回它，引用始终不变，
-`collectAsState` 不会认为状态发生了变化，界面就不会刷新。
-更糟的是 `LazyColumn` 也会认为数据未变，从而跳过本应重算的条目。
+过滤后仍是新列表，这是正确性要求而非风格选择。Compose 判断状态是否变化依赖引用比较：若改成原地修改同一个可变列表并直接返回它，引用始终不变，`collectAsState` 不会认为状态发生了变化，界面就不会刷新。更糟的是 `LazyColumn` 也会认为数据未变，从而跳过本应重算的条目。
 
 代价是每次推送都会分配一个新列表。在本项目的消息量级下，这个分配开销远小于「界面不刷新」的风险。
 
@@ -46,7 +42,7 @@
 
 - 按用户消息切分**回合**，每个智能体回合再按 `AssistantCollapse` 的三档设置折叠；
 - 最终回复始终留在组外；「全部展开」把思考、工具与中间回复收进一个默认摊开的组，「折叠结果」把它们收进默认收起的组，「折叠过程」按连续的思考与工具分组；
-- 组标题的步数等于组内条目数，中间回复也计入；标题文案是「处理完成 · N 步」；
+- 组标题的步数等于组内条目数，中间回复也计入；标题文案是「处理完成，N 步」；
 - 折叠逻辑是纯函数，不依赖 Compose，因此可由 `ChatTimelineTest` 在 JVM 上覆盖。
 
 组内的中间正文用与普通回复相同的 `MessageBubble` 渲染（头像、操作行一致），思考与工具仍用紧凑行。`countSteps()` 只统计思考与工具，作为 `ChatItem.Steps` 的缺省标题；时间线显式传入按组内条目计算的 `titleCount`。

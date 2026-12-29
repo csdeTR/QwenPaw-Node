@@ -60,7 +60,7 @@
     },
     "handlers": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "properties": {
         "codeLanguages": {
           "type": "array",
@@ -87,7 +87,6 @@
         "additionalProperties": true,
         "required": [
           "id",
-          "title",
           "entry",
           "placements"
         ],
@@ -98,8 +97,7 @@
             "description": "同一插件内唯一；一个插件最多一个页面声明 tab。"
           },
           "title": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
           },
           "entry": {
             "type": "string",

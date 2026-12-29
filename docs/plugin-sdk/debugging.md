@@ -8,13 +8,14 @@
 
 - 页面内使用 `QwenPawPlugin.log(level, message)`；日志进入客户端日志，便于在设备日志中检索。
 - WebView 控制台错误不会自动弹出，建议在关键路径捕获异常并调用 `log("error", …)`。
-- 网络请求失败时，`request` 抛出的错误包含 HTTP 状态或传输错误说明。
+- `request` 对 HTTP 4xx/5xx 正常返回 `{ status, body, contentType }`；只有 DNS、连接、超时等传输错误才抛出错误。
 
 ## 常见安装错误
 
 | 错误码 | 处理 |
 | --- | --- |
-| `manifest_invalid` | 检查 `plugin.json` 是否为合法 JSON，字段类型是否正确 |
+| `manifest_invalid` | zip 内缺少 `plugin.json`，或无法定位清单文件 |
+| `manifest_invalid_json` | `plugin.json` 不是合法 JSON，或字段类型不正确 |
 | `manifest_bad_entry` | 入口必须是包内相对 `.html` 路径，不能含 `..`、`:`、`%` |
 | `missing_entry` | zip 内缺少 manifest 声明的 HTML 文件 |
 | `min_app_version` | 当前客户端版本低于 `minAppVersion` |

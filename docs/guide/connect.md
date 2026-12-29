@@ -18,7 +18,7 @@
 
 结果里同时写明服务端版本与 QwenPaw Node Bridge 的版本。插件未安装时写「未安装」；服务端开启了登录而这一步还没有凭据时写「未能确认」，保存后可在「本机设置 → 服务器」的「配套插件」一栏查看。服务端低于 2.3.0.post1 时，还会弹窗说明模型、技能与频道等部分功能可能不可用；确认后仍可继续连接。
 
-QwenPaw Node Bridge 是配套插件，提供全文检索、事件推送与设备配对。不用插件时也有替代：[QwenPaw Node Pair](/pair) 是纯网页的配对码生成器，不需要在服务端安装任何东西，输入访问令牌就能生成二维码。安装 Bridge 时在 QwenPaw Web 控制台的「插件」页粘贴下面这条地址，或在那台机器上执行 `~/.qwenpaw/bin/qwenpaw plugin install <同一地址>`：
+QwenPaw Node Bridge 是配套插件，提供全文检索、事件推送与设备配对。不用插件时也有替代：[QwenPaw Node Pair](/pair) 是纯网页的配对码生成器，不需要在服务端安装任何东西，输入访问令牌就能生成二维码。安装 Bridge 时在 QwenPaw Web 控制台的「插件」页粘贴下面这条地址，或在那台机器上执行 `~/.qwenpaw/venv/bin/qwenpaw plugin install <同一地址>`：
 
 ```
 https://github.com/csdeTR/QwenPaw-Node-Bridge/releases/latest/download/qwenpaw-node-bridge.zip

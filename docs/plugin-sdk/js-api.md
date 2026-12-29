@@ -22,7 +22,7 @@ const payload = QwenPawPlugin.getPayload()
 
 | 方法 | 权限 | 说明 |
 | --- | --- | --- |
-| `storageGet(key)` | `storage` | 返回 JSON 值；不存在返回 `null` |
+| `storageGet(key)` | `storage` | 返回原始 JSON 字符串；不存在返回 `null`，读取对象需自行 `JSON.parse` |
 | `storageSet(key, value)` | `storage` | 值必须可 JSON 序列化，成功返回 `true` |
 | `storageRemove(key)` | `storage` | 删除键，成功返回 `true` |
 
@@ -65,7 +65,7 @@ socket.binaryType = "arraybuffer"
 | 方法 | 权限 | 说明 |
 | --- | --- | --- |
 | `copyText(text)` | `clipboard` | 写入剪贴板，返回 `true`/`false` |
-| `openPage(pluginId, pageId)` | 无 | 打开同一插件的另一页面 |
+| `openPage(pluginId, pageId)` | 无 | 打开指定插件的页面；可传当前插件或已安装的其他插件 id |
 | `close()` | 无 | 关闭当前插件页 |
 | `setTitle(title)` | 无 | 修改顶栏标题 |
 | `toast(message)` | 无 | 显示短提示 |

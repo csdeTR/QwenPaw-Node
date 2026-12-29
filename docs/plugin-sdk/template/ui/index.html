@@ -32,7 +32,7 @@
     }
 
     document.getElementById('save').addEventListener('click', () => {
-      const next = (QwenPawPlugin.storageGet('count') || 0) + 1;
+      const next = Number(QwenPawPlugin.storageGet('count') || 0) + 1;
       QwenPawPlugin.storageSet('count', next);
       QwenPawPlugin.toast(`count = ${next}`);
     });

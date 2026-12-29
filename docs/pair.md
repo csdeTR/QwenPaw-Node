@@ -37,6 +37,8 @@ QwenPaw Node Pair（下文简称 Pair）是 QwenPaw Node 的本地配对码生�
 
 完整配对码与无认证配对码均可填写实例名称（可选，最多 64 字符）、服务器地址与别名（最多 5 条），以及可选的 nginx 或 openresty Basic 验证账号与密码（各最多 128 字符，须同时填写）；完整配对码还需填写访问令牌。地址支持上移、下移与删除，第一条为默认地址，其余按顺序回退。仅令牌码只保留访问令牌输入框。
 
+反向代理账号与密码的 128 字符上限由页面输入框的 `maxlength` 施加，生成函数本身不截断；无认证码（`v=2`）的实现只校验账号与密码成对，不校验该上限。这些是本地界面限制，不是服务端强制约束。
+
 **反向代理验证。** 该区块默认收起，仅在反向代理启用了 Basic 验证时填写。账号与密码必须同时填写或同时留空；密码会随二维码下发，等同于凭据。
 
 点击「生成配对码」后，页面显示二维码、配对码文本与字符数，并提供「复制配对码」与「下载二维码 SVG」。二维码请使用 QwenPaw Node 内的扫描入口读取；使用系统相机扫描只能得到一段文本。
@@ -47,7 +49,7 @@ QwenPaw Node Pair（下文简称 Pair）是 QwenPaw Node 的本地配对码生�
 | --- | --- |
 | 服务器地址 | 5 条 |
 | 实例名称、别名 | 64 字符 |
-| 反向代理账号与密码 | 128 字符 |
+| 反向代理账号与密码 | 128 字符（界面 maxlength；无认证码不校验） |
 | 配对码总长 | 1800 字符 |
 
 Pair 与 Bridge 的配对码都只包含直连地址，不生成协议中的 `ai`、`tun`、`tpass`（SSH 隧道）字段。需要在 QwenPaw Node 中使用 SSH 隧道时，请在实例的地址条目中单独添加。
@@ -66,11 +68,11 @@ QwenPaw 核心不提供签发设备令牌的端点，`qwenpaw auth` 也只有 `r
 
 本机与 Docker 方式会在签发后立即调用 `/api/auth/verify` 自检，避免把用错用户签出的令牌带到手机上才报 401。登录接口方式会区分密码错误（401）、账号锁定（423）与请求过多（429）。
 
-以此方式取得的令牌不在 QwenPaw Node Bridge 的登记表中，无法单独吊销；泄露后只能修改密码或吊销全部令牌。需要按设备管理令牌时，请使用 Bridge 的设备配对。
+以此方式取得的令牌不在 QwenPaw Node Bridge 的登记表中，Bridge 设置页无法查看、改名或吊销；核心提供 `POST /api/auth/revoke-token`，可携带令牌原文单独吊销。需要按设备管理令牌时，请使用 Bridge 的设备配对。
 
 ## 配对码格式
 
-格式以 QwenPaw-Node 仓库的[协议文档第 37 节](https://github.com/csdeTR/QwenPaw-Node/blob/master/docs/protocol.md)为准。Pair 是继客户端 `PairQr` 与 Bridge `_pair_payload` 之后的第三份实现，靠协议里的样例串互相校准，`npm test` 会逐字比对。
+格式以 QwenPaw-Node 仓库的[协议文档第 37 节](https://github.com/csdeTR/QwenPaw-Node/blob/master/docs/protocol.md#37设备配对与访问令牌登录插件-v043配对码扩展-bridge-100bridge-110-起移除隧道)为准。Pair 是继客户端 `PairQr` 与 Bridge `_pair_payload` 之后的第三份实现，靠协议里的样例串互相校准，`npm test` 会逐字比对。
 
 ### v1：需要访问令牌
 
@@ -88,7 +90,7 @@ qwenpaw-node://pair?v=1&name=<pct>&addr=<pct>&addr=<pct>&alias=<pct>&alias=<pct>
 qwenpaw-node://pair?v=2&auth=none&name=<pct>&addr=<pct>&alias=<pct>&buser=<pct>&bpass=<pct>
 ```
 
-- 不含 `token`，也不含用户名与密码。
+- 不含 `token`，也不含 QwenPaw 账号密码；`buser`/`bpass` 是反向代理 Basic 凭据，不是 QwenPaw 登录凭据。
 - 旧客户端把 `v=2` 判为不支持的版本，提示升级应用，不会误报缺少令牌。
 - **客户端尚未支持该版本。** Pair 先提供生成端；客户端需要按「`v=2` 且 `auth=none` 时不要求登录、令牌为空」的语义解析后才可使用。
 
@@ -99,7 +101,7 @@ qwenpaw-node://pair?v=2&auth=none&name=<pct>&addr=<pct>&alias=<pct>&buser=<pct>&
 | 运行位置 | 服务端插件 | 浏览器本地静态页 |
 | 是否需要安装 | 需要 | 不需要 |
 | 访问令牌来源 | 插件签发并登记 | 用户在本机取得后粘贴 |
-| 能否单独吊销令牌 | 能 | 不能 |
+| 能否在 Bridge 界面管理令牌 | 能 | 不能 |
 | 支持 SSH 隧道地址 | 不支持 | 不支持 |
 | 支持无认证配对码 | 不生成 | 支持生成，客户端尚未支持 |
 
@@ -148,4 +150,4 @@ npm run serve       # 用静态服务器打开 site/，与线上行为一致
 - [GitHub 仓库](https://github.com/csdetr/QwenPaw-Node-Pair) / [Gitee 仓库](https://gitee.com/csdetr/QwenPaw-Node-Pair)
 - [QwenPaw Node Bridge](bridge.md)：安装插件后可在服务端直接生成并管理配对码。
 - [使用手册：第一次连接](guide/connect.md)：扫码登录与访问令牌的使用流程。
-- [协议文档第 37 节](https://github.com/csdeTR/QwenPaw-Node/blob/master/docs/protocol.md)：配对码格式与兼容规则。
+- [协议文档第 37 节](https://github.com/csdeTR/QwenPaw-Node/blob/master/docs/protocol.md#37设备配对与访问令牌登录插件-v043配对码扩展-bridge-100bridge-110-起移除隧道)：配对码格式与兼容规则。

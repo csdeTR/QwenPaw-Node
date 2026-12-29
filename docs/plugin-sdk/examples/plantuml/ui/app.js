@@ -1,4 +1,4 @@
-// PlantUML 示例插件：演示 payload、host.fetch、clipboard 与主题变量。
+// PlantUML 示例插件：演示 payload、QwenPawPlugin.request、clipboard 与主题变量。
 //
 // 这个文件不经过构建，只能使用浏览器原生能力；宿主 API 挂在
 // window.QwenPawPlugin 上，具体签名见 docs/plugin-sdk/qwenpaw-plugin.d.ts。

@@ -26,6 +26,15 @@
 - **折叠状态由调用方持有。** 测试里必须传一份可变的 `collapsedSettings` 并在回调里更新它；
   只断言「回调被调用」而不更新状态，界面不会变化，这条用例等于没测。
 
+## 截图测试
+
+`app/src/screenshotTest/` 是 Compose Preview 截图测试，用 `@PreviewTest` 标注。`app/build.gradle.kts` 启用 `com.android.compose.screenshot` 插件并打开 `android.experimental.enableScreenshotTest`，生成两个任务：
+
+- `./gradlew :app:updateFullDebugScreenshotTest`：渲染所有预览并更新参考图；
+- `./gradlew :app:validateFullDebugScreenshotTest`：与参考图对比，作为 `ui/` 页面布局或视觉改动的提交门禁。
+
+参考图保存在 `app/src/screenshotTestFullDebug/reference`，只保留本机、不随仓库发布；CI 没有基线，只执行 `:app:updateFullDebugScreenshotTest` 做渲染冒烟。新增或改动 `ui/` 页面时必须补对应的 `@PreviewTest`，并通过 `:app:validateFullDebugScreenshotTest`。
+
 ## 端内插件与扩展页
 
 - `localplugin/` 的清单解析、zip 解压、索引解析、版本比较与安装规则都有 JVM 单测；改动这些纯逻辑时优先补单测，而不是依赖设备。

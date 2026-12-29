@@ -22,8 +22,8 @@
 
 ## 安全边界
 
-- 每个插件使用独立 origin（`p-<hash>.qwenpaw.local`），不同插件的 `localStorage` 不互通。
-- WebView 禁止 `file:` / `content:` 访问与混合内容。
+- 每个插件使用独立 origin（`p-<hash16>.qwenpaw.local`），不同插件的 `localStorage` 不互通。
+- WebView 禁止 `file:` / `content:` 访问；默认禁止混合内容，私网、回环或受信任连接地址例外，详见 [Bridge 流式端点](/plugin-sdk/bridge-streaming)。
 - 页面不能跳转外部地址；外链交给系统浏览器。
 - 服务端 token 不会进入 JavaScript。
 

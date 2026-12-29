@@ -29,8 +29,8 @@ QwenPaw Node 的界面语言分两层：简体中文编译进 APK 资源，其�
 | 字段 | 说明 |
 | --- | --- |
 | `format` | 格式版本，当前为 `1`；不匹配的包会被拒绝 |
-| `tag` | BCP-47 语言标签，例如 `ja`、`pt-BR`、`zh-Hans-CN`；不能是 `zh-CN` 或 `en`（内置语言） |
-| `nativeName` | 语言自称，显示在语言列表里；建议不超过 40 字符 |
+| `tag` | BCP-47 语言标签，例如 `ja`、`pt-BR`、`zh-Hans-CN`；不能是 `zh-CN`、`zh` 或 `en`（内置语言） |
+| `nativeName` | 语言自称，显示在语言列表里；不能为空，最多 40 字符 |
 | `version` | 包自身的版本号，仅用于展示 |
 | `translator` | 译者署名，可选 |
 | `strings` | 资源名到译文的映射 |

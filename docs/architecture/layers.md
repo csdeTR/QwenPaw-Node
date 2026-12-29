@@ -7,13 +7,9 @@ MainActivity ──> AppViewModel ──> InstanceRepository ──> InstanceSto
                   │                                                  │
                   │                                    StreamAccumulator
                   │                                                  │
-                  └──> AppDatabase (Room: drafts / cached_messages) ─┘
+                  └──> AppDatabase (Room: drafts / cached_messages / pending_sends) ─┘
 ```
 
-依赖采用**手工装配**，没有引入依赖注入框架。所有单例在 `QwenPawApp.onCreate` 中一次性创建
-（`QwenPawApi`、`ChatStreamClient`、`AppDatabase`、`NetworkMonitor`、`AvatarStore`、
-`InstanceRepository`、`FontManager`），再由 `MainActivity` 传给各个 `ViewModel`。
+依赖采用**手工装配**，没有引入依赖注入框架。`QwenPawApp` 在 `onCreate` 中一次性创建 26 个应用级依赖，代表性实例包括 `QwenPawApi`、`ChatStreamClient`、`ToolStreamClient`、`AppDatabase`、`InstanceRepository`、`NetworkMonitor`、`AvatarStore`、`ServerAvatarClient`、`ChatIconStore`、`FontManager`、`MermaidRenderer`、`PluginProbe`、`TranscriptionProbe`、`DownloadClient`、端内插件的 7 个组件（`PluginStore`、`PluginRegistry`、`PluginDataStore`、`PluginSourceStore`、`PluginInstaller`、`PluginIndexClient`、`PluginPayloadHolder`）、`LocalAsr`、`TerminalViewModel`、`AddressTunnelGateway`、`ChatOutputMonitor` 与 `TunnelIdleReminder`；`MainActivity` 的 ViewModel 工厂再从 `QwenPawApp` 取这些实例装配 `AppViewModel` 与 `ChatViewModel`。
 
-选择手工装配而非 Hilt 的理由是本项目的依赖图规模很小：需要注入的对象不足十个，
-层次也只有两层。引入注解处理器会同时增加编译期开销与调试时的间接性，
-而这个规模的项目用构造函数传参已经足够清晰。
+选择手工装配而非 Hilt 的理由是层次只有两层（Application → ViewModel），依赖通过构造函数显式传入，编译期不需要注解处理器。代价是依赖已有 26 个，创建顺序与可选依赖（例如 `tunnelGateway` 回填到 `InstanceRepository`）都要在 `QwenPawApp` 中手工维护。
