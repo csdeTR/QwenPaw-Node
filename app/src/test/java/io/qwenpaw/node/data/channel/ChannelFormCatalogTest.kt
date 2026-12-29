@@ -1,9 +1,11 @@
 package io.qwenpaw.node.data.channel
 
 import io.qwenpaw.node.R
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -97,6 +99,36 @@ class ChannelFormCatalogTest {
         ).forEach { assertNotNull(it, ChannelFormCatalog.forChannel(it)) }
         assertNull(ChannelFormCatalog.forChannel("azure_bot"))
         assertNull(ChannelFormCatalog.forChannel("qwenpaw_node_push"))
+    }
+
+    @Test
+    fun `unknown plugin channels keep both common groups`() {
+        val schema = Json.parseToJsonElement(
+            """
+            {"config_fields":[
+              {"name":"app_id","type":"text"},
+              {"name":"bot_prefix","type":"text"},
+              {"name":"show_tool_calls","type":"switch"},
+              {"name":"tool_call_max_length","type":"number"},
+              {"name":"show_tool_results","type":"switch"},
+              {"name":"tool_result_max_length","type":"number"},
+              {"name":"show_thinking","type":"switch"},
+              {"name":"no_text_debounce","type":"switch"}
+            ]}
+            """.trimIndent(),
+        ).jsonObject
+        val names = parseChannelFields(schema).map { it.name }.toSet()
+
+        assertNull(ChannelFormCatalog.forChannel("azure_bot"))
+        listOf(
+            ChannelFormCatalog.presentationGroup("azure_bot"),
+            ChannelFormCatalog.advancedGroup("azure_bot")!!,
+        ).forEach { group ->
+            assertTrue(group.fields.isNotEmpty())
+            group.fields.forEach { spec ->
+                assertTrue("${group.key}.${spec.name} 缺少服务端字段", spec.name in names)
+            }
+        }
     }
 
     @Test

@@ -228,6 +228,56 @@ fun ChannelConfigFeishuPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Channel config azure bot 360", widthDp = 360, heightDp = 800, showBackground = true)
+@Composable
+fun ChannelConfigAzureBotPreview() {
+    val fields = listOf(
+        ChannelField("app_id", "App ID", type = ChannelFieldType.TEXT),
+        ChannelField("app_password", "App Password", type = ChannelFieldType.PASSWORD),
+        ChannelField("tenant_id", "Tenant ID", type = ChannelFieldType.TEXT),
+        ChannelField("http_host", "HTTP Host", type = ChannelFieldType.TEXT),
+        ChannelField("http_port", "HTTP Port", type = ChannelFieldType.NUMBER),
+        ChannelField("media_dir", "媒体文件目录", type = ChannelFieldType.TEXT),
+        ChannelField("share_session_in_group", "群聊共享上下文", type = ChannelFieldType.SWITCH),
+        ChannelField("bot_prefix", "机器人前缀", type = ChannelFieldType.TEXT),
+        ChannelField("show_tool_calls", "显示工具调用信息", type = ChannelFieldType.SWITCH),
+        ChannelField("tool_call_max_length", "工具调用最大显示长度", type = ChannelFieldType.NUMBER),
+        ChannelField("show_tool_results", "显示工具结果信息", type = ChannelFieldType.SWITCH),
+        ChannelField("tool_result_max_length", "工具结果最大显示长度", type = ChannelFieldType.NUMBER),
+        ChannelField("show_thinking", "显示思考过程", type = ChannelFieldType.SWITCH),
+        ChannelField("no_text_debounce", "无文本消息防抖", type = ChannelFieldType.SWITCH),
+    )
+    val values = ChannelFormValues(
+        text = mapOf(
+            "app_id" to "00000000-0000-0000-0000-000000000000",
+            "tenant_id" to "00000000-0000-0000-0000-000000000000",
+            "http_host" to "0.0.0.0",
+            "http_port" to "3978",
+        ),
+        switches = mapOf(
+            "show_tool_calls" to true,
+            "show_tool_results" to true,
+            "show_thinking" to false,
+            "share_session_in_group" to false,
+            "no_text_debounce" to true,
+        ),
+    )
+    Shell {
+        ChannelConfigPreviewBody(
+            ChannelConfigUiState(
+                channelKey = "azure_bot",
+                label = "Azure Bot",
+                fields = fields,
+                values = values,
+                initialValues = values,
+                availability = "validation_pending",
+                loaded = true,
+            ),
+        )
+    }
+}
+
+@PreviewTest
 @Preview(name = "Channel config applying 360", widthDp = 360, heightDp = 800, showBackground = true)
 @Composable
 fun ChannelConfigApplyingPreview() {
