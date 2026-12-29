@@ -4360,13 +4360,12 @@ class QwenPawApi(
     fun bridgeRelayUrl(conn: Connection, service: String, ticket: String): String {
         val httpUrl = resolve(conn.baseUrl, BRIDGE_RELAY_PATH).newBuilder()
             .addPathSegment(service)
-            .build()
-        val wsScheme = if (httpUrl.isHttps) "wss" else "ws"
-        return httpUrl.newBuilder()
-            .scheme(wsScheme)
             .addQueryParameter("ticket", ticket)
             .build()
-            .toString()
+        // OkHttp 的 Builder.scheme 只接受 http/https，ws/wss 只能替换字符串前缀。
+        val wsScheme = if (httpUrl.isHttps) "wss" else "ws"
+        val text = httpUrl.toString()
+        return wsScheme + text.substring(text.indexOf("://"))
     }
 
     // ---------- 内部实现 ----------
